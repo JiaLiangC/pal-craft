@@ -1,0 +1,130 @@
+local brain = require("brains/pc_grassgekkobrain")
+local tuning = require("palcraft/tuning")
+local rules = require("palcraft/rules")
+local traits = require("palcraft/traits")
+local M = {}
+
+function M.Make(data)
+    local assets = {}
+    for _, name in ipairs(data.assets) do assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip") end
+    local function fn()
+        local inst = CreateEntity()
+        inst.entity:AddTransform()
+        inst.entity:AddAnimState()
+        inst.entity:AddSoundEmitter()
+        inst.entity:AddDynamicShadow()
+        inst.entity:AddNetwork()
+        if (data.skills.kindle or 0) > 0 then
+            inst.entity:AddLight()
+            inst.Light:SetRadius(2)
+            inst.Light:SetFalloff(0.6)
+            inst.Light:SetIntensity(0.6)
+            inst.Light:SetColour(1, 0.55, 0.25)
+            inst.Light:Enable(false)
+            inst:AddTag("HASHEATER")
+        end
+        inst.DynamicShadow:SetSize(2, 0.75)
+        inst.Transform:SetFourFaced()
+        if data.scale ~= nil then inst.Transform:SetScale(data.scale, data.scale, data.scale) end
+        MakeCharacterPhysics(inst, 1, 0.5)
+        inst.AnimState:SetBank(data.bank)
+        inst.AnimState:SetBuild(data.build)
+        inst.AnimState:PlayAnimation(data.idle, true)
+        if data.tint ~= nil then inst.AnimState:SetMultColour(unpack(data.tint)) end
+        inst:AddTag("animal")
+        inst:AddTag("pal_companion")
+        inst:AddTag("companion")
+        inst:AddTag("follower")
+        inst.pal_species = data
+        inst._pal_owner = net_string(inst.GUID, data.prefab .. ".owner", "pal_dirty")
+        inst._pal_followonly = net_bool(inst.GUID, data.prefab .. ".followonly", "pal_dirty")
+        inst._pal_hunger = net_byte(inst.GUID, data.prefab .. ".hunger", "pal_dirty")
+        inst._pal_sanity = net_byte(inst.GUID, data.prefab .. ".sanity", "pal_dirty")
+        inst._pal_state = net_tinybyte(inst.GUID, data.prefab .. ".state", "pal_dirty")
+        inst._pal_identity = net_string(inst.GUID, data.prefab .. ".identity", "pal_dirty")
+        inst._pal_nickname = net_string(inst.GUID, data.prefab .. ".nickname", "pal_dirty")
+        inst._pal_status = net_string(inst.GUID, data.prefab .. ".status", "pal_dirty")
+        inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
+        inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
+        inst.displaynamefn = function(item)
+            local name = item._pal_nickname:value()
+            local prefix = item._pal_state:value() == 2 and "暗影化·" or (item._pal_labor:value() == 3 and "叛逃·" or "")
+            return prefix .. (name ~= "" and name .. "（" .. data.name .. "）" or data.name .. "伙伴")
+        end
+        inst.entity:SetPristine()
+        if not TheWorld.ismastersim then return inst end
+
+        inst:AddComponent("inspectable")
+        inst.components.inspectable.descriptionfn = function(item)
+            local sanity = item.components.pal_sanity
+            local state = sanity:IsShadow() and "暗影暴走" or (sanity.stage == "broken" and "理智崩溃" or "正常")
+            local labels = {}
+            for _, id in ipairs(item.components.pal_genetics.traits) do
+                local trait = traits.Pool[id]
+                labels[#labels + 1] = "【" .. ({ gold = "金", white = "白", red = "红" })[trait.color] .. "】" .. trait.name
+            end
+            local career = item.components.pal_career
+            local personality = require("palcraft/career_data").Personalities[career.profile.personality].name
+            return string.format("%s · %s\n饱食 %d/100 · 理智 %d/100 · %s\n%s\n满意度 %d（%s） · 档案始于第 %d 天\n%s",
+                career:Name(), personality, sanity.hunger, sanity.sanity, state, career:StatusText(), career.satisfaction,
+                career.mood, career.profile.day + 1, table.concat(labels, " / "))
+        end
+        inst:AddComponent("health")
+        inst.components.health:SetMaxHealth(data.id == "grassgekko" and TUNING.GRASSGEKKO_LIFE or data.health)
+        inst:AddComponent("combat")
+        inst.components.combat:SetDefaultDamage(data.damage)
+        inst.components.combat:SetAttackPeriod(tuning.COMPANION_ATTACK_PERIOD)
+        inst.components.combat:SetRange(1.5)
+        inst.components.combat:SetKeepTargetFunction(rules.CanFight)
+        inst.components.combat:SetRetargetFunction(2, function(item)
+            if not item.components.pal_sanity:IsShadow() then return nil end
+            local x, y, z = item.Transform:GetWorldPosition()
+            local players = TheSim:FindEntities(x, y, z, 18, { "player" }, { "playerghost", "INLIMBO" })
+            for _, player in ipairs(players) do if rules.CanFight(item, player) then return player end end
+        end)
+        inst:AddComponent("lootdropper")
+        inst:AddComponent("inventory")
+        inst:AddComponent("locomotor")
+        inst.components.locomotor.walkspeed = data.speed or 2
+        inst.components.locomotor.runspeed = data.speed or 6
+        inst:AddComponent("planarentity")
+        inst:AddComponent("planardamage")
+        inst.components.planardamage:SetBaseDamage(0)
+        inst:AddComponent("follower")
+        inst.components.follower.neverexpire = true
+        inst.components.follower.noleashing = true
+        inst.components.follower.canaccepttarget = false
+        inst.components.follower:KeepLeaderOnAttacked()
+        inst:AddComponent("pal_worker")
+        inst:AddComponent("pal_genetics")
+        inst:AddComponent("pal_sanity")
+        inst:AddComponent("pal_companion")
+        inst:AddComponent("pal_career")
+        inst:AddComponent("pal_upkeep")
+        inst:AddComponent("talker")
+        inst.components.talker.font = BODYTEXTFONT
+        inst.components.talker.fontsize = 18
+        if inst.Light ~= nil then
+            inst:AddComponent("heater")
+            inst.components.heater:SetThermics(true, false)
+            inst.components.heater.heat = 0
+        end
+        MakeSmallBurnableCharacter(inst)
+        MakeSmallFreezableCharacter(inst)
+        inst:SetStateGraph("SGpc_grassgekko")
+        inst:SetBrain(brain)
+        inst:ListenForEvent("freeze", function() inst.components.pal_worker:CancelJob() end)
+        inst:ListenForEvent("gotosleep", function() inst.components.pal_worker:CancelJob() end)
+        inst:ListenForEvent("death", function()
+            inst.components.pal_career:SetStatus("dead")
+            inst.components.pal_career:RecordLoss()
+            inst.components.pal_worker:CancelJob()
+            inst.components.pal_companion:Bind(nil)
+            inst.components.inventory:DropEverything()
+            inst:DoTaskInTime(3, inst.Remove)
+        end)
+        return inst
+    end
+    return Prefab(data.prefab, fn, assets, { "shadow_despawn", "kelp", "fishmeat_small" })
+end
+return M

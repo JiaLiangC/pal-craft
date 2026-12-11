@@ -1,0 +1,213 @@
+local G = GLOBAL
+local tuning = G.require("palcraft/tuning")
+local strings = G.require("palcraft/strings")
+local species = G.require("palcraft/species")
+strings.Install(G.STRINGS)
+G.require("palcraft/containers").Install()
+
+tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
+tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
+tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS
+
+PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies" }
+
+AddRecipe2("pc_pal_sphere", {
+    Ingredient("rope", 2),
+    Ingredient("nightmarefuel", 1),
+    Ingredient("cutgrass", 4),
+}, G.TECH.SCIENCE_ONE, {
+    atlas = "images/inventoryimages.xml",
+    image = "nightmarefuel.tex",
+}, { "MAGIC", "TOOLS" })
+
+AddRecipe2("pc_ancient_sphere", {
+    Ingredient("thulecite", 2), Ingredient("nightmarefuel", 4), Ingredient("rope", 2),
+}, G.TECH.ANCIENT_FOUR, { nounlock = true, atlas = "images/inventoryimages.xml", image = "thulecite.tex" }, { "MAGIC" })
+
+AddRecipe2("pc_pal_ration", { Ingredient("berries", 3), Ingredient("seeds", 3) }, G.TECH.SCIENCE_ONE,
+    { numtogive = 4, atlas = "images/inventoryimages.xml", image = "seeds.tex" }, { "FOOD" })
+AddRecipe2("pc_pal_toolkit", { Ingredient("rocks", 2), Ingredient("twigs", 2), Ingredient("flint", 1) }, G.TECH.SCIENCE_ONE,
+    { numtogive = 2, atlas = "images/inventoryimages.xml", image = "flint.tex" }, { "TOOLS" })
+AddRecipe2("pc_pal_spiritfeed", { Ingredient("nightmarefuel", 1), Ingredient("petals", 4), Ingredient("berries", 2) }, G.TECH.SCIENCE_TWO,
+    { numtogive = 2, atlas = "images/inventoryimages.xml", image = "nightmarefuel.tex" }, { "MAGIC" })
+
+local buildings = {
+    { "pc_dark_terminal", G.TECH.SCIENCE_TWO, { { "boards", 4 }, { "cutstone", 4 }, { "nightmarefuel", 4 } } },
+    { "pc_pal_feeder", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "rope", 2 } } },
+    { "pc_pal_bed", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "cutgrass", 10 } } },
+    { "pc_shadow_spa", G.TECH.MAGIC_THREE, { { "cutstone", 6 }, { "nightmarefuel", 10 }, { "purplegem", 1 } } },
+    { "pc_flesh_nursery", G.TECH.ANCIENT_FOUR, { { "thulecite", 4 }, { "livinglog", 6 }, { "royal_jelly", 1 } } },
+    { "pc_pal_furnace", G.TECH.SCIENCE_TWO, { { "cutstone", 6 }, { "goldnugget", 4 }, { "charcoal", 6 } } },
+    { "pc_pal_storage", G.TECH.SCIENCE_ONE, { { "boards", 3 } } },
+    { "pc_pal_workpost", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "papyrus", 1 } } },
+    { "pc_pal_supply_crate", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "rope", 1 } } },
+    { "pc_pal_vein", G.TECH.ANCIENT_FOUR, { { "goldnugget", 12 }, { "moonrocknugget", 6 }, { "rocks", 20 } } },
+}
+for _, entry in ipairs(buildings) do
+    local ingredients = {}
+    for _, ingredient in ipairs(entry[3]) do ingredients[#ingredients + 1] = Ingredient(ingredient[1], ingredient[2]) end
+    AddRecipe2(entry[1], ingredients, entry[2], {
+        placer = entry[1] .. "_placer", atlas = "images/inventoryimages.xml", image = "treasurechest.tex",
+        nounlock = entry[2] == G.TECH.ANCIENT_FOUR,
+    }, { "STRUCTURES", "MAGIC" })
+end
+
+local capture = AddAction("PAL_CAPTURE", "投掷捕捉", function(act)
+    local component = act.invobject ~= nil and act.invobject.components.pal_capture or nil
+    if component == nil then
+        return false
+    end
+    return component:Throw(act.doer, act.target)
+end)
+capture.rmb = true
+capture.distance = tuning.THROW_RANGE
+capture.priority = 10
+capture.mount_valid = false
+capture.strfn = function(act)
+    return act.target ~= nil and act.target:HasTag("pal_companion") and act.target._pal_labor:value() ~= 3 and "RECALL" or "GENERIC"
+end
+
+local release = AddAction("PAL_RELEASE", "释放伙伴", function(act)
+    local component = act.invobject ~= nil and act.invobject.components.pal_capture or nil
+    if component == nil then
+        return false
+    end
+    return component:Release(act.doer)
+end)
+release.rmb = true
+release.mount_valid = false
+
+AddComponentAction("USEITEM", "pal_capture", function(inst, doer, target, actions, right)
+    if right and not inst._pal_filled:value() and not inst._pal_inflight:value()
+        and not doer:HasTag("playerghost")
+        and (species.FromWild(target.prefab) ~= nil or target:HasTag("pal_companion")) then
+        actions[#actions + 1] = capture
+    end
+end)
+
+local feed = AddAction("PAL_FEED", "投喂伙伴", function(act)
+    local pet, food = act.target, act.invobject
+    if pet == nil or food == nil or pet.components.pal_companion == nil
+        or pet.components.pal_companion.owner ~= act.doer.userid or food.components.inventoryitem == nil
+        or food.components.inventoryitem:GetGrandOwner() ~= act.doer then return false end
+    return pet.components.pal_sanity:Feed(food, act.doer, true)
+end)
+feed.rmb, feed.distance, feed.priority = true, 3, 5
+AddComponentAction("USEITEM", "edible", function(_, doer, target, actions, right)
+    if right and target:HasTag("pal_companion") and target._pal_owner:value() == doer.userid
+        and target._pal_state:value() ~= 2 then actions[#actions + 1] = feed end
+end)
+AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, actions, right)
+    if right and target:HasTag("pal_companion") and target._pal_owner:value() == doer.userid
+        and target._pal_state:value() ~= 2 and G.require("palcraft/ecology").CanMaterial(target.pal_species.id, inst.prefab) then
+        for _, action in ipairs(actions) do if action == feed then return end end
+        actions[#actions + 1] = feed
+    end
+end)
+
+local mode = AddAction("PAL_WORK_MODE", "切换工作制度", function(act)
+    return act.target ~= nil and act.target.components.pal_base_terminal ~= nil
+        and G.require("palcraft/management").Open(act.doer, act.target)
+end)
+mode.rmb, mode.distance, mode.priority = true, 3, 5
+AddComponentAction("SCENE", "pal_base_terminal", function(_, _, actions, right)
+    if right then actions[#actions + 1] = mode end
+end)
+
+local command = AddAction("PAL_COMMAND", "切换跟随 / 驻守", function(act)
+    local target = act.target
+    if target == nil or target.components.pal_companion == nil
+        or target.components.pal_companion.owner ~= act.doer.userid
+        or target.components.pal_sanity:IsShadow() then return false end
+    local worker = target.components.pal_worker
+    worker:SetFollowOnly(not worker.followonly)
+    return true
+end)
+command.rmb, command.distance, command.priority = true, 3, 5
+command.strfn = function(act)
+    return act.target ~= nil and act.target._pal_followonly:value() and "BASE" or "FOLLOW"
+end
+AddComponentAction("SCENE", "pal_companion", function(inst, doer, actions, right)
+    if right and inst._pal_owner:value() == doer.userid and inst._pal_state:value() ~= 2 then
+        actions[#actions + 1] = command
+    end
+end)
+
+local breed = AddAction("PAL_BREED", "开始孵化", function(act)
+    return act.target ~= nil and act.target.components.pal_nursery ~= nil
+        and act.target.components.pal_nursery:Begin(act.doer)
+end)
+breed.rmb, breed.distance, breed.priority = true, 3, 5
+AddComponentAction("SCENE", "pal_nursery", function(inst, _, actions, right)
+    if right and inst._pal_ready:value() then actions[#actions + 1] = breed end
+end)
+
+AddComponentAction("INVENTORY", "pal_capture", function(inst, doer, actions, right)
+    if right and inst._pal_filled:value() and not inst._pal_inflight:value()
+        and not doer:HasTag("playerghost") then
+        actions[#actions + 1] = release
+    end
+end)
+
+for _, graph in ipairs({ "wilson", "wilson_client" }) do
+    AddStategraphActionHandler(graph, G.ActionHandler(capture, "doshortaction"))
+    AddStategraphActionHandler(graph, G.ActionHandler(release, "doshortaction"))
+    AddStategraphActionHandler(graph, G.ActionHandler(feed, "doshortaction"))
+    AddStategraphActionHandler(graph, G.ActionHandler(mode, "doshortaction"))
+    AddStategraphActionHandler(graph, G.ActionHandler(command, "doshortaction"))
+    AddStategraphActionHandler(graph, G.ActionHandler(breed, "doshortaction"))
+end
+
+AddPrefabPostInit("world", function(inst)
+    if inst.ismastersim and inst.components.pal_society == nil then inst:AddComponent("pal_society") end
+end)
+for name, role in pairs({ cookpot = "kindle", icebox = "cool", saltbox = "cool" }) do
+    local station_role = role
+    AddPrefabPostInit(name, function(inst)
+        if not G.TheWorld.ismastersim then return end
+        if inst.components.pal_workplace == nil then inst:AddComponent("pal_workplace") end
+        inst.components.pal_workplace.role = station_role
+    end)
+end
+
+local management = G.require("palcraft/management")
+local network = G.require("palcraft/network")
+local json = G.require("json")
+local namespace = modname
+local function sendPanel(player, snapshot, open)
+    G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_PANEL, player.userid, json.encode(snapshot), open == true)
+end
+AddClientModRPCHandler("PAL_PANEL", function(payload, open)
+    if type(payload) ~= "string" or #payload > 60000 then return end
+    local ok, snapshot = pcall(json.decode, payload)
+    if not ok or type(snapshot) ~= "table" or G.TheFrontEnd == nil then return end
+    local screen = G.TheFrontEnd:GetActiveScreen()
+    if snapshot.closed then
+        if screen ~= nil and screen.name == "PalCraftManagement" then G.TheFrontEnd:PopScreen(screen) end
+        return
+    end
+    if type(snapshot.pals) ~= "table" or type(snapshot.stations) ~= "table" then return end
+    if screen ~= nil and screen.name == "PalCraftManagement" and screen.snapshot.id == snapshot.id then
+        screen:UpdateSnapshot(snapshot)
+    elseif open then
+        G.TheFrontEnd:PushScreen(G.require("screens/palmanagementscreen")(snapshot))
+    end
+end)
+AddModRPCHandler("PAL_MANAGE", function(player, baseid, operation, palid, stationid)
+    if player == nil or not player:IsValid() then return end
+    local now = G.GetTime()
+    if player._pal_manage_next ~= nil and now < player._pal_manage_next then return end
+    player._pal_manage_next = now + 0.2
+    sendPanel(player, management.Handle(player, baseid, operation, palid, stationid), false)
+end)
+network.Send = function(baseid, operation, palid, stationid)
+    G.SendModRPCToServer(G.MOD_RPC[namespace].PAL_MANAGE, baseid, operation, palid, stationid)
+end
+management.Open = function(player, inst)
+    local base = inst.components.pal_base_terminal
+    if management.Authorize(player, base.id) == nil then return false end
+    base:Scan()
+    sendPanel(player, management.Snapshot(base), true)
+    return true
+end
+strings.Install(G.STRINGS)

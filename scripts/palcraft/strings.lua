@@ -1,0 +1,80 @@
+local M = {}
+
+M.Messages = {
+    INVALID = "现在无法使用捕捉球。",
+    NOT_OWNER = "这位伙伴不属于我。",
+    UNSUPPORTED = "这种生物暂时不能捕捉。",
+    BALL_TIER = "这只生物需要铥矿封印球。",
+    UNSAFE = "请在安全的陆地上使用。",
+    TOO_FAR = "距离太远了。",
+    LOW_SANITY = "至少需要 5 点理智才能尝试捕捉。",
+    LIMIT = "当前世界的出战伙伴已达上限，先用空球收纳一只。",
+    SUPPORT_CAP = "营位不足：监工台与宠物窝能增加后勤容量，大型伙伴占用更多。",
+    RATION_CAP = "饲料储备不足：释放后仍须为每点后勤占用保留两份伙伴饲料。",
+    LICENSE_COST = "缺少该种伙伴的首次安置材料，请检查补给箱或随身物品。",
+    BAD_RECORD = "伙伴数据版本不兼容，已保留球内数据。",
+    SPAWN_FAILED = "释放失败，伙伴仍在球内。",
+    MISSED = "没有命中，球可以回收。",
+    ESCAPED = "它挣脱了！削弱生命或让它冰冻、睡眠会更容易。",
+    CAPTURED = "捕捉成功！右键球可释放伙伴。",
+    RECALLED = "伙伴已收纳。",
+    RELEASED = "伙伴出战！用空球投掷它可以收纳。",
+}
+
+function M.Say(doer, key)
+    if doer ~= nil and doer:IsValid() and doer.components.talker ~= nil then
+        doer.components.talker:Say(M.Messages[key] or M.Messages.INVALID)
+    end
+end
+
+function M.Install(strings)
+    strings.NAMES.PC_PAL_SPHERE = "草绳暗影球"
+    strings.NAMES.PC_GRASSGEKKO = "草蜥蜴伙伴"
+    strings.NAMES.PC_ANCIENT_SPHERE = "铥矿封印球"
+    strings.NAMES.PC_PAL_RATION = "伙伴饲料"
+    strings.NAMES.PC_PAL_TOOLKIT = "伙伴维护包"
+    strings.NAMES.PC_PAL_SPIRITFEED = "灵性补给"
+    strings.RECIPE_DESC.PC_PAL_RATION = "四份饲料，承担伙伴的日常消耗与后勤储备。"
+    strings.RECIPE_DESC.PC_PAL_TOOLKIT = "两份工具耗材，维持采矿、伐木等工作。"
+    strings.RECIPE_DESC.PC_PAL_SPIRITFEED = "两份灵性补给，维持元素伙伴的能力。"
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_RATION = "可投喂的基础饲料；要为队伍留足储备。"
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_TOOLKIT = "工业伙伴的工作耗材。"
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_SPIRITFEED = "元素伙伴的维护物资。"
+    local buildings = {
+        PC_DARK_TERMINAL = { "暗影监工台", "调度伙伴，右键切换全基地工作制度。" },
+        PC_PAL_FEEDER = { "伙伴食槽", "放入食物，自动喂养八单位内的伙伴。" },
+        PC_PAL_BED = { "基础宠物窝", "指定住户每个休息天恢复二十四点理智。" },
+        PC_SHADOW_SPA = { "暗影温泉", "每个休息天恢复九十六点理智，安抚崩溃。" },
+        PC_FLESH_NURSERY = { "血肉孵化巢", "以蜂王浆孕育同科伙伴，传承词条。" },
+        PC_PAL_FURNACE = { "伙伴熔炉", "需要冶炼伙伴和木炭才能加工材料。" },
+        PC_PAL_STORAGE = { "伙伴分类箱", "以已有物品类别引导搬运，空箱接收新类别。" },
+        PC_PAL_WORKPOST = { "伙伴岗位牌", "通过监工台安排工种、专职和替补。" },
+        PC_PAL_SUPPLY_CRATE = { "伙伴补给箱", "存放饲料、工具耗材和特殊伙伴的维护物资。" },
+        PC_PAL_VEIN = { "再生矿脉", "产出石头和燧石，三天再生一次。" },
+    }
+    for id, entry in pairs(buildings) do
+        strings.NAMES[id] = entry[1]
+        strings.RECIPE_DESC[string.lower(id)] = entry[2]
+        strings.RECIPE_DESC[id] = entry[2]
+        strings.CHARACTERS.GENERIC.DESCRIBE[id] = entry[2]
+    end
+    for _, data in pairs(require("palcraft/species").All) do
+        strings.NAMES[string.upper(data.prefab)] = data.name .. "伙伴"
+        strings.CHARACTERS.GENERIC.DESCRIBE[string.upper(data.prefab)] = "一起生活与劳作的伙伴。"
+    end
+    strings.RECIPE_DESC.PC_ANCIENT_SPHERE = "封印大型伙伴，捕获倍率 2.5。"
+    strings.RECIPE_DESC.PC_PAL_SPHERE = "以 5 点理智为代价，尝试捕捉草蜥蜴。"
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_SPHERE = {
+        GENERIC = "拿起空球，右键草蜥蜴捕捉；右键自己的伙伴收纳。",
+        FILLED = "里面有一位伙伴，右键球让它出战。",
+    }
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_GRASSGEKKO = "一起冒险的草蜥蜴。"
+    strings.ACTIONS.PAL_CAPTURE = { GENERIC = "投掷捕捉", RECALL = "收纳伙伴" }
+    strings.ACTIONS.PAL_RELEASE = "释放伙伴"
+    strings.ACTIONS.PAL_FEED = "投喂伙伴"
+    strings.ACTIONS.PAL_WORK_MODE = "管理基地"
+    strings.ACTIONS.PAL_COMMAND = { GENERIC = "切换跟随 / 驻守", BASE = "切换基地驻守", FOLLOW = "切换随行冒险" }
+    strings.ACTIONS.PAL_BREED = "开始孵化"
+end
+
+return M

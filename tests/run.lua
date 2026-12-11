@@ -1,0 +1,365 @@
+package.path = "./scripts/?.lua;./tests/?.lua;" .. package.path
+local H = require("harness")
+local S = require("support")
+local record = require("palcraft/record")
+local rules = require("palcraft/rules")
+local tuning = require("palcraft/tuning")
+
+H.test("capture chance follows health and status, with a hard cap", function()
+    H.near(record.Chance(1, 1, 0.2, 0.95), 0.2)
+    H.near(record.Chance(0.5, 1, 0.2, 0.95), 0.45)
+    H.near(record.Chance(0, 1, 0.2, 0.95), 0.7)
+    H.near(record.Chance(0, 1.5, 0.2, 0.95), 0.95)
+    H.near(record.Chance(1, 1.3, 0.2, 0.95), 0.26)
+end)
+
+H.test("records reject arbitrary prefabs, dead health, NaN and unknown versions", function()
+    for _, change in ipairs({ { "species", "deerclops" }, { "health", 0 },
+        { "health", 1.1 }, { "health", 0 / 0 }, { "health", math.huge },
+        { "owner", "" }, { "owner", 3 }, { "version", 99 }, { "tail", 1 } }) do
+        local data = S.data()
+        data[change[1]] = change[2]
+        H.equal(record.Validate(data), nil)
+    end
+    local clean = record.Validate(S.data())
+    clean.health = 0.1
+    H.near(record.Validate(S.data()).health, 0.35)
+end)
+
+H.test("status bonuses use the strongest condition without stacking", function()
+    local target = S.entity("grassgekko")
+    target.components.freezable = { IsFrozen = function() return true end }
+    target.components.sleeper = { IsAsleep = function() return true end }
+    target.sg = { HasStateTag = function() return true end }
+    H.near(rules.StatusMultiplier(target), 1.5)
+end)
+
+H.test("a successful throw costs sanity once and converts exactly one creature", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local target = S.entity("grassgekko", 4)
+    target.hasTail = false
+    target.components.health:SetPercent(0.2)
+    H.equal(capture:Throw(player, target), true)
+    H.equal(capture:Throw(player, target), false)
+    H.near(player.components.sanity.current, 95)
+    H.equal(ball.components.inventoryitem.canbepickedup, false)
+    ball.Transform:SetPosition(4, 0, 0)
+    S.roll(0, function() capture:Land(false) end)
+    H.equal(target:IsValid(), false)
+    H.near(capture.record.health, 0.2)
+    H.equal(capture.record.tail, false)
+    H.equal(capture.record.owner, player.userid)
+    H.equal(ball._pal_filled:value(), true)
+    H.equal(ball.components.inventoryitem.owner, player)
+    capture:Land(false)
+    H.near(capture.record.health, 0.2)
+end)
+
+H.test("failure leaves the target alive and returns the same empty sphere", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local target = S.entity("grassgekko", 4)
+    capture:Throw(player, target)
+    ball.Transform:SetPosition(4, 0, 0)
+    S.roll(0.99, function() capture:Land(false) end)
+    H.equal(target:IsValid(), true)
+    H.equal(capture.record, nil)
+    H.equal(ball.components.inventoryitem.owner, player)
+    H.near(player.components.sanity.current, 95)
+end)
+
+H.test("invalid, distant, protected and foreign targets cannot consume sanity or the ball", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local unsupported = S.entity("deerclops")
+    local distant = S.entity("grassgekko", 30)
+    local invincible = S.entity("grassgekko")
+    invincible.components.health.invincible = true
+    local dead = S.entity("grassgekko")
+    dead.components.health.currenthealth = 0
+    local pet = S.pet()
+    pet.components.pal_companion.owner = "KU_other"
+    for _, target in ipairs({ unsupported, distant, invincible, dead, pet }) do
+        H.equal(capture:Throw(player, target), false)
+    end
+    H.near(player.components.sanity.current, 100)
+    H.equal(ball.components.inventoryitem.owner, player)
+end)
+
+H.test("a sphere cannot be used remotely from another player's inventory", function()
+    S.reset()
+    local owner, thief = S.player(), S.player("KU_thief")
+    local ball, capture = S.sphere(owner)
+    H.equal(capture:Throw(thief, S.entity("grassgekko")), false)
+    capture:SetRecord(S.data())
+    H.equal(capture:Release(thief), false)
+    H.equal(ball.components.inventoryitem.owner, owner)
+end)
+
+H.test("low sanity and ocean use are rejected before inventory changes", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local target = S.entity("grassgekko")
+    player.components.sanity.current = 4
+    H.equal(capture:Throw(player, target), false)
+    player.components.sanity.current = 100
+    TheWorld.Map.IsOceanAtPoint = function() return true end
+    H.equal(capture:Throw(player, target), false)
+    H.equal(ball.components.inventoryitem.owner, player)
+    H.near(player.components.sanity.current, 100)
+end)
+
+H.test("a fleeing or removed target misses safely, including a full inventory", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local target = S.entity("grassgekko", 4)
+    capture:Throw(player, target)
+    target:Remove()
+    player.components.inventory.full = true
+    capture:Land(false)
+    H.equal(capture.record, nil)
+    H.equal(ball:IsValid(), true)
+    H.equal(ball.components.inventoryitem.owner, nil)
+    H.equal(ball.components.inventoryitem.canbepickedup, true)
+end)
+
+H.test("timeout and owner disconnect leave a recoverable ball", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    local target = S.entity("grassgekko", 4)
+    capture:Throw(player, target)
+    player:Remove()
+    S.runTasks(ball)
+    H.equal(target:IsValid(), true)
+    H.equal(ball.components.inventoryitem.canbepickedup, true)
+    H.equal(capture._flight, nil)
+    H.equal(capture.record, nil)
+end)
+
+H.test("two balls hitting one target cannot create two stored creatures", function()
+    S.reset()
+    local player = S.player()
+    local first, a = S.sphere(player)
+    local second, b = S.sphere(player)
+    local target = S.entity("grassgekko", 4)
+    a:Throw(player, target)
+    b:Throw(player, target)
+    first.Transform:SetPosition(4, 0, 0)
+    second.Transform:SetPosition(4, 0, 0)
+    S.roll(0, function() a:Land(false) b:Land(false) end)
+    H.equal(a.record ~= nil, true)
+    H.equal(b.record, nil)
+end)
+
+H.test("release preserves health and owner; repeated use cannot duplicate", function()
+    S.reset()
+    local player = S.player()
+    AllPlayers = { player }
+    local _, capture = S.sphere(player)
+    capture:SetRecord(S.data(nil, 0.23))
+    local spawned
+    SpawnPrefab = function() spawned = S.pet() return spawned end
+    H.equal(capture:Release(player), true)
+    H.equal(capture.record, nil)
+    H.near(spawned.components.health:GetPercent(), 0.23)
+    H.equal(spawned.components.follower.leader, player)
+    H.equal(capture:Release(player), false)
+    H.equal(require("palcraft/registry").Count(player.userid), 1)
+end)
+
+H.test("spawn failure rolls back a partially created pet and keeps the stored record", function()
+    S.reset()
+    local player = S.player()
+    local _, capture = S.sphere(player)
+    capture:SetRecord(S.data())
+    local partial
+    SpawnPrefab = function()
+        partial = S.pet()
+        partial.components.pal_companion.ApplyRecord = function() error("simulated failure") end
+        return partial
+    end
+    H.equal(capture:Release(player), false)
+    H.near(capture.record.health, 0.35)
+    H.equal(partial:IsValid(), false)
+    H.equal(require("palcraft/registry").Count(player.userid), 0)
+    SpawnPrefab = function() return nil end
+    H.equal(capture:Release(player), false)
+    H.near(capture.record.health, 0.35)
+end)
+
+H.test("limits include offline companions and do not consume the filled sphere", function()
+    S.reset()
+    local player = S.player()
+    local pet = S.pet()
+    pet.components.pal_companion:ApplyRecord(S.data())
+    local _, capture = S.sphere(player)
+    capture:SetRecord(S.data())
+    H.equal(capture:Release(player), false)
+    H.equal(capture.record ~= nil, true)
+    pet:Remove()
+    H.equal(capture:Release(player), true)
+    H.equal(tuning.COMPANION_LIMIT, 1)
+end)
+
+H.test("foreign owners, holes and missing spawn positions preserve stored data", function()
+    S.reset()
+    local player = S.player()
+    local _, capture = S.sphere(player)
+    capture:SetRecord(S.data("KU_other"))
+    H.equal(capture:Release(player), false)
+    capture:SetRecord(S.data())
+    TheWorld.Map.IsPointNearHole = function() return true end
+    H.equal(capture:Release(player), false)
+    TheWorld.Map.IsPointNearHole = function() return false end
+    TheWorld.Map.IsPassableAtPoint = function(_, x, _, z) return x == 0 and z == 0 end
+    H.equal(capture:Release(player), false)
+    H.equal(capture.record ~= nil, true)
+end)
+
+H.test("recall is guaranteed and free, including at zero player sanity", function()
+    S.reset()
+    local player = S.player()
+    player.components.sanity.current = 0
+    AllPlayers = { player }
+    local pet = S.pet()
+    pet.components.pal_companion:ApplyRecord(S.data(nil, 0.12))
+    local ball, capture = S.sphere(player)
+    H.equal(capture:Throw(player, pet), true)
+    ball.Transform:SetPosition(pet.x, 0, pet.z)
+    S.roll(0.999, function() capture:Land(false) end)
+    H.equal(pet:IsValid(), false)
+    H.near(capture.record.health, 0.12)
+    H.near(player.components.sanity.current, 0)
+    H.equal(require("palcraft/registry").Count(player.userid), 0)
+end)
+
+H.test("stored records survive save/load; incompatible records remain blocked and intact", function()
+    S.reset()
+    local player = S.player()
+    local _, capture = S.sphere(player)
+    capture:SetRecord(S.data())
+    local saved = capture:OnSave()
+    local ball, loaded = S.sphere(player)
+    loaded:OnLoad(saved)
+    H.near(loaded.record.health, 0.35)
+    H.equal(ball._pal_filled:value(), true)
+    local bad = S.data()
+    bad.version = 99
+    loaded:OnLoad({ record = bad })
+    H.equal(loaded:Release(player), false)
+    H.equal(loaded:OnSave().record.version, 99)
+end)
+
+H.test("saving in flight restores an empty grounded ball without replaying capture", function()
+    S.reset()
+    local player = S.player()
+    player.Transform:SetPosition(6, 0, 7)
+    local _, capture = S.sphere(player)
+    local target = S.entity("grassgekko", 8, 7)
+    capture:Throw(player, target)
+    local saved = capture:OnSave()
+    local ball, loaded = S.sphere()
+    loaded:OnLoad(saved)
+    S.runTasks(ball)
+    H.equal(loaded.record, nil)
+    H.equal(loaded._flight, nil)
+    H.equal(ball.x, 6)
+    H.equal(ball.z, 7)
+    H.equal(target:IsValid(), true)
+end)
+
+H.test("landing in the sea returns the ball to its safe launch position", function()
+    S.reset()
+    local player = S.player()
+    local ball, capture = S.sphere(player)
+    capture:Throw(player, S.entity("grassgekko", 4))
+    ball.Transform:SetPosition(20, 0, 0)
+    TheWorld.Map.IsOceanAtPoint = function(_, x) return x > 10 end
+    capture:Land(true)
+    H.equal(ball.x, 0)
+    H.equal(ball.components.inventoryitem.owner, player)
+end)
+
+H.test("owner reconnect and ghost recovery restore following without changing ownership", function()
+    S.reset()
+    local old = S.player()
+    AllPlayers = { old }
+    local pet = S.pet()
+    local companion = pet.components.pal_companion
+    companion:ApplyRecord(S.data())
+    H.equal(pet.components.follower.leader, old)
+    old:Remove()
+    AllPlayers = {}
+    companion:RefreshOwner()
+    H.equal(pet.components.follower.leader, nil)
+    local rejoined = S.player()
+    AllPlayers = { rejoined }
+    companion:RefreshOwner()
+    H.equal(pet.components.follower.leader, rejoined)
+    rejoined.tags.playerghost = true
+    companion:RefreshOwner()
+    H.equal(pet.components.follower.leader, nil)
+    rejoined.tags.playerghost = nil
+    companion:RefreshOwner()
+    H.equal(pet.components.follower.leader, rejoined)
+    H.equal(companion.owner, rejoined.userid)
+end)
+
+H.test("combat assists owner events, rejects players, pets, allies and distant targets", function()
+    S.reset()
+    local player = S.player()
+    AllPlayers = { player }
+    local pet = S.pet()
+    pet.components.pal_companion:ApplyRecord(S.data())
+    local hostile = S.entity("hound", 4)
+    hostile.components.combat = {}
+    player:PushEvent("attacked", { attacker = hostile })
+    H.equal(pet.components.combat.target, hostile)
+    local other = S.player("KU_other")
+    H.equal(rules.CanFight(pet, other), false)
+    local ally = S.entity("pigman")
+    ally.components.combat = {}
+    ally.components.follower = { leader = player }
+    H.equal(rules.CanFight(pet, ally), false)
+    ally.components.follower.leader = other
+    H.equal(rules.CanFight(pet, ally), false)
+    hostile.x = 40
+    H.equal(rules.CanFight(pet, hostile), false)
+    pet.components.pal_companion:RefreshOwner()
+    H.equal(pet.components.combat.target, nil)
+    hostile.x = 4
+    player:PushEvent("onattackother", { target = hostile })
+    H.equal(pet.components.combat.target, hostile)
+    player.tags.playerghost = true
+    H.equal(rules.CanFight(pet, hostile), false)
+end)
+
+H.test("world companion save/load preserves ownership without restoring full health", function()
+    S.reset()
+    local pet = S.pet()
+    pet.components.pal_companion:ApplyRecord(S.data(nil, 0.18))
+    local saved = pet.components.pal_companion:OnSave()
+    local loaded = S.pet()
+    loaded.components.health:SetPercent(0.18)
+    loaded.components.pal_companion:OnLoad(saved)
+    S.runTasks(loaded)
+    H.equal(loaded.components.pal_companion.owner, "KU_test")
+    H.near(loaded.components.health:GetPercent(), 0.18)
+    pet:Remove()
+    loaded:Remove()
+    H.equal(require("palcraft/registry").Count("KU_test"), 0)
+end)
+
+require("smoke")
+require("features")
+require("balance")
+require("specialization")
+require("meme_traits")
+H.run()
