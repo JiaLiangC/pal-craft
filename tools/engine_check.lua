@@ -53,7 +53,7 @@ end
 
 for _, name in ipairs({ "pc_dark_terminal", "pc_pal_feeder", "pc_pal_bed", "pc_shadow_spa",
     "pc_flesh_nursery", "pc_pal_furnace", "pc_pal_storage", "pc_pal_workpost",
-    "pc_pal_supply_crate", "pc_pal_vein", "pc_pal_ration", "pc_pal_toolkit", "pc_pal_spiritfeed",
+    "pc_pal_supply_crate", "pc_pal_workshop", "pc_pal_vein", "pc_pal_ration", "pc_pal_toolkit", "pc_pal_spiritfeed",
     "pc_pal_sphere", "pc_ancient_sphere" }) do
     check("prefab and save round trip: " .. name, function()
         local inst = spawn(name)
@@ -102,7 +102,7 @@ check("release and projectile recall preserve identity and supplies", function()
     assert(capture.record.career.id == identity and capture.record.tail == false, "recall changed record")
     assert(math.abs(capture.record.health - 0.37) < 0.00001, "recall changed health")
     assert(player.components.sanity.current == sanity, "recall charged sanity")
-    assert(ration.components.stackable:StackSize() == 19, "release paid incorrect supplies")
+    assert(ration.components.stackable:StackSize() == 20, "normal release charged supplies")
     assert(sphere.components.inventoryitem.owner == player, "recall lost the sphere")
 end)
 
@@ -110,6 +110,8 @@ check("nursery auto slots, catalyst and one offspring", function()
     local nest = spawn("pc_flesh_nursery")
     local nursery, container = nest.components.pal_nursery, nest.components.container
     nursery.owner = owner
+    local player = spawn("wilson")
+    player.userid = owner
     local parents = {}
     for i = 1, 2 do
         parents[i] = spawn("pc_pal_sphere")
@@ -118,7 +120,7 @@ check("nursery auto slots, catalyst and one offspring", function()
         assert(container:GiveItem(parents[i]), "parent rejected without explicit slot")
     end
     assert(container:GiveItem(spawn("royal_jelly")), "jelly rejected without explicit slot")
-    assert(nursery:Begin({ userid = owner }), "incubation rejected")
+    assert(nursery:Begin(player), "incubation rejected")
     assert(not container.canbeopened, "parents not locked")
     nursery:Finish()
     local offspring = assert(container:GetItemInSlot(5), "offspring missing")

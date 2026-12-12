@@ -1,4 +1,5 @@
 local registry = require("palcraft/registry")
+local access = require("palcraft/access")
 
 local PalFeeder = Class(function(self, inst)
     self.inst = inst
@@ -10,10 +11,12 @@ function PalFeeder:FeedNearby()
     for pet in registry.Members() do
         local sanity = pet.components.pal_sanity
         local career = pet.components.pal_career
+        local hungry = sanity ~= nil and (sanity.hunger < 80 or (TheWorld.state.isdusk and sanity.hunger < 95))
         if pet:IsValid() and not pet.components.health:IsDead() and sanity ~= nil
             and (pet.components.pal_upkeep == nil or not pet.components.pal_upkeep.data.deserted)
             and not sanity:IsShadow() and pet:GetDistanceSqToInst(self.inst) <= 8 ^ 2
-            and (sanity.hunger < 80 or sanity.sanity < 20 or (TheWorld.state.isdusk and sanity.hunger < 95)) then
+            and access.CanShare(self.inst, pet)
+            and (hungry or sanity.sanity < 20) then
             local choices = {}
             for _, item in pairs(container.slots) do choices[#choices + 1] = item end
             table.sort(choices, function(a, b)
@@ -32,7 +35,12 @@ function PalFeeder:FeedNearby()
             for _, item in ipairs(choices) do
                 local values = sanity:FoodValues(item)
                 local quality = career ~= nil and career:FoodQuality(item) or 1
-                if values ~= nil and (sanity.stage ~= "broken" or values.sanity >= 15)
+                local calming = values ~= nil and values.sanity or 0
+                if career ~= nil and sanity.stage == "normal" and item.prefab == career.profile.favorite then
+                    calming = calming + 3 + pet.components.pal_genetics:Bonus("favorite_sanity")
+                end
+                if values ~= nil and (hungry or calming > 0)
+                    and (sanity.stage ~= "broken" or values.sanity >= 15)
                     and (quality >= requested or sanity.hunger < 30 or sanity.stage == "broken")
                     and sanity:Feed(item, nil, false) then fed = true break end
             end

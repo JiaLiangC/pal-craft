@@ -55,8 +55,14 @@ function M.Roll()
     return result
 end
 
-function M.Breed(first, second)
+function M.Breed(first, second, advanced)
     local result, seen = {}, {}
+    first, second = M.Clean(first) or {}, M.Clean(second) or {}
+    local guaranteed = first[1] or second[1]
+    if guaranteed ~= nil then result[1], seen[guaranteed] = guaranteed, true end
+    if advanced and second[1] ~= nil and not seen[second[1]] then
+        result[#result + 1], seen[second[1]] = second[1], true
+    end
     local inherit_gold = math.random() < 0.3
     for _, list in ipairs({ first, second }) do
         for _, id in ipairs(list or {}) do
@@ -69,7 +75,6 @@ function M.Breed(first, second)
             end
         end
     end
-    if #result == 0 then result = M.Roll() end
     return result
 end
 

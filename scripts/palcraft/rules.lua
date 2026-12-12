@@ -66,6 +66,7 @@ function M.CanFight(inst, target)
     end
     if sanity ~= nil and not sanity:CanAct() then return false end
     local worker = inst.components.pal_worker
+    if worker ~= nil and worker.standby then return false end
     local base = worker ~= nil and worker.base or nil
     local stationed = base ~= nil and base:IsValid()
     local guard = worker ~= nil and worker:Level("guard") > 0
@@ -83,6 +84,9 @@ function M.CanFight(inst, target)
         return false
     end
     local follower = target.components.follower
+    if stationed and not guard and (companion._retaliation ~= target or GetTime() > (companion._retaliation_until or 0)) then
+        return false
+    end
     if follower ~= nil and follower.leader ~= nil then
         local owner = follower.leader
         if owner == leader or owner:HasTag("player") then

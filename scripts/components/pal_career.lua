@@ -40,6 +40,7 @@ function PalCareer:StatusText()
 end
 function PalCareer:Apply(saved)
     if saved ~= nil then self.profile = assert(catalog.Clean(saved), "invalid Pal-Craft career") end
+    if self.inst.pal_species.id == "frostfirehound" then self.profile.adjust_left = 0 end
     if (self.inst.pal_species.skills[self.profile.preferred] or 0) <= 0 then self.profile.preferred = self.inst.pal_species.primary end
     if not ecology.IsFavorite(self.inst.pal_species.id, self.profile.favorite) then self.profile.favorite = self.inst.pal_species.ecology.foods[1] end
     registry.IndexCareer(self.inst, self.profile.id)

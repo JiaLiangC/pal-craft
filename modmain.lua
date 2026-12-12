@@ -21,8 +21,8 @@ AddRecipe2("pc_pal_sphere", {
 }, { "MAGIC", "TOOLS" })
 
 AddRecipe2("pc_ancient_sphere", {
-    Ingredient("thulecite", 2), Ingredient("nightmarefuel", 4), Ingredient("rope", 2),
-}, G.TECH.ANCIENT_FOUR, { nounlock = true, atlas = "images/inventoryimages.xml", image = "thulecite.tex" }, { "MAGIC" })
+    Ingredient("goldnugget", 4), Ingredient("nightmarefuel", 2), Ingredient("silk", 2), Ingredient("rope", 2),
+}, G.TECH.SCIENCE_TWO, { atlas = "images/inventoryimages.xml", image = "thulecite.tex" }, { "MAGIC" })
 
 AddRecipe2("pc_pal_ration", { Ingredient("berries", 3), Ingredient("seeds", 3) }, G.TECH.SCIENCE_ONE,
     { numtogive = 4, atlas = "images/inventoryimages.xml", image = "seeds.tex" }, { "FOOD" })
@@ -32,15 +32,16 @@ AddRecipe2("pc_pal_spiritfeed", { Ingredient("nightmarefuel", 1), Ingredient("pe
     { numtogive = 2, atlas = "images/inventoryimages.xml", image = "nightmarefuel.tex" }, { "MAGIC" })
 
 local buildings = {
-    { "pc_dark_terminal", G.TECH.SCIENCE_TWO, { { "boards", 4 }, { "cutstone", 4 }, { "nightmarefuel", 4 } } },
+    { "pc_dark_terminal", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "cutstone", 2 }, { "nightmarefuel", 1 } } },
     { "pc_pal_feeder", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "rope", 2 } } },
     { "pc_pal_bed", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "cutgrass", 10 } } },
     { "pc_shadow_spa", G.TECH.MAGIC_THREE, { { "cutstone", 6 }, { "nightmarefuel", 10 }, { "purplegem", 1 } } },
-    { "pc_flesh_nursery", G.TECH.ANCIENT_FOUR, { { "thulecite", 4 }, { "livinglog", 6 }, { "royal_jelly", 1 } } },
+    { "pc_flesh_nursery", G.TECH.SCIENCE_TWO, { { "boards", 4 }, { "cutstone", 4 }, { "honey", 6 } } },
     { "pc_pal_furnace", G.TECH.SCIENCE_TWO, { { "cutstone", 6 }, { "goldnugget", 4 }, { "charcoal", 6 } } },
     { "pc_pal_storage", G.TECH.SCIENCE_ONE, { { "boards", 3 } } },
     { "pc_pal_workpost", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "papyrus", 1 } } },
     { "pc_pal_supply_crate", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "rope", 1 } } },
+    { "pc_pal_workshop", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "cutstone", 2 }, { "rope", 1 } } },
     { "pc_pal_vein", G.TECH.ANCIENT_FOUR, { { "goldnugget", 12 }, { "moonrocknugget", 6 }, { "rocks", 20 } } },
 }
 for _, entry in ipairs(buildings) do
@@ -120,8 +121,9 @@ local command = AddAction("PAL_COMMAND", "切换跟随 / 驻守", function(act)
         or target.components.pal_companion.owner ~= act.doer.userid
         or target.components.pal_sanity:IsShadow() then return false end
     local worker = target.components.pal_worker
-    worker:SetFollowOnly(not worker.followonly)
-    return true
+    local ok, reason = worker:SetFollowOnly(not worker.followonly)
+    if ok == false then G.require("palcraft/strings").Say(act.doer, reason) end
+    return ok ~= false
 end)
 command.rmb, command.distance, command.priority = true, 3, 5
 command.strfn = function(act)
@@ -143,7 +145,7 @@ AddComponentAction("SCENE", "pal_nursery", function(inst, _, actions, right)
 end)
 
 AddComponentAction("INVENTORY", "pal_capture", function(inst, doer, actions, right)
-    if right and inst._pal_filled:value() and not inst._pal_inflight:value()
+    if right ~= false and inst._pal_filled:value() and not inst._pal_inflight:value()
         and not doer:HasTag("playerghost") then
         actions[#actions + 1] = release
     end
@@ -161,6 +163,11 @@ end
 AddPrefabPostInit("world", function(inst)
     if inst.ismastersim and inst.components.pal_society == nil then inst:AddComponent("pal_society") end
 end)
+for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", "cookpot" }) do
+    AddPrefabPostInit(name, function(inst)
+        if G.TheWorld.ismastersim and inst.components.pal_storage_owner == nil then inst:AddComponent("pal_storage_owner") end
+    end)
+end
 for name, role in pairs({ cookpot = "kindle", icebox = "cool", saltbox = "cool" }) do
     local station_role = role
     AddPrefabPostInit(name, function(inst)
@@ -179,7 +186,7 @@ local function sendPanel(player, snapshot, open)
 end
 AddClientModRPCHandler(namespace, "PAL_PANEL", function(payload, open)
     if type(payload) ~= "string" or #payload > 60000 then return end
-    local ok, snapshot = pcall(json.decode, payload)
+    local ok, snapshot = G.pcall(json.decode, payload)
     if not ok or type(snapshot) ~= "table" or G.TheFrontEnd == nil then return end
     local screen = G.TheFrontEnd:GetActiveScreen()
     if snapshot.closed then

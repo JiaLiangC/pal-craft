@@ -6,10 +6,17 @@ local PalSanity = Class(function(self, inst)
     self.inst = inst
     self.hunger, self.sanity = 100, 100
     self.mode, self.stage = 2, "normal"
+    self.overwork, self.shadow_risk = 0, false
     self._task = inst:DoPeriodicTask(2, function() self:Tick(2) end)
 end)
 
 function PalSanity:IsShadow() return self.stage == "shadow" end
+function PalSanity:Crisis()
+    if self.stage ~= "normal" then return self.stage end
+    if self.hunger <= 0 or self.sanity <= 0 then return "critical" end
+    if self.hunger < 30 or self.sanity < 20 then return "warning" end
+    return "normal"
+end
 function PalSanity:CanAct()
     return self.stage == "normal" and self.hunger > 0
         and (self.inst.components.pal_upkeep == nil or not self.inst.components.pal_upkeep:IsOnStrike())
@@ -25,6 +32,7 @@ end
 function PalSanity:Breakdown()
     if self.stage ~= "normal" then return end
     self.stage = "broken"
+    self.shadow_risk = self.overwork >= tuning.OVERWORK_SHADOW_DAYS
     self.deadline = GetTime() + tuning.BREAKDOWN_TIME
     self.inst.components.pal_worker:CancelJob()
     self.inst.components.combat:SetTarget(nil)
@@ -41,6 +49,7 @@ function PalSanity:Calm(amount)
     self.sanity = math.min(100, self.sanity + amount)
     if self.stage == "broken" and self.sanity >= 20 then
         self.stage, self.deadline = "normal", nil
+        self.shadow_risk = self.overwork >= tuning.OVERWORK_SHADOW_DAYS
         self.effect = nil
         if self.inst.components.pal_career ~= nil then self.inst.components.pal_career:OnRescued() end
     end
@@ -97,6 +106,7 @@ function PalSanity:Feed(item, doer, manual)
     self.sanity = math.max(0, math.min(100, self.sanity + sanity))
     self.inst.components.health:DoDelta(health, nil, "pal_food")
     if career ~= nil then career:OnMeal(prefab, quality) end
+    if career ~= nil then career:AddMetric("food_consumed", 1) end
     if sanity >= 15 and self.stage == "broken" then
         self:Calm(20)
     elseif self.sanity <= 0 then
@@ -106,14 +116,43 @@ function PalSanity:Feed(item, doer, manual)
     return true
 end
 
+function PalSanity:UpdateOverwork(dt, working, mode)
+    local worker, career = self.inst.components.pal_worker, self.inst.components.pal_career
+    local rate
+    if working then
+        rate = mode == 3 and 1 or -(mode == 1 and tuning.OVERWORK_RELAXED_RECOVERY or tuning.OVERWORK_STANDARD_RECOVERY)
+    else
+        local resting = career ~= nil and (career.status == "resting" or career.status == "breaktime")
+            or (self.inst.sg ~= nil and self.inst.sg.currentstate.name == "pal_resting")
+        rate = -(worker.recovering and resting and tuning.OVERWORK_ACTIVE_RECOVERY or tuning.OVERWORK_IDLE_RECOVERY)
+        local station = worker.rest_target
+        if station ~= nil and station:IsValid() and station.components.pal_rest ~= nil
+            and self.inst:GetDistanceSqToInst(station) <= 5 ^ 2
+            and require("palcraft/access").CanShare(station, self.inst) then
+            if station.components.pal_rest.spa then rate = rate * 3
+            elseif career ~= nil and career:GetHome() == station and station.components.pal_workplace ~= nil then
+                rate = rate * station.components.pal_workplace.quality
+            end
+        end
+    end
+    local previous = self.shadow_risk
+    self.overwork = math.max(0, math.min(1000, self.overwork + rate * calendar.ToDays(dt)))
+    self.shadow_risk = self.overwork >= tuning.OVERWORK_SHADOW_DAYS
+    if self.shadow_risk and not previous and career ~= nil then
+        career:Emote("*长期高压已经吃不消了，需要停下休养*", true)
+    end
+end
+
 function PalSanity:Tick(dt)
     if self.inst.components.health:IsDead() then return end
     if self:IsShadow() then return end
     local worker = self.inst.components.pal_worker
     local genetics = self.inst.components.pal_genetics
-    local mode = tuning.MODES[self.mode] or tuning.MODES[2]
+    local effective_mode = worker:EffectiveMode()
+    local mode = tuning.MODES[effective_mode] or tuning.MODES[2]
     local working = worker.working == true
     local fighting = self.inst.components.combat.target ~= nil
+    self:UpdateOverwork(dt, working, effective_mode)
     local food_rate = require("palcraft/balance").Species(self.inst.pal_species.id).food
     local drain = tuning.HUNGER_PER_DAY * (working and mode.hunger or (fighting and 1.2 or 0.5)) * food_rate
         * genetics:Multiplier("hunger") * calendar.ToDays(dt)
@@ -147,19 +186,23 @@ function PalSanity:Tick(dt)
     if self.stage == "normal" then
         self.sanity = math.max(0, math.min(100, self.sanity + change * calendar.ToDays(dt)))
         if self.sanity <= 0 then self:Breakdown() end
-    elseif self.deadline ~= nil and GetTime() >= self.deadline then
-        self:BecomeShadow()
+    else
+        if self.hunger > 0 then self:Calm(tuning.BREAKDOWN_RECOVERY_PER_DAY * calendar.ToDays(dt)) end
+        if self.stage == "broken" and self.shadow_risk and self.deadline ~= nil and GetTime() >= self.deadline then self:BecomeShadow() end
     end
     self:Sync()
 end
 
 function PalSanity:OnSave()
     return { hunger = self.hunger, sanity = self.sanity, mode = self.mode, stage = self.stage,
+        overwork = self.overwork, shadow_risk = self.shadow_risk,
         breakdown = self.deadline ~= nil and math.max(0, self.deadline - GetTime()) or nil,
         strike = self.strike_until ~= nil and math.max(0, self.strike_until - GetTime()) or nil }
 end
 
 function PalSanity:Apply(data)
+    self.overwork = math.max(0, math.min(1000, tonumber(data.overwork) or 0))
+    self.shadow_risk = data.shadow_risk == true
     self.hunger = math.max(0, math.min(100, tonumber(data.hunger) or 100))
     self.sanity = math.max(0, math.min(100, tonumber(data.sanity) or 100))
     self.mode = tuning.MODES[data.mode] ~= nil and data.mode or 2

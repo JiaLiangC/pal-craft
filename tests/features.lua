@@ -57,7 +57,7 @@ end)
 
 local function workplace_world()
     S.reset()
-    for _, name in ipairs({ "pal_worker", "pal_career", "pal_workplace", "pal_base_terminal" }) do
+    for _, name in ipairs({ "pal_worker", "pal_career", "pal_workplace", "pal_base_terminal", "pal_autosupply", "pal_upkeep" }) do
         package.loaded["components/" .. name] = nil
     end
     local function netvar()
@@ -75,8 +75,11 @@ local function workplace_world()
         local inst = S.pet()
         inst.pal_species = require("palcraft/species").Get(kind or "penguin")
         inst._pal_followonly = netvar()
+        inst._pal_hunger, inst._pal_sanity, inst._pal_state = netvar(), netvar(), netvar()
         inst.components.pal_companion.owner = "KU_test"
-        inst.components.locomotor = { Stop = function() end, GoToPoint = function() end }
+        require("palcraft/registry").IndexOwner(inst, "KU_test")
+        inst.components.locomotor = { Stop = function() end, GoToPoint = function() end, SetExternalSpeedMultiplier = function() end }
+        inst.components.combat.SetDefaultDamage = function() end
         inst.components.pal_genetics = require("components/pal_genetics")(inst)
         inst.components.pal_worker = require("components/pal_worker")(inst)
         inst.components.pal_sanity = require("components/pal_sanity")(inst)
@@ -211,4 +214,187 @@ H.test("fixed specialists can still unload cargo before returning to their post"
     H.equal(storage.received, cargo)
     H.equal(worker.job, nil)
     H.equal(pet.components.pal_career.profile.totals.transported, 1)
+end)
+
+H.test("low sanity alone cannot waste hunger-only rations on a satiated pet", function()
+    local _, newpet = workplace_world()
+    local pet, feeder = newpet("rabbit"), S.entity("pc_pal_feeder")
+    feeder.components.pal_supply = { owner = "KU_test" }
+    local ration = S.entity("pc_pal_ration")
+    ration.tags.pal_feed = true
+    ration.components.edible = { foodtype = "GOODIES", GetHunger = function() return 12.5 end,
+        GetSanity = function() return 0 end, GetHealth = function() return 0 end }
+    ration.components.stackable = { count = 4,
+        StackSize = function(self) return self.count end,
+        Get = function(self, amount) self.count = self.count - amount return S.entity("pc_pal_ration") end }
+    feeder.components.container = { slots = { ration } }
+    package.loaded["components/pal_feeder"] = nil
+    local component = require("components/pal_feeder")(feeder)
+    pet.components.pal_sanity.hunger, pet.components.pal_sanity.sanity = 100, 10
+    for _ = 1, 3 do component:FeedNearby() end
+    H.equal(ration.components.stackable.count, 4)
+    H.near(pet.components.pal_sanity.sanity, 10)
+    pet.components.pal_sanity.hunger = 50
+    component:FeedNearby()
+    H.equal(ration.components.stackable.count, 3)
+    H.near(pet.components.pal_sanity.hunger, 62.5)
+    ration.prefab, ration.components.edible.foodtype = "berries", "VEGGIE"
+    pet.components.pal_career.profile.favorite = "berries"
+    pet.components.pal_sanity.hunger = 100
+    component:FeedNearby()
+    H.equal(ration.components.stackable.count, 2)
+    H.near(pet.components.pal_sanity.sanity, 13)
+end)
+
+H.test("base levels migrate legacy capacity and preserve explicit membership", function()
+    local newbase = workplace_world()
+    local inst = newbase()
+    local base = inst.components.pal_base_terminal
+    H.equal(base.level, 1)
+    H.equal(base:WorkerLimit(), 3)
+    H.equal(base:SupportCapacity(), 4)
+    H.equal(base:SetMember("KU_friend", true), true)
+    H.equal(base:IsMember("KU_friend"), true)
+    local saved = base:OnSave()
+    base:OnLoad(saved)
+    H.equal(base.level, 1)
+    H.equal(base:IsMember("KU_friend"), true)
+    saved.level = nil
+    base:OnLoad(saved)
+    H.equal(base.level, 3)
+    H.equal(base:WorkerLimit(), 8)
+    H.equal(base:SupportCapacity(), 12)
+end)
+
+H.test("ration depletion cannot lower base capacity or disqualify a stationed worker", function()
+    local newbase, newpet = workplace_world()
+    local inst = newbase()
+    local pet = newpet("rabbit")
+    pet.components.pal_worker.base = inst
+    inst.components.pal_base_terminal.workers[pet] = true
+    local budget = require("palcraft/economy").Budget("KU_test", inst)
+    H.equal(budget.food, 0)
+    H.equal(budget.capacity, 4)
+    H.equal(budget.allowed[pet], true)
+    H.equal(budget.used, 1)
+    H.equal(budget.daily_consumption > 0, true)
+end)
+
+H.test("following and stationing reject full capacity without losing the previous assignment", function()
+    local newbase, newpet = workplace_world()
+    local inst = newbase()
+    local first, second = newpet("rabbit"), newpet("rabbit")
+    first.components.pal_worker.base = inst
+    inst.components.pal_base_terminal.workers[first] = true
+    H.equal(second.components.pal_worker:SetFollowOnly(true), true)
+    local ok, reason = first.components.pal_worker:SetFollowOnly(true)
+    H.equal(ok, false)
+    H.equal(reason, "FOLLOWER_LIMIT")
+    H.equal(first.components.pal_worker.base, inst)
+    H.equal(second.components.pal_worker:SetFollowOnly(false, inst), true)
+    H.equal(first.components.pal_worker:SetFollowOnly(true), true)
+    H.equal(first.components.pal_worker.base, nil)
+    H.equal(inst.components.pal_base_terminal.workers[first], nil)
+end)
+
+H.test("membership revocation stops guest work without creating an extra follower", function()
+    local newbase, newpet = workplace_world()
+    local inst = newbase()
+    local guest = newpet("rabbit")
+    guest.components.pal_companion.owner = "KU_friend"
+    guest.components.pal_worker.base = inst
+    inst.components.pal_base_terminal.workers[guest] = true
+    inst.components.pal_base_terminal:SetMember("KU_friend", true)
+    inst.components.pal_base_terminal:SetMember("KU_friend", false)
+    H.equal(guest.components.pal_worker.base, nil)
+    H.equal(guest.components.pal_worker.standby, true)
+    H.equal(guest.components.pal_worker.followonly, false)
+end)
+
+H.test("ordinary hunger collapse recovers while only explicit overwork risks shadow", function()
+    local _, newpet = workplace_world()
+    local pet = newpet("rabbit")
+    local needs = pet.components.pal_sanity
+    needs.sanity = 0
+    SpawnPrefab = function() return nil end
+    needs:Breakdown()
+    needs.deadline = -1
+    needs:Tick(require("palcraft/calendar").ToSeconds(0.5))
+    H.equal(needs:IsShadow(), false)
+    H.equal(needs.sanity > 0, true)
+    needs:Tick(require("palcraft/calendar").ToSeconds(2))
+    H.equal(needs.stage, "normal")
+    H.equal(needs.shadow_risk, false)
+    needs.sanity, needs.overwork = 0, require("palcraft/tuning").OVERWORK_SHADOW_DAYS
+    needs:Breakdown()
+    H.equal(needs.shadow_risk, true)
+    local saved = needs:OnSave()
+    H.equal(saved.shadow_risk, true)
+    H.equal(saved.overwork, require("palcraft/tuning").OVERWORK_SHADOW_DAYS)
+end)
+
+H.test("ordinary half-day breaks do not erase pressure from repeated 996 shifts", function()
+    local newbase, newpet = workplace_world()
+    local base, pet = newbase(), newpet("rabbit")
+    base.components.pal_base_terminal.level = 2
+    local worker, needs = pet.components.pal_worker, pet.components.pal_sanity
+    worker.base, needs.mode = base, 3
+    for _ = 1, 3 do
+        needs.hunger, needs.sanity = 100, 100
+        worker.working = true
+        needs:Tick(require("palcraft/calendar").ToSeconds(0.5))
+        worker.working = false
+        needs:Tick(require("palcraft/calendar").ToSeconds(0.5))
+    end
+    H.equal(needs.overwork >= require("palcraft/tuning").OVERWORK_SHADOW_DAYS, true)
+    H.equal(needs.shadow_risk, true)
+    H.equal(needs.stage, "normal")
+    local before = needs.overwork
+    worker.working, needs.mode = true, 2
+    needs:Tick(require("palcraft/calendar").ToSeconds(0.5))
+    H.equal(needs.overwork < before, true)
+    H.equal(needs.overwork > 0, true)
+end)
+
+H.test("active convalescence persists at full needs and an improved home lowers pressure faster", function()
+    local newbase, newpet = workplace_world()
+    local base, pet = newbase(), newpet("rabbit")
+    base.components.pal_base_terminal.level = 2
+    local worker, needs, career = pet.components.pal_worker, pet.components.pal_sanity, pet.components.pal_career
+    worker.base, worker.recovering = base, true
+    needs.overwork, needs.hunger, needs.sanity = 2, 100, 100
+    H.equal(worker:NeedsRecovery(), true)
+    career:SetStatus("resting")
+    needs:Tick(require("palcraft/calendar").ToSeconds(0.25))
+    local outdoor = 2 - needs.overwork
+    local home = S.entity("pc_pal_bed")
+    home.components.pal_rest = { owner = "KU_test", spa = false }
+    home.components.pal_workplace = require("components/pal_workplace")(home)
+    home.components.pal_workplace.role, home.components.pal_workplace.base, home.components.pal_workplace.quality = "home", base.components.pal_base_terminal.id, 2
+    H.equal(home.components.pal_workplace:Assign(pet, false), true)
+    worker.rest_target, needs.overwork = home, 2
+    needs:Tick(require("palcraft/calendar").ToSeconds(0.25))
+    H.equal(2 - needs.overwork > outdoor, true)
+    H.equal(needs.overwork > 0, true)
+end)
+
+H.test("calming a breakdown and storing its record retain accumulated overwork risk", function()
+    local _, newpet = workplace_world()
+    local pet = newpet("rabbit")
+    local needs = pet.components.pal_sanity
+    needs.overwork, needs.sanity = 1.4, 0
+    SpawnPrefab = function() return nil end
+    needs:Breakdown()
+    needs:Calm(20)
+    H.equal(needs.stage, "normal")
+    H.near(needs.overwork, 1.4)
+    H.equal(needs.shadow_risk, true)
+    local stored = pet.components.pal_companion:GetRecord()
+    H.near(stored.overwork, 1.4)
+    H.equal(stored.shadow_risk, true)
+    pet:Remove()
+    local restored = newpet("rabbit")
+    restored.components.pal_companion:ApplyRecord(stored)
+    H.near(restored.components.pal_sanity.overwork, 1.4)
+    H.equal(restored.components.pal_sanity.shadow_risk, true)
 end)

@@ -3,6 +3,7 @@ local items = require("palcraft/items")
 local registry = require("palcraft/registry")
 local rules = require("palcraft/rules")
 local ecology = require("palcraft/ecology")
+local access = require("palcraft/access")
 
 local PalWorker = Class(function(self, inst)
     self.inst = inst
@@ -11,6 +12,13 @@ local PalWorker = Class(function(self, inst)
 end)
 
 function PalWorker:Level(kind) return self.inst.pal_species.skills[kind] or 0 end
+function PalWorker:EffectiveMode()
+    local kind = self.job ~= nil and self.job.kind or nil
+    local mode = self.inst.components.pal_sanity.mode
+    if kind == "cool" or kind == "kindle" then return 2 end
+    if mode == 3 and self.base ~= nil and self.base:IsValid() and self.base.components.pal_base_terminal.level == 1 then return 2 end
+    return mode
+end
 function PalWorker:CanWork()
     local sanity = self.inst.components.pal_sanity
     if self.inst.components.health:IsDead() or not sanity:CanAct() or self.recovering then return false end
@@ -73,11 +81,41 @@ function PalWorker:FindBase()
     if self.followonly then self.base = nil end
 end
 
-function PalWorker:SetFollowOnly(value)
+function PalWorker:SetFollowOnly(value, requested_base)
+    local owner = self.inst.components.pal_companion.owner
+    local base
+    if value then
+        local count = 0
+        for other in registry.Owned(owner) do
+            local worker = other.components.pal_worker
+            if other ~= self.inst and other:IsValid() and not other.components.health:IsDead()
+                and not other.components.pal_sanity:IsShadow() and worker ~= nil and not worker.standby
+                and (worker.followonly or worker.base == nil)
+                and (other.components.pal_upkeep == nil or not other.components.pal_upkeep.data.deserted) then count = count + 1 end
+        end
+        if count >= tuning.FOLLOWER_LIMIT then return false, "FOLLOWER_LIMIT" end
+    else
+        base = requested_base or access.BaseFor(self.inst, owner)
+        if base ~= nil and (not base:IsValid() or not access.CanUse(base, owner)
+            or base:GetDistanceSqToInst(self.inst) > base.components.pal_base_terminal.radius ^ 2) then return false, "NO_BASE" end
+        if base == nil then return false, "NO_BASE" end
+        local terminal = base.components.pal_base_terminal
+        local budget = require("palcraft/economy").Budget(owner, base)
+        if self.base ~= base then
+            if budget.workers >= terminal:WorkerLimit() then return false, "BASE_FULL" end
+            if budget.used + require("palcraft/balance").Species(self.inst.pal_species.id).points > terminal:SupportCapacity() then
+                return false, "SUPPORT_CAP"
+            end
+        end
+    end
     self:CancelJob()
+    if self.base ~= nil and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
     self.followonly = value
+    self.standby = nil
     self.inst._pal_followonly:set(value)
-    if value then self.base = nil end
+    self.base = base
+    if base ~= nil then base.components.pal_base_terminal.workers[self.inst] = true end
+    return true
 end
 
 function PalWorker:NeedsRecovery()
@@ -87,7 +125,7 @@ function PalWorker:NeedsRecovery()
     local low = sanity.hunger < 30 or sanity.stage == "broken" or (sanity.mode ~= 3 and sanity.sanity < 20)
     if low then self.recovering = true end
     if self.recovering and sanity.hunger >= 70 and sanity.sanity >= 50
-        and sanity.stage == "normal" then self.recovering = nil end
+        and sanity.stage == "normal" and sanity.overwork <= 0 then self.recovering = nil end
     local routine = career ~= nil and self.base ~= nil and not career:DutyAvailable()
     local legacy_night = career == nil and TheWorld.state.isnight and not self.inst.components.pal_genetics:Has("perpetual")
     local strike = self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep:IsOnStrike()
@@ -206,7 +244,8 @@ function PalWorker:DesertStep()
 end
 
 function PalWorker:UpdateAura()
-    local active = self.inst.components.pal_sanity:CanAct() and not self.inst.components.health:IsDead()
+    local active = self.inst.components.pal_sanity:CanAct() and not self.inst.components.health:IsDead() and not self.standby
+    if self.followonly or self.base == nil then active = active and self.inst.components.pal_sanity.hunger >= 30 end
     local upkeep = self.inst.components.pal_upkeep
     local supply = upkeep ~= nil and upkeep:Efficiency() or 1
     local efficiency = math.min(1, ecology.WorkMultiplier(self.inst)) * supply
@@ -312,7 +351,8 @@ function PalWorker:Complete()
     elseif kind == "apiary" then
         local owner = self.inst.components.pal_companion.owner
         if target.components.harvestable ~= nil and target.components.harvestable:CanBeHarvested() then
-            if not require("palcraft/economy").Spend(owner, { charcoal = 1 }) then self:CancelJob("raw_materials") return end
+            if not require("palcraft/economy").Spend(owner, { charcoal = 1 }, self.inst) then self:CancelJob("raw_materials") return end
+            if career ~= nil then career:AddMetric("materials_consumed", 1) end
             local produced = target.components.harvestable.produce
             target.components.harvestable:Harvest(nil)
             if career ~= nil then career:AddMetric("production", produced) end
@@ -354,6 +394,7 @@ function PalWorker:Step(dt)
     end
     if self.inst.sg ~= nil and self.inst.sg:HasStateTag("busy") and not self.inst.sg:HasStateTag("palworking") then
         self.working = false
+        if career ~= nil then career:AddMetric("wait", dt) end
         return true
     end
     local seed_source = job.kind == "plant" and job.seed == nil and job.source or nil
@@ -379,6 +420,7 @@ function PalWorker:Step(dt)
     self.inst.components.locomotor:Stop()
     if career ~= nil and career.profile.adjust_left > 0 then
         self.working = false
+        career:AddMetric("wait", dt)
         career:SetStatus("adjusting", require("palcraft/calendar").FormatSeconds(career.profile.adjust_left))
         return true
     end
@@ -399,13 +441,15 @@ function PalWorker:Step(dt)
         self.lastdistance, self.lastmove = nil, GetTime()
         return true
     end
-    local mode = tuning.MODES[self.inst.components.pal_sanity.mode]
+    local mode = tuning.MODES[self:EffectiveMode()]
     local level = self:Level(job.kind == "deliver" and "haul" or job.kind)
-    local speed = mode.speed * self.inst.components.pal_genetics:Multiplier("work")
+    local speed = self.inst.components.pal_genetics:Multiplier("work")
         * (1 + math.max(0, level - 1) * 0.25)
     if career ~= nil then career:Work(job.kind, dt) speed = speed * career:Efficiency(job.kind) end
     local habitat = ecology.WorkMultiplier(self.inst)
     speed = math.min(tuning.WORK_SPEED_CAP, ecology.WorkCap(level), speed * math.max(1, habitat))
+    local cap = mode.speed > 1 and tuning.OVERCLOCK_CAP_MULTIPLIER or 1
+    speed = math.min(tuning.WORK_SPEED_CAP * cap, ecology.WorkCap(level) * cap, speed * mode.speed)
     local upkeep = self.inst.components.pal_upkeep
     local condition = math.min(1, habitat) * (upkeep ~= nil and upkeep:Efficiency() or 1)
     local unpenalized = speed
@@ -436,7 +480,8 @@ function PalWorker:Step(dt)
         return false
     else
         self.progress = self.progress + dt * speed
-        if self.progress >= 2 then self:Complete() return false end
+        local required = career ~= nil and 2 / career:SkillMultiplier(job.kind) or 2
+        if self.progress >= required then self:Complete() return false end
     end
     return true
 end
@@ -482,8 +527,11 @@ function PalWorker:ShadowStep(dt)
 end
 
 function PalWorker:OnRemoveFromEntity() self:CancelJob() end
-function PalWorker:OnSave() return { followonly = self.followonly == true } end
+function PalWorker:OnSave() return { followonly = self.followonly == true, standby = self.standby == true } end
 function PalWorker:OnLoad(data)
-    if data ~= nil then self:SetFollowOnly(data.followonly == true) end
+    if data ~= nil then
+        self.followonly, self.standby = data.followonly == true, data.standby == true
+        self.inst._pal_followonly:set(self.followonly)
+    end
 end
 return PalWorker

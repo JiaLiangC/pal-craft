@@ -167,6 +167,21 @@ function S.pet()
         CanTarget = function(_, target) return not target.untargetable end,
         SetTarget = function(self, target) self.target = target end,
     }
+    pet._pal_followonly = { set = function(self, value) self.current = value end,
+        value = function(self) return self.current == true end }
+    pet.components.pal_worker = {
+        followonly = true,
+        Level = function(_, kind) return pet.pal_species.skills[kind] or 0 end,
+        EffectiveMode = function() return pet.components.pal_sanity ~= nil and pet.components.pal_sanity.mode or 2 end,
+        SetFollowOnly = function(self, value, base)
+            self.followonly, self.base = value, value and nil or base
+            self.standby = nil
+            pet._pal_followonly:set(value)
+            return true
+        end,
+        FindBase = function() end, FindThreat = function() end, UpdateAura = function() end,
+        CancelJob = function() end, ExitRoutine = function() end,
+    }
     pet.components.pal_companion = require("components/pal_companion")(pet)
     return pet
 end
@@ -178,7 +193,9 @@ end
 
 function S.reset()
     require("palcraft/tuning").COMPANION_LIMIT = 1
+    require("palcraft/tuning").FOLLOWER_LIMIT = 1
     package.loaded["palcraft/registry"] = nil
+    package.loaded["palcraft/access"] = nil
     package.loaded["palcraft/economy"] = nil
     package.loaded["components/pal_capture"] = nil
     package.loaded["components/pal_companion"] = nil

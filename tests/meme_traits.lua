@@ -44,7 +44,7 @@ end)
 
 H.test("combat trait stacking is capped and supply still reduces the result", function()
     local inst = employee({ "offshift_hero", "rather_fight", "contrast_specialist" })
-    inst.components.pal_sanity = { CanAct = function() return true end, IsShadow = function() return false end }
+    inst.components.pal_sanity = { hunger = 100, CanAct = function() return true end, IsShadow = function() return false end }
     inst.components.pal_upkeep = { Efficiency = function() return 0.8 end }
     inst.components.combat = { SetDefaultDamage = function(self, amount) self.damage = amount end }
     inst.components.pal_worker = require("components/pal_worker")(inst)

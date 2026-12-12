@@ -1,9 +1,11 @@
 local registry = require("palcraft/registry")
 local calendar = require("palcraft/calendar")
+local access = require("palcraft/access")
 
 local PalRest = Class(function(self, inst)
     self.inst = inst
     self.spa = false
+    inst:ListenForEvent("onbuilt", function(_, data) self.owner = data ~= nil and data.builder ~= nil and data.builder.userid or nil end)
     self.task = inst:DoPeriodicTask(2, function() self:Tick() end)
 end)
 
@@ -13,7 +15,8 @@ function PalRest:Tick()
             and not pet.components.health:IsDead() and pet:GetDistanceSqToInst(self.inst) <= 5 ^ 2 then
             local sanity = pet.components.pal_sanity
             local worker = pet.components.pal_worker
-            if (worker.rest_target == self.inst or (worker.rest_target == nil and self.spa and sanity.stage == "broken"))
+            if access.CanShare(self.inst, pet)
+                and (worker.rest_target == self.inst or (worker.rest_target == nil and self.spa and sanity.stage == "broken"))
                 and (pet._pal_rest_tick == nil or GetTime() - pet._pal_rest_tick >= 1.9) then
                 pet._pal_rest_tick = GetTime()
                 local workplace = self.inst.components.pal_workplace
@@ -27,6 +30,9 @@ function PalRest:Tick()
         end
     end
 end
+
+function PalRest:OnSave() return { owner = self.owner } end
+function PalRest:OnLoad(saved) if type(saved) == "table" then self.owner = saved.owner end end
 
 function PalRest:OnRemoveFromEntity()
     if self.task ~= nil then self.task:Cancel() end

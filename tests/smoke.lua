@@ -40,7 +40,7 @@ local function installPrefabEnvironment(master)
         "SetKeepTargetFunction", "SetHurtSound", "KeepLeaderOnAttacked",
         "SetHorizontalSpeed", "SetGravity", "SetLaunchOffset", "SetOnHit",
         "ChangeImageName", "SetLeader", "SetThermics", "WidgetSetup", "SetWorkAction",
-        "SetWorkLeft", "SetOnFinishCallback", "SetPerishTime", "StartPerishing" }
+        "SetWorkLeft", "SetOnFinishCallback", "SetPerishTime", "StartPerishing", "SetHeatRadiusCutoff" }
     CreateEntity = function()
         local inst = S.entity("smoke")
         inst.entity = setmetatable({ SetPristine = function() inst.pristine = true end },
@@ -150,9 +150,25 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     AddStategraphActionHandler = function(graph, handler)
         handlers[#handlers + 1] = { graph = graph, handler = handler }
     end
-    dofile("modmain.lua")
+    local modenv = setmetatable({}, { __index = function(_, key)
+        if key == "pcall" or key == "xpcall" then return nil end
+        return _G[key]
+    end })
+    local entry = assert(loadfile("modmain.lua"))
+    setfenv(entry, modenv)
+    entry()
     H.equal(type(clientrpcs.PAL_PANEL), "function")
     H.equal(type(serverrpcs.PAL_MANAGE), "function")
+    local previous_frontend, json = TheFrontEnd, require("json")
+    local previous_decode = json.decode
+    local updated = false
+    local panel = { name = "PalCraftManagement", snapshot = { id = "base-qa" },
+        UpdateSnapshot = function() updated = true end }
+    TheFrontEnd = { GetActiveScreen = function() return panel end }
+    json.decode = function() return { id = "base-qa", pals = {}, stations = {} } end
+    clientrpcs.PAL_PANEL("{}", false)
+    H.equal(updated, true)
+    json.decode, TheFrontEnd = previous_decode, previous_frontend
     H.equal(#handlers, 12)
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
@@ -168,6 +184,9 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     collectors.INVENTORY.pal_capture(sphere, player, available, false)
     H.equal(#available, 0)
     collectors.INVENTORY.pal_capture(sphere, player, available, true)
+    H.equal(available[1], actions.PAL_RELEASE)
+    available = {}
+    collectors.INVENTORY.pal_capture(sphere, player, available)
     H.equal(available[1], actions.PAL_RELEASE)
     sphere._pal_inflight:set(true)
     available = {}
@@ -194,7 +213,7 @@ H.test("burning a nursery or storage drops its contents before removing the buil
             end
         end
     end
-    H.equal(count, 5)
+    H.equal(count, 6)
 end)
 
 H.test("nursery transfers select matching empty input slots and keep the output slot reserved", function()
@@ -445,5 +464,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.3.3")
+    H.equal(version, "0.4.0")
 end)

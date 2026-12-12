@@ -24,7 +24,8 @@ function PalFurnace:Work(dt, worker)
     local recipe = self:Recipe()
     if recipe == nil then self.progress, self.recipe = 0, nil return false end
     if self.recipe ~= recipe.id then self.progress, self.recipe = 0, recipe.id end
-    self.progress = self.progress + dt
+    local proficiency = worker ~= nil and worker.components.pal_career ~= nil and worker.components.pal_career:SkillMultiplier("smelt") or 1
+    self.progress = self.progress + dt * proficiency
     local duration = calendar.ToSeconds(recipe.days)
     self.inst._pal_progress:set(math.min(100, math.floor(self.progress / duration * 100)))
     if self.progress >= duration then

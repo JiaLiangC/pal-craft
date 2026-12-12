@@ -11,6 +11,8 @@ local PalCompanion = Class(function(self, inst)
         self:Assist(data ~= nil and (data.attacker or data.target) or nil)
     end
     self._attacked = function(_, data)
+        self._retaliation = data ~= nil and data.attacker or nil
+        self._retaliation_until = GetTime() + 10
         self:Assist(data ~= nil and data.attacker or nil)
     end
     self._removed = function()
@@ -43,23 +45,31 @@ function PalCompanion:Bind(player)
     end
     local follower = self.inst.components.follower
     local leader = follower.leader
-    if leader ~= player then
+    local worker = self.inst.components.pal_worker
+    local followplayer = player
+    if worker ~= nil and worker.standby then followplayer = nil end
+    if leader ~= followplayer then
         if leader ~= nil and leader:IsValid() and leader.components.leader ~= nil then
             leader.components.leader:RemoveFollower(self.inst)
         else
             follower:SetLeader(nil)
         end
-        if player ~= nil and player.components.leader ~= nil then
-            player.components.leader:AddFollower(self.inst)
+        if followplayer ~= nil and followplayer.components.leader ~= nil then
+            followplayer.components.leader:AddFollower(self.inst)
         end
     end
 end
 
 function PalCompanion:RefreshOwner()
-    if self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep.data.deserted then self:Bind(nil) return end
+    if self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep.data.deserted then
+        self:Bind(nil)
+        self:UpdateAdventureAbilities()
+        return
+    end
     if self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity:IsShadow() then
         if self.inst.components.pal_worker ~= nil then self.inst.components.pal_worker:UpdateAura() end
         self:Bind(nil)
+        self:UpdateAdventureAbilities()
         return
     end
     local player
@@ -80,6 +90,55 @@ function PalCompanion:RefreshOwner()
     local combat = self.inst.components.combat
     if combat.target ~= nil and not rules.CanFight(self.inst, combat.target) then
         combat:SetTarget(nil)
+    end
+    self:UpdateAdventureAbilities()
+end
+
+function PalCompanion:UpdateAdventureAbilities()
+    local ability = self.inst.pal_species ~= nil and self.inst.pal_species.ability or nil
+    if ability == nil then return end
+    local worker = self.inst.components.pal_worker
+    local following = worker ~= nil and not worker.standby
+        and (worker.followonly or worker.base == nil or not worker.base:IsValid())
+    local player = self:GetOwnerPlayer()
+    local needs = self.inst.components.pal_sanity
+    local active = following and rules.AlivePlayer(player) and not self.inst.components.health:IsDead()
+        and needs ~= nil and needs:CanAct() and needs.hunger >= 30 and not needs:IsShadow()
+        and (self.inst.components.pal_upkeep == nil or not self.inst.components.pal_upkeep.data.deserted)
+    local heater = self.inst.components.heater
+    if heater ~= nil and ability.thermal ~= nil and (following or ability.thermal == "cold" or player == nil
+        or (worker ~= nil and worker.standby)) then
+        heater.heat = nil
+        if following then worker.aura_active = false end
+        if active and self.inst:GetDistanceSqToInst(player) <= 4 ^ 2 then
+            local ambient = TheWorld.state.temperature or 20
+            local temperature = player.components.temperature ~= nil and player.components.temperature:GetCurrent() or ambient
+            local mode = ability.thermal
+            if mode == "adaptive" then mode = temperature > 50 and "cold" or (temperature < 20 and "warm" or nil) end
+            local upkeep = self.inst.components.pal_upkeep
+            local efficiency = upkeep ~= nil and upkeep:Efficiency() or 1
+            if mode ~= nil and efficiency > 0 then
+                heater:SetThermics(mode == "warm", mode == "cold")
+                heater.heat = mode == "warm" and ambient + math.max(0, 45 - ambient) * efficiency
+                    or ambient - math.max(0, ambient - 15) * efficiency
+                worker.aura_active = true
+            end
+        end
+    end
+    if active and ability.guard and self.inst:GetDistanceSqToInst(player) <= tuning.COMBAT_LEASH ^ 2 then
+        local x, y, z = player.Transform:GetWorldPosition()
+        local threats = TheSim:FindEntities(x, y, z, 12, { "_combat" }, { "INLIMBO", "player", "pal_companion" })
+        for _, target in ipairs(threats) do
+            if (target:HasTag("hostile") or (target.components.combat ~= nil and target.components.combat.target == player))
+                and rules.CanFight(self.inst, target) then
+                self:Assist(target)
+                if (self.next_warning or 0) <= GetTime() then
+                    self.next_warning = GetTime() + 20
+                    if player.components.talker ~= nil then player.components.talker:Say("伙伴发现了附近的危险！") end
+                end
+                break
+            end
+        end
     end
 end
 
@@ -124,6 +183,8 @@ function PalCompanion:GetRecord()
             and math.max(0, self.inst.components.pal_sanity.deadline - GetTime()) or nil,
         strike = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.strike_until ~= nil
             and math.max(0, self.inst.components.pal_sanity.strike_until - GetTime()) or nil,
+        overwork = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.overwork or 0,
+        shadow_risk = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.shadow_risk or false,
         career = self.inst.components.pal_career ~= nil and self.inst.components.pal_career:GetData() or nil,
         upkeep = self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep:OnSave() or nil,
     })
@@ -143,6 +204,7 @@ function PalCompanion:OnLoad(data)
             self.inst.AnimState:Hide("tail")
         end
         self.inst:DoTaskInTime(0, function()
+            registry.ReconcileFollowers(self.owner)
             self:RefreshOwner()
         end)
     end

@@ -7,9 +7,9 @@ mkdir -p "$root/dist" "$staging/pal-craft"
 cp "$root/modinfo.lua" "$root/modmain.lua" "$root/README.md" "$staging/pal-craft/"
 cp -R "$root/scripts" "$root/docs" "$staging/pal-craft/"
 cd "$staging"
-archive="$root/dist/pal-craft-0.3.3-untested.zip"
+archive="$root/dist/pal-craft-0.4.0-preview.zip"
 if test -e "$archive"; then
     rm "$archive"
 fi
 zip -qr "$archive" pal-craft -x '*/.DS_Store'
-printf 'Untested source package: %s\n' "$archive"
+printf 'Development preview source package: %s\n' "$archive"

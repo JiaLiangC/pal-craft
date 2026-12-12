@@ -12,6 +12,8 @@ local definitions = {
     pc_pal_storage = { container = true, tint = { 0.8, 0.8, 0.65, 1 } },
     pc_pal_workpost = { workplace = "plant", configurable = true, tint = { 0.35, 0.75, 0.65, 1 }, scale = 0.7 },
     pc_pal_supply_crate = { supply = true, container = true, tint = { 0.7, 0.6, 0.3, 1 } },
+    pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true,
+        tint = { 0.5, 0.75, 0.55, 1 } },
 }
 
 local function make(name, definition)
@@ -41,12 +43,17 @@ local function make(name, definition)
         inst.components.inspectable.descriptionfn = function(item)
             if item.components.pal_base_terminal ~= nil then
                 local base = item.components.pal_base_terminal
-                return "工作制度：" .. require("palcraft/tuning").MODES[base.mode].name
-                    .. "。右键打开管理面板，安排岗位、住所和待遇。"
+                return "基地等级 " .. base.level .. " · 岗位 " .. base:WorkerLimit()
+                    .. " · 工作制度：" .. require("palcraft/tuning").MODES[base.mode].name
+                    .. "。右键查看生产、补给与成员授权。"
             elseif item.components.pal_nursery ~= nil then
                 local nursery = item.components.pal_nursery
                 if nursery.endtime ~= nil then return "孵化剩余 " .. require("palcraft/calendar").FormatSeconds(math.max(0, nursery.endtime - GetTime())) .. "。" end
-                return "前两格放同科伙伴球，第三格放蜂王浆；鸟类第四格需高脚鸟蛋，龙蝇类需龙蝇蛋。右键开始。"
+                return "前两格放本人的同科伙伴球，第三格放三份蜂蜜；蜂王浆用于高级遗传。鸟类第四格需高脚鸟蛋，龙蝇类需龙蝇蛋。"
+            elseif item.components.pal_autosupply ~= nil then
+                local status = item.components.pal_autosupply:GetStatus()
+                return "按目标库存自动制作饲料与已解锁耗材，并喂养附近伙伴。\n状态："
+                    .. (require("palcraft/strings").SupplyStatus[status.status] or "等待原料") .. "。在监工台补给页调整目标。"
             elseif item.components.pal_furnace ~= nil then
                 return "放入木炭和石料、月亮玻璃或铥矿碎片，由冶炼伙伴加工。进度 " .. item._pal_progress:value() .. "% 。"
             elseif item.components.pal_workplace ~= nil then
@@ -61,6 +68,7 @@ local function make(name, definition)
         end
         if definition.container then
             inst:AddComponent("container")
+            inst:AddComponent("pal_storage_owner")
             inst.components.container:WidgetSetup(name)
             inst.components.container.onopenfn = function(item) item.AnimState:PlayAnimation("open") end
             inst.components.container.onclosefn = function(item) item.AnimState:PlayAnimation("closed") end
@@ -80,6 +88,7 @@ local function make(name, definition)
             inst.components.pal_workplace.configurable = definition.configurable == true
         end
         if definition.supply then inst:AddComponent("pal_supply") end
+        if definition.feeder then inst:AddComponent("pal_feeder") end
         inst:AddComponent("lootdropper")
         inst:AddComponent("workable")
         inst.components.workable:SetWorkAction(ACTIONS.HAMMER)

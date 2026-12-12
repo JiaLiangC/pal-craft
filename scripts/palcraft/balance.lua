@@ -4,7 +4,7 @@ local M = {
     WARNING_TIME = 2,
     STRIKE_TIME = 5,
     DESERT_TIME = 10,
-    STABLE_TIME = 2,
+    STABLE_TIME = 0,
     RETURN_WINDOW = 2,
     LOW_HUNGER = 30,
     RECOVER_HUNGER = 50,
@@ -33,18 +33,18 @@ function M.Species(id) return definitions[id] or { points = 2, food = 1 } end
 function M.State(low, deserted)
     return deserted and 3 or (low >= M.STRIKE_TIME and 2 or (low >= M.WARNING_TIME and 1 or 0))
 end
-function M.Exposure(saved, dt, bad, healthy)
+function M.Exposure(saved, dt, bad, healthy, resting)
     if bad then saved.low = math.min(M.DESERT_TIME, saved.low + dt) saved.stable = 0
     elseif healthy then
-        saved.stable = math.min(M.STABLE_TIME, saved.stable + dt)
-        if saved.stable >= M.STABLE_TIME then saved.low = math.max(0, saved.low - dt * 2) end
+        saved.stable = 0
+        saved.low = math.max(0, saved.low - dt * (resting and 4 or 2))
     else saved.stable = 0 end
 end
 function M.Clean(saved)
     if saved == nil then return { version = 2, work = 0, low = 0, stable = 0, deserted = false, away = 0 } end
     if type(saved) ~= "table" or (saved.version ~= 1 and saved.version ~= 2) then return nil end
     local result = { version = 2, deserted = saved.deserted == true }
-    for key, maximum in pairs({ work = 1000, low = M.DESERT_TIME, stable = M.STABLE_TIME, away = M.RETURN_WINDOW }) do
+    for key, maximum in pairs({ work = 1000, low = M.DESERT_TIME, stable = 2, away = M.RETURN_WINDOW }) do
         local value = saved[key] or 0
         if type(value) == "number" and saved.version == 1 then value = calendar.ToDays(value) end
         if type(value) ~= "number" or value ~= value or value < 0 or value > maximum then return nil end

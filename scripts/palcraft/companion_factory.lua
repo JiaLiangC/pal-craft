@@ -7,6 +7,7 @@ local M = {}
 function M.Make(data)
     local assets = {}
     for _, name in ipairs(data.assets) do assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip") end
+    if data.ability ~= nil and data.ability.cargo then assets[#assets + 1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
@@ -35,6 +36,8 @@ function M.Make(data)
         inst:AddTag("pal_companion")
         inst:AddTag("companion")
         inst:AddTag("follower")
+        if data.ability ~= nil and data.ability.cargo then inst:AddTag("_container") end
+        if data.ability ~= nil and data.ability.thermal ~= nil then inst:AddTag("HASHEATER") end
         inst.pal_species = data
         inst._pal_owner = net_string(inst.GUID, data.prefab .. ".owner", "pal_dirty")
         inst._pal_followonly = net_bool(inst.GUID, data.prefab .. ".followonly", "pal_dirty")
@@ -84,6 +87,16 @@ function M.Make(data)
         end)
         inst:AddComponent("lootdropper")
         inst:AddComponent("inventory")
+        if data.ability ~= nil and data.ability.cargo then
+            inst:AddComponent("container")
+            local container = inst.components.container
+            container:WidgetSetup("treasurechest")
+            local open = container.Open
+            container.Open = function(component, doer)
+                if rules.AlivePlayer(doer) and require("palcraft/access").CanShare(inst, doer) then return open(component, doer) end
+                return false
+            end
+        end
         inst:AddComponent("locomotor")
         inst.components.locomotor.walkspeed = data.speed or 2
         inst.components.locomotor.runspeed = data.speed or 6
@@ -104,10 +117,12 @@ function M.Make(data)
         inst:AddComponent("talker")
         inst.components.talker.font = BODYTEXTFONT
         inst.components.talker.fontsize = 18
-        if inst.Light ~= nil then
+        if inst.Light ~= nil or (data.ability ~= nil and data.ability.thermal ~= nil) then
             inst:AddComponent("heater")
-            inst.components.heater:SetThermics(true, false)
-            inst.components.heater.heat = 0
+            local cold = data.ability ~= nil and data.ability.thermal == "cold"
+            inst.components.heater:SetThermics(not cold, cold)
+            inst.components.heater:SetHeatRadiusCutoff(4)
+            inst.components.heater.heat = nil
         end
         MakeSmallBurnableCharacter(inst)
         MakeSmallFreezableCharacter(inst)
@@ -121,6 +136,7 @@ function M.Make(data)
             inst.components.pal_worker:CancelJob()
             inst.components.pal_companion:Bind(nil)
             inst.components.inventory:DropEverything()
+            if inst.components.container ~= nil then inst.components.container:DropEverything() end
             inst:DoTaskInTime(3, inst.Remove)
         end)
         return inst

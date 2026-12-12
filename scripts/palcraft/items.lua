@@ -30,7 +30,7 @@ end
 function M.FirstCargo(inst)
     local inventory = inst.components.inventory
     if inventory ~= nil then
-        for _, item in pairs(inventory.itemslots) do return item end
+        for _, item in pairs(inventory.itemslots) do if item:IsValid() then return item end end
     end
 end
 function M.InventoryCount(inst)
@@ -46,7 +46,7 @@ end
 function M.Count(container, prefab)
     local count = 0
     for _, item in pairs(container.slots) do
-        if item.prefab == prefab then
+        if item:IsValid() and item.prefab == prefab then
             count = count + (item.components.stackable ~= nil and item.components.stackable:StackSize() or 1)
         end
     end

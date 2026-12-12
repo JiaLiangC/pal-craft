@@ -2,6 +2,7 @@ local tuning = require("palcraft/tuning")
 local registry = require("palcraft/registry")
 local items = require("palcraft/items")
 local careers = require("palcraft/career_data")
+local access = require("palcraft/access")
 
 local EXCLUDE = { "INLIMBO", "FX", "DECOR", "NOCLICK", "player", "pal_companion" }
 local INTEREST = { "soil", "farm_plant", "pickable", "harvestable", "beebox", "tendable_farmplant", "_inventoryitem", "_container", "CHOP_workable", "MINE_workable", "smolder", "stewer", "pal_station" }
@@ -9,6 +10,7 @@ local FINITE_ORES = { rock1 = true, rock2 = true, rock_flintless = true, rock_ic
 local PalBaseTerminal = Class(function(self, inst)
     self.inst = inst
     self.owner, self.mode = nil, 2
+    self.level, self.members = 1, {}
     self.id, self.rations, self.rest_policy = careers.ID("base"), 1, 2
     self.radius = tuning.BASE_RADIUS
     self.candidates, self.reservations, self.workers = {}, {}, {}
@@ -22,9 +24,55 @@ local PalBaseTerminal = Class(function(self, inst)
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
 end)
 
+function PalBaseTerminal:WorkerLimit() return tuning.BASE_LEVELS[self.level].workers end
+function PalBaseTerminal:SupportCapacity() return tuning.BASE_LEVELS[self.level].support end
+function PalBaseTerminal:IsMember(userid) return self.owner == userid or self.members[userid] == true end
+function PalBaseTerminal:SetMember(userid, enabled)
+    if type(userid) ~= "string" or #userid == 0 or #userid > 128 or userid == self.owner then return false end
+    if enabled and not self.members[userid] then
+        local count = 0
+        for _ in pairs(self.members) do count = count + 1 end
+        if count >= 8 then return false end
+    end
+    self.members[userid] = enabled == true and true or nil
+    if not enabled then
+        for pet in pairs(self.workers) do
+            if pet:IsValid() and pet.components.pal_companion.owner == userid then
+                local worker = pet.components.pal_worker
+                worker:CancelJob("standby")
+                worker:ExitRoutine()
+                worker.base, worker.followonly, worker.standby = nil, false, true
+                pet._pal_followonly:set(false)
+                pet.components.locomotor:Stop()
+                local career = pet.components.pal_career
+                for station in registry.Stations() do
+                    local workplace = station.components.pal_workplace
+                    if station:IsValid() and workplace.base == self.id then
+                        workplace:Unassign(career.profile.id)
+                        if career.profile.station == workplace.id then career.profile.station = nil end
+                        if career.profile.home == workplace.id then career.profile.home = nil end
+                    end
+                end
+                self.workers[pet] = nil
+            end
+        end
+    end
+    return true
+end
+function PalBaseTerminal:Upgrade(doer)
+    if doer == nil or doer.userid ~= self.owner then return false, "NO_PERMISSION" end
+    if doer:GetDistanceSqToInst(self.inst) > tuning.SUPPLY_RANGE ^ 2 then return false, "TOO_FAR" end
+    local nextlevel = tuning.BASE_LEVELS[self.level + 1]
+    if nextlevel == nil then return false, "MAX_LEVEL" end
+    local sources = require("palcraft/economy").Sources(self.owner, self.inst)
+    if not require("palcraft/economy").SpendSources(sources, nextlevel.upgrade) then return false, "MISSING_MATERIALS" end
+    self.level = self.level + 1
+    return true
+end
+
 function PalBaseTerminal:CycleMode(doer)
     if doer.userid ~= self.owner then return false end
-    self.mode = self.mode % #tuning.MODES + 1
+    self.mode = self.mode % (self.level >= 2 and #tuning.MODES or 2) + 1
     self.inst._pal_mode:set(self.mode)
     if doer.components.talker ~= nil then doer.components.talker:Say(tuning.MODES[self.mode].name) end
     for pet in pairs(self.workers) do
@@ -53,14 +101,18 @@ function PalBaseTerminal:IsStorage(inst)
     return inst:IsValid() and inst.components.container ~= nil and not inst:HasTag("pal_reserved")
         and not inst:HasTag("fridge") and inst.components.stewer == nil
         and not inst:HasTag("backpack") and inst.components.inventoryitem == nil
+        and (access.Owner(inst) ~= nil and access.CanShare(self.inst, inst)
+            or (access.Owner(inst) == nil and access.BaseFor(inst, self.owner) == self.inst))
 end
 
 function PalBaseTerminal:StorageFor(item)
-    local empty
-    local supply_items = { pc_pal_ration = true, pc_pal_toolkit = true, pc_pal_spiritfeed = true,
-        gears = true, nightmarefuel = true, livinglog = true, silk = true, charcoal = true }
+    local selected, bestscore
     for _, target in ipairs(self.candidates) do
-        local supply = target:IsValid() and target.prefab == "pc_pal_supply_crate" and supply_items[item.prefab] == true
+        local supply = target:IsValid() and target.components.pal_supply ~= nil
+            and access.CanShare(self.inst, target) and access.BaseFor(target, self.owner) == self.inst
+            and (target.prefab == "pc_pal_supply_crate"
+                or (target.components.pal_feeder ~= nil and target.components.pal_autosupply == nil)
+                or (target.components.pal_autosupply ~= nil and target.components.pal_autosupply:Accepts(item.prefab)))
         if self:IsStorage(target) or supply then
             local container = target.components.container
             local matches, has_items = false, false
@@ -77,18 +129,40 @@ function PalBaseTerminal:StorageFor(item)
                 end
             end
             if canstore then
-                if supply then return target end
-                if matches then return target end
-                if not has_items then empty = empty or target end
+                local score = matches and 40 or (not has_items and 20 or nil)
+                if supply then
+                    if target.components.pal_autosupply ~= nil then score = 400
+                    elseif target.components.pal_feeder ~= nil then
+                        local stocked, consumers = nil, 0
+                        for pet in pairs(self.workers) do
+                            local needs = pet.components.pal_sanity
+                            if pet:IsValid() and needs ~= nil and needs:FoodValues(item) ~= nil then
+                                local suitable = 0
+                                for _, stored in pairs(container.slots) do
+                                    if needs:FoodValues(stored) ~= nil then
+                                        suitable = suitable + (stored.components.stackable ~= nil and stored.components.stackable:StackSize() or 1)
+                                    end
+                                end
+                                stocked, consumers = math.min(stocked or suitable, suitable), consumers + 1
+                            end
+                        end
+                        local useful = consumers > 0 or next(self.workers) == nil
+                        score = useful and (stocked or 0) < math.min(32, self:WorkerLimit() * 4) and 500 or 5
+                    else score = items.Count(container, item.prefab) < 12 and 180 or 10 end
+                end
+                if score ~= nil then
+                    score = score - math.sqrt(self.inst:GetDistanceSqToInst(target)) * 0.01
+                    if bestscore == nil or score > bestscore then selected, bestscore = target, score end
+                end
             end
         end
     end
-    return empty
+    return selected
 end
 
 function PalBaseTerminal:SeedSource()
     for _, target in ipairs(self.candidates) do
-        if self:IsStorage(target) then
+        if self:IsSeedStorage(target) then
             for _, item in pairs(target.components.container.slots) do
                 if item.components.farmplantable ~= nil then return target end
             end
@@ -96,8 +170,14 @@ function PalBaseTerminal:SeedSource()
     end
 end
 
+function PalBaseTerminal:IsSeedStorage(source)
+    return self:IsStorage(source) or (source:IsValid() and source.components.pal_supply ~= nil
+        and source.components.container ~= nil and access.CanShare(self.inst, source)
+        and access.BaseFor(source, self.owner) == self.inst)
+end
+
 function PalBaseTerminal:TakeSeed(source)
-    if source == nil or not self:IsStorage(source) then return nil end
+    if source == nil or not self:IsSeedStorage(source) then return nil end
     for _, item in pairs(source.components.container.slots) do
         if item.components.farmplantable ~= nil then return items.TakeOne(item) end
     end
@@ -232,14 +312,17 @@ function PalBaseTerminal:Dispatch()
     end
     for pet in registry.Members() do
         local worker = pet.components.pal_worker
-        if count >= tuning.BASE_MAX_WORKERS then break end
+        if count >= self:WorkerLimit() then break end
         if pet:IsValid() and worker ~= nil and worker.base == nil and not worker.followonly
             and (pet.components.pal_upkeep == nil or not pet.components.pal_upkeep.data.deserted)
-            and pet.components.pal_companion.owner == self.owner and not pet.components.pal_sanity:IsShadow()
+            and not worker.standby and access.CanUse(self.inst, pet.components.pal_companion.owner) and not pet.components.pal_sanity:IsShadow()
             and pet:GetDistanceSqToInst(self.inst) <= self.radius ^ 2 then
-            worker.base = self.inst
-            self.workers[pet] = true
-            count = count + 1
+            local budget = require("palcraft/economy").Budget(self.owner, self.inst)
+            if budget.used + require("palcraft/balance").Species(pet.pal_species.id).points <= self:SupportCapacity() then
+                worker.base = self.inst
+                self.workers[pet] = true
+                count = count + 1
+            end
         end
     end
     for target, list in pairs(self.reservations) do
@@ -273,15 +356,27 @@ function PalBaseTerminal:Dispatch()
 end
 
 function PalBaseTerminal:OnSave()
-    return { owner = self.owner, mode = self.mode, id = self.id, rations = self.rations, rest_policy = self.rest_policy }
+    return { owner = self.owner, mode = self.mode, id = self.id, rations = self.rations, rest_policy = self.rest_policy,
+        level = self.level, members = self.members }
 end
 function PalBaseTerminal:OnLoad(data)
     if data ~= nil then
         self.owner = data.owner
+        self.level = data.level == 1 and 1 or (data.level == 2 and 2 or 3)
+        self.members = {}
+        if type(data.members) == "table" then
+            local count = 0
+            for userid, enabled in pairs(data.members) do
+                if enabled == true and type(userid) == "string" and #userid > 0 and #userid <= 128 and count < 8 then
+                    self.members[userid], count = true, count + 1
+                end
+            end
+        end
         if careers.ValidID(data.id) then self.id = data.id end
         self.rations = data.rations == 3 and 3 or (data.rations == 2 and 2 or 1)
         self.rest_policy = data.rest_policy == 3 and 3 or (data.rest_policy == 1 and 1 or 2)
         self.mode = tuning.MODES[data.mode] ~= nil and data.mode or 2
+        if self.level == 1 and self.mode == 3 then self.mode = 2 end
         self.inst._pal_mode:set(self.mode)
     end
 end
@@ -292,6 +387,7 @@ function PalBaseTerminal:OnRemoveFromEntity()
         if pet:IsValid() and pet.components.pal_worker.base == self.inst then
             pet.components.pal_worker:CancelJob()
             pet.components.pal_worker.base = nil
+            pet.components.pal_worker.standby = true
         end
     end
     self.workers = {}

@@ -27,6 +27,9 @@ function M.Validate(data)
     if breakdown ~= nil and (not finite(breakdown) or breakdown < 0 or breakdown > tuning.BREAKDOWN_TIME) then return nil end
     local strike = data.strike
     if strike ~= nil and (not finite(strike) or strike < 0 or strike > calendar.ToSeconds(0.125)) then return nil end
+    local overwork = data.overwork or 0
+    if not finite(overwork) or overwork < 0 or overwork > 1000
+        or (data.shadow_risk ~= nil and type(data.shadow_risk) ~= "boolean") then return nil end
     local career = data.career ~= nil and careers.Clean(data.career) or nil
     if data.career ~= nil and career == nil then return nil end
     local upkeep = balance.Clean(data.upkeep)
@@ -42,6 +45,8 @@ function M.Validate(data)
         sanity = sanity,
         breakdown = breakdown,
         strike = strike,
+        overwork = overwork,
+        shadow_risk = data.shadow_risk == true,
         career = career,
         upkeep = upkeep,
     }

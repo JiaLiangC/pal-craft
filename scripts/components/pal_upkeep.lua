@@ -84,17 +84,26 @@ function PalUpkeep:Tick(dt)
     if companion.owner == nil then return end
     local career, sanity, worker = self.inst.components.pal_career, self.inst.components.pal_sanity, self.inst.components.pal_worker
     local kind = balance.Species(self.inst.pal_species.id)
-    local budget = economy.Budget(companion.owner)
-    if worker.working or worker.aura_active or self.inst.components.combat.target ~= nil then
-        local mode = tuning.MODES[sanity.mode]
+    local budget = economy.Budget(companion.owner, self.inst)
+    local maintenance_enabled = worker.base == nil or not worker.base:IsValid() or worker.base.components.pal_base_terminal.level >= 2
+    if maintenance_enabled and (worker.working or worker.aura_active or self.inst.components.combat.target ~= nil) then
+        local mode = tuning.MODES[worker:EffectiveMode()]
         self.data.work = math.min(1000, self.data.work + days * (worker.working and mode.speed or 1)
             * self.inst.components.pal_genetics:Multiplier("wear"))
     end
-    local due = kind.maintenance ~= nil and self.data.work >= kind.interval
-    if due and economy.Spend(companion.owner, kind.maintenance) then self.data.work = self.data.work - kind.interval due = false end
-    local bad = budget.allowed[self.inst] ~= true or due or sanity.hunger < balance.LOW_HUNGER or sanity.sanity < 15
+    local proficiency = career ~= nil and career:SkillMultiplier(self.inst.pal_species.primary) or 1
+    local interval = kind.interval ~= nil and kind.interval * proficiency or nil
+    local due = maintenance_enabled and kind.maintenance ~= nil and self.data.work >= interval
+    if due and economy.Spend(companion.owner, kind.maintenance, self.inst) then
+        self.data.work = self.data.work - interval
+        due = self.data.work >= interval
+        local consumed = 0
+        for _, count in pairs(kind.maintenance) do consumed = consumed + count end
+        if career ~= nil then career:AddMetric("materials_consumed", consumed) end
+    end
+    local bad = (not worker.standby and budget.allowed[self.inst] ~= true) or due or sanity.hunger < balance.LOW_HUNGER or sanity.sanity < 15
     local healthy = not bad and sanity.hunger >= balance.RECOVER_HUNGER and sanity.sanity >= 25
-    balance.Exposure(self.data, days, bad, healthy)
+    balance.Exposure(self.data, days, bad, healthy, worker.rest_target ~= nil or worker.recovering)
     local previous = self.state
     self:Sync()
     if self.state >= 2 then
@@ -104,7 +113,7 @@ function PalUpkeep:Tick(dt)
     if previous < 1 and self.state >= 1 then career:Emote("*口粮和维护物资不够了……*", true) end
     if previous < 2 and self.state >= 2 then career:Log("strike") career:Emote("*先把补给问题解决再说*", true) end
     if previous >= 2 and self.state < 2 then career:Log("restored") end
-    if self.data.low >= balance.DESERT_TIME then self:Desert() end
+    if self.data.low >= balance.DESERT_TIME and (sanity.shadow_risk or sanity.overwork >= tuning.OVERWORK_SHADOW_DAYS) then self:Desert() end
 end
 function PalUpkeep:OnSave() return self.incompatible or balance.Clean(self.data) end
 function PalUpkeep:OnLoad(saved)

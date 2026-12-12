@@ -1,7 +1,7 @@
 name = "Pal-Craft: Eternal Realms"
-description = "23 种伙伴、14 类工种和 56 项词条，涵盖打工、摸鱼、干饭、社交等网梗。各有专精、短板和食性，按游戏天经营后勤。开发预览版；本地检查及专服冒烟已通过，联机与长期平衡待验收。"
+description = "捕捉伙伴、经营基地，再带着补给探索。分阶段基地、自动补给、独特随行能力、可预期育种与成员共管。0.4 开发预览版，完整经营平衡与联机验收仍在进行。"
 author = "Pal-Craft Project"
-version = "0.3.3"
+version = "0.4.0"
 api_version = 10
 dst_compatible = true
 dont_starve_compatible = false

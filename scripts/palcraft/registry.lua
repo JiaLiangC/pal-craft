@@ -51,17 +51,7 @@ function M.Base(id)
     end
 end
 function M.NearestBase(inst, userid)
-    local best, distance
-    for base in pairs(bases) do
-        local component = base.components.pal_base_terminal
-        if base:IsValid() and component.owner == userid then
-            local value = base:GetDistanceSqToInst(inst)
-            if value <= component.radius ^ 2 and (distance == nil or value < distance) then
-                best, distance = base, value
-            end
-        end
-    end
-    return best
+    return require("palcraft/access").BaseFor(inst, userid)
 end
 
 function M.Remove(inst)
@@ -74,12 +64,71 @@ function M.Count(userid)
     local count = 0
     for inst in pairs(members) do
         if inst:IsValid() and inst.components.pal_companion.owner == userid
-            and not inst.components.health:IsDead()
-            and (inst.components.pal_sanity == nil or not inst.components.pal_sanity:IsShadow()) then
+            and not inst.components.health:IsDead() then
             count = count + 1
         end
     end
     return count
+end
+
+local function available(inst)
+    return inst:IsValid() and not inst.components.health:IsDead()
+        and (inst.components.pal_sanity == nil or not inst.components.pal_sanity:IsShadow())
+        and (inst.components.pal_upkeep == nil or not inst.components.pal_upkeep.data.deserted)
+end
+
+function M.CountFollowing(userid, exclude)
+    local count = 0
+    for inst in M.Owned(userid) do
+        local worker = inst.components.pal_worker
+        if inst ~= exclude and available(inst) and worker ~= nil and not worker.standby
+            and (worker.followonly or worker.base == nil or not worker.base:IsValid()) then count = count + 1 end
+    end
+    return count
+end
+
+function M.CountStationed(userid, base, exclude)
+    local count = 0
+    local context = base ~= nil and (base.inst or base) or nil
+    for inst in pairs(members) do
+        local worker = inst.components.pal_worker
+        if inst ~= exclude and available(inst) and (userid == nil or inst.components.pal_companion.owner == userid)
+            and worker ~= nil and not worker.standby and not worker.followonly
+            and worker.base ~= nil and worker.base:IsValid() and (context == nil or worker.base == context) then count = count + 1 end
+    end
+    return count
+end
+
+function M.ReconcileFollowers(userid)
+    local following = {}
+    for inst in M.Owned(userid) do
+        local worker = inst.components.pal_worker
+        if available(inst) and worker ~= nil and worker.followonly and not worker.standby then
+            following[#following + 1] = inst
+        end
+    end
+    table.sort(following, function(a, b)
+        local first, second = a._pal_registry_id, b._pal_registry_id
+        if first ~= nil and second ~= nil and first ~= second then return first < second end
+        if first ~= nil and second == nil then return true end
+        if first == nil and second ~= nil then return false end
+        return a.GUID < b.GUID
+    end)
+    for index = (require("palcraft/tuning").FOLLOWER_LIMIT or 1) + 1, #following do
+        local inst = following[index]
+        local worker = inst.components.pal_worker
+        worker:CancelJob()
+        worker:ExitRoutine()
+        worker.followonly, worker.standby = false, true
+        inst._pal_followonly:set(false)
+        if inst.components.pal_companion ~= nil then
+            local companion = inst.components.pal_companion
+            companion:Bind(companion:GetOwnerPlayer())
+            companion:UpdateAdventureAbilities()
+        end
+        if inst.components.locomotor ~= nil then inst.components.locomotor:Stop() end
+        if inst.components.pal_career ~= nil then inst.components.pal_career:SetStatus("standby", "随行编制已满，可重新安排驻守。") end
+    end
 end
 
 return M

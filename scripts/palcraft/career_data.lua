@@ -21,7 +21,8 @@ M.Status = {
     follow = "随行冒险", no_food = "食槽缺粮", dead = "已经死亡", no_target = "岗位暂无可做的工作",
     shortage = "补给短缺预警", strike = "长期缺供，正在罢工", deserted = "已叛逃，暂可追回", maintenance = "等待维护耗材", adjusting = "元素换岗调适中",
 }
-local metrics = { "work", "commute", "rest", "jobs", "production", "transported", "battles", "rescues", "meals" }
+local metrics = { "work", "commute", "rest", "jobs", "production", "transported", "battles", "rescues", "meals",
+    "food_consumed", "materials_consumed", "wait" }
 local personalities = { "timid", "tidy", "gregarious", "homebody", "foodie", "hardy" }
 local events = { captured = "加入队伍", born = "在孵化巢出生", migrated = "建立个人档案", promotion = "职业熟练度提升", rescue = "从理智崩溃中获救",
     assigned = "获得固定岗位", home = "有了自己的住所", buddy = "结成搭档", loss = "失去搭档", meal = "吃到喜爱的料理",

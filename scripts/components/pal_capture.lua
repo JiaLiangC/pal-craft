@@ -102,6 +102,7 @@ function PalCapture:Land(timedout)
             if data ~= nil then
                 self:SetRecord(data)
                 if target.components.inventory ~= nil then target.components.inventory:DropEverything() end
+                if target.components.container ~= nil then target.components.container:DropEverything() end
                 target:Remove()
                 strings.Say(doer, companion ~= nil and not deserter and "RECALLED" or "CAPTURED")
             else
@@ -156,19 +157,30 @@ function PalCapture:Release(doer)
         return self:Fail(doer, "UNSAFE")
     end
 
-    local cost, reason = economy.PrepareRelease(doer, data)
+    local base = require("palcraft/access").BaseFor(doer, data.owner)
+    if base == nil and registry.CountFollowing(data.owner) >= tuning.FOLLOWER_LIMIT then
+        return self:Fail(doer, "FOLLOWER_LIMIT")
+    end
+    local cost, reason = economy.PrepareRelease(doer, data, base or doer)
     if cost == nil then return self:Fail(doer, reason) end
 
     self._busy = true
-    local pet
+    local pet, failure
     local ok, err = pcall(function()
         pet = SpawnPrefab(species.Get(data.species).prefab)
         if pet == nil or pet.components.pal_companion == nil then
             error("companion prefab unavailable")
         end
         pet.Transform:SetPosition(position.x, 0, position.z)
+        pet.components.pal_worker.standby = true
         pet.components.pal_companion:ApplyRecord(data)
-        if not economy.Spend(data.owner, cost, doer) then error("release supplies changed") end
+        local worker = pet.components.pal_worker
+        local assigned, placement_reason
+        if base ~= nil then assigned, placement_reason = worker:SetFollowOnly(false, base) end
+        if not assigned then assigned, placement_reason = worker:SetFollowOnly(true) end
+        if not assigned then failure = placement_reason error("companion deployment unavailable") end
+        pet.components.pal_companion:RefreshOwner()
+        if not economy.Spend(data.owner, cost, worker.base or doer) then error("release supplies changed") end
         if pet.components.pal_upkeep ~= nil then pet.components.pal_upkeep.data.licensed = data.owner end
     end)
     if not ok then
@@ -177,7 +189,7 @@ function PalCapture:Release(doer)
             pet:Remove()
         end
         self._busy = nil
-        return self:Fail(doer, "SPAWN_FAILED")
+        return self:Fail(doer, failure or "SPAWN_FAILED")
     end
     self:SetRecord(nil)
     self._busy = nil

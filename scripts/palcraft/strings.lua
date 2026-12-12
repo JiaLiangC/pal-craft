@@ -1,16 +1,22 @@
 local M = {}
 
+M.SupplyStatus = { idle = "目标已满足", crafting = "制作中", disabled = "已暂停",
+    no_base = "需要已授权基地", missing_materials = "缺少原料", output_full = "等待出料空位", locked = "等待基地升级" }
+
 M.Messages = {
     INVALID = "现在无法使用捕捉球。",
     NOT_OWNER = "这位伙伴不属于我。",
     UNSUPPORTED = "这种生物暂时不能捕捉。",
-    BALL_TIER = "这只生物需要铥矿封印球。",
+    BALL_TIER = "这只生物需要强化封印球。",
     UNSAFE = "请在安全的陆地上使用。",
     TOO_FAR = "距离太远了。",
     LOW_SANITY = "至少需要 5 点理智才能尝试捕捉。",
     LIMIT = "当前世界的出战伙伴已达上限，先用空球收纳一只。",
-    SUPPORT_CAP = "营位不足：监工台与宠物窝能增加后勤容量，大型伙伴占用更多。",
-    RATION_CAP = "饲料储备不足：释放后仍须为每点后勤占用保留两份伙伴饲料。",
+    SUPPORT_CAP = "基地后勤不足：升级当前基地或先收纳其他伙伴。",
+    FOLLOWER_LIMIT = "随行编制已满：先让另一只伙伴驻守或收纳。",
+    FOLLOW_LIMIT = "随行编制已满：先让另一只伙伴驻守或收纳。",
+    BASE_FULL = "这座基地岗位已满，可以升级基地或调整人员。",
+    NO_BASE = "附近没有可驻守的已授权基地。",
     LICENSE_COST = "缺少该种伙伴的首次安置材料，请检查补给箱或随身物品。",
     BAD_RECORD = "伙伴数据版本不兼容，已保留球内数据。",
     SPAWN_FAILED = "释放失败，伙伴仍在球内。",
@@ -30,14 +36,14 @@ end
 function M.Install(strings)
     strings.NAMES.PC_PAL_SPHERE = "草绳暗影球"
     strings.NAMES.PC_GRASSGEKKO = "草蜥蜴伙伴"
-    strings.NAMES.PC_ANCIENT_SPHERE = "铥矿封印球"
+    strings.NAMES.PC_ANCIENT_SPHERE = "强化封印球"
     strings.NAMES.PC_PAL_RATION = "伙伴饲料"
     strings.NAMES.PC_PAL_TOOLKIT = "伙伴维护包"
     strings.NAMES.PC_PAL_SPIRITFEED = "灵性补给"
-    strings.RECIPE_DESC.PC_PAL_RATION = "四份饲料，承担伙伴的日常消耗与后勤储备。"
+    strings.RECIPE_DESC.PC_PAL_RATION = "四份日常饲料，正常进食不影响编制。"
     strings.RECIPE_DESC.PC_PAL_TOOLKIT = "两份工具耗材，维持采矿、伐木等工作。"
     strings.RECIPE_DESC.PC_PAL_SPIRITFEED = "两份灵性补给，维持元素伙伴的能力。"
-    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_RATION = "可投喂的基础饲料；要为队伍留足储备。"
+    strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_RATION = "可投喂的基础饲料，也可在自动补给台定量制作。"
     strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_TOOLKIT = "工业伙伴的工作耗材。"
     strings.CHARACTERS.GENERIC.DESCRIBE.PC_PAL_SPIRITFEED = "元素伙伴的维护物资。"
     local buildings = {
@@ -50,6 +56,7 @@ function M.Install(strings)
         PC_PAL_STORAGE = { "伙伴分类箱", "以已有物品类别引导搬运，空箱接收新类别。" },
         PC_PAL_WORKPOST = { "伙伴岗位牌", "通过监工台安排工种、专职和替补。" },
         PC_PAL_SUPPLY_CRATE = { "伙伴补给箱", "存放饲料、工具耗材和特殊伙伴的维护物资。" },
+        PC_PAL_WORKSHOP = { "自动补给台", "放入原料，定量制作日常补给并喂养附近伙伴。" },
         PC_PAL_VEIN = { "再生矿脉", "产出石头和燧石，三天再生一次。" },
     }
     for id, entry in pairs(buildings) do

@@ -14,17 +14,17 @@ H.test("resource shortage progresses through warning, strike and the desertion t
     H.equal(balance.State(data.low, true), 3)
 end)
 
-H.test("a brief meal cannot erase a long shortage; stable supply recovers gradually", function()
+H.test("recovery starts immediately and rest improves it without erasing shortage", function()
     local data = balance.Clean({ version = 2, low = 6, stable = 0 })
-    balance.Exposure(data, 1.75, false, true)
-    H.equal(data.low, 6)
     balance.Exposure(data, 0.25, false, true)
     H.equal(data.low, 5.5)
+    balance.Exposure(data, 0.25, false, true, true)
+    H.equal(data.low, 4.5)
     balance.Exposure(data, 0.25, true, false)
     H.equal(data.stable, 0)
-    H.equal(data.low, 5.75)
+    H.equal(data.low, 4.75)
     local loaded = balance.Clean(data)
-    H.equal(loaded.low, 5.75)
+    H.equal(loaded.low, 4.75)
 end)
 
 H.test("heavy and specialist companions carry higher resource requirements", function()
@@ -35,15 +35,15 @@ H.test("heavy and specialist companions carry higher resource requirements", fun
     H.equal(balance.Species("beefalo").food > balance.Species("rabbit").food, true)
 end)
 
-H.test("release does not consume a stored companion when its ration buffer is insufficient", function()
+H.test("releasing an ordinary companion needs no ration buffer or repeat fee", function()
     S.reset()
     local player = S.player()
-    player._ration_stock.count = 2
+    player._ration_stock.count = 0
     local _, sphere = S.sphere(player)
     sphere:SetRecord(S.data())
-    H.equal(sphere:Release(player), false)
-    H.equal(sphere.record ~= nil, true)
-    H.equal(player._ration_stock.count, 2)
+    H.equal(sphere:Release(player), true)
+    H.equal(sphere.record, nil)
+    H.equal(player._ration_stock.count, 0)
 end)
 
 H.test("individual careers retain their identity, bounded journal and proficiency", function()
