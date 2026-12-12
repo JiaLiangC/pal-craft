@@ -7,7 +7,7 @@ mkdir -p "$root/dist" "$staging/pal-craft"
 cp "$root/modinfo.lua" "$root/modmain.lua" "$root/README.md" "$staging/pal-craft/"
 cp -R "$root/scripts" "$root/docs" "$staging/pal-craft/"
 cd "$staging"
-archive="$root/dist/pal-craft-0.4.0-preview.zip"
+archive="$root/dist/pal-craft-0.4.1-preview.zip"
 if test -e "$archive"; then
     rm "$archive"
 fi

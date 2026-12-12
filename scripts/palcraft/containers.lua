@@ -6,6 +6,7 @@ function M.Install()
         containers.params[name] = { widget = widget, type = "chest", itemtestfn = itemtest }
     end
     register("pc_pal_storage", function(_, item) return not item:HasTag("irreplaceable") end)
+    register("pc_pal_beefalo")
     register("pc_pal_supply_crate", function(_, item) return not item:HasTag("pal_sphere") and not item:HasTag("irreplaceable") end)
     local workshop_items = { berries = true, seeds = true, rocks = true, twigs = true, flint = true,
         petals = true, nightmarefuel = true, pc_pal_ration = true, pc_pal_toolkit = true, pc_pal_spiritfeed = true }

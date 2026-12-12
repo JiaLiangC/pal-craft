@@ -90,7 +90,7 @@ function M.Make(data)
         if data.ability ~= nil and data.ability.cargo then
             inst:AddComponent("container")
             local container = inst.components.container
-            container:WidgetSetup("treasurechest")
+            container:WidgetSetup(data.prefab)
             local open = container.Open
             container.Open = function(component, doer)
                 if rules.AlivePlayer(doer) and require("palcraft/access").CanShare(inst, doer) then return open(component, doer) end

@@ -8,7 +8,17 @@ local function installPrefabEnvironment(master)
         GRASSGEKKO_RUN_SPEED = 6 }
     STRINGS = { NAMES = {}, RECIPE_DESC = {}, ACTIONS = {},
         CHARACTERS = { GENERIC = { DESCRIBE = {} } } }
-    package.loaded["containers"] = { params = { treasurechest = { widget = {} } } }
+    local slots = {}
+    for slot = 1, 9 do slots[slot] = Vector3((slot - 1) % 3, math.floor((slot - 1) / 3), 0) end
+    local containers = { params = { treasurechest = { widget = { slotpos = slots } } } }
+    containers.widgetsetup = function(container, prefab, data)
+        local definition = data or containers.params[prefab or container.inst.prefab]
+        if definition ~= nil then
+            for key, value in pairs(definition) do container[key] = value end
+            container:SetNumSlots(container.widget.numslots or (container.widget.slotpos and #container.widget.slotpos or 0))
+        end
+    end
+    package.loaded["containers"] = containers
     package.loaded["json"] = { encode = function() return "{}" end, decode = function() return {} end }
     require("palcraft/strings").Install(STRINGS)
     Asset = function(kind, path) return { kind = kind, path = path } end
@@ -93,6 +103,31 @@ H.test("client prefab constructors stop before server-only components", function
             end
         end
     end
+end)
+
+H.test("every client container replica resolves its nine-slot widget by the actual prefab name", function()
+    installPrefabEnvironment(false)
+    require("palcraft/containers").Install()
+    local containers, seen = require("containers"), {}
+    for _, path in ipairs({ "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies" }) do
+        for _, prefab in ipairs({ dofile("scripts/prefabs/" .. path .. ".lua") }) do
+            if prefab.fn ~= nil then
+                local inst = prefab.fn()
+                inst.prefab = prefab.name
+                if inst:HasTag("_container") then
+                    H.equal(inst.components.container, nil)
+                    local replica = { inst = inst, numslots = 0,
+                        SetNumSlots = function(self, count) self.numslots = count end }
+                    containers.widgetsetup(replica)
+                    assert(replica.widget ~= nil, "client container widget missing for " .. prefab.name)
+                    H.equal(replica.numslots, 9)
+                    seen[prefab.name] = true
+                end
+            end
+        end
+    end
+    for _, name in ipairs({ "pc_pal_beefalo", "pc_pal_storage", "pc_pal_supply_crate", "pc_pal_workshop",
+        "pc_pal_feeder", "pc_pal_furnace", "pc_flesh_nursery" }) do H.equal(seen[name], true) end
 end)
 
 H.test("server prefab constructors register capture and companion components", function()
@@ -464,5 +499,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.4.0")
+    H.equal(version, "0.4.1")
 end)
