@@ -1,7 +1,7 @@
 name = "Pal-Craft: Eternal Realms"
 description = "暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。"
 author = "Pal-Craft Project"
-version = "0.5.0"
+version = "0.5.1"
 api_version = 10
 dst_compatible = true
 dont_starve_compatible = false

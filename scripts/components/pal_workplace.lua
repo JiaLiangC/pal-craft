@@ -4,12 +4,21 @@ local PalWorkplace = Class(function(self, inst)
     self.inst, self.id = inst, data.ID("station")
     self.role, self.capacity, self.priority, self.quality = "plant", 1, 2, 1
     self.primary, self.reserve, self.residents = {}, {}, {}
+    self.radius_tiles, self.forest_mode = 8, "work"
     registry.AddStation(inst)
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
 end)
 function PalWorkplace:Contains(list, id)
     for _, value in ipairs(list) do if value == id then return true end end
     return false
+end
+function PalWorkplace:SetRadius(tiles)
+    if not self.configurable or (tiles ~= 5 and tiles ~= 8 and tiles ~= 12 and tiles ~= 18) then return false end
+    self.radius_tiles = tiles
+    return true
+end
+function PalWorkplace:Includes(target)
+    return target ~= nil and target:IsValid() and self.inst:GetDistanceSqToInst(target) <= (self.radius_tiles * 4) ^ 2
 end
 function PalWorkplace:Unassign(id)
     for _, list in ipairs({ self.primary, self.reserve, self.residents }) do
@@ -35,6 +44,7 @@ function PalWorkplace:Assign(pet, reserve)
         self:Unassign(career.profile.id)
         list[#list + 1] = career.profile.id
         career.profile.station = self.id
+        career.profile.duty_role, career.profile.duty_mode = nil, "auto"
         pet.components.pal_worker:CancelJob()
         career:Log("assigned", data.RoleNames[self.role])
     end
@@ -79,7 +89,7 @@ end
 function PalWorkplace:OnSave()
     return { version = 1, id = self.id, base = self.base, role = self.role, capacity = self.capacity,
         priority = self.priority, quality = self.quality, primary = self.primary, reserve = self.reserve, residents = self.residents,
-        configurable = self.configurable == true }
+        configurable = self.configurable == true, radius_tiles = self.radius_tiles, forest_mode = self.forest_mode }
 end
 function PalWorkplace:OnLoad(saved)
     if type(saved) ~= "table" or saved.version ~= 1 or not data.ValidID(saved.id) then return end
@@ -90,6 +100,8 @@ function PalWorkplace:OnLoad(saved)
     self.priority = saved.priority == 1 and 1 or (saved.priority == 3 and 3 or 2)
     self.quality = saved.quality == 2 and 2 or 1
     self.configurable = saved.configurable == true
+    self.radius_tiles = saved.radius_tiles == 5 and 5 or saved.radius_tiles == 12 and 12 or saved.radius_tiles == 18 and 18 or 8
+    self.forest_mode = saved.forest_mode == "protect" and "protect" or "work"
     for _, name in ipairs({ "primary", "reserve", "residents" }) do
         self[name] = {}
         if type(saved[name]) == "table" then

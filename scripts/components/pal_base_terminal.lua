@@ -3,6 +3,7 @@ local registry = require("palcraft/registry")
 local items = require("palcraft/items")
 local careers = require("palcraft/career_data")
 local access = require("palcraft/access")
+local forestry = require("palcraft/forestry")
 
 local EXCLUDE = { "INLIMBO", "FX", "DECOR", "NOCLICK", "player", "pal_companion" }
 local INTEREST = { "soil", "farm_plant", "pickable", "harvestable", "beebox", "tendable_farmplant", "_inventoryitem", "_container", "CHOP_workable", "MINE_workable", "smolder", "stewer", "pal_station" }
@@ -13,6 +14,7 @@ local PalBaseTerminal = Class(function(self, inst)
     self.level, self.members = 1, {}
     self.id, self.rations, self.rest_policy = careers.ID("base"), 1, 2
     self.radius = tuning.BASE_RADIUS
+    self.wood_target, self.replant = 80, true
     self.candidates, self.reservations, self.workers = {}, {}, {}
     self.nextscan = 0
     inst._pal_mode:set(self.mode)
@@ -88,7 +90,15 @@ function PalBaseTerminal:Scan()
         return self.inst:GetDistanceSqToInst(a) < self.inst:GetDistanceSqToInst(b)
     end)
     self.candidates = {}
-    for i = 1, math.min(#found, tuning.BASE_MAX_TARGETS) do self.candidates[i] = found[i] end
+    local trees, other = 0, 0
+    for _, target in ipairs(found) do
+        if target:HasTag("tree") then
+            if trees < 80 then self.candidates[#self.candidates + 1] = target trees = trees + 1 end
+        elseif other < tuning.BASE_MAX_TARGETS then
+            self.candidates[#self.candidates + 1] = target
+            other = other + 1
+        end
+    end
     for station in registry.Stations() do
         local workplace = station.components.pal_workplace
         if station:IsValid() and self.inst:GetDistanceSqToInst(station) <= self.radius ^ 2
@@ -218,6 +228,7 @@ function PalBaseTerminal:JobFor(pet)
         gather = 85, tend = 65, apiary = 62, water = 60, smelt = 55, kindle = 50, cool = 45, mine = 30, chop = 25 }
     local selected, score
     local seed_source = worker:Level("plant") > 0 and self:SeedSource() or nil
+    local wood_stock = worker:Level("chop") > 0 and forestry.Stock(self) or 0
     local rejected
     for _, target in ipairs(self.candidates) do
         if target:IsValid() and self:CanReserve(target)
@@ -256,7 +267,8 @@ function PalBaseTerminal:JobFor(pet)
             elseif c.workable ~= nil and c.workable:CanBeWorked() then
                 local action = c.workable:GetWorkAction()
                 if action == ACTIONS.CHOP and worker:Level("chop") > 0 and target:HasTag("tree") then
-                    kind = "chop"
+                    local allowed, reason = forestry.Allowed(self, pet, target, wood_stock)
+                    if allowed then kind = "chop" else rejected = reason end
                 elseif action == ACTIONS.MINE and worker:Level("mine") > 0 then
                     local post = career ~= nil and career:GetStation() or nil
                     local marked = FINITE_ORES[target.prefab] and post ~= nil and post.components.pal_workplace.configurable
@@ -272,10 +284,11 @@ function PalBaseTerminal:JobFor(pet)
                 if career ~= nil then
                     allowed, reason = career:JobAllowed(kind, target)
                     value = value + (career.profile.preferred == kind and 5 or 0)
+                    if career.profile.duty_role == kind and career.profile.duty_mode == "prefer" then value = value + 100 end
                     if career.profile.personality == "homebody" then value = value - math.sqrt(pet:GetDistanceSqToInst(target)) * 0.15 end
                 end
                 if target.components.pal_workplace ~= nil then value = value + target.components.pal_workplace.priority * 10 end
-                if not allowed then rejected = reason end
+                if not allowed and reason ~= "other_role" then rejected = reason end
                 if allowed and cooldown <= GetTime() and (score == nil or value > score) then
                     selected, score = { kind = kind, target = target, source = kind == "plant" and seed_source or nil }, value
                 end
@@ -296,7 +309,10 @@ function PalBaseTerminal:JobFor(pet)
         if station ~= nil and station.components.pal_workplace:Contains(station.components.pal_workplace.reserve, career.profile.id)
             and not station.components.pal_workplace:Allows(pet) then rejected = "standby" end
         local missing = station ~= nil and (station.components.pal_workplace.role == "smelt" or station.components.pal_workplace.role == "kindle")
-        career:SetStatus(rejected or (missing and "raw_materials" or "no_target"))
+        local role = station ~= nil and station.components.pal_workplace.role or career.profile.duty_role
+        if role == "chop" and (self.wood_target or 80) > 0 and forestry.Stock(self) >= (self.wood_target or 80) then rejected = "wood_target" end
+        career:SetStatus(rejected or (missing and "raw_materials" or "no_target"),
+            rejected == nil and careers.JobHints[role] or nil)
     end
     return selected
 end
@@ -357,11 +373,13 @@ end
 
 function PalBaseTerminal:OnSave()
     return { owner = self.owner, mode = self.mode, id = self.id, rations = self.rations, rest_policy = self.rest_policy,
-        level = self.level, members = self.members }
+        level = self.level, members = self.members, wood_target = self.wood_target, replant = self.replant }
 end
 function PalBaseTerminal:OnLoad(data)
     if data ~= nil then
         self.owner = data.owner
+        self.wood_target = (data.wood_target == 0 or data.wood_target == 40 or data.wood_target == 80 or data.wood_target == 160) and data.wood_target or 80
+        self.replant = data.replant ~= false
         self.level = data.level == 1 and 1 or (data.level == 2 and 2 or 3)
         self.members = {}
         if type(data.members) == "table" then

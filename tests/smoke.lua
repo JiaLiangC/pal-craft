@@ -62,8 +62,8 @@ local function installPrefabEnvironment(master)
         inst.Transform.SetFourFaced = function() end
         inst.Transform.SetSixFaced = function() end
         inst.Transform.SetScale = function() end
-        inst.AnimState.SetBank = function() end
-        inst.AnimState.SetBuild = function() end
+        inst.AnimState.SetBank = function(_, bank) inst.bank = bank end
+        inst.AnimState.SetBuild = function(_, build) inst.build = build end
         inst.AnimState.SetMultColour = function() end
         inst.AnimState.PlayAnimation = function(_, name)
             inst.animation = name
@@ -78,6 +78,10 @@ local function installPrefabEnvironment(master)
                 local component = self.components[name] or {}
                 self.components[name] = component
                 for _, method in ipairs(methods) do component[method] = function() end end
+                if name == "inventoryitem" then
+                    component.GetGrandOwner = function(self) return self.owner end
+                    component.ChangeImageName = function(self, icon) self.imagename = icon end
+                end
                 component.SetOnBurntFn = function(self, fn) self.onburnt = fn end
                 component.SetMaxHealth = function(_, value)
                     self.components.health.maxhealth = value
@@ -271,11 +275,66 @@ H.test("opening and refreshing each container reads replicated items and progres
     if not ok then error(err, 0) end
 end)
 
+H.test("ground spheres and supplies use their own builds on clients and servers", function()
+    local icons = { pc_pal_sphere = "pc_sphere", pc_ancient_sphere = "pc_ancient",
+        pc_pal_ration = "pc_ration", pc_pal_toolkit = "pc_toolkit", pc_pal_spiritfeed = "pc_spiritfeed" }
+    for _, master in ipairs({ false, true }) do
+        installPrefabEnvironment(master)
+        local seen = {}
+        for _, source in ipairs({ "pc_pal_sphere", "pc_supplies" }) do
+            for _, prefab in ipairs({ dofile("scripts/prefabs/" .. source .. ".lua") }) do
+                local inst = prefab.fn()
+                local asset_found = false
+                for _, asset in ipairs(prefab.assets) do
+                    if asset.kind == "ANIM" and asset.path == "anim/" .. prefab.name .. ".zip" then asset_found = true end
+                end
+                H.equal(asset_found, true)
+                H.equal(inst.bank, prefab.name)
+                H.equal(inst.build, prefab.name)
+                H.equal(inst.animation, "idle")
+                if master then
+                    H.equal(inst.components.inventoryitem.atlasname, "images/pc_forge.xml")
+                    H.equal(inst.components.inventoryitem.imagename, icons[prefab.name])
+                end
+                seen[prefab.name] = true
+            end
+        end
+        for name in pairs(icons) do H.equal(seen[name], true) end
+    end
+end)
+
+H.test("loaded spheres keep their ground animation across saves and empty on release", function()
+    installPrefabEnvironment(true)
+    for _, prefab in ipairs({ dofile("scripts/prefabs/pc_pal_sphere.lua") }) do
+        local owner = S.player("KU_" .. prefab.name)
+        AllPlayers = { owner }
+        local sphere = prefab.fn()
+        local capture = sphere.components.pal_capture
+        capture:SetRecord(S.data(owner.userid))
+        H.equal(sphere.animation, "filled")
+        local saved = capture:OnSave()
+        sphere:Remove()
+        local restored = prefab.fn()
+        local item = restored.components.inventoryitem
+        local empty_icon = item.imagename
+        restored.components.pal_capture:OnLoad(saved)
+        H.equal(restored.animation, "filled")
+        H.equal(item.imagename, empty_icon .. "_full")
+        H.equal(owner.components.inventory:GiveItem(restored), true)
+        H.equal(restored.components.pal_capture:Release(S.player("KU_other")), false)
+        H.equal(restored.animation, "filled")
+        H.equal(item.imagename, empty_icon .. "_full")
+        H.equal(restored.components.pal_capture:Release(owner), true)
+        H.equal(restored.animation, "idle")
+        H.equal(item.imagename, empty_icon)
+    end
+end)
+
 H.test("server prefab constructors register capture and companion components", function()
     installPrefabEnvironment(true)
     local sphere = dofile("scripts/prefabs/pc_pal_sphere.lua").fn()
     H.equal(sphere.components.pal_capture ~= nil, true)
-    H.equal(sphere.animation, "idle_loop")
+    H.equal(sphere.animation, "idle")
     H.equal(sphere.components.stackable, nil)
     H.equal(sphere._pal_filled:value(), false)
     sphere.components.pal_capture:SetRecord(S.data())
@@ -642,5 +701,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.5.0")
+    H.equal(version, "0.5.1")
 end)

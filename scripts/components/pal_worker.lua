@@ -321,9 +321,19 @@ function PalWorker:Complete()
             end
         end
     elseif kind == "chop" or kind == "mine" then
+        if kind == "chop" then
+            if terminal == nil then self:CancelJob("out_of_zone") return end
+            local allowed, reason = require("palcraft/forestry").Allowed(terminal, self.inst, target)
+            if not allowed then self:CancelJob(reason or "out_of_zone") return end
+        end
         if target.components.workable ~= nil and target.components.workable:CanBeWorked() then
             local tx, _, tz = target.Transform:GetWorldPosition()
+            local prefab = target.prefab
             target.components.workable:WorkedBy(self.inst, math.max(1, self:Level(kind)))
+            if kind == "chop" and (not target:IsValid() or target:HasTag("stump")) then
+                terminal.nextscan = 0
+                require("palcraft/forestry").Replant(terminal, self.inst, prefab, tx, tz)
+            end
             if kind == "chop" and self.inst.pal_species.id == "rook" and terminal ~= nil then
                 local x, _, z = self.inst.Transform:GetWorldPosition()
                 local dx, dz = tx - x, tz - z
@@ -333,11 +343,16 @@ function PalWorker:Complete()
                     local hit = 0
                     for _, tree in ipairs(terminal.candidates) do
                         if tree:IsValid() and tree ~= target and tree:HasTag("tree") and tree.components.workable ~= nil
-                            and tree.components.workable:GetWorkAction() == ACTIONS.CHOP then
+                            and tree.components.workable:GetWorkAction() == ACTIONS.CHOP
+                            and require("palcraft/forestry").Allowed(terminal, self.inst, tree) then
                             local px, _, pz = tree.Transform:GetWorldPosition()
                             local along, side = (px - x) * dx + (pz - z) * dz, math.abs((px - x) * dz - (pz - z) * dx)
                             if along > 0 and along < 8 and side < 1.5 and hit < 3 then
                                 tree.components.workable:WorkedBy(self.inst, tree.components.workable:GetWorkLeft())
+                                if not tree:IsValid() or tree:HasTag("stump") then
+                                    terminal.nextscan = 0
+                                    require("palcraft/forestry").Replant(terminal, self.inst, tree.prefab, px, pz)
+                                end
                                 hit = hit + 1
                             end
                         end

@@ -71,6 +71,36 @@ function PalCareer:GetHome()
     if base ~= nil and workplace.base ~= base.id then return nil end
     return workplace.role == "home" and workplace:Contains(workplace.residents, self.profile.id) and home or nil
 end
+function PalCareer:SetDuty(role, mode)
+    mode = mode or "only"
+    if mode ~= "auto" and mode ~= "prefer" and mode ~= "only" then return false, "无效工作方式。" end
+    if mode ~= "auto" and (catalog.RoleNames[role] == nil or role == "home" or role == "deliver"
+        or self.inst.components.pal_worker:Level(role) <= 0) then return false, "伙伴不具备该工种适应性。" end
+    local old = registry.Station(self.profile.station)
+    if old ~= nil then old.components.pal_workplace:Unassign(self.profile.id) end
+    self.profile.station = nil
+    self.profile.duty_role = mode ~= "auto" and role or nil
+    self.profile.duty_mode = mode
+    self.inst.components.pal_worker:CancelJob()
+    self:SetStatus("idle")
+    if mode ~= "auto" then self:Log("assigned", catalog.RoleNames[role]) end
+    return true, mode == "auto" and "已恢复自动分工。" or ("已安排" .. catalog.RoleNames[role] .. (mode == "only" and "专职。" or "优先。"))
+end
+function PalCareer:DutySnapshot()
+    local station = self:GetStation()
+    local workplace = station ~= nil and station.components.pal_workplace or nil
+    local job = self.inst.components.pal_worker.job
+    local target = job ~= nil and job.target or nil
+    local role = workplace ~= nil and workplace.role or self.profile.duty_role
+    local mode = workplace ~= nil and "only" or (self.profile.duty_mode or "auto")
+    local label = role ~= nil and ((catalog.RoleNames[role] or role) .. (mode == "prefer" and "优先" or "专职")) or "自动分工"
+    return { role = role, mode = mode, label = label, status = self:StatusText(),
+        target = target ~= nil and target:IsValid() and (STRINGS.NAMES[string.upper(target.prefab)] or target.prefab) or nil,
+        task = job ~= nil and catalog.RoleNames[job.kind] or nil,
+        distance = target ~= nil and target:IsValid() and math.floor(math.sqrt(self.inst:GetDistanceSqToInst(target)) / 4 * 10) / 10 or nil,
+        zone_id = workplace ~= nil and workplace.configurable and workplace.id or nil,
+        zone_tiles = workplace ~= nil and workplace.configurable and workplace.radius_tiles or nil }
+end
 function PalCareer:FoodQuality(food)
     if food:HasTag("pal_feed") then return 1 end
     if ecology.CanMaterial(self.inst.pal_species.id, food.prefab) then
@@ -115,6 +145,9 @@ function PalCareer:JobAllowed(kind, target)
     if kind ~= "deliver" and self.inst.components.pal_worker:Level(kind) <= 0 then return false, "reserved" end
     if not ecology.AllowsTarget(self.inst, kind, target) then return false, "unsuitable" end
     if kind == "extinguish" then return true end
+    local role = self.profile.duty_role
+    if self.profile.duty_mode == "only" and role ~= nil and kind ~= role and kind ~= "deliver"
+        and not (role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)) then return false, "other_role" end
     local personality = self.profile.personality
     local indoor = kind == "kindle" or kind == "cool" or kind == "smelt"
     if personality == "timid" and not indoor and (TheWorld.state.israining or TheWorld.state.isnight) then
@@ -127,8 +160,11 @@ function PalCareer:JobAllowed(kind, target)
     local assigned = self:GetStation()
     if assigned ~= nil then
         local workplace = assigned.components.pal_workplace
-        if workplace.role ~= kind or (not workplace.configurable and assigned ~= target) then return false, "reserved" end
+        local wood_pickup = workplace.role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)
+        if workplace.role ~= kind and not wood_pickup then return false, "other_role" end
+        if not workplace.configurable and assigned ~= target then return false, "reserved" end
         if not workplace:Allows(self.inst) then return false, "standby" end
+        if workplace.configurable and not workplace:Includes(target) then return false, "out_of_zone" end
     end
     local workplace = target.components.pal_workplace
     if workplace ~= nil and workplace.role == kind and not workplace:Allows(self.inst) then return false, "reserved" end

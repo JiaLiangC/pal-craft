@@ -36,6 +36,7 @@ local ManagementScreen = Class(Screen, function(self, snapshot)
     self.controls = {}
     self.page, self.pal_page, self.station_page = "base", 1, 1
     self.member_page, self.workshop_page, self.archive_page, self.alert_page = 1, 1, 1, 1
+    self.locator_page = 1
     self:UpdateSnapshot(snapshot)
     if ThePlayer ~= nil then
         self.refresh_task = ThePlayer:DoPeriodicTask(3, function()
@@ -141,7 +142,7 @@ end
 
 function ManagementScreen:Pager(field, list, count, x, y)
     local total = math.max(1, math.ceil(#list / count))
-    self[field] = math.max(1, math.min(self[field], total))
+    self[field] = math.max(1, math.min(self[field] or 1, total))
     if total > 1 then
         local function step(delta)
             return function()

@@ -1,19 +1,18 @@
 local species = require("palcraft/species")
-local assets = { Asset("ANIM", "anim/nightmarefuel.zip") }
 local dependencies = {}
 for _, id in ipairs(species.Ordered) do dependencies[#dependencies + 1] = species.Get(id).prefab end
 
 local function make(name, tier)
+    local assets = { Asset("ANIM", "anim/" .. name .. ".zip") }
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
         inst.entity:AddAnimState()
         inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank("nightmarefuel")
-        inst.AnimState:SetBuild("nightmarefuel")
-        inst.AnimState:PlayAnimation("idle_loop", true)
-        if tier == 2 then inst.AnimState:SetMultColour(1, 0.8, 0.3, 1) end
+        inst.AnimState:SetBank(name)
+        inst.AnimState:SetBuild(name)
+        inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("projectile")
         inst:AddTag("pal_sphere")
         inst.pal_ball_tier, inst.pal_ball_multiplier = tier, tier == 2 and 2.5 or 1
@@ -61,6 +60,7 @@ local function make(name, tier)
                     .. "  " .. math.ceil(clean.health * 100) .. "%"
             end
             item._pal_label:set(label)
+            item.AnimState:PlayAnimation(data ~= nil and "filled" or "idle", true)
             item.components.inventoryitem:ChangeImageName(data ~= nil and icon .. "_full" or icon)
         end
         inst:UpdatePalShell(nil)

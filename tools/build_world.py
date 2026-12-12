@@ -12,6 +12,9 @@ props = dict(pc_dark_terminal="terminal", pc_pal_feeder="feeder", pc_pal_bed="be
              pc_shadow_spa="spa", pc_flesh_nursery="nursery", pc_pal_furnace="smelt",
              pc_pal_storage="storage", pc_pal_workpost="workpost", pc_pal_supply_crate="supply",
              pc_pal_workshop="workshop", pc_pal_vein="vein", pc_archive="book")
+ground_items = dict(pc_pal_sphere="sphere", pc_ancient_sphere="ancient",
+                    pc_pal_ration="ration", pc_pal_toolkit="toolkit", pc_pal_spiritfeed="spiritfeed")
+spheres = {"sphere", "ancient"}
 iron, wood, ash, purple = "#32303a", "#65331f", "#84735f", "#814859"
 
 
@@ -42,8 +45,8 @@ def paint(key, state):
             u=x+rng.randint(6,w-17)
             v=y+rng.randint(7,h-4)
             line([(u,v),(u+10,v-1)],"#412822",1)
-    if key in extras.split():
-        badge(128,128,key,229)
+    if key in extras.split() or key in ground_items.values():
+        badge(128,128,key+"_full" if state=="filled" else key,229)
         return im
     ell(128,220,92,17,(16,6,4,125),None)
     if key=="terminal":
@@ -169,10 +172,11 @@ def table(names):
     return pack("<I",len(names))+b"".join(pack("<I",ident(k))+string(k) for k in names)
 
 
-def bundle(name, key, gear=False):
+def bundle(name, key, item=False):
     # One symbol with a frame for each state; coordinates are relative to the ground pivot.
-    states=["idle"] if gear else ["closed","open","working","spent"]
-    side=256 if gear else 512
+    states=["idle"] if item else ["closed","open","working","spent"]
+    if key in spheres: states.append("filled")
+    side=256 if len(states)==1 else 512
     sheet=Image.new("RGBA",(side,side))
     frames,verts=bytearray(),bytearray()
     for i,state in enumerate(states):
@@ -185,13 +189,13 @@ def bundle(name, key, gear=False):
     build=(pack("<4sIII",b"BILD",6,1,len(states))+string(name)+pack("<I",1)+string("atlas-0.tex")+
            pack("<II",ident(symbol),len(states))+frames+pack("<I",6*len(states))+verts+table([symbol]))
     anims={s:i for i,s in enumerate(states)}
-    if not gear: anims["idle"]=0
-    count=sum(6 if s in ("working","idle") and not gear else 1 for s in anims)
+    if not item: anims["idle"]=0
+    count=sum(6 if s in ("working","idle") and not item else 1 for s in anims)
     anim=bytearray(pack("<4sIIIII",b"ANIM",4,count,count,0,len(anims)))
-    width=46 if gear else 231
-    base_y=-.36*width if not gear else -.38*width
+    width=46 if item else 231
+    base_y=-.38*width if item else -.36*width
     for state,i in anims.items():
-        n=6 if state in ("working","idle") and not gear else 1
+        n=6 if state in ("working","idle") and not item else 1
         anim+=string(state)+pack("<BIfI",255,ident(name),6,n)
         for frame in range(n):
             a=width/256
@@ -208,11 +212,18 @@ def bundle(name, key, gear=False):
 
 if __name__=="__main__":
     import sys
-    preview=Image.new("RGB",(1024,1024),"#625842")
+    preview=Image.new("RGB",(1024,1536),"#625842")
     for i,(name,key) in enumerate(props.items()):
         bundle(name,key)
         preview.paste(paint(key,"closed"),(i%4*256,i//4*256),paint(key,"closed"))
     for i,key in enumerate(extras.split()[:4]):
         bundle("pc_"+key,key,True)
         preview.paste(paint(key,"idle"),(i*256,768),paint(key,"idle"))
+    i=0
+    for name,key in ground_items.items():
+        bundle(name,key,True)
+        for state in (("idle","filled") if key in spheres else ("idle",)):
+            art=paint(key,state)
+            preview.paste(art, (i%4*256,1024+i//4*256), art)
+            i+=1
     if len(sys.argv)>1: preview.save(sys.argv[1])

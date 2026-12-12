@@ -1,7 +1,7 @@
 local definitions = {
-    { name = "pc_pal_ration", bank = "seeds", build = "seeds", animation = "idle", icon = "pc_ration", edible = true },
-    { name = "pc_pal_toolkit", bank = "flint", build = "flint", animation = "idle", icon = "pc_toolkit" },
-    { name = "pc_pal_spiritfeed", bank = "nightmarefuel", build = "nightmarefuel", animation = "idle_loop", icon = "pc_spiritfeed" },
+    { name = "pc_pal_ration", icon = "pc_ration", edible = true },
+    { name = "pc_pal_toolkit", icon = "pc_toolkit" },
+    { name = "pc_pal_spiritfeed", icon = "pc_spiritfeed" },
 }
 local prefabs = {}
 for _, entry in ipairs(definitions) do
@@ -12,9 +12,9 @@ for _, entry in ipairs(definitions) do
         inst.entity:AddAnimState()
         inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank(definition.bank)
-        inst.AnimState:SetBuild(definition.build)
-        inst.AnimState:PlayAnimation(definition.animation, true)
+        inst.AnimState:SetBank(definition.name)
+        inst.AnimState:SetBuild(definition.name)
+        inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("pal_supply_item")
         if definition.edible then inst:AddTag("pal_feed") inst:AddTag("edible_GOODIES") end
         MakeInventoryFloatable(inst, "small", 0.1, 0.8)
@@ -39,6 +39,6 @@ for _, entry in ipairs(definitions) do
         end
         return inst
     end
-    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. definition.build .. ".zip") }, { "spoiled_food" })
+    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. definition.name .. ".zip") }, { "spoiled_food" })
 end
 return unpack(prefabs)

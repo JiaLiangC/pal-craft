@@ -4,6 +4,7 @@ local tuning = require("palcraft/tuning")
 local catalog = require("palcraft/career_data")
 local species = require("palcraft/species")
 local supply_states = require("palcraft/strings").SupplyStatus
+local network = require("palcraft/network")
 local pages = {}
 
 local function postIcon(role) return role == "home" and "bed" or role end
@@ -25,10 +26,11 @@ end
 pages.hints = {
     base = "营地日报   /   统计随世界天数重置",
     pals = "伙伴手册   /   休养期间不领取工作，恢复后返回岗位",
-    jobs = "罗马数字为适应性等级   /   列头为岗位优先级   /   专 · 专职     替 · 替补     住 · 住户",
+    jobs = "先选伙伴，再点工种；专职只做该工种，优先会兼顾其他工作。岗位牌用于划范围，可选建造。",
     supply = "饲料天数按当前消耗折算，未计其他食物、腐败及未来收成",
     welfare = "生火和制冷按标准制度计费，长期高压劳动会累积过劳风险",
     members = "仅主人可授权或撤销   /   成员共管本地设施、岗位与补给，伙伴仍归各自所有",
+    locator = "仅显示自己在当前地表或洞穴的伙伴；已收进球内、其他层的伙伴不在本页。指引不会传送或移动镜头。",
 }
 
 function pages.base(self, data)
@@ -47,7 +49,8 @@ function pages.base(self, data)
             self:Portrait(key, pal, x, y + 27, 73)
             if risk then self:Image(key .. "alert", "alert", x + 52, y + 49, 29) end
             self:Label(key .. "name", pal.name, 21, x, y - 16, 153, C.cream)
-            local state = pal.following and "随行" or catalog.Status[pal.status_id] or pal.status
+            local state = (pal.duty and pal.duty.role and catalog.RoleNames[pal.duty.role] .. " · " or "")
+                .. (pal.following and "随行" or catalog.Status[pal.status_id] or pal.status)
             self:Label(key .. "status", state, 16, x, y - 38, 151, risk and C.red or C.teal)
             self:Meter(key .. "hp", x, y - 56, 128, pal.health / math.max(1, pal.maxhealth), C.red)
         else
@@ -55,8 +58,9 @@ function pages.base(self, data)
             self:Label(key .. "vacancy", i <= data.worker_limit and "空位" or "升级解锁", 17, x, y, 128, C.muted)
         end
     end
-    self:Button("crewJobs", "安排工作", -368, -222, 302, 42, jump(self, "jobs"), false, "workpost")
-    self:Button("crewRest", "制度与轮休", -20, -222, 302, 42, jump(self, "welfare"), false, "bed")
+    self:Button("crewJobs", "安排工作", -425, -222, 207, 42, jump(self, "jobs"), false, "workpost")
+    self:Button("crewRest", "制度与轮休", -195, -222, 207, 42, jump(self, "welfare"), false, "bed")
+    self:Button("crewFind", "伙伴定位", 35, -222, 207, 42, jump(self, "locator"), false, "paw")
 
     local x = 357
     self:Image("report", "panel", x, -30, 363, 430)
@@ -144,7 +148,7 @@ local function cell(self, pal, station, key, x, y)
     self:Button(key, label, x, y, 92, 33, (home or level) and assign or nil, resident or assigned, nil, tip)
 end
 
-function pages.jobs(self, data, pal, station)
+local function facilityJobs(self, data, pal, station)
     if station and self.role_picker == station.id then return rolePicker(self, station) end
     local offset = self:Pager("station_page", data.stations, 6, 129, 162)
     local start = self:Pager("pal_page", data.pals, 8, -464, -222)
@@ -156,7 +160,7 @@ function pages.jobs(self, data, pal, station)
         if current then
             local y = 41 - (row - 1) * 35
             self:Button("row" .. row, current.name .. (current.shift == "day" and " / 白" or " / 夜"), -450, y,
-                164, 33, function() self.selected_pal = current.id self:Render() end, pal.id == current.id,
+                164, 33, function() self.selected_pal = current.id self:Render() end, pal and pal.id == current.id,
                 species.Get(current.species_id).primary, current.status)
         end
     end
@@ -165,10 +169,10 @@ function pages.jobs(self, data, pal, station)
         if current then
             local x = -311 + (col - 1) * 96
             local key = "post" .. col
-            self:Button(key, shortRole[current.role] or current.role_name, x, 112, 93, 40, function()
+            self:Button(key, (shortRole[current.role] or current.role_name) .. "·" .. current.id:sub(-3), x, 112, 93, 40, function()
                 self.selected_station, self.pending = current.id, nil
                 self:Render()
-            end, station.id == current.id, postIcon(current.role), current.name)
+            end, station and station.id == current.id, postIcon(current.role), current.name)
             self:Label(key .. "_priority", "优先 " .. current.priority, 16, x, 74, 91, C.gold)
             for row = 1, 8 do
                 local current_pal = data.pals[start + row]
@@ -188,7 +192,7 @@ function pages.jobs(self, data, pal, station)
     end
     self:Image("postTools", "panel", 379, -29, 314, 435)
     self:Image("postIcon", postIcon(station.role), 278, 137, 54)
-    self:Label("postName", station.name, 21, 411, 146, 215, C.gold)
+    self:Label("postName", station.name, 17, 411, 146, 215, C.gold)
     local home = station.role == "home"
     self:Label("postRole", station.role_name .. "  /  编制 " .. station.capacity, 18, 410, 117, 215)
     local staff = home and ("住户：" .. station.residents) or ("专职：" .. station.primary .. "\n替补：" .. station.reserve)
@@ -209,9 +213,102 @@ function pages.jobs(self, data, pal, station)
         local fixed = station.role == "kindle" or station.role == "cool"
         self:Button("jobSize", "调编制", 445, -85, 120, 39, not fixed and send(self, "capacity") or nil)
     end
-    self:Button("clear", "清空当前名单", 380, -143, 252, 39, confirm(self, "解除当前岗位全部安排？", "clear", nil, station.id), "danger")
-    self:Button("auto", "全员恢复自动", 380, -195, 252, 39, self:IsOwner() and
-        confirm(self, "清空本基地所有专职和替补，保留住所？", "auto_all") or nil, "danger")
+    if station.configurable then
+        self:Label("zone", "区域半径（格）", 16, 380, -122, 240, C.muted)
+        for i, radius in ipairs({5, 8, 12, 18}) do
+            self:Button("radius" .. i, tostring(radius), 280 + (i - 1) * 66, -154, 60, 29,
+                send(self, "radius_set", tostring(radius), station.id), station.radius_tiles == radius)
+        end
+        if station.role == "chop" then
+            self:Button("zoneMode", station.forest_mode == "protect" and "禁伐区" or "伐木区", 380, -191, 246, 31,
+                send(self, "forest_mode", "", station.id), station.forest_mode == "protect")
+        end
+    end
+    self:Button("clear", "清空名单", 315, -231, 120, 31, confirm(self, "解除当前岗位全部安排？", "clear", nil, station.id), "danger")
+    self:Button("zonePreview", "显示位置", 445, -231, 120, 31, function()
+        if network.Preview then network.Preview(station) end
+    end, false, nil, "显示设施位置与岗位范围，20 秒后消失")
+end
+
+function pages.jobs(self, data, pal, station)
+    if self.facility_jobs then
+        facilityJobs(self, data, pal, station)
+        if not self.role_picker then
+            self:Button("jobView", "返回工种分配", -104, 162, 210, 35, function()
+                self.facility_jobs, self.role_picker = false, nil self:Render()
+            end)
+        end
+        return
+    end
+    self:Button("jobView", "具体设施 / 岗位牌", 397, 165, 270, 35, function()
+        self.facility_jobs = true self:Render()
+    end, false, "workpost", "指定某口锅、某个冰箱、住所，或调整岗位牌的范围")
+    local start = self:Pager("pal_page", data.pals, 7, -448, -228)
+    self:Label("jobCrew", "选择伙伴", 21, -448, 165, 175, C.gold)
+    for i = 1, 7 do
+        local current = data.pals[start + i]
+        if current then
+            self:Button("dutyPal" .. i, current.name, -448, 107 - (i - 1) * 44, 176, 40, function()
+                self.selected_pal = current.id self:Render()
+            end, pal and pal.id == current.id, species.Get(current.species_id).primary, current.station .. "\n" .. current.status)
+        end
+    end
+    self:Button("dutyOnly", "专职", -258, 165, 142, 35, function() self.duty_prefer = false self:Render() end, not self.duty_prefer,
+        nil, "只领取所选工种；仍会吃饭、休息、灭火和运送已经拾取的产物")
+    self:Button("dutyPrefer", "优先", -105, 165, 142, 35, function() self.duty_prefer = true self:Render() end, self.duty_prefer,
+        nil, "优先领取所选工种，无合适目标时兼做其他工作")
+    self:Button("dutyAuto", "自动分工", 64, 165, 174, 35, pal and send(self, "duty_auto", pal.id, "") or nil,
+        pal and pal.duty and pal.duty.mode == "auto", nil, "解除专职与设施安排，住所保留")
+    for i, role in ipairs(catalog.Roles) do
+        local x, y = -257 + (i - 1) % 3 * 165, 100 - math.floor((i - 1) / 3) * 64
+        local level = pal and species.Get(pal.species_id).skills[role] or 0
+        level = level or 0
+        local summary = data.role_summary and data.role_summary[role] or {facilities = 0, assigned = 0}
+        local active = pal and pal.duty and pal.duty.role == role
+        local tip = not pal and "先选择伙伴" or level <= 0 and "该伙伴没有此工种适应性" or
+            ("点击安排" .. catalog.RoleNames[role] .. (self.duty_prefer and "优先" or "专职") .. "，无需岗位牌")
+        self:Button("dutyRole" .. i, catalog.RoleNames[role] .. (level > 0 and " Lv" .. level or " · 无"), x, y, 157, 39,
+            level > 0 and send(self, self.duty_prefer and "duty_prefer" or "duty_only", pal.id, role) or nil, active, role, tip)
+        local text = summary.facilities > 0 and (summary.facilities .. " 处设施 · " .. summary.assigned .. " 只安排") or (summary.assigned .. " 只安排")
+        self:Label("roleSummary" .. i, text, 14, x, y - 26, 157, C.muted)
+    end
+    self:Image("dutyInfo", "panel", 397, -45, 286, 370)
+    self:Label("dutyTitle", pal and pal.name or "尚无伙伴", 23, 397, 108, 250, C.gold)
+    local duty = pal and pal.duty or {}
+    self:Label("dutyAssigned", pal and ("安排：" .. (duty.label or pal.station)) or "把捕捉球右键释放到基地附近", 18, 397, 65, 249, C.teal, 42)
+    self:Label("dutyState", pal and pal.status or "释放后即可按工种分配", 18, 397, 10, 247, C.cream, 55)
+    local task = duty.task and ("任务：" .. duty.task .. "\n目标：" .. (duty.target or "—") .. " · " .. tostring(duty.distance or 0) .. "格")
+        or "当前未领取任务\n请查看上方等待原因"
+    self:Label("dutyTask", task, 17, 397, -49, 247, C.muted, 52)
+    self:Label("dutyRange", "范围：" .. (duty.zone_tiles and ("岗位牌 " .. duty.zone_tiles .. " 格，与基地范围取交集")
+        or ("基地半径 " .. tostring(data.base_tiles or 25) .. " 格；岗位牌可缩小区域")), 16, 397, -107, 247, C.muted, 50)
+    self:Button("dutyDetails", "伙伴详情", 397, -164, 244, 35, pal and jump(self, "pals", pal) or nil)
+    self:Button("dutyFind", "找不到伙伴？查看位置", 397, -207, 244, 35, jump(self, "locator"), false, "paw")
+    local forest = data.forestry or {stock = 0, target = 80, replant = true}
+    self:Button("woodTarget", "木材 " .. forest.stock .. " / " .. (forest.target == 0 and "不限" or forest.target), -174, -232, 307, 32,
+        send(self, "wood_target"), false, "chop", "点击循环库存目标：40 / 80 / 160 / 不限；达到目标后停止砍树")
+    self:Button("replant", forest.replant and "补种已开 · 消耗树种" or "补种已关", 135, -232, 290, 32,
+        send(self, "replant"), forest.replant, "plant", "消耗种子箱内对应树种，并检查种植空间；无种子时不补种")
+end
+
+function pages.locator(self, data)
+    local entries = data.companions or {}
+    self:Label("locatorTitle", "我的伙伴 · 当前世界层", 25, -243, 163, 580, C.gold)
+    self:Button("locatorBack", "返回营地", 414, 163, 230, 36, jump(self, "base"))
+    local start = self:Pager("locator_page", entries, 6, 0, -226)
+    for i = 1, 6 do
+        local entry = entries[start + i]
+        if entry then
+            local y = 100 - (i - 1) * 56
+            self:Label("findName" .. i, entry.name .. " · " .. entry.species, 20, -341, y, 365, C.gold)
+            self:Label("findState" .. i, entry.duty .. " / " .. entry.status, 17, 48, y, 383, C.cream)
+            self:Button("findTrack" .. i, tostring(entry.distance) .. "格 · 指引", 411, y, 231, 40, function()
+                if network.Track then network.Track(entry) end
+                TheFrontEnd:PopScreen(self)
+            end, false, "paw", "显示 90 秒方向与距离；远处使用定位快照，靠近后更新")
+        end
+    end
+    if #entries == 0 then self:Label("findEmpty", "当前世界层没有已释放的自有伙伴", 24, 0, 0, 900, C.muted) end
 end
 
 local recipe_names = { ration = "伙伴饲料", toolkit = "维护包", spiritfeed = "灵性补给" }

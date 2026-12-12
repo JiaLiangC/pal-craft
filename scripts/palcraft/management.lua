@@ -48,7 +48,10 @@ function M.Snapshot(base, message)
         support = { used = budget.used, capacity = budget.capacity, housing = budget.housing, food = budget.food,
             food_days = budget.food_days, food_balance = budget.food_balance,
             daily_consumption = budget.daily_consumption or 0, daily_production = budget.daily_production or 0 },
-        message = message, pals = {}, stations = {}, archive = {} }
+        message = message, pals = {}, stations = {}, archive = {}, role_summary = {},
+        base_tiles = base.radius / 4, forestry = { target = base.wood_target or 80, replant = base.replant ~= false,
+            stock = require("palcraft/forestry").Stock(base) } }
+    for _, role in ipairs(catalog.Roles) do result.role_summary[role] = { facilities = 0, assigned = 0 } end
     local society = TheWorld.components.pal_society
     for _, player in ipairs(AllPlayers) do
         if player:IsValid() and player.userid ~= nil and player.userid ~= base.owner
@@ -121,6 +124,10 @@ function M.Snapshot(base, message)
             local title = ({ "新手", "熟手", "老手", "老师傅" })[rank + 1] .. "·" .. catalog.RoleNames[primary]
             local buddy = career:Buddy()
             local station, home = career:GetStation(), career:GetHome()
+            local duty = career:DutySnapshot()
+            if duty.role ~= nil and result.role_summary[duty.role] ~= nil then
+                result.role_summary[duty.role].assigned = result.role_summary[duty.role].assigned + 1
+            end
             for _, entry in ipairs(profile.journal) do
                 journal[#journal + 1] = "第" .. (entry.day + 1) .. "天 " .. catalog.Events[entry.event]
                     .. (entry.detail ~= nil and "：" .. entry.detail or "")
@@ -135,10 +142,10 @@ function M.Snapshot(base, message)
                 home_id = home ~= nil and home.components.pal_workplace.id or nil,
                 reserve = station ~= nil and station.components.pal_workplace:Contains(station.components.pal_workplace.reserve, profile.id),
                 assigned = pet.components.pal_worker.base == base.inst, status_id = career.status,
-                status = career:StatusText(), personality = catalog.Personalities[profile.personality].name,
+                status = career:StatusText(), duty = duty, personality = catalog.Personalities[profile.personality].name,
                 preference = catalog.RoleNames[profile.preferred] or "自由分工", satisfaction = career.satisfaction, mood = career.mood,
                 hunger = math.floor(pet.components.pal_sanity.hunger), sanity = math.floor(pet.components.pal_sanity.sanity),
-                shift = profile.shift, station = station ~= nil and stationName(station) or "自由分工",
+                shift = profile.shift, station = duty.label .. (station ~= nil and (" · " .. stationName(station)) or ""),
                 home = home ~= nil and stationName(home) or "未分配", title = title,
                 favorite = STRINGS.NAMES[string.upper(profile.favorite)] or profile.favorite,
                 buddy = buddy ~= nil and buddy.components.pal_career:Name() or (profile.buddy ~= nil and "搭档暂时不在附近" or "暂无"),
@@ -188,7 +195,14 @@ function M.Snapshot(base, message)
     for station in registry.Stations() do
         local workplace = station.components.pal_workplace
         if localStation(base, station) and #result.stations < 32 then
-            result.stations[#result.stations + 1] = { id = workplace.id, name = stationName(station), role = workplace.role,
+            local x, _, z = station.Transform:GetWorldPosition()
+            local distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(station)) / 4 * 10) / 10
+            if result.role_summary[workplace.role] ~= nil then
+                result.role_summary[workplace.role].facilities = result.role_summary[workplace.role].facilities + 1
+            end
+            result.stations[#result.stations + 1] = { id = workplace.id,
+                name = stationName(station) .. " · " .. workplace.id:sub(-4) .. " · " .. distance .. "格", role = workplace.role,
+                x = x, z = z, radius_tiles = workplace.radius_tiles, forest_mode = workplace.forest_mode,
                 role_name = catalog.RoleNames[workplace.role], capacity = workplace.capacity, priority = workplace.priority,
                 quality = workplace.quality, configurable = workplace.configurable == true,
                 primary = staffNames(workplace.primary), reserve = staffNames(workplace.reserve), residents = staffNames(workplace.residents) }
@@ -230,6 +244,15 @@ function M.Handle(player, baseid, operation, palid, stationid)
     if base == nil then return { closed = true, message = "请在自己的监工台附近管理基地。" } end
     if type(operation) ~= "string" or #operation > 24 then return M.Snapshot(base, "无效操作。") end
     if operation == "refresh" then return M.Snapshot(base) end
+    if operation == "wood_target" then
+        local targets = { [0] = 40, [40] = 80, [80] = 160, [160] = 0 }
+        base.wood_target = targets[base.wood_target or 80] or 80
+        return M.Snapshot(base, base.wood_target == 0 and "木材目标已设为不限量。" or ("木材达到 " .. base.wood_target .. " 根后停止伐木。"))
+    end
+    if operation == "replant" then
+        base.replant = base.replant == false
+        return M.Snapshot(base, base.replant and "已开启补种：只消耗种子箱内对应树种，无种子时跳过。" or "已关闭自动补种。")
+    end
     if operation == "policy" then
         if stationid ~= "1" and stationid ~= "2" and stationid ~= "3" then return M.Snapshot(base, "无效制度。") end
         local choice = tonumber(stationid)
@@ -301,10 +324,26 @@ function M.Handle(player, baseid, operation, palid, stationid)
                 current.components.pal_workplace:Clear()
             end
         end
+        for current in pairs(base.workers) do
+            if current:IsValid() and current.components.pal_worker.base == base.inst then current.components.pal_career:SetDuty(nil, "auto") end
+        end
         return M.Snapshot(base, "本基地工作岗位已恢复自动派工，住所不变。")
     end
     local pet = catalog.ValidID(palid) and registry.Pal(palid) or nil
     if not localPet(base, pet) then pet = nil end
+    if operation == "duty_only" or operation == "duty_prefer" or operation == "duty_auto" then
+        if pet == nil then return M.Snapshot(base, "伙伴不在当前基地，请先查看伙伴位置。") end
+        local mode = operation == "duty_only" and "only" or operation == "duty_prefer" and "prefer" or "auto"
+        if mode ~= "auto" and (catalog.RoleNames[stationid] == nil or pet.components.pal_worker:Level(stationid) <= 0) then
+            return M.Snapshot(base, "伙伴不具备该工种适应性。")
+        end
+        local ok, reason = pet.components.pal_worker:SetFollowOnly(false, base.inst)
+        if not ok then return M.Snapshot(base, require("palcraft/strings").Messages[reason] or "无法加入当前基地。") end
+        local _, message = pet.components.pal_career:SetDuty(stationid, mode)
+        base.nextscan = 0
+        base:Dispatch()
+        return M.Snapshot(base, message .. " " .. pet.components.pal_career:StatusText())
+    end
     if operation == "equip" or operation == "unequip" then
         if pet == nil or pet.components.pal_bond == nil or type(stationid) ~= "string" then
             return M.Snapshot(base, "伙伴不在当前基地。")
@@ -320,7 +359,23 @@ function M.Handle(player, baseid, operation, palid, stationid)
     local career = pet ~= nil and pet.components.pal_career or nil
     local message = "操作未完成，请选择有效伙伴或岗位。"
 
-    if operation == "assign" or operation == "reserve" then
+    if operation == "radius_set" and workplace ~= nil then
+        local ok = workplace:SetRadius(tonumber(palid))
+        if ok then
+            for _, list in ipairs({ workplace.primary, workplace.reserve }) do
+                for _, id in ipairs(list) do
+                    local current = registry.Pal(id)
+                    if current ~= nil then current.components.pal_worker:CancelJob() end
+                end
+            end
+            message = "岗位范围已设为 " .. workplace.radius_tiles .. " 格，且不超出基地范围。"
+        else message = "只有岗位牌可以调整范围。" end
+    elseif operation == "forest_mode" and workplace ~= nil then
+        if workplace.configurable and workplace.role == "chop" then
+            workplace.forest_mode = workplace.forest_mode == "protect" and "work" or "protect"
+            message = workplace.forest_mode == "protect" and "已设为禁伐区，覆盖范围内的树木不会被伙伴砍伐。" or "已恢复伐木区。"
+        else message = "请先把岗位牌设为伐木。" end
+    elseif operation == "assign" or operation == "reserve" then
         if pet ~= nil and workplace ~= nil then
             if operation == "reserve" and workplace.role == "home" then return M.Snapshot(base, "住所没有替补编制。") end
             if pet.components.pal_worker.base ~= nil and pet.components.pal_worker.base ~= base.inst then
@@ -348,8 +403,7 @@ function M.Handle(player, baseid, operation, palid, stationid)
         local old = registry.Station(career.profile.station)
         if old ~= nil and not localStation(base, old) then return M.Snapshot(base, "该岗位不属于当前基地。") end
         if old ~= nil then old.components.pal_workplace:Unassign(career.profile.id) end
-        career.profile.station = nil
-        pet.components.pal_worker:CancelJob()
+        career:SetDuty(nil, "auto")
         message = "伙伴已恢复自由分工。"
     elseif operation == "home_unassign" and career ~= nil then
         local old = registry.Station(career.profile.home)

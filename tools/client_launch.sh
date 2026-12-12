@@ -24,6 +24,7 @@ qa_pids="$qa_pids $!"
 sleep 1
 cd "$DST_INSTALL_DIRECTORY/bin64"
 export LD_LIBRARY_PATH="./lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LP_NUM_THREADS=${LP_NUM_THREADS:-6}
 for shard in Master Caves; do
     fifo="$PALCRAFT_QA_DIRECTORY/$shard-console"
     test -p "$fifo" || mkfifo "$fifo"

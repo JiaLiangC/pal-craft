@@ -240,6 +240,9 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(screen.controls.profile, profile)
         screen.controls.btab3.click()
         H.equal(screen.page, "jobs")
+        H.equal(screen.controls.bdutyRole1.disabled == true, false)
+        H.equal(screen.controls.bdutyRole8.disabled, true)
+        screen.controls.bjobView.click()
         local cell = screen.controls.bpost1cell1
         cell.click()
         H.equal(calls[1][2], "assign")
@@ -259,6 +262,9 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(calls[2][3], "harvest")
         for i = 4, 6 do screen.controls["btab" .. i].click() end
         H.equal(screen.page, "members")
+        screen:Navigate("locator")
+        H.equal(screen.locator_page, 1)
+        H.equal(screen.controls.tfindEmpty ~= nil, true)
         H.equal(screen.controls.btab1, tab)
         H.equal(tab.killed, nil)
     end)

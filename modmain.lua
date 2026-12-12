@@ -197,6 +197,7 @@ local namespace = modname
 local panel_serial, partial = 0, nil
 local chunk_size = 24000
 local function sendPanel(player, snapshot, open)
+    if not snapshot.closed then snapshot.companions = G.require("palcraft/locator").Snapshot(player) end
     local payload = json.encode(snapshot)
     panel_serial = (panel_serial + 1) % 1000000
     local total = G.math.ceil(#payload / chunk_size)
@@ -241,6 +242,8 @@ end)
 network.Send = function(baseid, operation, palid, stationid)
     G.SendModRPCToServer(G.MOD_RPC[namespace].PAL_MANAGE, baseid, operation, palid, stationid)
 end
+network.Track = function(entry) G.require("palcraft/locator").Track(entry) end
+network.Preview = function(entry) G.require("palcraft/locator").Preview(entry) end
 network.NotifyCapture = function(player, kind, name, traits)
     G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_CAPTURED, player.userid, kind, name, json.encode(traits))
 end

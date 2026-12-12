@@ -3,6 +3,11 @@ M.Roles = { "plant", "harvest", "gather", "haul", "water", "tend", "apiary", "mi
 M.RoleNames = { plant = "播种", harvest = "收割", haul = "搬运", deliver = "送货", water = "浇水",
     mine = "采矿", chop = "伐木", gather = "浆果采集", tend = "农田照料", apiary = "养蜂采蜜",
     kindle = "生火", smelt = "冶炼", cool = "制冷", extinguish = "灭火", guard = "守卫", home = "住所" }
+M.JobHints = { chop = "范围内需要成熟树；幼树和禁伐区不采伐", plant = "需要空耕地与种子箱内的种子",
+    kindle = "等待范围内的锅开始烹饪", cool = "需要范围内有冰箱或盐箱", smelt = "需要熔炉、矿料与燃料",
+    haul = "需要可拾取产物及可用仓库", mine = "普通矿石需要采矿岗位牌标记，且伙伴采矿等级足够",
+    harvest = "等待作物成熟", gather = "等待浆果成熟", tend = "需要待照料的农作物", apiary = "蜂箱至少有三份蜂蜜，并准备木炭",
+    extinguish = "范围内暂无需要扑灭的火种" }
 M.Personalities = {
     timid = { name = "胆小", description = "雨天和夜间拒绝室外常规工作。" },
     tidy = { name = "爱干净", description = "附近散落物品过多时不满。" },
@@ -20,6 +25,7 @@ M.Status = {
     broken = "理智崩溃，等待安抚", shadow = "暗影暴走", combat = "正在战斗", standby = "替补待命",
     follow = "随行冒险", no_food = "食槽缺粮", dead = "已经死亡", no_target = "岗位暂无可做的工作",
     shortage = "补给短缺预警", strike = "长期缺供，正在罢工", deserted = "已叛逃，暂可追回", maintenance = "等待维护耗材", adjusting = "元素换岗调适中",
+    out_of_zone = "目标在岗位范围外", protected = "树木位于禁伐区", sapling = "等待树木成熟", wood_target = "木材库存已达目标",
 }
 local metrics = { "work", "commute", "rest", "jobs", "production", "transported", "battles", "rescues", "meals",
     "food_consumed", "materials_consumed", "wait" }
@@ -85,6 +91,10 @@ function M.Clean(source)
     end
     if source.shift ~= "day" and source.shift ~= "night" then return nil end
     result.shift = source.shift
+    if source.duty_mode ~= nil and source.duty_mode ~= "auto" and source.duty_mode ~= "prefer" and source.duty_mode ~= "only" then return nil end
+    if source.duty_role ~= nil and (M.RoleNames[source.duty_role] == nil or source.duty_role == "home" or source.duty_role == "deliver") then return nil end
+    result.duty_mode = source.duty_role ~= nil and (source.duty_mode or "only") or "auto"
+    result.duty_role = result.duty_mode ~= "auto" and source.duty_role or nil
     result.liked_meal = source.liked_meal == true
     if source.last_role ~= nil then
         if source.last_role ~= "kindle" and source.last_role ~= "cool" then return nil end

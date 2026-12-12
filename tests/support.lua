@@ -197,6 +197,8 @@ function S.reset()
     package.loaded["palcraft/registry"] = nil
     package.loaded["palcraft/access"] = nil
     package.loaded["palcraft/economy"] = nil
+    package.loaded["palcraft/forestry"] = nil
+    package.loaded["palcraft/locator"] = nil
     package.loaded["components/pal_capture"] = nil
     package.loaded["components/pal_companion"] = nil
     AllPlayers = {}
