@@ -1,9 +1,67 @@
 暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。
 
-[b]玩法[/b] 科学机器制作暗影球。手持空球右键捕捉，右键装载球释放。右键监工台分配工作、查看档案和更换装备。
-[b]联机[/b] 房主启用模组，客户端、地面和洞穴服使用同一版本。进出洞穴前先卸货、收纳伙伴。
+[b]以前听见狗叫就找木甲，现在还得翻翻包里有没有空球。[/b]
 
-[b]Shadow Workshop[/b] · Catch companions, run a base and stock up for expeditions. Animated profiles, job assignments, saddlebags and a nursery. Development preview.
+抓到一只火猎犬，是留在家里给锅生火，还是带出去熬过冬天？要是还有一只冰猎犬，也可以让它俩歇三天，试着孵一只会看你体温调节冷暖的冰火猎犬。
 
-[b]How to play[/b] Craft a sphere at a Science Machine. Hold it and right-click a creature to catch it. Right-click a filled sphere to release it. Use the terminal to assign jobs and equip companions.
-[b]Multiplayer[/b] Enable the same version on all clients and both shards. Unload cargo and recall companions before switching shards. Chinese UI. English guide included.
+[h2]第一只抓谁？[/h2]
+家里有片浆果丛，抓只兔子帮你摘。喜欢种地就找草蜥蜴，自己犁好地，把种子留在箱子里，它会去取种、播种、浇水。等庄稼熟了，轮到水獭收割。把农田开在水边，水獭干活还会快些。
+
+在科学机器旁做个草绳暗影球，拿在鼠标上，右键朝目标扔。目标血量越低越好抓，冻住或睡着时也更容易得手。抓野生生物每次花 5 点理智，没抓到，球还能捡回来。
+
+右键背包里的装载球放出伙伴。拿空球右键自己的伙伴，命中就能收回来，不花理智。平时反复收放也不扣饲料。
+
+[h2]出门三天，家里谁管饭？[/h2]
+右键暗影监工台，给伙伴挑个固定岗，再排个替补。兔子摘回来的浆果能送进食槽，也能和种子一起做成饲料。给自动补给台设好库存目标，做够就停，还会留三粒种子给农田。
+
+要是大家忙了一天，箱子里却没多少东西，看看营地总览里的通勤时间。食槽和仓库放在果园另一头，兔子可就光顾着跑了。
+
+二级基地能开「极限 996」赶工。连着加班会攒下过劳，关进球里再放出来也赖不掉。看见预警就换班、安排休养。拖到理智崩溃还不管，伙伴可能会变成暗影，回头拆你的家。
+
+[h2]同样是兔子，一只「先天牛马圣体」，一只「摸鱼高手」[/h2]
+前者吃饱了干活快，后者干得慢点，但省粮也省心。点头像能看它最爱吃什么、跟谁是搭档、哪条词条正在生效。常带在身边或让它干活都能升级，最高 10 级。想让它干活快些就装工匠齿轮，想多攒点信赖就戴黄铜铃铛。
+
+目前有 23 种伙伴、14 类工作、56 项词条。每只最多四条。收藏箱能放 48 只，配种前可以把两只并排比较。怕拿错？给想留在箱里的那只上个锁。
+
+[h2]怎么孵出冰火猎犬？[/h2]
+把自己的两只同科伙伴收进球，放到孵化巢前两格。普通孵化用三份蜂蜜，等一天。想传下去的词条排在第一只亲本的首位，就能稳稳传给下一代。双亲都能拿回来。
+
+火猎犬和冰猎犬配对，第三格换成一份蜂王浆，等三天。每胎有 10% 的机会出冰火变种。同一玩家在当前世界连续九胎没出，第十胎必出。
+
+[b]下洞前先卸货。[/b] 皮弗娄牛能帮你背九格东西。收纳时装备跟着伙伴走，驮包里的货会掉在地上。进出洞穴前记得把随行伙伴收进球，再把球带在身上。
+
+[b]联机安装[/b] 房主在世界的模组页启用。所有玩家、地面服和洞穴服用同一版。升级前备份存档，别同时开本地版和工坊版。
+
+[hr][/hr]
+[h1]Shadow Workshop[/h1]
+Catch companions, run a base and stock up for expeditions. Animated profiles, job assignments, saddlebags and a nursery. Development preview.
+
+That fire hound you caught can speed up dinner back home or keep you warm on a winter trip. Pair it with an ice hound and you might hatch a companion that warms you up or cools you down as needed.
+
+[h2]Your first catch[/h2]
+Try a rabbit if you have berry bushes. For a farm, till the soil and leave seeds in a chest. A grass gekko will fetch them, plant them and help with watering. An otter can harvest the crops and works faster near water.
+
+Craft a basic sphere at a Science Machine. Pick it up with the cursor and right-click a wild creature to throw. Injured, sleeping or frozen creatures are easier to catch. Each wild attempt costs 5 sanity. You can recover the sphere if you miss.
+
+Right-click a filled sphere in your inventory to release a companion. Throw an empty one at your own companion to recall it. A hit guarantees the recall. It costs no sanity, and releasing it again costs no rations.
+
+[h2]Who's keeping camp fed?[/h2]
+Right-click the terminal to assign jobs and backups. Send berries to the feeding trough or turn them into rations with seeds. The supply workshop stops at your stock target and sets aside three seeds for planting.
+
+Busy crew, empty chests? Check travel time on the camp overview. Moving a chest closer to the berry bushes might do more than putting everyone on overtime.
+
+Level 2 bases unlock the 996 overtime policy. Watch for strain warnings and give tired workers a break. Recalling them won't erase the strain. A badly overworked companion left in a sanity crisis can turn into a shadow and tear up your camp.
+
+[h2]Picking a favorite[/h2]
+One rabbit works faster on a full stomach. Another takes it easy but eats less. Click a portrait to see favorite foods, bonds and active traits. Work and nearby adventures grant experience up to level 10. Equip a crafting gear for faster work or a brass bell to earn extra trust at meals.
+
+There are 23 species, 14 jobs and 56 traits, with up to four traits per companion. Each personal archive holds 48 companions. Compare two side by side, mark favorites or lock an entry to keep it in storage.
+
+[h2]Breeding a frostfire hound[/h2]
+Place two of your own compatible parent spheres in the first two nursery slots. Put three units of honey in the third slot and come back a day later. The offspring inherits the first parent's first trait. You keep both parents.
+
+For a frostfire hound, pair a fire hound with an ice hound and use one royal jelly instead. Each attempt takes three days and has a 10% chance. After nine misses by the same player in the same world, the tenth is guaranteed.
+
+[b]Before entering or leaving caves[/b] Empty your beefalo's nine-slot saddlebags first. Equipped gear travels with your companion, but cargo drops on the ground. Recall followers and carry the filled spheres with you.
+
+[b]Multiplayer[/b] The host enables the mod in the world's Mods tab. All players and both shards need the same version. Back up your save and disable duplicate local copies. Chinese UI, English guide included.
