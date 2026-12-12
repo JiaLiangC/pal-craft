@@ -266,6 +266,7 @@ end
 function PalCareer:RecordLoss(reason)
     if self.loss_recorded then return end
     self.loss_recorded = true
+    if self.inst.components.pal_bond ~= nil then self.inst.components.pal_bond:DropAll() end
     reason = reason or "death"
     local last = self.profile.journal[#self.profile.journal]
     if last == nil or last.event ~= reason then self:Log(reason) end

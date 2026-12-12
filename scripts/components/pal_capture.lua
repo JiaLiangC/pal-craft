@@ -5,6 +5,7 @@ local rules = require("palcraft/rules")
 local strings = require("palcraft/strings")
 local species = require("palcraft/species")
 local economy = require("palcraft/economy")
+local network = require("palcraft/network")
 
 local PalCapture = Class(function(self, inst)
     self.inst = inst
@@ -17,6 +18,7 @@ function PalCapture:SetRecord(data)
     if self.inst._pal_species ~= nil then
         self.inst._pal_species:set(type(data) == "table" and type(data.species) == "string" and data.species or "")
     end
+    if self.inst.UpdatePalShell ~= nil then self.inst:UpdatePalShell(data) end
 end
 
 function PalCapture:Fail(doer, reason)
@@ -105,6 +107,9 @@ function PalCapture:Land(timedout)
                 if target.components.container ~= nil then target.components.container:DropEverything() end
                 target:Remove()
                 strings.Say(doer, companion ~= nil and not deserter and "RECALLED" or "CAPTURED")
+                if (companion == nil or deserter) and network.NotifyCapture ~= nil then
+                    network.NotifyCapture(doer, data.species, data.career and data.career.nickname or "", data.traits or {})
+                end
             else
                 strings.Say(doer, "BAD_RECORD")
             end

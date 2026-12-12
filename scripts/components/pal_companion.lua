@@ -166,6 +166,7 @@ function PalCompanion:ApplyRecord(data)
     if self.inst.components.pal_career ~= nil then self.inst.components.pal_career:Apply(clean.career) end
     if self.inst.components.pal_upkeep ~= nil then self.inst.components.pal_upkeep:Apply(clean.upkeep) end
     if self.inst.components.pal_sanity ~= nil then self.inst.components.pal_sanity:Apply(clean) end
+    if self.inst.components.pal_bond ~= nil then self.inst.components.pal_bond:OnLoad(clean.bond) end
     self:RefreshOwner()
 end
 
@@ -187,6 +188,7 @@ function PalCompanion:GetRecord()
         shadow_risk = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.shadow_risk or false,
         career = self.inst.components.pal_career ~= nil and self.inst.components.pal_career:GetData() or nil,
         upkeep = self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep:OnSave() or nil,
+        bond = self.inst.components.pal_bond ~= nil and self.inst.components.pal_bond:OnSave() or nil,
     })
 end
 

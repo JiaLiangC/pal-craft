@@ -1,0 +1,346 @@
+local UI = require("palcraft/forgeui")
+local C = UI.colors
+local tuning = require("palcraft/tuning")
+local catalog = require("palcraft/career_data")
+local species = require("palcraft/species")
+local supply_states = require("palcraft/strings").SupplyStatus
+local pages = {}
+
+local function postIcon(role) return role == "home" and "bed" or role end
+local shortRole = { gather = "采集", tend = "照料", apiary = "采蜜" }
+local function minLabel(value) return value > 9999 and "9999+" or tostring(value) end
+local function atRisk(pal)
+    return pal.shadow_risk or pal.sanity < 20 or pal.hunger < 30 or pal.labor >= 2
+end
+local function jump(self, page, pal)
+    return function() self:Navigate(page, pal) end
+end
+local function send(self, op, pal, station)
+    return function() self:Send(op, pal, station) end
+end
+local function confirm(self, text, op, pal, station)
+    return function() self:Confirm(text, op, pal, station) end
+end
+
+pages.hints = {
+    base = "营地日报   /   统计随世界天数重置",
+    pals = "伙伴手册   /   休养期间不领取工作，恢复后返回岗位",
+    jobs = "罗马数字为适应性等级   /   列头为岗位优先级   /   专 · 专职     替 · 替补     住 · 住户",
+    supply = "饲料天数按当前消耗折算，未计其他食物、腐败及未来收成",
+    welfare = "生火和制冷按标准制度计费，长期高压劳动会累积过劳风险",
+    members = "仅主人可授权或撤销   /   成员共管本地设施、岗位与补给，伙伴仍归各自所有",
+}
+
+function pages.base(self, data)
+    local report, crew = data.report, data.pals
+    self:Label("crew", "驻地与随行伙伴", 23, -437, 164, 220, C.gold)
+    local offset = self:Pager("pal_page", crew, 8, 102, 164)
+    for i = 1, 8 do
+        local x, y = -450 + (i - 1) % 4 * 177, i > 4 and -108 or 59
+        local pal = crew[offset + i]
+        local key = "crew" .. i
+        if pal then
+            local risk = atRisk(pal)
+            self:Button(key, "", x, y, 171, 160, jump(self, "pals", pal), risk and "danger",
+                nil, pal.name .. " · " .. pal.species .. "\n" .. pal.status, "panel")
+            self:Image(key .. "role", species.Get(pal.species_id).primary, x - 54, y + 51, 30)
+            self:Portrait(key, pal, x, y + 27, 73)
+            if risk then self:Image(key .. "alert", "alert", x + 52, y + 49, 29) end
+            self:Label(key .. "name", pal.name, 21, x, y - 16, 153, C.cream)
+            local state = pal.following and "随行" or catalog.Status[pal.status_id] or pal.status
+            self:Label(key .. "status", state, 16, x, y - 38, 151, risk and C.red or C.teal)
+            self:Meter(key .. "hp", x, y - 56, 128, pal.health / math.max(1, pal.maxhealth), C.red)
+        else
+            self:Image(key .. "blank", "slot_iron", x, y, 145, 145)
+            self:Label(key .. "vacancy", i <= data.worker_limit and "空位" or "升级解锁", 17, x, y, 128, C.muted)
+        end
+    end
+    self:Button("crewJobs", "安排工作", -368, -222, 302, 42, jump(self, "jobs"), false, "workpost")
+    self:Button("crewRest", "制度与轮休", -20, -222, 302, 42, jump(self, "welfare"), false, "bed")
+
+    local x = 357
+    self:Image("report", "panel", x, -30, 363, 430)
+    self:Label("report", "今日经营", 24, x, 145, 300, C.gold)
+    local metrics = { { "产物", report.production, "smelt" }, { "搬运", report.transported, "haul" },
+        { "进食", report.food_consumed, "ration" }, { "耗材", report.materials_consumed, "toolkit" } }
+    for i, entry in ipairs(metrics) do
+        local mx, my = 248 + (i - 1) % 2 * 148, i <= 2 and 98 or 52
+        self:Image("metric" .. i, entry[3], mx - 27, my, 29)
+        self:Label("metric" .. i, entry[1] .. "  " .. minLabel(entry[2]), 19, mx + 34, my, 115)
+    end
+    self:Label("travel", "通勤占比   " .. report.commute_percent .. "%", 18, x, 4, 315, C.muted)
+    self:Meter("travel", x, -14, 276, report.commute_percent / 100, report.commute_percent >= 40 and C.red or C.teal)
+    self:Label("days", string.format("工作 %.2f  /  通勤 %.2f  /  等待 %.2f 天",
+        report.work / data.day_length, report.commute / data.day_length, report.wait / data.day_length), 16, x, -39, 324, C.muted)
+    local alerts = data.alerts
+    local index = self:Pager("alert_page", alerts, 1, x + 64, -82) + 1
+    self:Label("alert_title", #alerts > 0 and "待处理" or "运转正常", 21, #alerts > 1 and x - 78 or x,
+        -82, 127, #alerts > 0 and C.red or C.teal)
+    self:Label("alert_body", alerts[index] or ("通用饲料库存  " .. data.support.food .. " 份"), 19, x, -128, 280, C.cream, 59)
+    local risk
+    for _, entry in ipairs(crew) do
+        if entry.shadow_risk and alerts[index] and alerts[index]:find(entry.name, 1, true) then risk = entry break end
+    end
+    self:Button("reportTarget", risk and "查看过劳伙伴" or "查看生产", x, -193, 258, 40,
+        risk and jump(self, "pals", risk) or jump(self, "supply"), false, risk and "alert" or "workshop")
+end
+
+function pages.pals(self, data, pal)
+    if pal == nil then
+        self:Image("empty_pals", "paw", 0, 40, 110)
+        self:Label("empty_pals", "基地范围内尚无可管理的伙伴", 24, 0, -56, 670, C.gold)
+        return
+    end
+    local offset = self:Pager("pal_page", data.pals, 6, -448, -231)
+    for i = 1, 6 do
+        local entry = data.pals[offset + i]
+        if entry then
+            local y = 156 - (i - 1) * 49
+            self:Button("pal" .. i, entry.name, -448, y, 176, 46, jump(self, "pals", entry),
+                pal.id == entry.id, species.Get(entry.species_id).primary, entry.species .. " / " .. entry.status)
+        end
+    end
+    self:Button("palDuty", "安排岗位", -448, -150, 176, 39, jump(self, "jobs", pal), false, "workpost")
+    self:Button("palRecover", "安排休养", -448, -193, 176, 39, send(self, "recover"), atRisk(pal), "bed")
+    local profile = self:Keep("profile", function()
+        local widget = self.content:AddChild(require("widgets/pccompanionprofile")(pal))
+        widget:SetPosition(91, -24)
+        return widget
+    end)
+    if profile.pc_data ~= pal then profile:SetPal(pal) profile.pc_data = pal end
+end
+
+local function rolePicker(self, station)
+    self:Label("choose", "岗位牌   /   选择工种", 26, 0, 149, 700, C.gold)
+    for i, role in ipairs(catalog.Roles) do
+        local x, y = -450 + (i - 1) % 7 * 150, i > 7 and -72 or 47
+        local selected = role == station.role
+        local text = "更换为" .. catalog.RoleNames[role] .. "将解除该岗位现有员工。"
+        local click = not selected and confirm(self, text, "role_set", role, station.id) or nil
+        self:Button("role" .. i, "", x, y, 136, 112, click, selected, nil, nil, "panel")
+        self:Image("role" .. i, role, x, y + 14, 59)
+        self:Label("role" .. i, catalog.RoleNames[role], 19, x, y - 29, 122, selected and C.teal or C.cream)
+    end
+    self:Button("return", "返回岗位", 0, -193, 230, 44, jump(self, "jobs"))
+end
+
+local function cell(self, pal, station, key, x, y)
+    local home = station.role == "home"
+    local level = species.Get(pal.species_id).skills[station.role]
+    local assigned = pal.station_id == station.id
+    local resident = pal.home_id == station.id
+    local badge = resident and "住" or assigned and (pal.reserve and "替" or "专") or ""
+    local label = home and (resident and "住" or "+") or level and (badge .. ({ " I", " II", " III" })[level]) or "·"
+    local op = self.reserve and not home and "reserve" or "assign"
+    local action = resident and "home_unassign" or (assigned and pal.reserve == (op == "reserve")) and "unassign" or op
+    local tip = pal.name .. " · " .. station.role_name .. "\n"
+    if not home and not level then tip = tip .. "没有该适应性"
+    elseif action == "unassign" or action == "home_unassign" then tip = tip .. "解除安排"
+    else tip = tip .. (home and "分配住所" or op == "assign" and "指派专职" or "安排替补") end
+    local function assign()
+        self.selected_pal, self.selected_station = pal.id, station.id
+        self:Send(action, pal.id, station.id)
+    end
+    self:Button(key, label, x, y, 92, 33, (home or level) and assign or nil, resident or assigned, nil, tip)
+end
+
+function pages.jobs(self, data, pal, station)
+    if station and self.role_picker == station.id then return rolePicker(self, station) end
+    local offset = self:Pager("station_page", data.stations, 6, 129, 162)
+    local start = self:Pager("pal_page", data.pals, 8, -464, -222)
+    self:Button("primary", "专职", -450, 162, 145, 37, function() self.reserve = false self:Render() end, not self.reserve)
+    self:Button("reserve", "替补", -296, 162, 145, 37, function() self.reserve = true self:Render() end, self.reserve)
+    self:Label("rowLabel", "伙伴  /  班次", 19, -450, 96, 170, C.muted)
+    for row = 1, 8 do
+        local current = data.pals[start + row]
+        if current then
+            local y = 41 - (row - 1) * 35
+            self:Button("row" .. row, current.name .. (current.shift == "day" and " / 白" or " / 夜"), -450, y,
+                164, 33, function() self.selected_pal = current.id self:Render() end, pal.id == current.id,
+                species.Get(current.species_id).primary, current.status)
+        end
+    end
+    for col = 1, 6 do
+        local current = data.stations[offset + col]
+        if current then
+            local x = -311 + (col - 1) * 96
+            local key = "post" .. col
+            self:Button(key, shortRole[current.role] or current.role_name, x, 112, 93, 40, function()
+                self.selected_station, self.pending = current.id, nil
+                self:Render()
+            end, station.id == current.id, postIcon(current.role), current.name)
+            self:Label(key .. "_priority", "优先 " .. current.priority, 16, x, 74, 91, C.gold)
+            for row = 1, 8 do
+                local current_pal = data.pals[start + row]
+                if current_pal then cell(self, current_pal, current, key .. "cell" .. row, x, 41 - (row - 1) * 35) end
+            end
+        end
+    end
+    if pal then
+        self:Button("openPal", pal.name .. " · 详情", -270, -222, 198, 36, jump(self, "pals", pal))
+        self:Button("shift", "切换班次", -81, -222, 164, 36, send(self, "shift"))
+        self:Button("recover", "安排休养", 108, -222, 172, 36, send(self, "recover"))
+    end
+    if not station then
+        self:Image("jobIcon", "workpost", 76, 31, 112)
+        self:Label("jobsEmpty", "暂无岗位   /   可建造岗位牌、宠物窝或熔炉", 22, 76, -83, 735, C.gold)
+        return
+    end
+    self:Image("postTools", "panel", 379, -29, 314, 435)
+    self:Image("postIcon", postIcon(station.role), 278, 137, 54)
+    self:Label("postName", station.name, 21, 411, 146, 215, C.gold)
+    local home = station.role == "home"
+    self:Label("postRole", station.role_name .. "  /  编制 " .. station.capacity, 18, 410, 117, 215)
+    local staff = home and ("住户：" .. station.residents) or ("专职：" .. station.primary .. "\n替补：" .. station.reserve)
+    self:Label("staff", staff, 17, 381, 61, 269, C.cream, 72)
+    self:Label("priority", "岗位优先级", 18, 381, 6, 256, C.muted)
+    for i, text in ipairs({ "低", "中", "高" }) do
+        self:Button("priority" .. i, text, 292 + (i - 1) * 87, -31, 82, 35,
+            send(self, "priority_set", tostring(i), station.id), station.priority == i)
+    end
+    if home then
+        self:Button("homeUpgrade", station.quality == 1 and "改善住所" or "已改善", 380, -85, 252, 39,
+            station.quality == 1 and confirm(self, "消耗木板 ×2、草 ×4 改善住所？", "upgrade", nil, station.id) or nil, false, "bed")
+    else
+        self:Button("jobRole", "换工种", 315, -85, 120, 39, station.configurable and function()
+            self.role_picker, self.pending = station.id, nil
+            self:Render()
+        end or nil, false, nil, station.configurable and "选择岗位工种" or "该设施工种固定")
+        local fixed = station.role == "kindle" or station.role == "cool"
+        self:Button("jobSize", "调编制", 445, -85, 120, 39, not fixed and send(self, "capacity") or nil)
+    end
+    self:Button("clear", "清空当前名单", 380, -143, 252, 39, confirm(self, "解除当前岗位全部安排？", "clear", nil, station.id), "danger")
+    self:Button("auto", "全员恢复自动", 380, -195, 252, 39, self:IsOwner() and
+        confirm(self, "清空本基地所有专职和替补，保留住所？", "auto_all") or nil, "danger")
+end
+
+local recipe_names = { ration = "伙伴饲料", toolkit = "维护包", spiritfeed = "灵性补给" }
+local recipe_keys = { ration = "ration", toolkit = "toolkit", spiritfeed = "spirit" }
+local ingredient_names = { berries = "浆果", seeds = "种子", rocks = "石头", flint = "燧石",
+    twigs = "树枝", nightmarefuel = "噩梦燃料", petals = "花瓣" }
+
+local function ingredients(cost)
+    local words = {}
+    for item, count in pairs(cost) do
+        words[#words + 1] = (ingredient_names[item] or item) .. " ×" .. count
+    end
+    table.sort(words)
+    return table.concat(words, "  ")
+end
+
+function pages.supply(self, data)
+    local supply = data.support
+    local index = self:Pager("workshop_page", data.workshops, 1, 137, 163) + 1
+    local workshop = data.workshops[index]
+    self:Label("supplyTitle", "自动补给台  /  " .. #data.workshops .. " 座", 23, -389, 164, 300, C.gold)
+    if workshop then
+        local enabled = workshop.enabled ~= false
+        self:Button("supplyPause", enabled and "暂停" or "恢复", -125, 164, 144, 37,
+            send(self, "supply_pause", "", workshop.id), enabled, "gear")
+    end
+    for i, recipe in ipairs(tuning.AUTOSUPPLY_RECIPES) do
+        local y = 70 - (i - 1) * 129
+        local active = workshop and workshop.recipe == recipe.id
+        local locked = data.level < recipe.level
+        local key = "recipe" .. i
+        self:Image(key .. "back", "panel", -163, y, 751, 122)
+        self:Image(key .. "icon", recipe.id, -477, y, 65)
+        self:Label(key .. "title", recipe_names[recipe.id] .. "  ×" .. recipe.amount, 21, -345, y + 29, 165, C.gold)
+        self:Label(key .. "cost", ingredients(recipe.cost), 17, -271, y - 2, 345, C.cream)
+        local status = active and ("进度 " .. math.floor(workshop.progress or 0) .. "%   /   余 " .. math.ceil(workshop.remaining_time or 0) .. " 秒")
+            or (locked and ("营地 " .. recipe.level .. " 级解锁") or "每批 " .. recipe.duration .. " 秒")
+        self:Label(key .. "status", status, 17, -306, y - 30, 262, active and C.teal or C.muted)
+        if active then self:Meter(key, -97, y - 30, 140, (workshop.progress or 0) / 100, C.teal) end
+        if workshop then
+            local amount = workshop.targets[recipe.output]
+            local count = workshop.inventory[recipe.output]
+            local token = recipe_keys[recipe.id]
+            self:Label(key .. "quantity", "库存  " .. count .. "    /    目标  " .. amount, 18, 74, y + 24, 232, C.cream)
+            self:Button(key .. "less", "-", 8, y - 15, 44, 39, not locked and amount > 0 and send(self, "supply_less", token, workshop.id) or nil, false, nil, "减少四件")
+            self:Label(key .. "target", tostring(amount), 23, 74, y - 15, 60, C.teal)
+            self:Button(key .. "more", "+", 141, y - 15, 44, 39, not locked and amount < 40 and send(self, "supply_more", token, workshop.id) or nil, false, nil, "增加四件")
+        end
+    end
+    self:Image("supplyGauge", "panel", 387, -29, 305, 435)
+    self:Image("supplyIcon", "workshop", 387, 102, 99)
+    local status = not workshop and "尚未建造" or (workshop.enabled == false and "已暂停" or supply_states[workshop.status] or "等待原料")
+    self:Label("supplyState", status, 23, 387, 23, 255, C.gold)
+    local missing = workshop and workshop.missing or {}
+    local needed = next(missing) ~= nil and ("缺少  " .. ingredients(missing)) or "当前材料充足"
+    self:Label("supplyMissing", workshop and needed or "建造自动补给台可定量生产", 18, 387, -24, 248, C.cream, 68)
+    local reserved = workshop and workshop.reserved and workshop.reserved.seeds or tuning.AUTOSUPPLY_SEED_RESERVE
+    self:Label("supplyKeep", "播种预留  " .. reserved .. " 粒种子", 17, 387, -77, 250, C.muted)
+    self:Label("supplyStock", "全营饲料库存  " .. supply.food, 20, 387, -117, 266, C.gold)
+    self:Label("supplyRates", string.format("制粮折算  %.1f 份 / 天\n当前耗粮  %.1f 份 / 天",
+        supply.daily_production, supply.daily_consumption), 17, 387, -161, 244, C.cream, 48)
+    self:Label("supplyBalance", string.format("预计差额  %+.1f 份 / 天", supply.food_balance),
+        19, 387, -205, 250, supply.food_balance < 0 and C.red or C.teal)
+end
+
+function pages.welfare(self, data)
+    local owner = self:IsOwner()
+    local choices = {
+        { icon = "gear", title = "工作制度", op = "mode", labels = { "养生摸鱼", "标准劳作", "极限 996" },
+          current = data.mode, detail = { "效率 80%   /   耗粮 80%   /   恢复压力", "效率 100%   /   耗粮 100%   /   逐步减压",
+              "赶工倍率 1.6   /   耗粮 180%   /   过劳风险" } },
+        { icon = "feeder", title = "伙食待遇", op = "rations", labels = { "基础口粮", "熟食待遇", "料理待遇" },
+          current = data.rations, detail = { "允许基础口粮和符合食性的食物", "优先熟食，饥饿时可使用低档口粮", "优先料理，饥饿时可使用低档口粮" } },
+        { icon = "bed", title = "轮休时长", op = "rest", labels = { "短休", "常规", "充裕" },
+          current = data.rest, detail = { "每工作半天，休息 0.125 天", "每工作半天，休息 0.25 天", "每工作半天，休息 0.375 天" } },
+    }
+    for i, option in ipairs(choices) do
+        local y = 118 - (i - 1) * 143
+        self:Image("policyBack" .. i, "panel", -175, y, 723, 136)
+        self:Image("policyIcon" .. i, option.icon, -465, y, 84)
+        self:Label("policyName" .. i, option.title, 22, -329, y + 30, 157, C.gold)
+        self:Label("policyDetail" .. i, option.detail[option.current], 17, -192, y - 33, 444, C.muted)
+        for n, name in ipairs(option.labels) do
+            local disabled = option.op == "mode" and (not owner or (data.level == 1 and n == 3))
+            local click = not disabled and send(self, "policy", option.op, tostring(n)) or nil
+            self:Button("policy" .. i .. n, option.op == "mode" and data.level == 1 and n == 3 and "二级解锁" or name,
+                -193 + (n - 1) * 141, y + 13, 135, 43, click, option.current == n)
+        end
+    end
+    self:Image("upgradeBack", "panel", 375, -25, 326, 430)
+    self:Image("upgradeIcon", "terminal", 375, 104, 102)
+    self:Label("upgradeLevel", "营地 " .. data.level .. " 级", 23, 375, 23, 287, C.gold)
+    local nextLevel = tuning.BASE_LEVELS[data.level + 1]
+    local benefit = nextLevel and ("下级编制 " .. nextLevel.workers .. "   后勤 " .. nextLevel.support) or "全部补给配方已解锁"
+    self:Label("upgradeBenefit", benefit, 18, 375, -19, 285, C.teal)
+    self:Label("upgradeCost", data.upgrade_cost, 18, 375, -81, 245, C.cream, 75)
+    self:Button("upgradeBase", nextLevel and "升级基地" or "已达最高等级", 375, -167, 241, 47,
+        owner and nextLevel and confirm(self, "消耗所列物资升级当前营地？", "base_upgrade") or nil, true, "star")
+end
+
+function pages.members(self, data)
+    self:Label("member_title", "基地成员", 23, -419, 163, 237, C.gold)
+    self:Label("archive_title", "离队记录", 23, 273, 163, 321, C.gold)
+    local offset = self:Pager("member_page", data.members, 7, -102, 163)
+    if #data.members == 0 then
+        self:Image("membersEmpty", "terminal", -277, 24, 113)
+        self:Label("membersEmpty", "私人营地   /   附近暂无其他玩家", 20, -277, -81, 475, C.muted)
+    end
+    for i = 1, 7 do
+        local member = data.members[offset + i]
+        if member then
+            local y = 98 - (i - 1) * 51
+            self:Image("memberIcon" .. i, member.authorized and "star" or "paw", -503, y, 29)
+            self:Label("memberName" .. i, member.name, 19, -348, y, 259, C.cream)
+            local action = member.authorized and "撤销授权" or "授权共管"
+            self:Button("memberAction" .. i, action, -105, y, 165, 40, self:IsOwner() and
+                confirm(self, member.name .. "  /  " .. action .. "？", "member", member.id) or nil, member.authorized and "danger")
+        end
+    end
+    if #data.archive == 0 then
+        self:Image("noRecords", "book", 267, 24, 113)
+        self:Label("noRecords", "暂无离队伙伴", 20, 267, -81, 432, C.muted)
+    else
+        local start = self:Pager("archive_page", data.archive, 5, 265, -213)
+        for i = 1, 5 do
+            local line = data.archive[start + i]
+            if line then self:Label("archive" .. i, line, 18, 274, 99 - (i - 1) * 62, 478, C.cream, 58) end
+        end
+    end
+end
+
+return pages

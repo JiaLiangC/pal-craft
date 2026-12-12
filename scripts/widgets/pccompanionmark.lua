@@ -1,0 +1,110 @@
+local Widget = require("widgets/widget")
+local UI = require("palcraft/forgeui")
+local species = require("palcraft/species")
+local traits = require("palcraft/traits")
+local C = UI.colors
+local M = {}
+
+local function badge(inst, owner)
+    if inst._pal_state:value() ~= 0 or inst._pal_labor:value() >= 2 then return "alert", C.red end
+    if inst._pal_hunger:value() < 30 then return "ration", C.red end
+    if inst._pal_sanity:value() < 20 then return "brain", C.red end
+    if inst._pal_labor:value() == 1 then return "alert", C.gold end
+    local color = inst._pal_owner:value() == owner.userid and C.gold or C.teal
+    return inst._pal_followonly:value() and "paw" or inst.pal_species.primary, color
+end
+
+local Mark = Class(Widget, function(self, target)
+    Widget._ctor(self, "PalCraftMark")
+    self:SetClickable(false)
+    self.target = target
+    self.back = UI.Image(self, "slot_brass", 0, 0, 28)
+    self.symbol = UI.Image(self, "paw", 0, 0, 21)
+    self.hint = self:AddChild(Widget("PalCraftNeeds"))
+    self.hint:SetClickable(false)
+    UI.Image(self.hint, "panel", 0, 27, 174, 34)
+    UI.Image(self.hint, "ration", -66, 27, 21)
+    UI.Image(self.hint, "brain", 17, 27, 21)
+    self.food = UI.Label(self.hint, "", 17, -31, 27, 44, 24, C.cream)
+    self.sanity = UI.Label(self.hint, "", 17, 52, 27, 44, 24, C.cream)
+    self.hint:Hide()
+    self:StartUpdating()
+    self:OnUpdate()
+end)
+
+function Mark:OnUpdate()
+    local inst = self.target
+    if not inst:IsValid() then self:Kill() return end
+    local owner = ThePlayer
+    if owner == nil or not owner:IsValid() or owner:GetDistanceSqToInst(inst) > 22 ^ 2
+        or inst:IsInLimbo() or not inst.entity:IsVisible() or inst:HasTag("dead")
+        or (inst._pal_owner:value() == "" and inst._pal_labor:value() ~= 3) then
+        if self.shown then self:Hide() end
+        return
+    end
+    local x, y, z = inst.Transform:GetWorldPosition()
+    local sx, sy = TheSim:GetScreenPos(x, y + (inst.pal_species.mark_height or 2.1), z)
+    self:SetPosition(sx, sy)
+    if not self.shown then self:Show() end
+    local icon, color = badge(inst, owner)
+    if self.icon ~= icon then
+        self.symbol:SetTexture(UI.atlas, UI.tex(icon))
+        self.symbol:SetSize(21, 21)
+        self.icon = icon
+    end
+    if self.color ~= color then self.back:SetTint(unpack(color)) self.color = color end
+    if TheInput:GetWorldEntityUnderMouse() == inst then
+        if not self.hint.shown then self.hint:Show() end
+        local food, sanity = inst._pal_hunger:value(), inst._pal_sanity:value()
+        if self.lastfood ~= food then self.food:SetString(food .. "%") self.lastfood = food end
+        if self.lastsanity ~= sanity then self.sanity:SetString(sanity .. "%") self.lastsanity = sanity end
+    elseif self.hint.shown then self.hint:Hide() end
+end
+
+local function attach(inst)
+    local controls = ThePlayer ~= nil and ThePlayer.HUD ~= nil and ThePlayer.HUD.controls or nil
+    if controls == nil or inst._pc_mark ~= nil then return end
+    local mark = controls:AddChild(Mark(inst))
+    inst._pc_mark = mark
+    mark:MoveToBack()
+    mark.inst:ListenForEvent("onremove", function() inst._pc_mark = nil end)
+end
+
+function M.Attach(inst)
+    inst:ListenForEvent("playeractivated", function() attach(inst) end, TheWorld)
+    inst:DoTaskInTime(0, attach)
+    inst:ListenForEvent("onremove", function()
+        if inst._pc_mark ~= nil then inst._pc_mark:Kill() end
+    end)
+end
+
+function M.Captured(id, name, genes)
+    local data = species.Get(id)
+    local controls = ThePlayer ~= nil and ThePlayer.HUD ~= nil and ThePlayer.HUD.controls or nil
+    if data == nil or controls == nil then return end
+    local parent = controls.top_root or controls
+    if controls._pc_capture ~= nil then controls._pc_capture:Kill() end
+    local toast = parent:AddChild(Widget("PalCraftCaptured"))
+    controls._pc_capture = toast
+    toast:SetClickable(false)
+    toast:SetPosition(0, -105)
+    UI.Image(toast, "panel", 0, 0, 380, 106)
+    UI.Image(toast, "gear", -129, 0, 87):SetTint(.58, .42, .24, .62)
+    local portrait = toast:AddChild(Widget("PalCapturePortrait"))
+    portrait:SetPosition(-129, 0)
+    portrait:SetClickable(false)
+    portrait:AddChild(require("widgets/pcportrait")(data, 82, 80))
+    local labels = {}
+    for _, key in ipairs(genes) do
+        if traits.Pool[key] and #labels < 2 then labels[#labels + 1] = traits.Pool[key].name end
+    end
+    UI.Label(toast, "捕捉成功", 19, 40, 28, 220, 23, C.teal)
+    UI.Label(toast, (name ~= "" and name .. " · " or "") .. data.name, 25, 40, 1, 260, 32, C.gold)
+    UI.Label(toast, table.concat(labels, " / "), 16, 40, -27, 260, 24, C.cream)
+    toast.inst:DoStaticTaskInTime(2, function()
+        controls._pc_capture = nil
+        toast:Kill()
+    end)
+end
+
+return M

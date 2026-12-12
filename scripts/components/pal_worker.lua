@@ -446,6 +446,7 @@ function PalWorker:Step(dt)
     local speed = self.inst.components.pal_genetics:Multiplier("work")
         * (1 + math.max(0, level - 1) * 0.25)
     if career ~= nil then career:Work(job.kind, dt) speed = speed * career:Efficiency(job.kind) end
+    if self.inst.components.pal_bond ~= nil then speed = speed * self.inst.components.pal_bond:WorkMultiplier() end
     local habitat = ecology.WorkMultiplier(self.inst)
     speed = math.min(tuning.WORK_SPEED_CAP, ecology.WorkCap(level), speed * math.max(1, habitat))
     local cap = mode.speed > 1 and tuning.OVERCLOCK_CAP_MULTIPLIER or 1

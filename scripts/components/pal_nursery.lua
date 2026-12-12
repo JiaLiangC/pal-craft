@@ -18,6 +18,7 @@ end)
 
 function PalNursery:Parents()
     local container = self.inst.components.container
+    if container:GetItemInSlot(5) ~= nil then return end
     local first, second = container:GetItemInSlot(1), container:GetItemInSlot(2)
     if first == nil or second == nil or first.components.pal_capture == nil or second.components.pal_capture == nil then return end
     local a, b = record.Validate(first.components.pal_capture.record), record.Validate(second.components.pal_capture.record)
@@ -38,7 +39,19 @@ function PalNursery:Parents()
 end
 
 function PalNursery:Refresh()
-    self.inst._pal_ready:set(self.offspring == nil and self:Parents() ~= nil)
+    local a, b, _, advanced = self:Parents()
+    self.inst._pal_ready:set(self.offspring == nil and a ~= nil)
+    if self.inst._pal_inheritance ~= nil then
+        local first = a ~= nil and (a.traits[1] or b.traits[1]) or nil
+        local second = advanced and b.traits[1] or nil
+        local names = {}
+        if first ~= nil then names[#names + 1] = traits.Pool[first].name end
+        if second ~= nil and second ~= first then names[#names + 1] = traits.Pool[second].name end
+        self.inst._pal_inheritance:set(table.concat(names, " / "))
+        local society = TheWorld.components.pal_society
+        local misses = a ~= nil and society ~= nil and society:MutationMisses(a.owner) or self.mutation_misses
+        self.inst._pal_misses:set(misses)
+    end
 end
 
 function PalNursery:Begin(doer)
@@ -69,16 +82,24 @@ function PalNursery:Begin(doer)
     items.Consume(container, advanced and "royal_jelly" or "honey", advanced and 1 or 3)
     if family == "bird" then items.Consume(container, "tallbirdegg", 1) end
     if family == "lavae" then items.Consume(container, "lavae_egg", 1) end
-    self:Schedule(advanced and (tuning.INCUBATION_ADVANCED_TIME or tuning.INCUBATION_TIME)
-        or (tuning.INCUBATION_BASIC_TIME or calendar.ToSeconds(1)))
+    local duration = advanced and (tuning.INCUBATION_ADVANCED_TIME or tuning.INCUBATION_TIME)
+        or (tuning.INCUBATION_BASIC_TIME or calendar.ToSeconds(1))
+    self:Schedule(duration, duration)
     self:Refresh()
     return true
 end
 
-function PalNursery:Schedule(remaining)
+function PalNursery:Schedule(remaining, duration)
     if self.task ~= nil then self.task:Cancel() end
+    if self.progress_task ~= nil then self.progress_task:Cancel() end
+    self.duration = duration or self.duration or tuning.INCUBATION_TIME
     self.endtime = GetTime() + remaining
-    self.inst._pal_progress:set(1)
+    local function update()
+        local percent = 100 * (1 - (self.endtime - GetTime()) / self.duration)
+        self.inst._pal_progress:set(math.min(99, math.max(1, math.floor(percent))))
+    end
+    update()
+    self.progress_task = self.inst:DoPeriodicTask(math.max(1, self.duration / 100), update)
     self.task = self.inst:DoTaskInTime(remaining, function() self:Finish() end)
 end
 
@@ -89,6 +110,7 @@ function PalNursery:Finish()
     local sphere = SpawnPrefab(species.Get(data.species).tier > 1 and "pc_ancient_sphere" or "pc_pal_sphere")
     if sphere == nil then self:Schedule(10) return end
     sphere.components.pal_capture:SetRecord(data)
+    if self.progress_task ~= nil then self.progress_task:Cancel() self.progress_task = nil end
     self.offspring, self.endtime, self.task = nil, nil, nil
     local container = self.inst.components.container
     container.canbeopened = true
@@ -101,7 +123,7 @@ function PalNursery:Finish()
 end
 
 function PalNursery:OnSave()
-    return { owner = self.owner, offspring = self.offspring,
+    return { owner = self.owner, offspring = self.offspring, duration = self.duration,
         mutation_misses = self.mutation_misses,
         remaining = self.endtime ~= nil and math.max(0, self.endtime - GetTime()) or nil }
 end
@@ -112,7 +134,8 @@ function PalNursery:OnLoad(data)
         if self.offspring ~= nil then
             self.inst:DoTaskInTime(0, function()
                 self.inst.components.container.canbeopened = false
-                self:Schedule(math.max(0, tonumber(data.remaining) or tuning.INCUBATION_TIME))
+                self:Schedule(math.max(0, tonumber(data.remaining) or tuning.INCUBATION_TIME),
+                    math.max(1, tonumber(data.duration) or tuning.INCUBATION_TIME))
             end)
         end
         self.inst:DoTaskInTime(0, function() self:Refresh() end)
@@ -120,5 +143,6 @@ function PalNursery:OnLoad(data)
 end
 function PalNursery:OnRemoveFromEntity()
     if self.task ~= nil then self.task:Cancel() end
+    if self.progress_task ~= nil then self.progress_task:Cancel() end
 end
 return PalNursery

@@ -2,7 +2,35 @@ local brain = require("brains/pc_grassgekkobrain")
 local tuning = require("palcraft/tuning")
 local rules = require("palcraft/rules")
 local traits = require("palcraft/traits")
+local gear = require("palcraft/bond_data")
 local M = {}
+
+local function refreshgear(inst)
+    for _, slot in ipairs({ "tool", "charm" }) do
+        local id = inst["_pal_" .. slot]:value()
+        local key = "_pc_effect_" .. slot
+        local old = inst[key]
+        if old ~= nil and old._gear ~= id then old:Remove() inst[key] = nil end
+        if inst[key] == nil and gear.Gear[id] ~= nil then
+            local effect = CreateEntity()
+            effect.entity:AddTransform()
+            effect.entity:AddAnimState()
+            effect:AddTag("FX")
+            effect:AddTag("NOCLICK")
+            effect.persists = false
+            inst:AddChild(effect)
+            local height = inst.pal_species.mark_height or 2.1
+            local size = math.min(1, height * .32)
+            effect.Transform:SetScale(size, size, size)
+            effect.Transform:SetPosition((slot == "tool" and -.17 or .17) * height, height * .39, 0)
+            effect.AnimState:SetBank(id)
+            effect.AnimState:SetBuild(id)
+            effect.AnimState:SetFinalOffset(4)
+            effect.AnimState:PlayAnimation("idle", true)
+            effect._gear, inst[key] = id, effect
+        end
+    end
+end
 
 function M.Make(data)
     local assets = {}
@@ -49,12 +77,22 @@ function M.Make(data)
         inst._pal_status = net_string(inst.GUID, data.prefab .. ".status", "pal_dirty")
         inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
         inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
+        inst._pal_tool = net_string(inst.GUID, data.prefab .. ".tool", "pc_gear_dirty")
+        inst._pal_charm = net_string(inst.GUID, data.prefab .. ".charm", "pc_gear_dirty")
+        inst._pal_level = net_byte(inst.GUID, data.prefab .. ".level", "pc_gear_dirty")
         inst.displaynamefn = function(item)
             local name = item._pal_nickname:value()
             local prefix = item._pal_state:value() == 2 and "暗影化·" or (item._pal_labor:value() == 3 and "叛逃·" or "")
             return prefix .. (name ~= "" and name .. "（" .. data.name .. "）" or data.name .. "伙伴")
+                .. " Lv." .. math.max(1, item._pal_level:value())
         end
         inst.entity:SetPristine()
+        if TheNet ~= nil and not TheNet:IsDedicated() then
+            require("widgets/pccompanionmark").Attach(inst)
+            inst.RefreshPalGear = refreshgear
+            inst:ListenForEvent("pc_gear_dirty", refreshgear)
+            inst:DoTaskInTime(0, refreshgear)
+        end
         if not TheWorld.ismastersim then return inst end
 
         inst:AddComponent("inspectable")
@@ -114,6 +152,7 @@ function M.Make(data)
         inst:AddComponent("pal_companion")
         inst:AddComponent("pal_career")
         inst:AddComponent("pal_upkeep")
+        inst:AddComponent("pal_bond")
         inst:AddComponent("talker")
         inst.components.talker.font = BODYTEXTFONT
         inst.components.talker.fontsize = 18
@@ -141,6 +180,8 @@ function M.Make(data)
         end)
         return inst
     end
-    return Prefab(data.prefab, fn, assets, { "shadow_despawn", "kelp", "fishmeat_small" })
+    local dependencies = { "shadow_despawn", "kelp", "fishmeat_small" }
+    for _, id in ipairs(gear.Ordered) do dependencies[#dependencies + 1] = id end
+    return Prefab(data.prefab, fn, assets, dependencies)
 end
 return M

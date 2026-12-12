@@ -99,6 +99,7 @@ function PalSanity:Feed(item, doer, manual)
     hunger = hunger * self.inst.components.pal_genetics:Multiplier("meal_hunger")
     local career = self.inst.components.pal_career
     local prefab, quality = item.prefab, career ~= nil and career:FoodQuality(item) or 1
+    local nourished = hunger > 0 and self.hunger <= 90
     local food = items.TakeOne(item)
     if food == nil then return false end
     food:Remove()
@@ -107,6 +108,9 @@ function PalSanity:Feed(item, doer, manual)
     self.inst.components.health:DoDelta(health, nil, "pal_food")
     if career ~= nil then career:OnMeal(prefab, quality) end
     if career ~= nil then career:AddMetric("food_consumed", 1) end
+    if nourished and self.inst.components.pal_bond ~= nil then
+        self.inst.components.pal_bond:OnMeal(career ~= nil and career.profile.favorite == prefab)
+    end
     if sanity >= 15 and self.stage == "broken" then
         self:Calm(20)
     elseif self.sanity <= 0 then
@@ -159,6 +163,9 @@ function PalSanity:Tick(dt)
     self.hunger = math.max(0, self.hunger - drain)
     local change = working and mode.sanity or 4
     if change < 0 then change = change * genetics:Multiplier("work_sanity") end
+    if working and change < 0 and self.inst.components.pal_bond ~= nil then
+        change = change * self.inst.components.pal_bond:StrainMultiplier()
+    end
     if working and not genetics:Has("shadowworker") then
         if genetics:Has("innate_worker") and self.hunger < 30 then change = change - 8 end
         if genetics:Has("pretend_stable") and self.sanity < 50 then change = change - 8 end

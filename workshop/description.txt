@@ -1,0 +1,9 @@
+暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。
+
+[b]玩法[/b] 科学机器制作暗影球。手持空球右键捕捉，右键装载球释放。右键监工台分配工作、查看档案和更换装备。
+[b]联机[/b] 房主启用模组，客户端、地面和洞穴服使用同一版本。进出洞穴前先卸货、收纳伙伴。
+
+[b]Shadow Workshop[/b] · Catch companions, run a base and stock up for expeditions. Animated profiles, job assignments, saddlebags and a nursery. Development preview.
+
+[b]How to play[/b] Craft a sphere at a Science Machine. Hold it and right-click a creature to catch it. Right-click a filled sphere to release it. Use the terminal to assign jobs and equip companions.
+[b]Multiplayer[/b] Enable the same version on all clients and both shards. Unload cargo and recall companions before switching shards. Chinese UI. English guide included.

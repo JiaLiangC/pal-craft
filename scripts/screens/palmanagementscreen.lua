@@ -1,9 +1,26 @@
 local Screen = require("widgets/screen")
 local Widget = require("widgets/widget")
+local Portrait = require("widgets/pcportrait")
+local ImageButton = require("widgets/imagebutton")
 local Image = require("widgets/image")
-local Text = require("widgets/text")
-local TextButton = require("widgets/textbutton")
 local network = require("palcraft/network")
+local UI = require("palcraft/forgeui")
+local C = UI.colors
+local species = require("palcraft/species")
+local pages = require("screens/pc_managementpages")
+local nav = {
+    { "base", "营地总览", "terminal" }, { "pals", "伙伴手册", "paw" },
+    { "jobs", "工作分配", "workpost" }, { "supply", "生产物流", "workshop" },
+    { "welfare", "生活保障", "bed" }, { "members", "成员档案", "book" },
+}
+local NORMAL, ACTIVE, WARN = {.76,.79,.84,1}, {1,.92,.68,1}, {1,.56,.46,1}
+
+local function selected(list, id)
+    for i, value in ipairs(list) do
+        if value.id == id then return value, i end
+    end
+    return list[1], 1
+end
 
 local ManagementScreen = Class(Screen, function(self, snapshot)
     Screen._ctor(self, "PalCraftManagement")
@@ -11,252 +28,232 @@ local ManagementScreen = Class(Screen, function(self, snapshot)
     self.root:SetHAnchor(ANCHOR_MIDDLE)
     self.root:SetVAnchor(ANCHOR_MIDDLE)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    local background = self.root:AddChild(Image("images/global.xml", "square.tex"))
-    background:SetSize(1160, 720)
-    background:SetTint(0.07, 0.12, 0.11, 0.97)
-    self.content = self.root:AddChild(Widget("content"))
-    self.pal_page, self.station_page = 1, 1
-    self.detail_tab = "base"
-    self.member_page, self.workshop_page = 1, 1
+    local shade = self.root:AddChild(Image("images/global.xml", "square.tex"))
+    shade:SetSize(3000, 1800)
+    shade:SetTint(0, 0, 0, .68)
+    UI.Image(self.root, "frame", 0, 0, 1160, 680)
+    self.content = self.root:AddChild(Widget("management"))
+    self.controls = {}
+    self.page, self.pal_page, self.station_page = "base", 1, 1
+    self.member_page, self.workshop_page, self.archive_page, self.alert_page = 1, 1, 1, 1
     self:UpdateSnapshot(snapshot)
     if ThePlayer ~= nil then
         self.refresh_task = ThePlayer:DoPeriodicTask(3, function()
-            if TheFrontEnd:GetActiveScreen() == self then self:Send("refresh") end
+            if TheFrontEnd:GetActiveScreen() == self and GetTime() >= (self.next_refresh or 0) then
+                self:Send("refresh")
+            end
         end)
     end
 end)
 
-function ManagementScreen:Label(text, size, x, y, width, height)
-    local widget = self.content:AddChild(Text(BODYTEXTFONT, size, text))
-    widget:SetPosition(x, y)
-    if width ~= nil then
-        widget:SetRegionSize(width, height or 40)
-        widget:SetHAlign(ANCHOR_LEFT)
-        widget:EnableWordWrap(true)
+-- Reconcile named controls in place so a snapshot cannot steal focus or reset a profile tab.
+function ManagementScreen:Keep(key, create)
+    local control = self.controls[key]
+    if control == nil then
+        control = create()
+        self.controls[key] = control
     end
-    return widget
+    control.pc_generation = self.generation
+    return control
 end
-function ManagementScreen:Button(text, x, y, callback)
-    local button = self.content:AddChild(TextButton())
-    button:SetText(text)
-    button:SetTextSize(20)
+
+function ManagementScreen:Label(key, value, size, x, y, width, color, height)
+    local text = self:Keep("t" .. key, function()
+        local label = UI.Label(self.content, "", size, x, y, width, height, color)
+        if height ~= nil then label:EnableWordWrap(true) end
+        return label
+    end)
+    text:SetPosition(x, y)
+    if text.pc_color ~= color then text:SetColour(unpack(color or C.cream)) text.pc_color = color end
+    if text.pc_value ~= value then text:SetString(tostring(value)) text.pc_value = value end
+    return text
+end
+
+function ManagementScreen:Image(key, asset, x, y, w, h)
+    local image = self:Keep("i" .. key, function() return UI.Image(self.content, asset, x, y, w, h) end)
+    if image.pc_asset ~= asset then
+        image:SetTexture(UI.atlas, UI.tex(asset))
+        image:SetSize(w, h or w)
+        image.pc_asset = asset
+    end
+    image:SetPosition(x, y)
+end
+
+function ManagementScreen:Meter(key, x, y, width, ratio, color)
+    for i = 1, 2 do
+        local w = i == 1 and width or math.max(.1, width * math.max(0, math.min(ratio, 1)))
+        local bar = self:Keep("m" .. key .. i, function()
+            local image = self.content:AddChild(Image("images/global.xml", "square.tex"))
+            image:SetClickable(false)
+            return image
+        end)
+        bar:SetTint(unpack(i == 1 and C.ink or color))
+        bar:SetSize(w, i == 1 and 8 or 6)
+        bar:SetPosition(x + (w - width) / 2, y)
+    end
+end
+
+function ManagementScreen:Portrait(key, pal, x, y, size)
+    local definition = species.Get(pal.species_id)
+    if not definition then return self:Image(key, "paw", x, y, size) end
+    local anchor = self:Keep("a" .. key, function()
+        local viewport = self.content:AddChild(Widget("CrewPortrait"))
+        viewport.portrait = viewport:AddChild(Portrait(definition, size, size))
+        return viewport
+    end)
+    anchor.portrait:SetSpecies(definition)
+    anchor:SetPosition(x, y)
+end
+
+function ManagementScreen:Button(key, label, x, y, w, h, click, active, icon, tip, texture)
+    local asset = texture or (w <= 60 and "slot_iron" or "banner")
+    local button = self:Keep("b" .. key, function()
+        local tex = UI.tex(asset)
+        local item = self.content:AddChild(ImageButton(UI.atlas, tex, tex, tex, tex, tex))
+        item.scale_on_focus = false
+        item:ForceImageSize(w, h)
+        item:SetImageFocusColour(1, 1, 1, 1)
+        item:SetImageDisabledColour(.52, .54, .56, .8)
+        item:SetOnClick(function() if item.pc_action then item.pc_action() end end)
+        if icon then item.pc_icon = UI.Image(item, icon, 17 - w / 2, 0, math.min(28, h - 6)) end
+        local size = h < 36 and 17 or 20
+        item.pc_caption = UI.Label(item, "", size, icon and 14 or 0, 0, w - (icon and 34 or 5), h, C.cream)
+        return item
+    end)
     button:SetPosition(x, y)
-    button:SetOnClick(callback)
+    button.pc_action = click
+    button:SetTooltip(tip)
+    if click then
+        if button:IsDisabledState() then button:Enable() end
+    elseif not button:IsDisabledState() then button:Disable() end
+    if icon and button.pc_icon_key ~= icon then
+        button.pc_icon:SetTexture(UI.atlas, UI.tex(icon))
+        button.pc_icon:SetSize(math.min(28, h - 6), math.min(28, h - 6))
+        button.pc_icon_key = icon
+    end
+    local tint = active == "danger" and WARN or (active and ACTIVE or NORMAL)
+    if tint ~= button.pc_tint then button:SetImageNormalColour(unpack(tint)) button.pc_tint = tint end
+    local color = not click and C.muted or (active == "danger" and C.red or active and C.gold or C.cream)
+    button.pc_caption:SetColour(unpack(color))
+    if button.pc_value ~= label then button.pc_caption:SetString(label) button.pc_value = label end
     return button
 end
-function ManagementScreen:Send(operation, palid, stationid)
-    if network.Send ~= nil then network.Send(self.snapshot.id, operation, palid or self.selected_pal or "", stationid or self.selected_station or "") end
-end
-function ManagementScreen:UpdateSnapshot(snapshot)
-    self.snapshot = snapshot
-    local function exists(list, id)
-        for _, entry in ipairs(list) do if entry.id == id then return true end end
-        return false
+
+function ManagementScreen:Pager(field, list, count, x, y)
+    local total = math.max(1, math.ceil(#list / count))
+    self[field] = math.max(1, math.min(self[field], total))
+    if total > 1 then
+        local function step(delta)
+            return function()
+                self[field] = (self[field] - 1 + delta) % total + 1
+                self.pending = nil
+                self:Render()
+            end
+        end
+        self:Button(field .. "_prev", "<", x - 55, y, 32, 30, step(-1), false, nil, "上一页")
+        self:Label(field, self[field] .. " / " .. total, 18, x, y, 66)
+        self:Button(field .. "_next", ">", x + 55, y, 32, 30, step(1), false, nil, "下一页")
     end
-    if not exists(snapshot.pals, self.selected_pal) then self.selected_pal = snapshot.pals[1] ~= nil and snapshot.pals[1].id or nil end
-    if not exists(snapshot.stations, self.selected_station) then self.selected_station = snapshot.stations[1] ~= nil and snapshot.stations[1].id or nil end
-    self.pal_page = math.max(1, math.min(self.pal_page, math.ceil(#snapshot.pals / 6)))
-    self.station_page = math.max(1, math.min(self.station_page, math.ceil(#snapshot.stations / 6)))
+    return (self[field] - 1) * count
+end
+
+function ManagementScreen:IsOwner()
+    return ThePlayer ~= nil and ThePlayer.userid == self.snapshot.owner
+end
+
+function ManagementScreen:Navigate(page, pal)
+    self.page, self.role_picker, self.pending = page, nil, nil
+    if pal then self.selected_pal = pal.id end
+    local current, idx = selected(self.snapshot.pals, self.selected_pal)
+    self.pal_page = math.ceil(idx / (page == "pals" and 6 or 8))
+    if page == "jobs" and pal and current.station_id then
+        local _, station_index = selected(self.snapshot.stations, current.station_id)
+        self.selected_station, self.station_page = current.station_id, math.ceil(station_index / 6)
+    end
     self:Render()
 end
-function ManagementScreen:Render()
-    self.content:KillAllChildren()
-    local data = self.snapshot
-    self:Label("永恒领域 · 基地人事簿", 30, 0, 315)
-    self:Button("离队记录", -455, 315, function() self.detail_tab = "archive" self:Render() end)
-    self:Button("成员授权", -310, 315, function() self.detail_tab = "members" self:Render() end)
-    self:Button("升级基地", 365, 315, function() self:Send("base_upgrade") end)
-    if data.support ~= nil then
-        local days = type(data.support.food_days) == "number" and string.format("%.1f 天", data.support.food_days) or "暂无消耗估算"
-        self:Label("基地 " .. (data.level or 1) .. " 级 · 岗位 " .. (data.report and data.report.workers or #data.pals)
-            .. "/" .. (data.worker_limit or 3) .. " · 后勤 " .. data.support.used .. "/" .. data.support.capacity
-            .. " · 通用饲料折算约 " .. days, 16, 0, 290)
-    end
-    self:Button("制度：" .. ({ "养生摸鱼", "标准劳作", "极限 996" })[data.mode], -365, 268, function() self:Send("mode") end)
-    self:Button("伙食：" .. ({ "基础口粮", "熟食待遇", "料理待遇" })[data.rations], -40, 268, function() self:Send("rations") end)
-    self:Button("轮休：" .. ({ "短休 0.125 天", "常规 0.25 天", "充裕 0.375 天" })[data.rest], 285, 268, function() self:Send("rest") end)
-    self:Button("关闭", 510, 315, function() TheFrontEnd:PopScreen(self) end)
-    self:Label("伙伴 / 当天状态", 24, -395, 216)
-    self:Label("岗位 / 住所", 24, -65, 216)
-    self:Label("伙伴履历", 24, 340, 216)
 
-    local selected_pal, selected_station
-    for _, pal in ipairs(data.pals) do if pal.id == self.selected_pal then selected_pal = pal end end
-    for _, station in ipairs(data.stations) do if station.id == self.selected_station then selected_station = station end end
-    for row = 1, 6 do
-        local pal = data.pals[(self.pal_page - 1) * 6 + row]
-        if pal ~= nil then
-            local current = pal
-            self:Button((pal.id == self.selected_pal and "[选中] " or "") .. pal.name .. " / " .. pal.species,
-                -390, 174 - (row - 1) * 44, function() self.selected_pal = current.id self:Render() end)
-            self:Label(pal.status, 16, -390, 153 - (row - 1) * 44, 280, 22)
+function ManagementScreen:Send(operation, palid, stationid)
+    if network.Send then
+        if operation ~= "refresh" then
+            self.pending, self.role_picker = nil, nil
+            self.next_refresh = GetTime() + 1
         end
-        local station = data.stations[(self.station_page - 1) * 6 + row]
-        if station ~= nil then
-            local current = station
-            self:Button((station.id == self.selected_station and "[选中] " or "") .. station.name,
-                -65, 174 - (row - 1) * 44, function() self.selected_station = current.id self:Render() end)
-            self:Label(station.role_name .. " / 编制 " .. station.capacity .. " / 优先 " .. station.priority,
-                16, -65, 153 - (row - 1) * 44, 260, 22)
-        end
+        network.Send(self.snapshot.id, operation, palid or self.selected_pal or "", stationid or self.selected_station or "")
     end
-    self:Button("上一页", -470, -117, function() self.pal_page = math.max(1, self.pal_page - 1) self:Render() end)
-    self:Button("下一页", -315, -117, function() self.pal_page = math.min(math.max(1, math.ceil(#data.pals / 6)), self.pal_page + 1) self:Render() end)
-    self:Button("上一页", -140, -117, function() self.station_page = math.max(1, self.station_page - 1) self:Render() end)
-    self:Button("下一页", 15, -117, function() self.station_page = math.min(math.max(1, math.ceil(#data.stations / 6)), self.station_page + 1) self:Render() end)
-
-    self:Button("基地", 185, 176, function() self.detail_tab = "base" self:Render() end)
-    self:Button("概况", 235, 176, function() self.detail_tab = "overview" self:Render() end)
-    self:Button("专精", 285, 176, function() self.detail_tab = "specialty" self:Render() end)
-    self:Button("词条", 335, 176, function() self.detail_tab = "traits" self:Render() end)
-    self:Button("熟练", 385, 176, function() self.detail_tab = "skills" self:Render() end)
-    self:Button("履历", 435, 176, function() self.detail_tab = "history" self:Render() end)
-    self:Button("补给", 485, 176, function() self.detail_tab = "supply" self:Render() end)
-    if self.detail_tab == "base" then
-        local report = data.report or {}
-        local days = type(data.support.food_days) == "number" and string.format("%.1f", data.support.food_days) or "未知"
-        local lines = { "基地 " .. (data.level or 1) .. " 级 · 编制逐步开放 3 / 5 / 8",
-            "升级需要：" .. (data.upgrade_cost or "查看基地等级"),
-            "今日确认产物：" .. (report.production or 0) .. " 件",
-            "今日搬运：" .. (report.transported or 0) .. " 件",
-            "今日进食 " .. (report.food_consumed or 0) .. " / 耗材 " .. (report.materials_consumed or 0) .. " 件",
-            "工作 / 通勤：" .. string.format("%.2f / %.2f 天", (report.work or 0) / (data.day_length or 480), (report.commute or 0) / (data.day_length or 480)),
-            "通勤占比：" .. (report.commute_percent or 0) .. "%（仅工作与通勤）",
-            "通用饲料库存：" .. data.support.food .. " 份",
-            "当前队伍耗粮估算：" .. string.format("%.1f 份饲料 / 天", data.support.daily_consumption or 0),
-            "已制作折算：" .. string.format("%.1f 份 / 天", data.support.daily_production or 0),
-            "按当前消耗折算约 " .. days .. " 天",
-            "今日等待：" .. string.format("%.2f 天", (report.wait or 0) / (data.day_length or 480)),
-            "未计腐败、其他食品与未来收成。", "当前需要处理：" }
-        for i, alert in ipairs(data.alerts or {}) do if i <= 2 then lines[#lines + 1] = alert end end
-        if #(data.alerts or {}) == 0 then lines[#lines + 1] = "暂无紧急问题，可检查产线或外出探索。" end
-        local label = self:Label(table.concat(lines, "\n"), 16, 345, -8, 360, 320)
-        label:SetVAlign(ANCHOR_TOP)
-        self:Button("安排选中伙伴休养", 345, -187, function() self:Send("recover") end)
-    elseif self.detail_tab == "members" then
-        local members = data.members or {}
-        self.member_page = math.max(1, math.min(self.member_page, math.max(1, #members)))
-        local member = members[self.member_page]
-        local owner = ThePlayer ~= nil and ThePlayer.userid == data.owner
-        local lines = { "私人基地 / 显式成员授权", "成员共用本地设施、补给与岗位。", "伙伴私人归属不会转移。",
-            "只有基地主人能授权或撤销。", "新成员须在监工台附近。", "" }
-        if member ~= nil then
-            lines[#lines + 1] = "玩家：" .. member.name
-            lines[#lines + 1] = member.authorized and "当前：已授权" or "当前：未授权"
-            if owner then self:Button(member.authorized and "撤销授权" or "授权共管", 345, -90, function() self:Send("member", member.id, "") end) end
-        else lines[#lines + 1] = "附近没有其他在线玩家。" end
-        local label = self:Label(table.concat(lines, "\n"), 17, 345, 5, 360, 300)
-        label:SetVAlign(ANCHOR_TOP)
-        self:Button("切换玩家", 345, -140, function() self.member_page = self.member_page % math.max(1, #members) + 1 self:Render() end)
-    elseif self.detail_tab == "supply" then
-        local workshops = data.workshops or {}
-        self.workshop_page = math.max(1, math.min(self.workshop_page, math.max(1, #workshops)))
-        local workshop = workshops[self.workshop_page]
-        local labels = require("palcraft/strings").SupplyStatus
-        local lines = { "自动补给台：" .. #workshops .. " 座", "日常饲料不再决定队伍编制。", "正常收放免费，首次许可保留。",
-            "制作会消耗真实原料，达到目标后停止。", "一级：饲料；二级：维护包；", "三级：灵性补给。" }
-        if workshop ~= nil then
-            local targets = workshop.targets or {}
-            lines[#lines + 1] = "状态：" .. (labels[workshop.status] or tostring(workshop.status or "等待原料"))
-            if workshop.recipe ~= nil then
-                local recipes = { ration = "饲料", toolkit = "维护包", spiritfeed = "灵性补给" }
-                lines[#lines + 1] = "制作：" .. (recipes[workshop.recipe] or workshop.recipe)
-                    .. " " .. math.floor(workshop.progress or 0) .. "%"
-                lines[#lines + 1] = "剩余约 " .. math.ceil(workshop.remaining_time or 0) .. " 秒"
-            end
-            if workshop.missing_text ~= nil then lines[#lines + 1] = "需要：" .. workshop.missing_text end
-            if workshop.reserved ~= nil then lines[#lines + 1] = "保留种子 " .. (workshop.reserved.seeds or 0) .. " 粒供播种。" end
-            lines[#lines + 1] = "目标：饲料 " .. (targets.pc_pal_ration or 0) .. " / 维护包 " .. (targets.pc_pal_toolkit or 0)
-            lines[#lines + 1] = "灵性补给 " .. (targets.pc_pal_spiritfeed or 0)
-            for i, setting in ipairs({ { "饲料", "ration" }, { "维护包", "toolkit" }, { "灵性补给", "spirit" } }) do
-                local key = setting[2]
-                self:Button(setting[1] .. "目标+4", 205 + (i - 1) * 135, -117, function() self:Send("supply_target", key, workshop.id) end)
-            end
-            self:Button("切换补给台", 345, -165, function() self.workshop_page = self.workshop_page % #workshops + 1 self:Render() end)
-        else lines[#lines + 1] = "建造自动补给台并放入浆果和种子。" end
-        local label = self:Label(table.concat(lines, "\n"), 16, 345, 25, 360, 260)
-        label:SetVAlign(ANCHOR_TOP)
-    elseif self.detail_tab == "archive" then
-        local lines = { "最近的离队记录：" }
-        for _, entry in ipairs(data.archive or {}) do lines[#lines + 1] = entry end
-        if #lines == 1 then lines[#lines + 1] = "暂无离队伙伴。" end
-        local label = self:Label(table.concat(lines, "\n"), 16, 345, -8, 360, 350)
-        label:SetVAlign(ANCHOR_TOP)
-    elseif selected_pal ~= nil then
-        local pal = selected_pal
-        local lines = { pal.name .. " · " .. pal.title, pal.personality .. " / 偏好 " .. pal.preference,
-            "满意度 " .. pal.satisfaction .. "（" .. pal.mood .. "）", "饱食 " .. pal.hunger .. " / 理智 " .. pal.sanity,
-            pal.status, "岗位：" .. pal.station .. " / " .. (pal.shift == "night" and "夜班" or "白班"), "住所：" .. pal.home,
-            "今日工作 " .. pal.work .. " 天 / 通勤 " .. pal.commute .. " 天", "今日休息 " .. pal.rest .. " 天",
-            "累计产物 " .. pal.production .. " 件 / 送货 " .. pal.transported .. " 件",
-            "战斗 " .. pal.battles .. " 次 / 获救 " .. pal.rescues .. " 次", "喜爱：" .. pal.favorite, "搭档：" .. pal.buddy }
-        if pal.grief > 0 then lines[#lines + 1] = "哀伤剩余 " .. pal.grief .. " 天" end
-        if pal.shadow_risk then lines[#lines + 1] = "过劳高风险：停止996并安排休养。"
-        elseif (pal.overwork or 0) > 0 then lines[#lines + 1] = "过劳累计 " .. pal.overwork .. " 天，休养可降低。" end
-        if self.detail_tab == "specialty" then
-            lines = { "主职：" .. pal.main_role, "食性：" .. pal.diet, "当前喜爱：" .. pal.favorite,
-                "随行：" .. pal.adventure,
-                pal.has_haul and "基础拾运上限：" .. pal.carry .. " 件" or "没有搬运职能，只自运产物", "适应性：" .. table.concat(pal.adaptations, " / "),
-                "长处：", (pal.strength:gsub("，", "\n"):gsub("；", "\n")),
-                "短处：", (pal.weakness:gsub("，", "\n"):gsub("；", "\n")),
-                "环境系数：" .. pal.habitat_efficiency .. "%", "供给与需求系数：" .. pal.supply_efficiency .. "%",
-                "最爱食物增益：" .. (pal.liked_meal and "生效中" or "无"),
-                "熟练度不会增加新的适应性。" }
-        elseif self.detail_tab == "traits" then
-            lines = { "最多四个词条，不增加物种职能：" }
-            for _, detail in ipairs(pal.trait_details) do
-                lines[#lines + 1] = (detail:gsub("；", "\n"):gsub("，", "\n"))
-            end
-        elseif self.detail_tab == "skills" then
-            lines = { pal.title, "累计从事各工种的实际工作时间：" }
-            for _, skill in ipairs(pal.skills) do lines[#lines + 1] = skill end
-            lines[#lines + 1] = "熟练门槛：1 / 3 / 7 个工作天"
-            lines[#lines + 1] = "成长改善效率、工作量、运输或维护。"
-        elseif self.detail_tab == "history" then
-            lines = { pal.name .. " · 档案始于第 " .. pal.day .. " 天", "最近八条经历：" }
-            for _, entry in ipairs(pal.journal) do lines[#lines + 1] = entry end
-        elseif self.detail_tab == "personal_supply" then
-            lines = { "后勤占用：" .. pal.points, "耗粮倍率：" .. pal.food_rate,
-                "正常收放免费", "首次安置：" .. pal.license, "维护耗材：" .. pal.maintenance,
-                pal.interval > 0 and "基准维护周期：" .. pal.interval .. " 个有效工作天" or "没有额外工具维护周期",
-                pal.interval > 0 and "已累计负荷：" .. pal.wear .. " 天" or "仍需日常食物与后勤支持",
-                "累计供给不足：" .. pal.shortage .. " 天", data.pacing.warning .. " 天预警，" .. data.pacing.strike .. " 天罢工。",
-                "补给和休养立即开始改善。", "长期过劳才产生永久暗影风险。",
-                "当前供给与需求系数：" .. pal.supply_efficiency .. "%" }
-        end
-        local label = self:Label(table.concat(lines, "\n"), 16, 345, -8, 360, 320)
-        label:SetVAlign(ANCHOR_TOP)
-        if self.detail_tab == "overview" or self.detail_tab == "personal_supply" then
-            self:Button(self.detail_tab == "overview" and "个人维护账单" or "返回概况", 345, -185, function()
-                self.detail_tab = self.detail_tab == "overview" and "personal_supply" or "overview"
-                self:Render()
-            end)
-        end
-    else self:Label("暂无可管理的伙伴。", 20, 340, 100) end
-    if selected_station ~= nil then
-        local station = selected_station
-        local text = station.role == "home" and "住户：" .. station.residents
-            or "专职：" .. station.primary .. "\n替补：" .. station.reserve
-        self:Label(text, 17, -220, -160, 610, 55)
-    end
-    self:Button(selected_station ~= nil and selected_station.role == "home" and "设为住所" or "指派专职", -450, -220, function() self:Send("assign") end)
-    self:Button("指派替补", -225, -220, function() self:Send("reserve") end)
-    self:Button("解除岗位", 0, -220, function() self:Send("unassign") end)
-    self:Button("切换班次", 225, -220, function() self:Send("shift") end)
-    self:Button("解除住所", 450, -220, function() self:Send("home_unassign") end)
-    self:Button("岗位牌换工种", -450, -267, function() self:Send("role") end)
-    self:Button("调整编制", -225, -267, function() self:Send("capacity") end)
-    self:Button("调整优先级", 0, -267, function() self:Send("priority") end)
-    self:Button("改善住所", 225, -267, function() self:Send("upgrade") end)
-    self:Button("清空岗位名单", 450, -267, function() self:Send("clear") end)
-    self:Label(data.message, 18, 0, -323, 1080, 36)
 end
+
+function ManagementScreen:Confirm(message, operation, palid, stationid)
+    self.pending = { message = message, operation = operation, palid = palid or "", stationid = stationid or "" }
+    self:Render()
+end
+
+function ManagementScreen:UpdateSnapshot(snapshot)
+    self.snapshot = snapshot
+    local pal = selected(snapshot.pals, self.selected_pal)
+    local station = selected(snapshot.stations, self.selected_station)
+    self.selected_pal = pal and pal.id
+    self.selected_station = station and station.id
+    if self.role_picker and self.role_picker ~= self.selected_station then self.pending, self.role_picker = nil, nil end
+    if snapshot.message then
+        self.notice, self.notice_until = snapshot.message, GetTime() + 4
+    end
+    self:Render()
+end
+
+function ManagementScreen:Render()
+    local data, support = self.snapshot, self.snapshot.support
+    self.generation = (self.generation or 0) + 1
+    self:Image("logo", "terminal", -500, 282, 60)
+    self:Label("title", "暗影工坊", 32, -378, 285, 168, C.gold)
+    self:Label("level", "营地 " .. data.level .. " 级", 21, -245, 282, 110, C.muted)
+    self:Image("people", "paw", -113, 282, 30)
+    self:Label("people", "驻守 " .. data.report.workers .. " / " .. data.worker_limit, 20, -38, 282, 118)
+    self:Image("points", "cargo", 70, 282, 32)
+    self:Label("points", "后勤 " .. support.used .. " / " .. support.capacity, 20, 149, 282, 125)
+    self:Image("food", "ration", 251, 282, 30)
+    local days = support.daily_consumption > 0 and string.format("约 %.1f 天", support.food_days) or "暂无消耗"
+    self:Label("food", "饲料 " .. days, 20, 353, 282, 166, C.teal)
+    self:Button("close", "×", 506, 282, 42, 42, function() TheFrontEnd:PopScreen(self) end, false, nil, "关闭经营中心")
+    for i, entry in ipairs(nav) do
+        local page = entry[1]
+        local x = -448 + (i - 1) * 179
+        self:Button("tab" .. i, entry[2], x, 221, 175, 45, function() self:Navigate(page) end, page == self.page, entry[3])
+        if page == self.page then self:Meter("tab", x, 198, 145, 1, C.teal) end
+    end
+    pages[self.page](self, data, selected(data.pals, self.selected_pal), selected(data.stations, self.selected_station))
+    local action = self.pending
+    if action then
+        self:Label("confirm", action.message, 19, -127, -285, 770, C.red)
+        self:Button("confirm", "确认", 338, -285, 116, 38, function()
+            self:Send(action.operation, action.palid, action.stationid)
+            self:Render()
+        end, "danger")
+        self:Button("cancel", "取消", 467, -285, 116, 38, function() self.pending = nil self:Render() end)
+    else
+        local notice = self.notice and GetTime() <= self.notice_until and self.notice or pages.hints[self.page]
+        self:Label("notice", notice, 18, 0, -285, 1030, C.gold)
+    end
+    for key, item in pairs(self.controls) do
+        if item.pc_generation ~= self.generation then
+            item:Kill()
+            self.controls[key] = nil
+        end
+    end
+end
+
 function ManagementScreen:OnControl(control, down)
     if ManagementScreen._base.OnControl(self, control, down) then return true end
-    if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then TheFrontEnd:PopScreen(self) return true end
+    if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
+        if self.pending or self.role_picker then
+            self.pending, self.role_picker = nil, nil
+            self:Render()
+        else TheFrontEnd:PopScreen(self) end
+        return true
+    end
 end
 function ManagementScreen:OnDestroy()
-    if self.refresh_task ~= nil then self.refresh_task:Cancel() end
+    if self.refresh_task then self.refresh_task:Cancel() end
     ManagementScreen._base.OnDestroy(self)
 end
 return ManagementScreen

@@ -102,7 +102,12 @@ local species = {
         health = 150, damage = 6, skills = { gather = 3 } },
 }
 
+local mark_heights = {
+    rabbit = 1.25, grassgekko = 1.4, crow = 1.5, mole = 1.1, bee = 1.8, butterfly = 1.7,
+    beefalo = 2.7, tallbird = 3.8, rocky = 3.1, rook = 3, leif = 3.2, pigman = 2.6, bunnyman = 3,
+}
 for id, data in pairs(species) do
+    data.mark_height = mark_heights[id]
     data.id = id
     data.prefab = data.prefab or "pc_pal_" .. id
     data.ecology = require("palcraft/ecology").Get(id)

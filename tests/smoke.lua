@@ -105,7 +105,7 @@ H.test("client prefab constructors stop before server-only components", function
     end
 end)
 
-H.test("every client container replica resolves its nine-slot widget by the actual prefab name", function()
+H.test("native container replicas resolve their own layout and saved slot numbers", function()
     installPrefabEnvironment(false)
     require("palcraft/containers").Install()
     local containers, seen = require("containers"), {}
@@ -120,7 +120,10 @@ H.test("every client container replica resolves its nine-slot widget by the actu
                         SetNumSlots = function(self, count) self.numslots = count end }
                     containers.widgetsetup(replica)
                     assert(replica.widget ~= nil, "client container widget missing for " .. prefab.name)
-                    H.equal(replica.numslots, 9)
+                    H.equal(replica.numslots, prefab.name == "pc_flesh_nursery" and 5 or 9)
+                    H.equal(replica.widget == containers.params.treasurechest.widget, false)
+                    H.equal(#replica.widget.slotbg, replica.numslots)
+                    H.equal(type(replica.widget.bganim_visualfn), "function")
                     seen[prefab.name] = true
                 end
             end
@@ -128,6 +131,144 @@ H.test("every client container replica resolves its nine-slot widget by the actu
     end
     for _, name in ipairs({ "pc_pal_beefalo", "pc_pal_storage", "pc_pal_supply_crate", "pc_pal_workshop",
         "pc_pal_feeder", "pc_pal_furnace", "pc_flesh_nursery" }) do H.equal(seen[name], true) end
+end)
+
+H.test("seven distinct container windows use native non-overlapping slots and shipped art", function()
+    installPrefabEnvironment(false)
+    require("palcraft/containers").Install()
+    local source = assert(io.open("images/pc_forge.xml", "r"))
+    local atlas = source:read("*a")
+    source:close()
+    local seen, count = {}, 0
+    for name, info in pairs(require("containers").params) do
+        if name:match("^pc_") then
+            local w, shape = info.widget, {}
+            H.equal(atlas:find('name="' .. w.bgimage .. '"', 1, true) ~= nil, true)
+            for i, slot in ipairs(w.slotpos) do
+                H.equal(atlas:find('name="' .. w.slotbg[i].image .. '"', 1, true) ~= nil, true)
+                shape[#shape + 1] = slot.x .. "," .. slot.y
+                for j = 1, i - 1 do
+                    local other = w.slotpos[j]
+                    assert(math.abs(slot.x - other.x) >= 72 or math.abs(slot.y - other.y) >= 72, name)
+                end
+            end
+            local key = table.concat(shape, "|")
+            H.equal(seen[key], nil)
+            seen[key], count = true, count + 1
+        end
+    end
+    H.equal(count, 7)
+end)
+
+H.test("cargo and nursery buttons only run in an authorized open container", function()
+    installPrefabEnvironment(true)
+    require("palcraft/containers").Install()
+    local params = require("containers").params
+    local owner, stranger = S.player(), S.player("KU_remote")
+    local cow, nest = S.entity("pc_pal_beefalo"), S.entity("pc_flesh_nursery")
+    local opened, moved, started = false, {}, 0
+    local container = {
+        IsOpenedBy = function() return opened end,
+        GetNumSlots = function() return 9 end,
+        GetItemInSlot = function(_, i) return i == 2 or i == 8 or nil end,
+        MoveItemFromAllOfSlot = function(_, i, target, opener)
+            assert(target == owner and opener == owner)
+            moved[#moved + 1] = i
+        end,
+    }
+    cow.components.container, nest.components.container = container, container
+    cow.components.pal_companion = { owner = owner.userid }
+    nest.components.pal_nursery = { Begin = function(_, player)
+        assert(player == owner)
+        started = started + 1
+    end }
+    local cargo = params.pc_pal_beefalo.widget.buttoninfo
+    local breed = params.pc_flesh_nursery.widget.buttoninfo
+    cargo.fn(cow, owner)
+    breed.fn(nest, owner)
+    H.equal(#moved, 0)
+    H.equal(started, 0)
+    opened = true
+    cargo.fn(cow, stranger)
+    H.equal(#moved, 0)
+    cargo.fn(cow, owner)
+    breed.fn(nest, owner)
+    H.equal(table.concat(moved, ","), "2,8")
+    H.equal(started, 1)
+    container.readonlycontainer = true
+    cargo.fn(cow, owner)
+    breed.fn(nest, owner)
+    H.equal(#moved, 2)
+    H.equal(started, 1)
+end)
+
+H.test("opening and refreshing each container reads replicated items and progress", function()
+    installPrefabEnvironment(false)
+    require("palcraft/containers").Install()
+    local originals = { package.loaded["widgets/image"], package.loaded["widgets/text"] }
+    local labels
+    local function noop() end
+    local function widget(_, _, str)
+        local node = { inst = S.entity("ui"), SetPosition = noop, SetClickable = noop, SetTint = noop,
+            SetColour = noop, SetRegionSize = noop, Show = noop, Hide = noop,
+            SetSize = function(self, width, height) self.width, self.height = width, height end,
+            SetString = function(self, value) labels[self] = value end,
+            AddChild = function(_, child) return child end }
+        labels[node] = str
+        return node
+    end
+    local function visible(text)
+        for _, value in pairs(labels) do if value:find(text, 1, true) then return true end end
+        return false
+    end
+    package.loaded["widgets/image"], package.loaded["widgets/text"] = widget, widget
+    local ok, err = pcall(function()
+        for name, info in pairs(require("containers").params) do
+            if name:match("^pc_") then
+                labels = {}
+                local inst, items = S.entity(name), {}
+                inst.replica = { container = { GetItems = function() return items end } }
+                inst._pal_progress, inst._pal_panel_status = net_byte(), net_string()
+                inst._pal_ready, inst._pal_misses, inst._pal_inheritance = net_bool(), net_byte(), net_string()
+                local window = { bgimage = widget() }
+                info.widget.bganim_visualfn({ parent = window }, inst, S.player())
+                for _, point in ipairs(info.widget.slotpos) do
+                    assert(math.abs(point.x) + 32 < window.bgimage.width / 2
+                        and math.abs(point.y) + 32 < window.bgimage.height / 2, name)
+                end
+                if name == "pc_flesh_nursery" then
+                    H.equal(visible("蜂蜜 ×3"), true)
+                    items[1], items[2], items[3] = { _pal_species = net_string() }, { _pal_species = net_string() }, S.entity("royal_jelly")
+                    items[1]._pal_species:set("firehound")
+                    items[2]._pal_species:set("icehound")
+                    inst._pal_ready:set(true)
+                    inst._pal_misses:set(9)
+                    inst._pal_inheritance:set("手脚麻利")
+                    inst:PushEvent("pal_station_dirty")
+                    H.equal(visible("100%"), true)
+                    H.equal(visible("确保继承：手脚麻利"), true)
+                    inst._pal_ready:set(false)
+                    items[5] = { _pal_species = net_string() }
+                    items[5]._pal_species:set("frostfirehound")
+                    inst:PushEvent("itemget")
+                    H.equal(visible("请先领取后代球"), true)
+                elseif name == "pc_pal_furnace" or name == "pc_pal_workshop" then
+                    inst._pal_progress:set(63)
+                    inst:PushEvent("pal_station_dirty")
+                    H.equal(visible("63%"), true)
+                else
+                    items[9] = S.entity("berries")
+                    inst:PushEvent("itemget")
+                    H.equal(visible("已用 1 / 9 格"), true)
+                    items[9] = nil
+                    inst:PushEvent("itemlose")
+                    H.equal(visible("已用 0 / 9 格"), true)
+                end
+            end
+        end
+    end)
+    package.loaded["widgets/image"], package.loaded["widgets/text"] = originals[1], originals[2]
+    if not ok then error(err, 0) end
 end)
 
 H.test("server prefab constructors register capture and companion components", function()
@@ -154,6 +295,7 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     GetModConfigData = function() return nil end
     modname = "pal-craft-test"
     AddPrefabPostInit = function() end
+    RegisterInventoryItemAtlas = function() end
     local clientrpcs, serverrpcs = {}, {}
     AddClientModRPCHandler = function(namespace, name, fn)
         H.equal(namespace, modname)
@@ -190,6 +332,7 @@ H.test("mod entry point exposes client actions and both player stategraph handle
         return _G[key]
     end })
     local entry = assert(loadfile("modmain.lua"))
+    modenv.env = modenv
     setfenv(entry, modenv)
     entry()
     H.equal(type(clientrpcs.PAL_PANEL), "function")
@@ -204,7 +347,7 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     clientrpcs.PAL_PANEL("{}", false)
     H.equal(updated, true)
     json.decode, TheFrontEnd = previous_decode, previous_frontend
-    H.equal(#handlers, 12)
+    H.equal(#handlers, 14)
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
     local sphere = dofile("scripts/prefabs/pc_pal_sphere.lua").fn()
@@ -499,5 +642,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.4.1")
+    H.equal(version, "0.5.0")
 end)

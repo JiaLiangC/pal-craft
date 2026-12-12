@@ -1,22 +1,70 @@
-local assets = {
-    Asset("ANIM", "anim/treasure_chest.zip"),
-    Asset("ANIM", "anim/ui_chest_3x3.zip"),
-}
+local function refresh_pose(item)
+    local c = item.components
+    local active = (c.pal_nursery and c.pal_nursery.offspring)
+        or (c.pal_autosupply and c.pal_autosupply.status == "crafting")
+        or (c.pal_furnace and c.pal_furnace.progress > 0 and c.pal_furnace:CanSmelt())
+    local pose = item._pal_open and "open" or active and "working" or "idle"
+    if item._pal_pose ~= pose then
+        item.AnimState:PlayAnimation(pose, true)
+        item._pal_pose = pose
+    end
+end
+
+local function update_panel(item)
+    local c = item.components
+    if c.pal_nursery ~= nil then
+        -- Also handles changes to the size of an existing honey stack.
+        c.pal_nursery:Refresh()
+    elseif c.pal_autosupply ~= nil then
+        local state = c.pal_autosupply:GetStatus()
+        local label = require("palcraft/strings").SupplyStatus[state.status]
+        if state.recipe ~= nil then
+            local name = ({ ration = "伙伴饲料", toolkit = "维护包", spiritfeed = "灵性补给" })[state.recipe]
+            label = name .. " · " .. (state.status == "crafting" and math.ceil(state.remaining_time) .. " 秒" or label)
+        end
+        item._pal_panel_status:set(label)
+        item._pal_progress:set(math.floor(state.progress))
+    elseif c.pal_furnace ~= nil then
+        local recipe = c.pal_furnace:Recipe()
+        local progress = 0
+        if recipe ~= nil and recipe.id == c.pal_furnace.recipe then
+            progress = c.pal_furnace.progress / require("palcraft/calendar").ToSeconds(recipe.days)
+        end
+        item._pal_progress:set(math.min(100, math.floor(100 * progress)))
+        item._pal_panel_status:set(recipe ~= nil
+            and ({ stone = "石砖", moon = "月岩", ancient = "铥矿" })[recipe.id] or "缺少矿料或木炭")
+    end
+end
+
+local function open_container(item)
+    item._pal_open = true
+    refresh_pose(item)
+    if item._pal_panel_status ~= nil or item.components.pal_nursery ~= nil then
+        update_panel(item)
+        item._pal_panel_task = item:DoPeriodicTask(1, update_panel)
+    end
+end
+
+local function close_container(item)
+    item._pal_open = nil
+    refresh_pose(item)
+    if item._pal_panel_task ~= nil then item._pal_panel_task:Cancel() item._pal_panel_task = nil end
+end
 local definitions = {
-    pc_dark_terminal = { component = "pal_base_terminal", tint = { 0.3, 0.25, 0.4, 1 } },
-    pc_pal_feeder = { component = "pal_feeder", supply = true, container = true, tint = { 0.6, 0.9, 0.5, 1 } },
-    pc_pal_bed = { component = "pal_rest", workplace = "home", tint = { 0.85, 0.7, 0.4, 1 }, scale = 0.8 },
-    pc_shadow_spa = { component = "pal_rest", spa = true, tint = { 0.4, 0.8, 1, 1 }, scale = 1.3 },
-    pc_flesh_nursery = { component = "pal_nursery", container = true, tint = { 1, 0.5, 0.5, 1 } },
-    pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true, tint = { 1, 0.65, 0.2, 1 } },
-    pc_pal_storage = { container = true, tint = { 0.8, 0.8, 0.65, 1 } },
-    pc_pal_workpost = { workplace = "plant", configurable = true, tint = { 0.35, 0.75, 0.65, 1 }, scale = 0.7 },
-    pc_pal_supply_crate = { supply = true, container = true, tint = { 0.7, 0.6, 0.3, 1 } },
-    pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true,
-        tint = { 0.5, 0.75, 0.55, 1 } },
+    pc_dark_terminal = { component = "pal_base_terminal" },
+    pc_pal_feeder = { component = "pal_feeder", supply = true, container = true },
+    pc_pal_bed = { component = "pal_rest", workplace = "home", scale = 0.8 },
+    pc_shadow_spa = { component = "pal_rest", spa = true, scale = 1.3 },
+    pc_flesh_nursery = { component = "pal_nursery", container = true },
+    pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true },
+    pc_pal_storage = { container = true },
+    pc_pal_workpost = { workplace = "plant", configurable = true, scale = 0.7 },
+    pc_pal_supply_crate = { supply = true, container = true },
+    pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true },
 }
 
 local function make(name, definition)
+    local assets = { Asset("ANIM", "anim/" .. name .. ".zip") }
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
@@ -24,10 +72,9 @@ local function make(name, definition)
         inst.entity:AddSoundEmitter()
         inst.entity:AddNetwork()
         MakeObstaclePhysics(inst, 0.5)
-        inst.AnimState:SetBank("chest")
-        inst.AnimState:SetBuild("treasure_chest")
-        inst.AnimState:PlayAnimation("closed")
-        inst.AnimState:SetMultColour(unpack(definition.tint))
+        inst.AnimState:SetBank(name)
+        inst.AnimState:SetBuild(name)
+        inst.AnimState:PlayAnimation("idle", true)
         if definition.scale ~= nil then inst.Transform:SetScale(definition.scale, definition.scale, definition.scale) end
         inst:AddTag("structure")
         inst:AddTag("pal_station")
@@ -36,6 +83,17 @@ local function make(name, definition)
         inst._pal_mode = net_tinybyte(inst.GUID, name .. ".mode", "pal_station_dirty")
         inst._pal_ready = net_bool(inst.GUID, name .. ".ready", "pal_station_dirty")
         inst._pal_progress = net_byte(inst.GUID, name .. ".progress", "pal_station_dirty")
+        if definition.component == "pal_nursery" then
+            inst._pal_misses = net_byte(inst.GUID, name .. ".misses", "pal_station_dirty")
+            inst._pal_inheritance = net_string(inst.GUID, name .. ".inheritance", "pal_station_dirty")
+            inst.displaynamefn = function(item)
+                local progress = item._pal_progress:value()
+                local title = STRINGS.NAMES.PC_FLESH_NURSERY
+                return progress > 0 and progress < 100 and title .. " · 孵化 " .. progress .. "%" or title
+            end
+        elseif definition.component == "pal_autosupply" or definition.component == "pal_furnace" then
+            inst._pal_panel_status = net_string(inst.GUID, name .. ".panel", "pal_station_dirty")
+        end
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
 
@@ -70,8 +128,8 @@ local function make(name, definition)
             inst:AddComponent("container")
             inst:AddComponent("pal_storage_owner")
             inst.components.container:WidgetSetup(name)
-            inst.components.container.onopenfn = function(item) item.AnimState:PlayAnimation("open") end
-            inst.components.container.onclosefn = function(item) item.AnimState:PlayAnimation("closed") end
+            inst.components.container.onopenfn = open_container
+            inst.components.container.onclosefn = close_container
         end
         if definition.component ~= nil then
             inst:AddComponent(definition.component)
@@ -89,6 +147,9 @@ local function make(name, definition)
         end
         if definition.supply then inst:AddComponent("pal_supply") end
         if definition.feeder then inst:AddComponent("pal_feeder") end
+        if inst._pal_panel_status or inst.components.pal_nursery then
+            inst:DoPeriodicTask(2, refresh_pose)
+        end
         inst:AddComponent("lootdropper")
         inst:AddComponent("workable")
         inst.components.workable:SetWorkAction(ACTIONS.HAMMER)
@@ -117,6 +178,6 @@ table.sort(names)
 for _, name in ipairs(names) do
     local definition = definitions[name]
     prefabs[#prefabs + 1] = make(name, definition)
-    prefabs[#prefabs + 1] = MakePlacer(name .. "_placer", "chest", "treasure_chest", "closed")
+    prefabs[#prefabs + 1] = MakePlacer(name .. "_placer", name, name, "idle", nil, nil, nil, definition.scale)
 end
 return unpack(prefabs)

@@ -1,7 +1,7 @@
 name = "Pal-Craft: Eternal Realms"
-description = "捕捉伙伴、经营基地，再带着补给探索。分阶段基地、自动补给、独特随行能力、可预期育种与成员共管。0.4 开发预览版，完整经营平衡与联机验收仍在进行。"
+description = "暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。"
 author = "Pal-Craft Project"
-version = "0.4.1"
+version = "0.5.0"
 api_version = 10
 dst_compatible = true
 dont_starve_compatible = false

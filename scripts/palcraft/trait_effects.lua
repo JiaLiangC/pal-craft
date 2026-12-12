@@ -29,6 +29,8 @@ local function matches(inst, condition)
     end
     return false
 end
+M.Matches = matches
+
 function M.Multiplier(inst, field)
     local value = 1
     for _, id in ipairs(inst.components.pal_genetics.traits) do

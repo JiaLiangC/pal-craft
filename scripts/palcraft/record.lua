@@ -5,6 +5,7 @@ local careers = require("palcraft/career_data")
 local balance = require("palcraft/balance")
 local calendar = require("palcraft/calendar")
 local tuning = require("palcraft/tuning")
+local bond = require("palcraft/bond_data")
 
 local function finite(value)
     return type(value) == "number" and value == value and math.abs(value) < math.huge
@@ -34,6 +35,8 @@ function M.Validate(data)
     if data.career ~= nil and career == nil then return nil end
     local upkeep = balance.Clean(data.upkeep)
     if upkeep == nil or upkeep.deserted then return nil end
+    local saved_bond = bond.Clean(data.bond)
+    if saved_bond == nil then return nil end
     return {
         version = 3,
         species = data.species,
@@ -49,6 +52,7 @@ function M.Validate(data)
         shadow_risk = data.shadow_risk == true,
         career = career,
         upkeep = upkeep,
+        bond = saved_bond,
     }
 end
 

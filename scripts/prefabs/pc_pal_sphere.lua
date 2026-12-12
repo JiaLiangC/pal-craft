@@ -20,10 +20,13 @@ local function make(name, tier)
         inst._pal_filled = net_bool(inst.GUID, name .. ".filled", "pal_sphere_dirty")
         inst._pal_inflight = net_bool(inst.GUID, name .. ".inflight", "pal_sphere_dirty")
         inst._pal_species = net_string(inst.GUID, name .. ".species", "pal_sphere_dirty")
+        inst._pal_label = net_string(inst.GUID, name .. ".label", "pal_sphere_dirty")
         MakeInventoryFloatable(inst, "small", 0.1, 0.8)
         inst.displaynamefn = function(item)
             local kind = species.Get(item._pal_species:value())
-            return STRINGS.NAMES[string.upper(name)] .. (kind ~= nil and "（" .. kind.name .. "）" or "")
+            local title = STRINGS.NAMES[string.upper(name)]
+            if not item._pal_filled:value() then return title .. " · 空" end
+            return kind ~= nil and (item._pal_label:value() .. " · " .. kind.name) or title .. " · 封存"
         end
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
@@ -38,14 +41,29 @@ local function make(name, tier)
             local upkeep = balance.Species(clean.species)
             for _, id in ipairs(clean.traits) do names[#names + 1] = pool[id].name end
             return species.Get(clean.species).name .. "；生命 " .. math.floor(clean.health * 100)
-                .. "% ；饱食 " .. math.floor(clean.hunger) .. "；理智 " .. math.floor(clean.sanity)
-                .. "。\n词条：" .. table.concat(names, " / ") .. "。\n后勤占用 " .. upkeep.points
-                .. "；每次释放饲料×" .. upkeep.points .. "；首次安置：" .. balance.CostText(upkeep.license)
-                .. "。\n维护：" .. balance.CostText(upkeep.maintenance) .. "。右键释放。"
+                .. "% · 饱食 " .. math.floor(clean.hunger) .. " · 理智 " .. math.floor(clean.sanity)
+                .. "\n词条：" .. (#names > 0 and table.concat(names, " / ") or "无")
+                .. "\n后勤占用 " .. upkeep.points .. " · 正常收放免费"
+                .. (upkeep.license ~= nil and clean.upkeep.licensed ~= clean.owner
+                    and "\n首次安置：" .. balance.CostText(upkeep.license) or "")
+                .. "\n维护：" .. balance.CostText(upkeep.maintenance)
         end
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = "images/inventoryimages.xml"
-        inst.components.inventoryitem:ChangeImageName(tier == 2 and "thulecite" or "nightmarefuel")
+        inst.components.inventoryitem.atlasname = "images/pc_forge.xml"
+        local icon = tier == 2 and "pc_ancient" or "pc_sphere"
+        inst.UpdatePalShell = function(item, data)
+            local clean = require("palcraft/record").Validate(data)
+            local label = ""
+            if clean ~= nil then
+                local prefix = clean.breakdown ~= nil and "崩溃 · " or (clean.health < 0.5 and "受伤 · " or "")
+                label = prefix .. (clean.career and clean.career.nickname or "伙伴")
+                    .. " Lv." .. require("palcraft/bond_data").Level(clean.bond.xp)
+                    .. "  " .. math.ceil(clean.health * 100) .. "%"
+            end
+            item._pal_label:set(label)
+            item.components.inventoryitem:ChangeImageName(data ~= nil and icon .. "_full" or icon)
+        end
+        inst:UpdatePalShell(nil)
         inst:AddComponent("pal_capture")
         inst:AddComponent("complexprojectile")
         inst.components.complexprojectile:SetHorizontalSpeed(12)

@@ -1,4 +1,9 @@
 local G = GLOBAL
+local UI = G.require("palcraft/forgeui")
+Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", "images/pc_forge.tex") }
+for _, key in ipairs({ "sphere", "ancient", "sphere_full", "ancient_full", "ration", "toolkit", "spiritfeed" }) do
+    RegisterInventoryItemAtlas(UI.atlas, UI.tex(key))
+end
 local tuning = G.require("palcraft/tuning")
 local strings = G.require("palcraft/strings")
 local species = G.require("palcraft/species")
@@ -9,27 +14,29 @@ tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
 tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS
 
-PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies" }
+PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
+    "pc_pal_gear", "pc_pal_archive" }
+G.require("palcraft/bond_install").Install(env)
 
 AddRecipe2("pc_pal_sphere", {
     Ingredient("rope", 2),
     Ingredient("nightmarefuel", 1),
     Ingredient("cutgrass", 4),
 }, G.TECH.SCIENCE_ONE, {
-    atlas = "images/inventoryimages.xml",
-    image = "nightmarefuel.tex",
+    atlas = UI.atlas,
+    image = UI.tex("sphere"),
 }, { "MAGIC", "TOOLS" })
 
 AddRecipe2("pc_ancient_sphere", {
     Ingredient("goldnugget", 4), Ingredient("nightmarefuel", 2), Ingredient("silk", 2), Ingredient("rope", 2),
-}, G.TECH.SCIENCE_TWO, { atlas = "images/inventoryimages.xml", image = "thulecite.tex" }, { "MAGIC" })
+}, G.TECH.SCIENCE_TWO, { atlas = UI.atlas, image = UI.tex("ancient") }, { "MAGIC" })
 
 AddRecipe2("pc_pal_ration", { Ingredient("berries", 3), Ingredient("seeds", 3) }, G.TECH.SCIENCE_ONE,
-    { numtogive = 4, atlas = "images/inventoryimages.xml", image = "seeds.tex" }, { "FOOD" })
+    { numtogive = 4, atlas = UI.atlas, image = UI.tex("ration") }, { "FOOD" })
 AddRecipe2("pc_pal_toolkit", { Ingredient("rocks", 2), Ingredient("twigs", 2), Ingredient("flint", 1) }, G.TECH.SCIENCE_ONE,
-    { numtogive = 2, atlas = "images/inventoryimages.xml", image = "flint.tex" }, { "TOOLS" })
+    { numtogive = 2, atlas = UI.atlas, image = UI.tex("toolkit") }, { "TOOLS" })
 AddRecipe2("pc_pal_spiritfeed", { Ingredient("nightmarefuel", 1), Ingredient("petals", 4), Ingredient("berries", 2) }, G.TECH.SCIENCE_TWO,
-    { numtogive = 2, atlas = "images/inventoryimages.xml", image = "nightmarefuel.tex" }, { "MAGIC" })
+    { numtogive = 2, atlas = UI.atlas, image = UI.tex("spiritfeed") }, { "MAGIC" })
 
 local buildings = {
     { "pc_dark_terminal", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "cutstone", 2 }, { "nightmarefuel", 1 } } },
@@ -44,11 +51,17 @@ local buildings = {
     { "pc_pal_workshop", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "cutstone", 2 }, { "rope", 1 } } },
     { "pc_pal_vein", G.TECH.ANCIENT_FOUR, { { "goldnugget", 12 }, { "moonrocknugget", 6 }, { "rocks", 20 } } },
 }
+local building_icons = {
+    pc_dark_terminal = "terminal", pc_pal_feeder = "feeder", pc_pal_bed = "bed",
+    pc_shadow_spa = "spa", pc_flesh_nursery = "nursery", pc_pal_furnace = "smelt",
+    pc_pal_storage = "storage", pc_pal_workpost = "workpost", pc_pal_supply_crate = "supply",
+    pc_pal_workshop = "workshop", pc_pal_vein = "vein",
+}
 for _, entry in ipairs(buildings) do
     local ingredients = {}
     for _, ingredient in ipairs(entry[3]) do ingredients[#ingredients + 1] = Ingredient(ingredient[1], ingredient[2]) end
     AddRecipe2(entry[1], ingredients, entry[2], {
-        placer = entry[1] .. "_placer", atlas = "images/inventoryimages.xml", image = "treasurechest.tex",
+        placer = entry[1] .. "_placer", atlas = UI.atlas, image = UI.tex(building_icons[entry[1]]),
         nounlock = entry[2] == G.TECH.ANCIENT_FOUR,
     }, { "STRUCTURES", "MAGIC" })
 end
@@ -181,11 +194,29 @@ local management = G.require("palcraft/management")
 local network = G.require("palcraft/network")
 local json = G.require("json")
 local namespace = modname
+local panel_serial, partial = 0, nil
+local chunk_size = 24000
 local function sendPanel(player, snapshot, open)
-    G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_PANEL, player.userid, json.encode(snapshot), open == true)
+    local payload = json.encode(snapshot)
+    panel_serial = (panel_serial + 1) % 1000000
+    local total = G.math.ceil(#payload / chunk_size)
+    for i = 1, total do
+        G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_PANEL, player.userid,
+            payload:sub((i - 1) * chunk_size + 1, i * chunk_size), open == true, panel_serial, i, total)
+    end
 end
-AddClientModRPCHandler(namespace, "PAL_PANEL", function(payload, open)
-    if type(payload) ~= "string" or #payload > 60000 then return end
+AddClientModRPCHandler(namespace, "PAL_PANEL", function(payload, open, serial, index, total)
+    if type(payload) ~= "string" or #payload > chunk_size then return end
+    -- Ordered RPCs: decode only complete snapshots, never a partial UTF-8 string.
+    if total ~= nil and total > 1 then
+        if total > 16 then return end
+        if index == 1 then partial = { serial = serial, chunks = {} } end
+        if not partial or serial ~= partial.serial or index ~= #partial.chunks + 1 then return end
+        partial.chunks[index] = payload
+        if index < total then return end
+        payload = G.table.concat(partial.chunks)
+        partial = nil
+    end
     local ok, snapshot = G.pcall(json.decode, payload)
     if not ok or type(snapshot) ~= "table" or G.TheFrontEnd == nil then return end
     local screen = G.TheFrontEnd:GetActiveScreen()
@@ -210,6 +241,13 @@ end)
 network.Send = function(baseid, operation, palid, stationid)
     G.SendModRPCToServer(G.MOD_RPC[namespace].PAL_MANAGE, baseid, operation, palid, stationid)
 end
+network.NotifyCapture = function(player, kind, name, traits)
+    G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_CAPTURED, player.userid, kind, name, json.encode(traits))
+end
+AddClientModRPCHandler(namespace, "PAL_CAPTURED", function(kind, name, payload)
+    local ok, traits = G.pcall(json.decode, payload)
+    if ok and G.type(traits) == "table" then G.require("widgets/pccompanionmark").Captured(kind, name, traits) end
+end)
 management.Open = function(player, inst)
     local base = inst.components.pal_base_terminal
     if management.Authorize(player, base.id) == nil then return false end
@@ -217,4 +255,5 @@ management.Open = function(player, inst)
     sendPanel(player, management.Snapshot(base), true)
     return true
 end
+G.require("palcraft/archive_install")(env)
 strings.Install(G.STRINGS)

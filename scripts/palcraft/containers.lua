@@ -1,8 +1,97 @@
 local M = {}
+
+local function grid(xs, ys)
+    local slots = {}
+    for _, y in ipairs(ys) do
+        for _, x in ipairs(xs) do slots[#slots + 1] = Vector3(x, y, 0) end
+    end
+    return slots
+end
+
+-- Native inventory actions handle full backpacks, stacking and locked items.
+local function withdraw(inst, doer)
+    if not require("palcraft/access").CanShare(inst, doer) then return end
+    local container = inst.components.container
+    for i = 1, container:GetNumSlots() do
+        if container:GetItemInSlot(i) ~= nil then container:MoveItemFromAllOfSlot(i, doer, doer) end
+    end
+end
+
+local function begin(inst, doer)
+    inst.components.pal_nursery:Begin(doer)
+end
+
+local function button(text, x, y, fn, valid)
+    return { text = text, position = Vector3(x, y, 0), validfn = valid, fn = function(inst, doer)
+        local container = inst.components.container
+        if container ~= nil then
+            if container:IsOpenedBy(doer) and require("palcraft/rules").AlivePlayer(doer)
+                and not container.readonlycontainer then fn(inst, doer) end
+        elseif inst.replica.container ~= nil and not inst.replica.container:IsBusy() then
+            -- DST resolves the button from the opened server container, not the client.
+            SendRPCToServer(RPC.DoWidgetButtonAction, nil, inst)
+        end
+    end }
+end
+
+local function layouts()
+    return {
+        pc_pal_beefalo = {
+            skin = "leather", icon = "cargo", title = "随行驮包", width = 510, height = 450,
+            slots = grid({ -147, 0, 147 }, { 83, 3, -77 }), trim = "slot_leather",
+            button = button("全部取出", 96, -161, withdraw),
+        },
+        pc_flesh_nursery = {
+            skin = "nest", icon = "nursery", title = "血肉孵化巢", width = 604, height = 450,
+            slots = { Vector3(-218, 46, 0), Vector3(-108, 46, 0),
+                Vector3(6, 46, 0), Vector3(112, 46, 0), Vector3(231, 46, 0) },
+            trim = "slot_iron", brass = { [1] = true, [2] = true, [5] = true },
+            button = button("开始孵化", 0, -163, begin, function(inst) return inst._pal_ready:value() end),
+        },
+        pc_pal_furnace = {
+            skin = "furnace", icon = "smelt", title = "伙伴熔炉", width = 572, height = 430,
+            slots = grid({ -212, -132, -52 }, { 74, -6, -86 }), trim = "slot_iron",
+        },
+        pc_pal_workshop = {
+            skin = "panel", icon = "workshop", title = "自动补给台", width = 596, height = 430,
+            slots = grid({ 65, 145, 225 }, { 74, -6, -86 }), trim = "slot_brass",
+        },
+        pc_pal_feeder = {
+            skin = "leather", icon = "feeder", title = "伙伴食槽", width = 514, height = 358,
+            slots = { Vector3(-168, 37, 0), Vector3(-84, 37, 0), Vector3(0, 37, 0),
+                Vector3(84, 37, 0), Vector3(168, 37, 0), Vector3(-126, -45, 0),
+                Vector3(-42, -45, 0), Vector3(42, -45, 0), Vector3(126, -45, 0) },
+            trim = "slot_brass",
+        },
+        pc_pal_storage = {
+            skin = "panel", icon = "storage", title = "伙伴分类箱", width = 386, height = 434,
+            slots = grid({ -94, 0, 94 }, { 78, -6, -90 }), trim = "slot_iron",
+        },
+        pc_pal_supply_crate = {
+            skin = "panel", icon = "supply", title = "伙伴补给仓", width = 540, height = 428,
+            slots = grid({ -32, 55, 142 }, { 76, -6, -88 }), trim = "slot_brass",
+        },
+    }
+end
+
 function M.Install()
     local containers = require("containers")
-    local widget = containers.params.treasurechest.widget
+    local UI = require("palcraft/forgeui")
+    local specs = layouts()
     local function register(name, itemtest)
+        local spec, slotbg = specs[name], {}
+        for i = 1, #spec.slots do
+            local key = spec.brass and spec.brass[i] and "slot_brass" or spec.trim
+            slotbg[i] = { atlas = UI.atlas, image = UI.tex(key) }
+        end
+        local widget = {
+            pos = Vector3(0, 206, 0), side_align_tip = spec.width / 2 + 8,
+            bgatlas = UI.atlas, bgimage = UI.tex(spec.skin), buttoninfo = spec.button,
+            slotpos = spec.slots, slotbg = slotbg,
+            bganim_visualfn = function(bganim, inst, doer)
+                require("widgets/pc_container").Decorate(bganim.parent, inst, doer, spec)
+            end,
+        }
         containers.params[name] = { widget = widget, type = "chest", itemtestfn = itemtest }
     end
     register("pc_pal_storage", function(_, item) return not item:HasTag("irreplaceable") end)

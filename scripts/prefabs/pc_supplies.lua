@@ -1,7 +1,7 @@
 local definitions = {
-    { name = "pc_pal_ration", bank = "seeds", build = "seeds", animation = "idle", icon = "seeds", edible = true },
-    { name = "pc_pal_toolkit", bank = "flint", build = "flint", animation = "idle", icon = "flint" },
-    { name = "pc_pal_spiritfeed", bank = "nightmarefuel", build = "nightmarefuel", animation = "idle_loop", icon = "nightmarefuel" },
+    { name = "pc_pal_ration", bank = "seeds", build = "seeds", animation = "idle", icon = "pc_ration", edible = true },
+    { name = "pc_pal_toolkit", bank = "flint", build = "flint", animation = "idle", icon = "pc_toolkit" },
+    { name = "pc_pal_spiritfeed", bank = "nightmarefuel", build = "nightmarefuel", animation = "idle_loop", icon = "pc_spiritfeed" },
 }
 local prefabs = {}
 for _, entry in ipairs(definitions) do
@@ -22,7 +22,7 @@ for _, entry in ipairs(definitions) do
         if not TheWorld.ismastersim then return inst end
         inst:AddComponent("inspectable")
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = "images/inventoryimages.xml"
+        inst.components.inventoryitem.atlasname = require("palcraft/forgeui").atlas
         inst.components.inventoryitem:ChangeImageName(definition.icon)
         inst:AddComponent("stackable")
         inst.components.stackable.maxsize = 40
