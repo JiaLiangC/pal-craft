@@ -3,6 +3,7 @@ local economy = require("palcraft/economy")
 local registry = require("palcraft/registry")
 local tuning = require("palcraft/tuning")
 local calendar = require("palcraft/calendar")
+local readiness = require("palcraft/readiness")
 local PalUpkeep = Class(function(self, inst)
     self.inst, self.data, self.state = inst, balance.Clean(), 0
     self.task = inst:DoPeriodicTask(5, function() self:Tick(5) end)
@@ -84,8 +85,10 @@ function PalUpkeep:Tick(dt)
     if companion.owner == nil then return end
     local career, sanity, worker = self.inst.components.pal_career, self.inst.components.pal_sanity, self.inst.components.pal_worker
     local kind = balance.Species(self.inst.pal_species.id)
+    readiness.Tick(self.inst, days)
     local budget = economy.Budget(companion.owner, self.inst)
-    local maintenance_enabled = worker.base == nil or not worker.base:IsValid() or worker.base.components.pal_base_terminal.level >= 2
+    local maintenance_enabled = kind.maintenance ~= nil and worker.base ~= nil and worker.base:IsValid()
+        and worker.base.components.pal_base_terminal.level >= 2
     if maintenance_enabled and (worker.working or worker.aura_active or self.inst.components.combat.target ~= nil) then
         local mode = tuning.MODES[worker:EffectiveMode()]
         self.data.work = math.min(1000, self.data.work + days * (worker.working and mode.speed or 1)

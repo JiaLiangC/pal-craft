@@ -1,5 +1,7 @@
 local registry = require("palcraft/registry")
 local items = require("palcraft/items")
+local logistics = require("palcraft/logistics")
+local routes = require("palcraft/routes")
 local M = {}
 local SEEDS = { evergreen = "pinecone", evergreen_sparse = "pinecone", deciduoustree = "acorn",
     twiggytree = "twiggy_nut", palmconetree = "palmcone_seed" }
@@ -24,36 +26,22 @@ function M.Protected(base, target)
 end
 
 function M.Stock(base)
-    local count = 0
-    for _, target in ipairs(base.candidates) do
-        if target:IsValid() and base.inst:GetDistanceSqToInst(target) <= base.radius ^ 2 then
-            if base:IsStorage(target) then count = count + items.Count(target.components.container, "log")
-            elseif target.prefab == "log" and target.components.inventoryitem ~= nil
-                and target.components.inventoryitem.owner == nil then
-                count = count + (target.components.stackable ~= nil and target.components.stackable:StackSize() or 1)
-            end
-        end
-    end
-    for pet in pairs(base.workers) do
-        if pet:IsValid() and pet.components.inventory ~= nil then
-            for _, item in pairs(pet.components.inventory.itemslots) do
-                if item:IsValid() and item.prefab == "log" then
-                    count = count + (item.components.stackable ~= nil and item.components.stackable:StackSize() or 1)
-                end
-            end
-        end
-    end
-    return count
+    return logistics.Stock(base, "log")
+end
+
+function M.Mature(target)
+    if target == nil or not target:IsValid() or not target:HasTag("tree") or target:HasTag("stump")
+        or target:HasTag("burnt") or target:HasTag("burning") then return false end
+    local growth = target.components.growable
+    if growth == nil then return false end
+    local stage = growth.stages and growth.stages[growth.stage] or nil
+    return stage ~= nil and (stage.name == "tall" or stage.name == "large")
+        or stage == nil and growth.stage == 3
 end
 
 function M.Allowed(base, pet, target, stock)
-    if target == nil or not target:IsValid() or not target:HasTag("tree") or target:HasTag("stump")
-        or target:HasTag("burnt") or target:HasTag("burning") then return false, "sapling" end
-    local growth = target.components.growable
-    local stage = growth ~= nil and growth.stages ~= nil and growth.stages[growth.stage] or nil
-    if growth == nil or (stage ~= nil and stage.name ~= "tall" and stage.name ~= "large")
-        or (stage == nil and growth.stage ~= 3) then return false, "sapling" end
-    if base.inst:GetDistanceSqToInst(target) > base.radius ^ 2 then return false, "out_of_zone" end
+    if not M.Mature(target) then return false, "sapling" end
+    if not routes.InRange(base, pet, target) then return false, "out_of_zone" end
     if M.Protected(base, target) then return false, "protected" end
     local career = pet.components.pal_career
     if career ~= nil then
@@ -64,36 +52,82 @@ function M.Allowed(base, pet, target, stock)
     return true
 end
 
-function M.Replant(base, pet, prefab, x, z)
-    if base.replant == false or SEEDS[prefab] == nil then return false end
-    local seed
-    for _, source in ipairs(base.candidates) do
-        if source:IsValid() and base:IsSeedStorage(source) then
-            for _, item in pairs(source.components.container.slots) do
-                if item:IsValid() and item.prefab == SEEDS[prefab] and item.components.deployable ~= nil then seed = item break end
-            end
-        end
-        if seed ~= nil then break end
+local function match(slots, name)
+    for _, item in pairs(slots) do
+        if item:IsValid() and item.prefab == name and item.components.deployable ~= nil then return item end
     end
-    if seed == nil then return false end
-    local bx, _, bz = base.inst.Transform:GetWorldPosition()
-    -- A stump still occupies the felled tree's position. Use the native planting check nearby.
-    local career = pet.components.pal_career
-    local post = career ~= nil and career:GetStation() or nil
-    local zone = post ~= nil and post.components.pal_workplace or nil
-    for i = 0, 23 do
-        local angle, radius = i % 8 * math.pi / 4, 4 + math.floor(i / 8) * 2
-        local point = Vector3(x + math.cos(angle) * radius, 0, z + math.sin(angle) * radius)
-        local in_zone = true
-        if zone ~= nil and zone.configurable then
-            local sx, _, sz = post.Transform:GetWorldPosition()
-            in_zone = (point.x - sx) ^ 2 + (point.z - sz) ^ 2 <= (zone.radius_tiles * 4) ^ 2
+end
+
+local function available(base, source, name)
+    if source and source:IsValid() and logistics.Available(base, source, name) > 0 then
+        return match(source.components.container.slots, name)
+    end
+end
+
+function M.SeedSource(base, pet, target)
+    local seed = SEEDS[target.prefab]
+    if base.replant == false or not seed then return end
+    local inventory = pet.components.inventory
+    if not inventory or match(inventory.itemslots, seed) or not pet.components.pal_worker:HasRoom() then return end
+    -- Pack on departure. An empty-handed forester already at the worksite uses fallen cones.
+    if pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return end
+    for _, source in ipairs(logistics.Warehouses(base)) do
+        if available(base, source, seed) then return source end
+    end
+end
+
+function M.FetchSeed(base, pet, source, target)
+    local name = SEEDS[target.prefab]
+    local worker = pet.components.pal_worker
+    if not name or not base.replant or not worker:HasRoom() or not source:IsValid()
+        or pet:GetDistanceSqToInst(source) > 3 ^ 2 then return false end
+    local single = items.TakeOne(available(base, source, name))
+    if not single then return false end
+    if not pet.components.inventory:GiveItem(single) then
+        if single:IsValid() and single.components.inventoryitem.owner == nil then items.Drop(single, pet) end
+        return false
+    end
+    worker.seed_reserve = single
+    return true
+end
+
+local function getSeed(base, pet, name, x, z)
+    local inventory = pet.components.inventory
+    local carried = inventory and match(inventory.itemslots, name)
+    if carried then return carried end
+    for _, stock in ipairs(logistics.Warehouses(base)) do
+        if pet:GetDistanceSqToInst(stock) <= 4 ^ 2 then
+            local seed = available(base, stock, name)
+            if seed then return seed end
         end
-        if (point.x - bx) ^ 2 + (point.z - bz) ^ 2 <= base.radius ^ 2
-            and in_zone and not M.ProtectedPoint(base, point.x, point.z) and seed.components.deployable:CanDeploy(point, nil, pet) then
+    end
+    if TheSim ~= nil then
+        local found = TheSim:FindEntities(x, 0, z, 4, { "treeseed" }, { "INLIMBO", "NOCLICK" })
+        for _, item in ipairs(found) do
+            local inv = item.components.inventoryitem
+            if item:IsValid() and item.prefab == name and item.components.deployable and inv
+                and inv.owner == nil and inv.canbepickedup and routes.InRange(base, pet, item)
+                and not M.Protected(base, item) and base:CanReserve(item) then return item end
+        end
+    end
+end
+
+function M.Replant(base, pet, prefab, x, z)
+    local name = SEEDS[prefab]
+    if base.replant == false or name == nil then return false end
+    local seed = getSeed(base, pet, name, x, z)
+    local bond = pet.components.pal_bond
+    local grove = bond and bond.data.specialty == "grove"
+    if seed == nil then return false end
+    for i = -1, grove and 39 or 23 do
+        local angle, radius = i % 8 * math.pi / 4, i < 0 and 0 or 4 + math.floor(i / 8) * 2
+        local point = Vector3(x + math.cos(angle) * radius, 0, z + math.sin(angle) * radius)
+        if routes.InPoint(base, pet, point.x, point.z) and not M.ProtectedPoint(base, point.x, point.z)
+            and seed.components.deployable:CanDeploy(point, nil, pet) then
             local single = items.TakeOne(seed)
             if single == nil then return false end
             if single.components.deployable:Deploy(point, pet) then
+                logistics.Record(base, "used", name, 1)
                 if pet.components.pal_career ~= nil then pet.components.pal_career:AddMetric("materials_consumed", 1) end
                 return true
             end
@@ -102,5 +136,18 @@ function M.Replant(base, pet, prefab, x, z)
         end
     end
     return false
+end
+
+function M.AfterChop(base, pet, target, prefab, x, z)
+    if target:IsValid() and not target:HasTag("stump") then return end
+    routes.Refresh(base, pet)
+    if not routes.InPoint(base, pet, x, z) or M.ProtectedPoint(base, x, z) then return end
+    if target:IsValid() then
+        local work = target.components.workable
+        if work and work:CanBeWorked() and work:GetWorkAction() == ACTIONS.DIG then
+            work:WorkedBy(pet, work:GetWorkLeft())
+        end
+    end
+    M.Replant(base, pet, prefab, x, z)
 end
 return M

@@ -14,6 +14,40 @@ M.Gear = {
 
 function M.Level(xp) return 1 + math.floor(xp / M.LEVEL_XP) end
 
+M.Specialties = {
+    grove = { name = "林地养护", detail = "补种时搜得更远" },
+    freight = { name = "驮运", detail = "载量再加一半" },
+    runner = { name = "疾行", detail = "移速再加 12%" },
+    steady = { name = "沉着", detail = "劳作理智消耗 -20%" },
+    recovery = { name = "休整", detail = "喜爱餐额外回血 12" },
+    composure = { name = "镇定", detail = "战斗时每天回 8 理智" },
+}
+function M.Choices(def)
+    if def.id == "pigman" then return { "grove", "freight", "runner" } end
+    if def.skills.guard then return { "composure", def.skills.haul and "freight" or "runner", "recovery" } end
+    if def.skills.haul then return { "freight", "runner", "recovery" } end
+    return { "steady", "runner", "recovery" }
+end
+function M.Capacity(def, level, specialty)
+    local base = def.ecology.carry
+    if not def.skills.haul or level < 7 then return base end
+    local trained = base + math.ceil(base / 4)
+    return specialty == "freight" and trained + math.ceil(trained / 2) or trained
+end
+function M.Carry(pet)
+    local bond = pet.components.pal_bond
+    local saved = bond ~= nil and bond.data or nil
+    return M.Capacity(pet.pal_species, saved and M.Level(saved.xp or 0) or 1, saved and saved.specialty)
+end
+function M.MealHealth(def, level, specialty)
+    if level < 3 then return 0 end
+    return 3 + (level >= 7 and not def.skills.haul and 5 or 0) + (specialty == "recovery" and 12 or 0)
+end
+function M.Speed(def, level, specialty)
+    return 1 + (level >= 5 and (def.id == "crow" and .15 or .05) or 0)
+        + (specialty == "runner" and .12 or 0)
+end
+
 local function bounded(value, limit)
     return type(value) == "number" and value >= 0 and value <= limit
 end
@@ -26,7 +60,8 @@ function M.Clean(data)
         local id = data[slot]
         if id ~= nil and (M.Gear[id] == nil or M.Gear[id].slot ~= slot) then return nil end
     end
-    return { version = 1, xp = data.xp, trust = data.trust, tool = data.tool, charm = data.charm }
+    if data.specialty ~= nil and (M.Specialties[data.specialty] == nil or M.Level(data.xp) < 10) then return nil end
+    return { version = 1, xp = data.xp, trust = data.trust, tool = data.tool, charm = data.charm, specialty = data.specialty }
 end
 
 return M

@@ -11,6 +11,11 @@
 
 右键背包里的装载球放出伙伴。拿空球右键自己的伙伴，命中就能收回来，不花理智。平时反复收放也不扣饲料。
 
+[h2]树林离家太远怎么办？[/h2]
+带猪人到林边，空手右键它，先试试「砍一棵树」。想让它常去，就在林里立块岗位牌，回监工台的「工作区域」绑定，选伐木，再指定家里的收货箱。猪人能自己把木头带回来。林子大了，还能叫牛来跑运输。
+
+守卫一份战备要两根木头、一块石头、两把草。巡逻和实战花得更多。想看看木头用到哪儿去了，翻翻监工台的七天账本。普通箱子默认只收货，允许取用的物资放进补给箱。
+
 [h2]出门三天，家里谁管饭？[/h2]
 右键暗影监工台，给伙伴挑个固定岗，再排个替补。兔子摘回来的浆果能送进食槽，也能和种子一起做成饲料。给自动补给台设好库存目标，做够就停，还会留三粒种子给农田。
 
@@ -44,6 +49,11 @@ Try a rabbit if you have berry bushes. For a farm, till the soil and leave seeds
 Craft a basic sphere at a Science Machine. Pick it up with the cursor and right-click a wild creature to throw. Injured, sleeping or frozen creatures are easier to catch. Each wild attempt costs 5 sanity. You can recover the sphere if you miss.
 
 Right-click a filled sphere in your inventory to release a companion. Throw an empty one at your own companion to recall it. A hit guarantees the recall. It costs no sanity, and releasing it again costs no rations.
+
+[h2]A forest far from camp[/h2]
+Right-click your pig empty-handed to chop one tree. For regular deliveries, plant a work sign in the woods, link it at the terminal, choose logging and pick a chest back home. The pig can carry logs, or you can put a beefalo on the route.
+
+A guard kit takes two logs, one rock and two cut grass. Patrols and fights use more supplies. Check the seven-day ledger to see where they went. Ordinary chests receive goods by default; put shared supplies in a supply crate.
 
 [h2]Who's keeping camp fed?[/h2]
 Right-click the terminal to assign jobs and backups. Send berries to the feeding trough or turn them into rations with seeds. The supply workshop stops at your stock target and sets aside three seeds for planting.

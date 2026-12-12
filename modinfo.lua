@@ -1,7 +1,7 @@
 name = "Pal-Craft: Eternal Realms"
 description = "暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。"
 author = "Pal-Craft Project"
-version = "0.5.1"
+version = "0.6.0"
 api_version = 10
 dst_compatible = true
 dont_starve_compatible = false
@@ -23,13 +23,15 @@ configuration_options = {
     },
     {
         name = "companion_limit",
-        label = "每人当前世界人数硬上限（仍需资源支持）",
+        label = "每人同层放出的伙伴总数（驻守和随行合计）",
         options = {
             { description = "6", data = 6 },
-            { description = "9（默认）", data = 9 },
+            { description = "9（旧版）", data = 9 },
             { description = "12", data = 12 },
+            { description = "16", data = 16 },
+            { description = "25（默认）", data = 25 },
         },
-        default = 9,
+        default = 25,
     },
     {
         name = "base_radius",

@@ -59,7 +59,8 @@ function PalCareer:GetStation()
     if station ~= nil and base ~= nil then
         local workplace = station.components.pal_workplace
         if workplace.base == base.id and (workplace:Contains(workplace.primary, self.profile.id)
-            or workplace:Contains(workplace.reserve, self.profile.id)) then return station end
+            or workplace:Contains(workplace.reserve, self.profile.id)
+            or workplace:Contains(workplace.haulers or {}, self.profile.id)) then return station end
     end
     return nil
 end
@@ -90,11 +91,12 @@ function PalCareer:DutySnapshot()
     local station = self:GetStation()
     local workplace = station ~= nil and station.components.pal_workplace or nil
     local job = self.inst.components.pal_worker.job
-    local target = job ~= nil and job.target or nil
-    local role = workplace ~= nil and workplace.role or self.profile.duty_role
+    local target = job and (job.tree_source or (job.kind == "plant" and not job.seed and job.source) or job.target) or nil
+    local role = workplace ~= nil and workplace:RoleFor(self.inst) or self.profile.duty_role
     local mode = workplace ~= nil and "only" or (self.profile.duty_mode or "auto")
     local label = role ~= nil and ((catalog.RoleNames[role] or role) .. (mode == "prefer" and "优先" or "专职")) or "自动分工"
     return { role = role, mode = mode, label = label, status = self:StatusText(),
+        carrying = items.InventoryCount(self.inst), capacity = require("palcraft/bond_data").Carry(self.inst),
         target = target ~= nil and target:IsValid() and (STRINGS.NAMES[string.upper(target.prefab)] or target.prefab) or nil,
         task = job ~= nil and catalog.RoleNames[job.kind] or nil,
         distance = target ~= nil and target:IsValid() and math.floor(math.sqrt(self.inst:GetDistanceSqToInst(target)) / 4 * 10) / 10 or nil,
@@ -160,11 +162,12 @@ function PalCareer:JobAllowed(kind, target)
     local assigned = self:GetStation()
     if assigned ~= nil then
         local workplace = assigned.components.pal_workplace
-        local wood_pickup = workplace.role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)
-        if workplace.role ~= kind and not wood_pickup then return false, "other_role" end
+        local assigned_role = workplace:RoleFor(self.inst)
+        local wood_pickup = assigned_role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)
+        if assigned_role ~= kind and not wood_pickup then return false, "other_role" end
         if not workplace.configurable and assigned ~= target then return false, "reserved" end
         if not workplace:Allows(self.inst) then return false, "standby" end
-        if workplace.configurable and not workplace:Includes(target) then return false, "out_of_zone" end
+        if workplace.configurable and kind ~= "guard" and not workplace:Includes(target) then return false, "out_of_zone" end
     end
     local workplace = target.components.pal_workplace
     if workplace ~= nil and workplace.role == kind and not workplace:Allows(self.inst) then return false, "reserved" end
@@ -331,7 +334,7 @@ function PalCareer:Tick(dt)
     end
     local base = self:GetBase()
     local station = registry.Station(self.profile.station)
-    if station ~= nil and self.inst.components.pal_worker:Level(station.components.pal_workplace.role) <= 0 then
+    if station ~= nil and self.inst.components.pal_worker:Level(station.components.pal_workplace:RoleFor(self.inst)) <= 0 then
         station.components.pal_workplace:Unassign(self.profile.id)
         self.profile.station = nil
         self.inst.components.pal_worker:CancelJob()
@@ -351,7 +354,8 @@ function PalCareer:Tick(dt)
     elseif upkeep ~= nil and upkeep.state == 1 then self:SetStatus("shortage")
     elseif sanity.stage == "broken" then self:SetStatus("broken")
     elseif self.inst.components.combat.target ~= nil then self:SetStatus("combat")
-    elseif self:GetBase() == nil and not self.inst.components.pal_worker.recovering then self:SetStatus("follow") end
+    elseif self:GetBase() == nil and not self.inst.components.pal_worker.recovering
+        and not self.inst.components.pal_worker.standby and self.inst.components.pal_worker.quick == nil then self:SetStatus("follow") end
     self:Social(dt)
     self:ComputeSatisfaction()
 end

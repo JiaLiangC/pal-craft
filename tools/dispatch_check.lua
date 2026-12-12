@@ -5,7 +5,7 @@ player:PushEvent("respawnfromghost")
 TheWorld:PushEvent("ms_setclocksegs", {day = 16, dusk = 0, night = 0})
 TheWorld:PushEvent("ms_setphase", "day")
 player:DoTaskInTime(2, function()
-    player:PushEvent("respawnfromghost")
+    local ok, err = pcall(function()
     player.components.health:SetInvincible(true)
     TheWorld:PushEvent("ms_setclocksegs", {day = 16, dusk = 0, night = 0})
     TheWorld:PushEvent("ms_setphase", "day")
@@ -65,12 +65,17 @@ player:DoTaskInTime(2, function()
     assert(not forestry.Allowed(base, pig, tree))
     print("[Pal-Craft 0.5.1 QA] PASS native sapling and no-chop protection")
     post.forest_mode = "work"
+    pig.Transform:SetPosition(crate.Transform:GetWorldPosition())
+    assert(forestry.FetchSeed(base, pig, crate, tree), "could not pack cone: auto=" ..
+        tostring(crate.components.pal_storage_owner.auto) .. " stock=" ..
+        tostring(require("palcraft/logistics").Available(base, crate, "pinecone")))
+    pig.Transform:SetPosition(x + 8, 0, z)
     for _ = 1, 30 do
-        if tree:HasTag("stump") then break end
+        if not tree:IsValid() or tree:HasTag("stump") then break end
         pig.components.pal_worker:Assign({kind = "chop", target = tree})
         pig.components.pal_worker:Complete()
     end
-    assert(tree:HasTag("stump"), "mature tree was not felled")
+    assert(not tree:IsValid() or tree:HasTag("stump"), "mature tree was not felled")
     print("[Pal-Craft 0.5.1 QA] PASS native mature tree felled")
     local remaining = require("palcraft/items").Count(crate.components.container, "pinecone")
     if remaining >= 5 then print("[Pal-Craft 0.5.1 QA] FAIL replant did not consume seed") return end
@@ -81,13 +86,44 @@ player:DoTaskInTime(2, function()
         assert(inst.AnimState:IsCurrentAnimation("idle"), name .. " idle animation")
         balls[#balls + 1] = inst
     end
-    balls[2].components.pal_capture:SetRecord(pig.components.pal_companion:GetRecord())
+    balls[2].components.pal_capture:SetRecord({ version = 3, species = "rabbit", owner = player.userid,
+        health = 1, hunger = 100, sanity = 100, traits = {}, tail = true,
+        career = require("palcraft/career_data").New("rabbit", "captured") })
     assert(balls[2].AnimState:IsCurrentAnimation("filled"), "filled sphere animation")
     assert(#require("palcraft/locator").Snapshot(player) > 0)
     print("[Pal-Craft 0.5.1 QA] PASS native custom ground models and owned locator")
-    rawset(_G, "PalCraftDispatchQA", {base = base, pig = pig, post = post, crate = crate, balls = balls})
+    local zone = build("pc_pal_workpost", 58, 0).components.pal_workplace
+    local destination = build("pc_pal_storage", -3, 3)
+    local id = destination.components.pal_storage_owner.id
+    local function request(op, value)
+        return management.Handle(player, base.id, op, value or "", zone.id)
+    end
+    request("route_bind")
+    request("role_set", "chop")
+    request("route_dest", id)
+    request("assign", pig.components.pal_career.profile.id)
+    assert(zone.base == base.id and zone.role == "chop" and zone.destination == id)
+    assert(pig.components.pal_career:GetStation() == zone.inst, "remote station not assigned")
+    local cargo = spawn("log", 58, 1)
+    cargo.components.stackable:SetStackSize(4)
+    local w = pig.components.pal_worker
+    w:CancelJob()
+    pig.Transform:SetPosition(x + 58, 0, z)
+    assert(require("palcraft/routes").InRange(base, pig, cargo))
+    assert(w:Pickup(cargo))
+    assert(base:StorageFor(w:Cargo(), pig) == destination, "wrong delivery destination")
+    pig.Transform:SetPosition(destination.Transform:GetWorldPosition())
+    w:Assign({ kind = "deliver", target = destination })
+    w:Complete()
+    assert(require("palcraft/items").Count(destination.components.container, "log") == 4)
+    assert(base.ledger[1].received.log == 4)
+    print("[Pal-Craft 0.6 QA] PASS remote assignment, pickup, selected warehouse and ledger")
+    w:SetStandby(true)
+    rawset(_G, "PalCraftDispatchQA", {base = base, pig = pig, post = post, crate = crate, balls = balls, zone = zone})
     player:DoTaskInTime(1, function()
         management.Open(player, base.inst)
         print("[Pal-Craft 0.5.1 QA] READY", base.id)
     end)
+    end)
+    if not ok then print("[Pal-Craft 0.6 QA] FAIL", err) end
 end)

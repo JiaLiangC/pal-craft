@@ -40,8 +40,12 @@ try:
     update = fn("ISteamUGC_StartItemUpdate", ul, ptr, ui, ul)(ugc, 322330, item)
     assert update and update != 2**64 - 1
     assert fn("ISteamUGC_SetItemContent", boolean, ptr, ul, chars)(ugc, update, os.fsencode(content))
-    note = ("0.5.1：直接分配工种、岗位范围与禁伐区、木材目标与补种、伙伴定位、独立落地模型。\n"
-            "Direct job assignment, work areas and protected trees, wood targets and replanting, companion locator, custom ground models.")
+    if "--description" in sys.argv[2:]:
+        description = (Path(__file__).resolve().parents[1] / "workshop/description.txt").read_bytes().strip()
+        assert 1000 < len(description) < 8000 and description.decode().startswith("暗影工坊")
+        assert fn("ISteamUGC_SetItemDescription", boolean, ptr, ul, chars)(ugc, update, description)
+    note = (f"{version}：远处建林场，指定仓库收货。右键伙伴下令，监工台查看战备和七天账本。\n"
+            "Remote work sites, delivery routes, companion orders, guard supplies, seven-day records and breeding choices.")
     call = fn("ISteamUGC_SubmitItemUpdate", ul, ptr, ul, chars)(ugc, update, note.encode())
     assert call
     failed, result = boolean(), Submitted()

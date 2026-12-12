@@ -251,8 +251,8 @@ H.test("base levels migrate legacy capacity and preserve explicit membership", f
     local inst = newbase()
     local base = inst.components.pal_base_terminal
     H.equal(base.level, 1)
-    H.equal(base:WorkerLimit(), 3)
-    H.equal(base:SupportCapacity(), 4)
+    H.equal(base:WorkerLimit(), 4)
+    H.equal(base:SupportCapacity(), 6)
     H.equal(base:SetMember("KU_friend", true), true)
     H.equal(base:IsMember("KU_friend"), true)
     local saved = base:OnSave()
@@ -262,8 +262,8 @@ H.test("base levels migrate legacy capacity and preserve explicit membership", f
     saved.level = nil
     base:OnLoad(saved)
     H.equal(base.level, 3)
-    H.equal(base:WorkerLimit(), 8)
-    H.equal(base:SupportCapacity(), 12)
+    H.equal(base:WorkerLimit(), 12)
+    H.equal(base:SupportCapacity(), 18)
 end)
 
 H.test("ration depletion cannot lower base capacity or disqualify a stationed worker", function()
@@ -274,7 +274,7 @@ H.test("ration depletion cannot lower base capacity or disqualify a stationed wo
     inst.components.pal_base_terminal.workers[pet] = true
     local budget = require("palcraft/economy").Budget("KU_test", inst)
     H.equal(budget.food, 0)
-    H.equal(budget.capacity, 4)
+    H.equal(budget.capacity, 6)
     H.equal(budget.allowed[pet], true)
     H.equal(budget.used, 1)
     H.equal(budget.daily_consumption > 0, true)

@@ -10,8 +10,10 @@ local species = require("palcraft/species")
 local pages = require("screens/pc_managementpages")
 local nav = {
     { "base", "营地总览", "terminal" }, { "pals", "伙伴手册", "paw" },
-    { "jobs", "工作分配", "workpost" }, { "supply", "生产物流", "workshop" },
+    { "jobs", "工作分配", "workpost" }, { "supply", "生产计划", "workshop" },
     { "welfare", "生活保障", "bed" }, { "members", "成员档案", "book" },
+    { "areas", "工作区域", "workpost" }, { "warehouse", "仓储", "storage" },
+    { "battle", "战备", "guard" }, { "history", "账本", "book" },
 }
 local NORMAL, ACTIVE, WARN = {.76,.79,.84,1}, {1,.92,.68,1}, {1,.56,.46,1}
 
@@ -164,10 +166,12 @@ end
 
 function ManagementScreen:Navigate(page, pal)
     self.page, self.role_picker, self.pending = page, nil, nil
+    self.facility_jobs, self.area_action = false, nil
+    self.area_picker_page = 1
     if pal then self.selected_pal = pal.id end
     local current, idx = selected(self.snapshot.pals, self.selected_pal)
-    self.pal_page = math.ceil(idx / (page == "pals" and 6 or 8))
-    if page == "jobs" and pal and current.station_id then
+    self.pal_page = math.ceil(idx / (page == "pals" and 6 or page == "jobs" and 7 or 8))
+    if page == "jobs" and pal and current and current.station_id then
         local _, station_index = selected(self.snapshot.stations, current.station_id)
         self.selected_station, self.station_page = current.station_id, math.ceil(station_index / 6)
     end
@@ -207,7 +211,8 @@ function ManagementScreen:Render()
     self.generation = (self.generation or 0) + 1
     self:Image("logo", "terminal", -500, 282, 60)
     self:Label("title", "暗影工坊", 32, -378, 285, 168, C.gold)
-    self:Label("level", "营地 " .. data.level .. " 级", 21, -245, 282, 110, C.muted)
+    self:Label("level", "营地 " .. data.level .. " 级", 19, -245, 294, 110, C.muted)
+    self:Label("followers", "随行 " .. data.followers .. " / " .. data.follower_limit, 16, -245, 269, 110, C.teal)
     self:Image("people", "paw", -113, 282, 30)
     self:Label("people", "驻守 " .. data.report.workers .. " / " .. data.worker_limit, 20, -38, 282, 118)
     self:Image("points", "cargo", 70, 282, 32)
@@ -218,9 +223,9 @@ function ManagementScreen:Render()
     self:Button("close", "×", 506, 282, 42, 42, function() TheFrontEnd:PopScreen(self) end, false, nil, "关闭经营中心")
     for i, entry in ipairs(nav) do
         local page = entry[1]
-        local x = -448 + (i - 1) * 179
-        self:Button("tab" .. i, entry[2], x, 221, 175, 45, function() self:Navigate(page) end, page == self.page, entry[3])
-        if page == self.page then self:Meter("tab", x, 198, 145, 1, C.teal) end
+        local x = -479 + (i - 1) * 106
+        self:Button("tab" .. i, entry[2], x, 221, 104, 41, function() self:Navigate(page) end, page == self.page)
+        if page == self.page then self:Meter("tab", x, 198, 84, 1, C.teal) end
     end
     pages[self.page](self, data, selected(data.pals, self.selected_pal), selected(data.stations, self.selected_station))
     local action = self.pending
@@ -246,8 +251,8 @@ end
 function ManagementScreen:OnControl(control, down)
     if ManagementScreen._base.OnControl(self, control, down) then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
-        if self.pending or self.role_picker then
-            self.pending, self.role_picker = nil, nil
+        if self.pending or self.role_picker or self.area_action then
+            if self.pending then self.pending = nil else self.role_picker, self.area_action = nil, nil end
             self:Render()
         else TheFrontEnd:PopScreen(self) end
         return true

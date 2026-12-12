@@ -1,13 +1,23 @@
 local PalStorageOwner = Class(function(self, inst)
     self.inst = inst
+    self.id = require("palcraft/career_data").ID("store")
+    self.filter, self.reserve, self.limit = "all", 0, 0
+    local logistics = require("palcraft/logistics")
+    self.auto = logistics.DefaultAuto(inst)
+    logistics.Register(inst)
+    inst:ListenForEvent("onremove", function() logistics.Unregister(inst) end)
     inst:ListenForEvent("onbuilt", function(_, event)
         self.owner = event ~= nil and event.builder ~= nil and event.builder.userid or nil
     end)
 end)
 
-function PalStorageOwner:OnSave() return { owner = self.owner } end
+function PalStorageOwner:OnSave()
+    return { owner = self.owner, id = self.id, filter = self.filter, reserve = self.reserve, limit = self.limit, auto = self.auto }
+end
 function PalStorageOwner:OnLoad(data)
-    if type(data) == "table" and type(data.owner) == "string" and #data.owner <= 128 then self.owner = data.owner end
+    if type(data) ~= "table" then return end
+    if type(data.owner) == "string" and #data.owner > 0 and #data.owner <= 128 then self.owner = data.owner end
+    require("palcraft/logistics").Restore(self, data)
 end
 
 return PalStorageOwner

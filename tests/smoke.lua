@@ -673,7 +673,7 @@ H.test("brain constructs its priority tree using DST's global Brain base", funct
     ChaseAndAttack = function(inst) return { name = "combat", inst = inst } end
     Follow = function(inst, target) return { name = "follow", inst = inst, target = target } end
     StandStill = function(inst) return { name = "stand", inst = inst } end
-    PalWork = function(inst, mode) return { name = mode and "specialwork" or "work", inst = inst } end
+    PalWork = function(inst, mode) return { name = mode and "specialwork" or "work", mode = mode, inst = inst } end
     package.loaded["behaviours/palwork"] = true
     WhileNode = function(predicate, _, node) return { name = "while", predicate = predicate, child = node } end
     PriorityNode = function(children, interval) return { children = children, interval = interval } end
@@ -684,10 +684,14 @@ H.test("brain constructs its priority tree using DST's global Brain base", funct
         local brain = definition(inst)
         brain:OnStart()
         H.equal(brain.bt.inst, inst)
-        H.equal(#brain.bt.root.children, 8)
+        H.equal(#brain.bt.root.children, 10)
         H.equal(brain.bt.root.children[3].child.name, "combat")
-        H.equal(brain.bt.root.children[7].name, "follow")
-        H.equal(brain.bt.root.children[8].name, "stand")
+        H.equal(brain.bt.root.children[4].child.mode, "hold")
+        H.equal(brain.bt.root.children[5].child.mode, "recover")
+        H.equal(brain.bt.root.children[6].child.mode, "quick")
+        H.equal(brain.bt.root.children[7].child.name, "work")
+        H.equal(brain.bt.root.children[9].name, "follow")
+        H.equal(brain.bt.root.children[10].name, "stand")
         H.near(brain.bt.root.interval, 0.5)
     end)
     Class = originalClass
@@ -701,5 +705,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.5.1")
+    H.equal(version, "0.6.0")
 end)

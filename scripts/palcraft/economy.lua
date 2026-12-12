@@ -3,6 +3,7 @@ local balance = require("palcraft/balance")
 local tuning = require("palcraft/tuning")
 local items = require("palcraft/items")
 local access = require("palcraft/access")
+local logistics = require("palcraft/logistics")
 local M = {}
 local function valid(inst) return inst ~= nil and inst:IsValid() end
 local function findPlayer(userid, preferred)
@@ -17,11 +18,34 @@ function M.BaseFor(userid, preferred)
     if worker ~= nil then return valid(worker.base) and access.CanUse(worker.base, userid) and worker.base or nil end
     return access.BaseFor(preferred, userid)
 end
-local function append(result, inst, component)
-    if component ~= nil then result[#result + 1] = { inst = inst, component = component, slots = component.slots or component.itemslots } end
+local function append(result, inst, component, warehouse)
+    if component ~= nil then
+        result[#result + 1] = { inst = inst, component = component, slots = component.slots or component.itemslots,
+            warehouse = warehouse }
+    end
+end
+local function appendWarehouses(result, base)
+    result.terminal = base.components.pal_base_terminal
+    for _, inst in ipairs(logistics.Warehouses(result.terminal)) do
+        if logistics.AllowsWithdrawal(result.terminal, inst) then append(result, inst, inst.components.container, true) end
+    end
 end
 function M.Sources(userid, preferred)
-    local result, base, player = {}, M.BaseFor(userid, preferred), findPlayer(userid, preferred)
+    local result, base = {}, M.BaseFor(userid, preferred)
+    if base == nil then return result end
+    for supply in registry.Supplies() do
+        local owner = access.Owner(supply)
+        if supply:IsValid() and not logistics.IsWarehouse(supply) and owner ~= nil
+            and access.BaseFor(supply, owner) == base and access.CanUse(base, owner) then
+            append(result, supply, supply.components.container)
+        end
+    end
+    appendWarehouses(result, base)
+    return result
+end
+-- Only a player-initiated release or upgrade can use the player's inventory.
+function M.ExplicitSources(userid, preferred)
+    local result, base, player = M.Sources(userid, preferred), M.BaseFor(userid, preferred), findPlayer(userid, preferred)
     if player ~= nil then
         local nearby = preferred == nil or preferred == player
             or (base ~= nil and base:GetDistanceSqToInst(player) <= base.components.pal_base_terminal.radius ^ 2)
@@ -32,12 +56,6 @@ function M.Sources(userid, preferred)
             if overflow ~= nil then append(result, overflow.inst, overflow) end
         end
     end
-    if base ~= nil then
-        for supply in registry.Supplies() do
-            if supply:IsValid() and supply.components.container ~= nil
-                and access.BaseFor(supply, userid) == base and access.CanShare(base, supply) then append(result, supply, supply.components.container) end
-        end
-    end
     return result
 end
 function M.WorkshopSources(inst)
@@ -45,21 +63,21 @@ function M.WorkshopSources(inst)
     append(result, inst, inst.components.container)
     local owner = access.Owner(inst)
     local base = owner ~= nil and access.BaseFor(inst, owner) or nil
-    if base ~= nil then
-        for supply in registry.Supplies() do
-            if supply ~= inst and supply:IsValid() and supply.prefab == "pc_pal_supply_crate"
-                and access.BaseFor(supply, owner) == base and access.CanShare(inst, supply) then append(result, supply, supply.components.container) end
-        end
-    end
+    if base ~= nil then appendWarehouses(result, base) end
     return result
+end
+local function available(sources, source, prefab)
+    if not valid(source.inst) then return 0 end
+    if source.warehouse then return logistics.Available(sources.terminal, source.inst, prefab) end
+    local count = 0
+    for _, item in pairs(source.slots or {}) do
+        if item:IsValid() and item.prefab == prefab then count = count + (item.components.stackable ~= nil and item.components.stackable:StackSize() or 1) end
+    end
+    return count
 end
 function M.Count(sources, prefab)
     local count = 0
-    for _, source in ipairs(sources) do
-        for _, item in pairs(source.slots or {}) do
-            if item:IsValid() and item.prefab == prefab then count = count + (item.components.stackable ~= nil and item.components.stackable:StackSize() or 1) end
-        end
-    end
+    for _, source in ipairs(sources) do count = count + available(sources, source, prefab) end
     return count
 end
 function M.Invalidate() end
@@ -74,39 +92,41 @@ function M.SpendSources(sources, cost)
         end
     end
     for prefab, wanted in pairs(cost) do
-        local candidates = {}
         for _, source in ipairs(sources) do
-            for _, item in pairs(source.slots or {}) do
-                if item:IsValid() and item.prefab == prefab then candidates[#candidates + 1] = { item = item, source = source } end
-            end
-        end
-        for _, candidate in ipairs(candidates) do
-            local available = candidate.item.components.stackable ~= nil and candidate.item.components.stackable:StackSize() or 1
-            for _ = 1, math.min(wanted, available) do
-                local single = items.TakeOne(candidate.item)
-                if single == nil then rollback() return false end
-                escrow[#escrow + 1] = { item = single, source = candidate.source, position = candidate.source.inst:GetPosition() }
-                wanted = wanted - 1
+            local quota = math.min(wanted, available(sources, source, prefab))
+            if quota > 0 then
+                local candidates = {}
+                for _, item in pairs(source.slots or {}) do
+                    if item:IsValid() and item.prefab == prefab then candidates[#candidates + 1] = item end
+                end
+                for _, item in ipairs(candidates) do
+                    local size = item.components.stackable ~= nil and item.components.stackable:StackSize() or 1
+                    for _ = 1, math.min(quota, size) do
+                        local single = items.TakeOne(item)
+                        if single == nil then rollback() return false end
+                        escrow[#escrow + 1] = { item = single, source = source, position = source.inst:GetPosition() }
+                        wanted, quota = wanted - 1, quota - 1
+                    end
+                    if quota == 0 then break end
+                end
             end
             if wanted <= 0 then break end
         end
         if wanted > 0 then rollback() return false end
     end
     for _, entry in ipairs(escrow) do entry.item:Remove() end
+    for prefab, count in pairs(cost) do logistics.Record(sources.terminal, "used", prefab, count) end
     return true
 end
 function M.Spend(userid, cost, preferred) return M.SpendSources(M.Sources(userid, preferred), cost) end
+function M.SpendExplicit(userid, cost, preferred) return M.SpendSources(M.ExplicitSources(userid, preferred), cost) end
 function M.Mode(inst)
     local worker = inst.components.pal_worker
     return worker ~= nil and worker:EffectiveMode() or (inst.components.pal_sanity ~= nil and inst.components.pal_sanity.mode or 2)
 end
 function M.DailyConsumption(inst)
-    local worker = inst.components.pal_worker
-    local working = worker ~= nil and worker.working
-    local fighting = inst.components.combat ~= nil and inst.components.combat.target ~= nil
-    local mode = tuning.MODES[M.Mode(inst)] or tuning.MODES[2]
     local hunger = tuning.HUNGER_PER_DAY * balance.Species(inst.pal_species.id).food
-        * (working and mode.hunger or (fighting and 1.2 or 0.5))
+        * require("palcraft/readiness").HungerMultiplier(inst)
     if inst.components.pal_genetics ~= nil then hunger = hunger * inst.components.pal_genetics:Multiplier("hunger") end
     return hunger / 12.5
 end
@@ -132,7 +152,7 @@ function M.Budget(userid, preferred)
         if pa ~= pb then return pa > pb end
         return a.GUID < b.GUID
     end)
-    local allocated, slots = 0, base ~= nil and base.components.pal_base_terminal:WorkerLimit() or tuning.FOLLOWER_LIMIT
+    local allocated, slots = 0, base ~= nil and base.components.pal_base_terminal:WorkerLimit() or registry.FollowerLimit(userid)
     for index, pet in ipairs(pals) do
         local points = balance.Species(pet.pal_species.id).points
         result.used = result.used + points
@@ -157,7 +177,7 @@ function M.PrepareRelease(player, data, context)
     if data.upkeep == nil or data.upkeep.licensed ~= data.owner then
         for prefab, count in pairs(kind.license or {}) do cost[prefab] = count end
     end
-    local sources = M.Sources(data.owner, context or player)
+    local sources = M.ExplicitSources(data.owner, context or player)
     for prefab, count in pairs(cost) do if M.Count(sources, prefab) < count then return nil, "LICENSE_COST" end end
     return cost
 end

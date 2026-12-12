@@ -1,6 +1,7 @@
 local tuning = require("palcraft/tuning")
 local items = require("palcraft/items")
 local calendar = require("palcraft/calendar")
+local readiness = require("palcraft/readiness")
 
 local PalSanity = Class(function(self, inst)
     self.inst = inst
@@ -155,10 +156,9 @@ function PalSanity:Tick(dt)
     local effective_mode = worker:EffectiveMode()
     local mode = tuning.MODES[effective_mode] or tuning.MODES[2]
     local working = worker.working == true
-    local fighting = self.inst.components.combat.target ~= nil
     self:UpdateOverwork(dt, working, effective_mode)
     local food_rate = require("palcraft/balance").Species(self.inst.pal_species.id).food
-    local drain = tuning.HUNGER_PER_DAY * (working and mode.hunger or (fighting and 1.2 or 0.5)) * food_rate
+    local drain = tuning.HUNGER_PER_DAY * readiness.HungerMultiplier(self.inst) * food_rate
         * genetics:Multiplier("hunger") * calendar.ToDays(dt)
     self.hunger = math.max(0, self.hunger - drain)
     local change = working and mode.sanity or 4

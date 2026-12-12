@@ -7,6 +7,8 @@ function PalWork:Visit()
     local worker = self.inst.components.pal_worker
     local running
     if self.shadow == "recover" then running = worker:RecoveryStep()
+    elseif self.shadow == "hold" then running = worker:HoldStep()
+    elseif self.shadow == "quick" then running = require("palcraft/quick").Step(self.inst, 0.5)
     elseif self.shadow == "desert" then running = worker:DesertStep()
     elseif self.shadow == "leisure" then running = worker:LeisureStep()
     elseif self.shadow then running = worker:ShadowStep(0.5)

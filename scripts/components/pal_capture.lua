@@ -7,6 +7,17 @@ local species = require("palcraft/species")
 local economy = require("palcraft/economy")
 local network = require("palcraft/network")
 
+local function cargo(target)
+    local c = target.components
+    local count = 0
+    for _, slots in ipairs({ c.inventory and c.inventory.itemslots or {}, c.container and c.container.slots or {} }) do
+        for _, item in pairs(slots) do
+            if item:IsValid() then count = count + 1 end
+        end
+    end
+    return count
+end
+
 local PalCapture = Class(function(self, inst)
     self.inst = inst
     self.record = nil
@@ -48,6 +59,18 @@ function PalCapture:Throw(doer, target)
     end
     local deserter = target.components.pal_upkeep ~= nil and target.components.pal_upkeep.data.deserted
     local wild = target.components.pal_companion == nil or deserter
+    local loads = not wild and cargo(target) or 0
+    if loads > 0 then
+        local last = self.recall_notice
+        if not last or last.target ~= target or last.userid ~= doer.userid or last.until_time < GetTime() or last.loads ~= loads then
+            self.recall_notice = { target = target, userid = doer.userid, until_time = GetTime() + 8, loads = loads }
+            if doer.components.talker then
+                doer.components.talker:Say("还有 " .. loads .. " 格货物，会落在伙伴脚下。先卸货，或 8 秒内再次收纳。")
+            end
+            return false
+        end
+    end
+    self.recall_notice = nil
     local kind = deserter and target.pal_species or (wild and species.FromWild(target.prefab) or nil)
     if kind ~= nil and math.min(kind.tier, 2) > (self.inst.pal_ball_tier or 1) then
         return self:Fail(doer, "BALL_TIER")
@@ -59,7 +82,7 @@ function PalCapture:Throw(doer, target)
     if doer.components.inventory:RemoveItem(self.inst, true) ~= self.inst then
         return self:Fail(doer, "INVALID")
     end
-    self._flight = { doer = doer, target = target, origin = { x = x, z = z } }
+    self._flight = { doer = doer, target = target, origin = { x = x, z = z }, loads = loads }
     self.inst._pal_inflight:set(true)
     self.inst.components.inventoryitem.canbepickedup = false
     self.inst.Transform:SetPosition(x, 0, z)
@@ -96,7 +119,9 @@ function PalCapture:Land(timedout)
         local chance = companion ~= nil and not deserter and 1 or record.Chance(
             target.components.health:GetPercent(), rules.StatusMultiplier(target),
             tuning.CAPTURE_BASE * (self.inst.pal_ball_multiplier or 1), tuning.CAPTURE_CAP)
-        if math.random() < chance then
+        if companion ~= nil and not deserter and cargo(target) > flight.loads then
+            strings.Say(doer, "CARGO_CHANGED")
+        elseif math.random() < chance then
             local data
             if deserter then data = target.components.pal_upkeep:CaptureRecord(doer.userid)
             elseif companion ~= nil then data = companion:GetRecord()
@@ -163,11 +188,19 @@ function PalCapture:Release(doer)
     end
 
     local base = require("palcraft/access").BaseFor(doer, data.owner)
-    if base == nil and registry.CountFollowing(data.owner) >= tuning.FOLLOWER_LIMIT then
+    if base == nil and registry.CountFollowing(data.owner) >= registry.FollowerLimit(data.owner) then
         return self:Fail(doer, "FOLLOWER_LIMIT")
     end
     local cost, reason = economy.PrepareRelease(doer, data, base or doer)
-    if cost == nil then return self:Fail(doer, reason) end
+    if cost == nil then
+        if reason == "LICENSE_COST" and doer.components.talker then
+            local balance = require("palcraft/balance")
+            doer.components.talker:Say("首次放出" .. species.Get(data.species).name .. "需要" ..
+                balance.CostText(balance.Species(data.species).license) .. "。材料备齐后右键球。")
+            return false
+        end
+        return self:Fail(doer, reason)
+    end
 
     self._busy = true
     local pet, failure
@@ -185,7 +218,7 @@ function PalCapture:Release(doer)
         if not assigned then assigned, placement_reason = worker:SetFollowOnly(true) end
         if not assigned then failure = placement_reason error("companion deployment unavailable") end
         pet.components.pal_companion:RefreshOwner()
-        if not economy.Spend(data.owner, cost, worker.base or doer) then error("release supplies changed") end
+        if not economy.SpendExplicit(data.owner, cost, base or doer) then error("release supplies changed") end
         if pet.components.pal_upkeep ~= nil then pet.components.pal_upkeep.data.licensed = data.owner end
     end)
     if not ok then
@@ -198,7 +231,7 @@ function PalCapture:Release(doer)
     end
     self:SetRecord(nil)
     self._busy = nil
-    strings.Say(doer, "RELEASED")
+    strings.Say(doer, pet.components.pal_worker.followonly and "RELEASED" or "STATIONED")
     return true
 end
 

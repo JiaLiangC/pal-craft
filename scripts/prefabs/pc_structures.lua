@@ -127,6 +127,9 @@ local function make(name, definition)
         if definition.container then
             inst:AddComponent("container")
             inst:AddComponent("pal_storage_owner")
+            -- The engine assigns inst.prefab after the constructor returns.
+            inst.components.pal_storage_owner.auto = name == "pc_pal_supply_crate"
+            require("palcraft/logistics").Register(inst, name)
             inst.components.container:WidgetSetup(name)
             inst.components.container.onopenfn = open_container
             inst.components.container.onclosefn = close_container

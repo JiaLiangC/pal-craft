@@ -1,6 +1,7 @@
 local data = require("palcraft/bond_data")
 local calendar = require("palcraft/calendar")
 local rules = require("palcraft/rules")
+local field = require("palcraft/field_skills")
 local PalBond = Class(function(self, inst)
     self.inst = inst
     self.data = data.Clean()
@@ -14,7 +15,9 @@ function PalBond:Sync()
     inst._pal_level:set(data.Level(saved.xp))
     local movement = inst.components.locomotor
     if movement ~= nil then
-        if saved.tool == "pc_travel_gear" then movement:SetExternalSpeedMultiplier(inst, "pc_travel", 1.1)
+        local speed = data.Speed(inst.pal_species, data.Level(saved.xp), saved.specialty)
+        if saved.tool == "pc_travel_gear" then speed = speed * 1.1 end
+        if speed > 1 then movement:SetExternalSpeedMultiplier(inst, "pc_travel", speed)
         else movement:RemoveExternalSpeedMultiplier(inst, "pc_travel") end
     end
     if inst.RefreshPalGear ~= nil then inst:RefreshPalGear() end
@@ -34,18 +37,31 @@ function PalBond:Tick(dt)
     end
     local level = data.Level(d.xp)
     if c.pal_sanity:CanAct() then
-        local rate = c.pal_worker.working and 100 or (near and c.pal_worker.followonly and 25 or 0)
+        if self.inst.pal_species.id == "mole" then field.Tick(self.inst, near, player) end
+        local worker = c.pal_worker
+        local fighting = c.combat ~= nil and c.combat.target ~= nil and self.inst.pal_species.skills.guard ~= nil
+        local patrol = worker.job ~= nil and worker.job.kind == "guard"
+        local rate = (worker.working or fighting) and 100 or (patrol and 50 or (near and worker.followonly and 25 or 0))
+        if fighting and d.specialty == "composure" then c.pal_sanity:Calm(8 * days) end
         d.xp = math.min(data.MAX_XP, d.xp + rate * days)
     end
     if data.Level(d.xp) > level then
-        self.inst._pal_level:set(data.Level(d.xp))
-        c.pal_career:Emote("成长至 Lv." .. data.Level(d.xp), true)
+        self:Sync()
+        local new = data.Level(d.xp)
+        local hint = new == 10 and "，可在手册选专长" or new == 7 and (self.inst.pal_species.skills.haul and "，搬得更多了" or "，吃喜欢的食物恢复更多")
+            or new == 5 and "，跑得更快了" or new == 3 and "，喜爱餐能回血了" or ""
+        c.pal_career:Emote("成长至 Lv." .. new .. hint, true)
     end
 end
 
 function PalBond:OnMeal(favorite)
     local gain = (favorite and 3 or 1) + (self.data.charm == "pc_copper_bell" and 2 or 0)
     self.data.trust = math.min(100, self.data.trust + gain)
+    local health = self.inst.components.health
+    local heal = data.MealHealth(self.inst.pal_species, data.Level(self.data.xp), self.data.specialty)
+    if favorite and heal > 0 and not health:IsDead() and health.currenthealth < health.maxhealth then
+        health:DoDelta(heal, false, "pal_favorite")
+    end
 end
 
 function PalBond:WorkMultiplier()
@@ -54,6 +70,7 @@ end
 
 function PalBond:StrainMultiplier()
     return (1 - self.data.trust * .001) * (self.data.charm == "pc_shadow_medal" and .85 or 1)
+        * (self.data.specialty == "steady" and .8 or 1)
 end
 
 local function take(player, id)
@@ -77,6 +94,20 @@ function PalBond:CanManage(player)
     return not self.invalid and rules.AlivePlayer(player) and player.components.inventory ~= nil
         and c.pal_companion.owner == player.userid and not c.health:IsDead() and not c.pal_sanity:IsShadow()
         and not c.pal_upkeep.data.deserted
+end
+
+function PalBond:Specialize(player, id)
+    if not self:CanManage(player) then return false, "仅伙伴主人可以选择专长。" end
+    if data.Level(self.data.xp) < 10 then return false, "工作或随行可积累经验，10 级开放专长。" end
+    for _, option in ipairs(data.Choices(self.inst.pal_species)) do
+        if option == id then
+            self.data.specialty = id
+            self:Sync()
+            local spec = data.Specialties[id]
+            return true, self.inst.components.pal_career:Name() .. " · " .. spec.name .. "：" .. spec.detail
+        end
+    end
+    return false, "这个专长不适合该伙伴。"
 end
 
 function PalBond:Equip(player, id)

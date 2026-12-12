@@ -7,17 +7,15 @@ local access = require("palcraft/access")
 local M = {}
 
 local function localStation(base, station)
-    if station == nil or not station:IsValid() or station.components.pal_workplace.base ~= base.id
-        or station:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return false end
-    return access.Owner(station) == nil or access.CanUse(base, access.Owner(station))
+    return station ~= nil and require("palcraft/routes").Managed(base, station)
 end
 
 local function localPet(base, pet)
     return pet ~= nil and pet:IsValid() and not pet.components.health:IsDead()
         and not pet.components.pal_sanity:IsShadow()
         and access.CanUse(base, pet.components.pal_companion.owner)
-        and pet:GetDistanceSqToInst(base.inst) <= base.radius ^ 2
-        and (pet.components.pal_worker.base == nil or pet.components.pal_worker.base == base.inst)
+        and (pet.components.pal_worker.base == base.inst
+            or (pet.components.pal_worker.base == nil and pet:GetDistanceSqToInst(base.inst) <= base.radius ^ 2))
 end
 
 local function stationName(inst)
@@ -31,7 +29,14 @@ local function staffNames(list)
     end
     return table.concat(names, "、")
 end
-function M.Snapshot(base, message)
+local function withFollowerCount(result, userid)
+    if not result.closed then
+        result.followers = registry.CountFollowing(userid)
+        result.follower_limit = registry.FollowerLimit(userid)
+    end
+    return result
+end
+function M.Snapshot(base, message, viewer)
     local budget = require("palcraft/economy").Budget(base.owner, base.inst, true)
     local result = { id = base.id, mode = base.mode, rations = base.rations, rest = base.rest_policy,
         level = base.level or 1, worker_limit = base:WorkerLimit(), owner = base.owner, day_length = calendar.SecondsPerDay(),
@@ -51,6 +56,12 @@ function M.Snapshot(base, message)
         message = message, pals = {}, stations = {}, archive = {}, role_summary = {},
         base_tiles = base.radius / 4, forestry = { target = base.wood_target or 80, replant = base.replant ~= false,
             stock = require("palcraft/forestry").Stock(base) } }
+    result.routes = require("palcraft/routes").Snapshot(base)
+    result.logistics = require("palcraft/logistics").Snapshot(base)
+    result.readiness = require("palcraft/readiness").Snapshot(base)
+    if result.readiness.alert then result.alerts[#result.alerts + 1] = result.readiness.alert end
+    local areas = {}
+    for _, area in ipairs(result.routes) do areas[area.id] = area end
     for _, role in ipairs(catalog.Roles) do result.role_summary[role] = { facilities = 0, assigned = 0 } end
     local society = TheWorld.components.pal_society
     for _, player in ipairs(AllPlayers) do
@@ -77,7 +88,7 @@ function M.Snapshot(base, message)
                 inventory[entry.output] = require("palcraft/items").Count(supply.components.container, entry.output)
             end
             result.workshops[#result.workshops + 1] = { id = tostring(supply.GUID), status = status.status,
-                inventory = inventory, enabled = status.enabled, produced = status.produced,
+                inventory = inventory, available = status.available, enabled = status.enabled, produced = status.produced,
                 recipe = status.recipe, progress = status.progress, remaining_time = status.remaining_time,
                 reserved = status.reserved, missing = status.missing,
                 missing_text = type(status.missing) == "table" and next(status.missing) ~= nil
@@ -97,7 +108,7 @@ function M.Snapshot(base, message)
     end
     for pet in registry.Members() do
         local career = pet.components.pal_career
-        if career ~= nil and localPet(base, pet) and #result.pals < 24 then
+        if career ~= nil and localPet(base, pet) and #result.pals < 32 then
             local profile, skills, journal, skill_days = career.profile, {}, {}, {}
             local report = result.report
             if pet.components.pal_worker.base == base.inst then
@@ -125,6 +136,7 @@ function M.Snapshot(base, message)
             local buddy = career:Buddy()
             local station, home = career:GetStation(), career:GetHome()
             local duty = career:DutySnapshot()
+            local area = station and areas[station.components.pal_workplace.id]
             if duty.role ~= nil and result.role_summary[duty.role] ~= nil then
                 result.role_summary[duty.role].assigned = result.role_summary[duty.role].assigned + 1
             end
@@ -133,19 +145,22 @@ function M.Snapshot(base, message)
                     .. (entry.detail ~= nil and "：" .. entry.detail or "")
             end
             result.pals[#result.pals + 1] = { id = profile.id, name = career:Name(), species = pet.pal_species.name,
-                base_id = base.id,
+                base_id = base.id, area_name = area and area.name,
+                remote = pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
+                readiness = pet.components.pal_worker:Level("guard") > 0 and require("palcraft/readiness").Describe(pet) or nil,
                 bond = pet.components.pal_bond ~= nil and require("palcraft/bond_data").Clean(pet.components.pal_bond.data) or nil,
                 health = math.ceil(pet.components.health.currenthealth), maxhealth = pet.components.health.maxhealth,
                 species_id = pet.pal_species.id, skill_days = skill_days, traits = pet.components.pal_genetics.traits,
                 trait_states = require("palcraft/pccompanionprofile").TraitStates(pet),
                 station_id = station ~= nil and station.components.pal_workplace.id or nil,
+                hauler = station ~= nil and station.components.pal_workplace:Contains(station.components.pal_workplace.haulers, profile.id),
                 home_id = home ~= nil and home.components.pal_workplace.id or nil,
                 reserve = station ~= nil and station.components.pal_workplace:Contains(station.components.pal_workplace.reserve, profile.id),
                 assigned = pet.components.pal_worker.base == base.inst, status_id = career.status,
                 status = career:StatusText(), duty = duty, personality = catalog.Personalities[profile.personality].name,
                 preference = catalog.RoleNames[profile.preferred] or "自由分工", satisfaction = career.satisfaction, mood = career.mood,
                 hunger = math.floor(pet.components.pal_sanity.hunger), sanity = math.floor(pet.components.pal_sanity.sanity),
-                shift = profile.shift, station = duty.label .. (station ~= nil and (" · " .. stationName(station)) or ""),
+                shift = profile.shift, station = duty.label .. (station ~= nil and (" · " .. (area and area.name or stationName(station))) or ""),
                 home = home ~= nil and stationName(home) or "未分配", title = title,
                 favorite = STRINGS.NAMES[string.upper(profile.favorite)] or profile.favorite,
                 buddy = buddy ~= nil and buddy.components.pal_career:Name() or (profile.buddy ~= nil and "搭档暂时不在附近" or "暂无"),
@@ -174,7 +189,7 @@ function M.Snapshot(base, message)
                     return result
                 end)(),
                 main_role = catalog.RoleNames[pet.pal_species.primary], strength = pet.pal_species.ecology.strength,
-                weakness = pet.pal_species.ecology.weakness, carry = pet.pal_species.ecology.carry, has_haul = pet.components.pal_worker:Level("haul") > 0,
+                weakness = pet.pal_species.ecology.weakness, carry = require("palcraft/bond_data").Carry(pet), has_haul = pet.components.pal_worker:Level("haul") > 0,
                 liked_meal = profile.liked_meal and profile.meal_age < calendar.ToSeconds(1),
                 diet = ({ herbivore = "植食", carnivore = "肉食", omnivore = "杂食", mineral = "矿食", mechanical = "机械能源" })[pet.pal_species.ecology.diet],
                 supply_efficiency = upkeep ~= nil and math.floor(upkeep:Efficiency() * 100) or 100,
@@ -194,15 +209,16 @@ function M.Snapshot(base, message)
     end
     for station in registry.Stations() do
         local workplace = station.components.pal_workplace
-        if localStation(base, station) and #result.stations < 32 then
+        if localStation(base, station) and #result.stations < 64 then
             local x, _, z = station.Transform:GetWorldPosition()
             local distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(station)) / 4 * 10) / 10
             if result.role_summary[workplace.role] ~= nil then
                 result.role_summary[workplace.role].facilities = result.role_summary[workplace.role].facilities + 1
             end
             result.stations[#result.stations + 1] = { id = workplace.id,
-                name = stationName(station) .. " · " .. workplace.id:sub(-4) .. " · " .. distance .. "格", role = workplace.role,
+                name = (areas[workplace.id] and areas[workplace.id].name or stationName(station) .. " · " .. workplace.id:sub(-4)) .. " · " .. distance .. "格", role = workplace.role,
                 x = x, z = z, radius_tiles = workplace.radius_tiles, forest_mode = workplace.forest_mode,
+                remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
                 role_name = catalog.RoleNames[workplace.role], capacity = workplace.capacity, priority = workplace.priority,
                 quality = workplace.quality, configurable = workplace.configurable == true,
                 primary = staffNames(workplace.primary), reserve = staffNames(workplace.reserve), residents = staffNames(workplace.residents) }
@@ -229,7 +245,7 @@ function M.Snapshot(base, message)
     end
     if result.report.commute_percent >= 40 then result.alerts[#result.alerts + 1] = "通勤占比较高，可将仓库、食槽和岗位靠近。" end
     table.sort(result.alerts)
-    return result
+    return withFollowerCount(result, viewer and viewer.userid or base.owner)
 end
 
 function M.Authorize(player, baseid)
@@ -239,11 +255,21 @@ function M.Authorize(player, baseid)
         or inst:GetDistanceSqToInst(player) > 12 ^ 2 then return nil end
     return inst.components.pal_base_terminal
 end
-function M.Handle(player, baseid, operation, palid, stationid)
+local function handle(player, baseid, operation, palid, stationid)
     local base = M.Authorize(player, baseid)
     if base == nil then return { closed = true, message = "请在自己的监工台附近管理基地。" } end
     if type(operation) ~= "string" or #operation > 24 then return M.Snapshot(base, "无效操作。") end
     if operation == "refresh" then return M.Snapshot(base) end
+    if type(palid) ~= "string" or type(stationid) ~= "string" or #palid > 128 or #stationid > 128 then
+        return M.Snapshot(base, "参数无效，请刷新后重试。")
+    end
+    if operation:sub(1, 6) == "route_" then
+        return M.Snapshot(base, require("palcraft/routes").Handle(base, player, operation, palid, stationid))
+    elseif operation:sub(1, 10) == "warehouse_" then
+        return M.Snapshot(base, require("palcraft/logistics").Handle(base, player, operation, palid, stationid))
+    elseif operation:sub(1, 10) == "readiness_" then
+        return M.Snapshot(base, require("palcraft/readiness").Handle(base, player, operation, palid, stationid))
+    end
     if operation == "wood_target" then
         local targets = { [0] = 40, [40] = 80, [80] = 160, [160] = 0 }
         base.wood_target = targets[base.wood_target or 80] or 80
@@ -344,12 +370,15 @@ function M.Handle(player, baseid, operation, palid, stationid)
         base:Dispatch()
         return M.Snapshot(base, message .. " " .. pet.components.pal_career:StatusText())
     end
-    if operation == "equip" or operation == "unequip" then
+    if operation == "equip" or operation == "unequip" or operation == "specialize" then
         if pet == nil or pet.components.pal_bond == nil or type(stationid) ~= "string" then
             return M.Snapshot(base, "伙伴不在当前基地。")
         end
         local bond = pet.components.pal_bond
-        local action = operation == "equip" and bond.Equip or bond.Unequip
+        if operation ~= "specialize" and pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then
+            return M.Snapshot(base, "伙伴在外作业，回到基地后才能更换装备。")
+        end
+        local action = operation == "equip" and bond.Equip or operation == "specialize" and bond.Specialize or bond.Unequip
         local _, message = action(bond, player, stationid)
         return M.Snapshot(base, message)
     end
@@ -362,13 +391,13 @@ function M.Handle(player, baseid, operation, palid, stationid)
     if operation == "radius_set" and workplace ~= nil then
         local ok = workplace:SetRadius(tonumber(palid))
         if ok then
-            for _, list in ipairs({ workplace.primary, workplace.reserve }) do
+            for _, list in ipairs({ workplace.primary, workplace.reserve, workplace.haulers }) do
                 for _, id in ipairs(list) do
                     local current = registry.Pal(id)
                     if current ~= nil then current.components.pal_worker:CancelJob() end
                 end
             end
-            message = "岗位范围已设为 " .. workplace.radius_tiles .. " 格，且不超出基地范围。"
+            message = "工作半径已设为 " .. workplace.radius_tiles .. " 格，以岗位牌为中心。"
         else message = "只有岗位牌可以调整范围。" end
     elseif operation == "forest_mode" and workplace ~= nil then
         if workplace.configurable and workplace.role == "chop" then
@@ -439,10 +468,13 @@ function M.Handle(player, baseid, operation, palid, stationid)
         else workplace.capacity = workplace.capacity == 1 and 2 or 1 message = "岗位编制已调整。" end
     elseif operation == "role_set" and workplace ~= nil then
         if not workplace.configurable then return M.Snapshot(base, "设施工种固定，请选择岗位牌。") end
+        if station:GetDistanceSqToInst(base.inst) > base.radius ^ 2 and not require("palcraft/routes").IsFieldRole(palid) then
+            return M.Snapshot(base, "野外岗位不支持这个工种，请在基地安排。")
+        end
         for _, role in ipairs(catalog.Roles) do
             if palid == role and role ~= workplace.role then
                 workplace:Clear()
-                workplace.role = role
+                workplace.role, workplace.forest_mode, workplace.route_scan = role, "work", nil
                 if role == "cool" or role == "kindle" then workplace.capacity = 1 end
                 message = "岗位牌改为" .. catalog.RoleNames[role] .. "，原员工恢复自动派工。"
                 break
@@ -453,8 +485,11 @@ function M.Handle(player, baseid, operation, palid, stationid)
         else
             local index = 1
             for i, role in ipairs(catalog.Roles) do if role == workplace.role then index = i break end end
+            local remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2
+            repeat index = index % #catalog.Roles + 1
+            until not remote or require("palcraft/routes").IsFieldRole(catalog.Roles[index])
             workplace:Clear()
-            workplace.role = catalog.Roles[index % #catalog.Roles + 1]
+            workplace.role, workplace.forest_mode, workplace.route_scan = catalog.Roles[index], "work", nil
             message = "岗位牌已换工种，原员工恢复自由分工。"
         end
     elseif operation == "upgrade" and workplace ~= nil then
@@ -471,5 +506,10 @@ function M.Handle(player, baseid, operation, palid, stationid)
         message = "岗位编制或住所入住名单已清空。"
     end
     return M.Snapshot(base, message)
+end
+function M.Handle(player, baseid, operation, palid, stationid)
+    local result = handle(player, baseid, operation, palid or "", stationid or "")
+    if result.closed or player.userid == result.owner then return result end
+    return withFollowerCount(result, player.userid)
 end
 return M

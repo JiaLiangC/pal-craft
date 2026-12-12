@@ -113,13 +113,14 @@ function M.Install()
     register("pc_flesh_nursery", function(container, item, slot)
         local filled = item:HasTag("pal_sphere") and item._pal_filled ~= nil and item._pal_filled:value()
         if slot == nil then
-            return filled or item.prefab == "honey" or item.prefab == "royal_jelly" or item.prefab == "tallbirdegg" or item.prefab == "lavae_egg"
+            return filled or item.prefab == "honey" or item.prefab == "royal_jelly" or item.prefab == "tallbirdegg"
+                or item.prefab == "lavae_egg" or item.prefab == "opalpreciousgem"
         end
         if slot == 1 or slot == 2 then
             return filled and (container:GetItemInSlot(slot) == nil or container:GetItemInSlot(slot) == item)
         end
         if slot == 3 then return item.prefab == "honey" or item.prefab == "royal_jelly" end
-        if slot == 4 then return item.prefab == "tallbirdegg" or item.prefab == "lavae_egg" end
+        if slot == 4 then return item.prefab == "tallbirdegg" or item.prefab == "lavae_egg" or item.prefab == "opalpreciousgem" end
         if slot == 5 then return container.inst._pal_insertoutput == true and item:HasTag("pal_sphere") end
         return false
     end)

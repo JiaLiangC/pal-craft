@@ -99,6 +99,19 @@ function M.CountStationed(userid, base, exclude)
     return count
 end
 
+function M.FollowerLimit(userid)
+    local tuning = require("palcraft/tuning")
+    local limit = tuning.FOLLOWER_LIMIT
+    for inst in pairs(bases) do
+        local base = inst:IsValid() and inst.components.pal_base_terminal or nil
+        if base and userid ~= nil and base.owner == userid then
+            local tier = tuning.BASE_LEVELS[base.level]
+            if tier then limit = math.max(limit, tier.followers) end
+        end
+    end
+    return math.min(limit, tuning.COMPANION_LIMIT)
+end
+
 function M.ReconcileFollowers(userid)
     local following = {}
     for inst in M.Owned(userid) do
@@ -114,7 +127,7 @@ function M.ReconcileFollowers(userid)
         if first == nil and second ~= nil then return false end
         return a.GUID < b.GUID
     end)
-    for index = (require("palcraft/tuning").FOLLOWER_LIMIT or 1) + 1, #following do
+    for index = M.FollowerLimit(userid) + 1, #following do
         local inst = following[index]
         local worker = inst.components.pal_worker
         worker:CancelJob()

@@ -14,11 +14,11 @@ local definitions = {
     crow = { points = 1, food = 0.7 }, butterfly = { points = 1, food = 0.6 }, bee = { points = 1, food = 0.7 },
     otter = { points = 2, food = 1.1 }, catcoon = { points = 2, food = 1 },
     hound = { points = 2, food = 1.1 }, tallbird = { points = 3, food = 1.4 },
-    pigman = { points = 2, food = 1.2, license = { pc_pal_toolkit = 1 }, maintenance = { pc_pal_toolkit = 1 }, interval = 3 },
-    bunnyman = { points = 2, food = 1, license = { pc_pal_toolkit = 1 }, maintenance = { pc_pal_toolkit = 1 }, interval = 5 },
-    mole = { points = 1, food = 0.8, license = { pc_pal_toolkit = 1 }, maintenance = { pc_pal_toolkit = 1 }, interval = 3 },
-    beefalo = { points = 3, food = 1.7, license = { pc_pal_toolkit = 1 }, maintenance = { pc_pal_toolkit = 1 }, interval = 5 },
-    rocky = { points = 3, food = 1.4, license = { pc_pal_toolkit = 2 }, maintenance = { pc_pal_toolkit = 1 }, interval = 3 },
+    pigman = { points = 2, food = 1.2 },
+    bunnyman = { points = 2, food = 1 },
+    mole = { points = 1, food = 0.8 },
+    beefalo = { points = 3, food = 1.7 },
+    rocky = { points = 3, food = 1.4 },
     rook = { points = 4, food = 1.5, license = { gears = 2, pc_pal_toolkit = 1 }, maintenance = { pc_pal_toolkit = 1, nightmarefuel = 1 }, interval = 3 },
     firehound = { points = 2, food = 1.2, license = { pc_pal_spiritfeed = 1 }, maintenance = { pc_pal_spiritfeed = 1 }, interval = 5 },
     icehound = { points = 2, food = 1.2, license = { pc_pal_spiritfeed = 1 }, maintenance = { pc_pal_spiritfeed = 1 }, interval = 5 },
@@ -26,7 +26,7 @@ local definitions = {
     lavae = { points = 3, food = 1.4, license = { pc_pal_spiritfeed = 2 }, maintenance = { pc_pal_spiritfeed = 1 }, interval = 3 },
     leif = { points = 3, food = 1.4, license = { livinglog = 2 }, maintenance = { livinglog = 1 }, interval = 5 },
     lightninggoat = { points = 2, food = 1.2, license = { pc_pal_spiritfeed = 1 }, maintenance = { pc_pal_spiritfeed = 1 }, interval = 5 },
-    spider_warrior = { points = 2, food = 1.1, license = { silk = 3 }, maintenance = { silk = 1 }, interval = 5 },
+    spider_warrior = { points = 2, food = 1.1 },
     frostfirehound = { points = 3, food = 1.4, license = { redgem = 1, bluegem = 1 }, maintenance = { pc_pal_spiritfeed = 2 }, interval = 5 },
 }
 function M.Species(id) return definitions[id] or { points = 2, food = 1 } end
@@ -41,9 +41,16 @@ function M.Exposure(saved, dt, bad, healthy, resting)
     else saved.stable = 0 end
 end
 function M.Clean(saved)
-    if saved == nil then return { version = 2, work = 0, low = 0, stable = 0, deserted = false, away = 0 } end
+    if saved == nil then saved = { version = 2 } end
     if type(saved) ~= "table" or (saved.version ~= 1 and saved.version ~= 2) then return nil end
     local result = { version = 2, deserted = saved.deserted == true }
+    -- Issued supplies stay with the companion, including inside a sphere.
+    result.escort = saved.escort == true
+    for _, key in ipairs({ "kit", "kit_shortage" }) do
+        local value = saved[key] or 0
+        if type(value) ~= "number" or value ~= value or value < 0 or value > 1 then return nil end
+        result[key] = value
+    end
     for key, maximum in pairs({ work = 1000, low = M.DESERT_TIME, stable = 2, away = M.RETURN_WINDOW }) do
         local value = saved[key] or 0
         if type(value) == "number" and saved.version == 1 then value = calendar.ToDays(value) end

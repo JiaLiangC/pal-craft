@@ -72,6 +72,17 @@ function M.CanFight(inst, target)
     local guard = worker ~= nil and worker:Level("guard") > 0
     local anchor = stationed and (guard and base or inst) or leader
     local leash = stationed and guard and base.components.pal_base_terminal.radius or (guard and tuning.COMBAT_LEASH or 8)
+    local retaliation = target ~= nil and companion._retaliation == target and GetTime() <= (companion._retaliation_until or 0)
+    if guard then
+        local readiness = require("palcraft/readiness")
+        if retaliation then
+            anchor, leash = inst, 8
+        elseif not readiness.CanPatrol(inst) then return false
+        elseif stationed then
+            local area, radius = readiness.Anchor(inst)
+            if area ~= nil then anchor, leash = area, radius end
+        end
+    end
     local preference = inst.pal_species ~= nil and inst.pal_species.ecology or nil
     if preference ~= nil and preference.retreat ~= nil and inst.components.health:GetPercent() < preference.retreat then return false end
     if inst.components.health:IsDead() or (not M.AlivePlayer(leader) and not stationed)
@@ -84,7 +95,7 @@ function M.CanFight(inst, target)
         return false
     end
     local follower = target.components.follower
-    if stationed and not guard and (companion._retaliation ~= target or GetTime() > (companion._retaliation_until or 0)) then
+    if stationed and not guard and not retaliation then
         return false
     end
     if follower ~= nil and follower.leader ~= nil then

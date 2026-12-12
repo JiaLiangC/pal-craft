@@ -3,6 +3,7 @@ local economy = require("palcraft/economy")
 local items = require("palcraft/items")
 local access = require("palcraft/access")
 local calendar = require("palcraft/calendar")
+local logistics = require("palcraft/logistics")
 local function recipe(id)
     for _, value in ipairs(tuning.AUTOSUPPLY_RECIPES) do if value.id == id then return value end end
 end
@@ -36,10 +37,12 @@ function PalAutosupply:SetTarget(prefab, count)
     return true
 end
 function PalAutosupply:Accepts(prefab)
+    if not self.enabled then return false end
     local base = self:GetBase()
-    local level = base ~= nil and base.components.pal_base_terminal.level or 1
+    if base == nil then return false end
+    local level, targets = base.components.pal_base_terminal.level, self:Targets()
     for _, value in ipairs(tuning.AUTOSUPPLY_RECIPES) do
-        if value.level <= level and value.cost[prefab] ~= nil then
+        if value.level <= level and value.cost[prefab] ~= nil and targets[value.output] > 0 then
             local reserve = prefab == "seeds" and tuning.AUTOSUPPLY_SEED_RESERVE or 0
             if items.Count(self.inst.components.container, prefab) < math.min(40, value.cost[prefab] * 3 + reserve) then return true end
         end
@@ -48,10 +51,21 @@ function PalAutosupply:Accepts(prefab)
 end
 function PalAutosupply:GetStatus()
     local current = recipe(self.recipe)
+    local available, stored_reserved = {}, {}
+    local sources = economy.WorkshopSources(self.inst)
+    for _, entry in ipairs(tuning.AUTOSUPPLY_RECIPES) do
+        available[entry.output] = economy.Count(sources, entry.output)
+        local total = items.Count(self.inst.components.container, entry.output)
+        for _, source in ipairs(sources) do
+            if source.warehouse then total = total + items.Count(source.component, entry.output) end
+        end
+        stored_reserved[entry.output] = total - available[entry.output]
+    end
     return { status = self.status, recipe = self.recipe, progress = current ~= nil and self.progress / current.duration * 100 or 0,
         remaining_time = current ~= nil and math.max(0, current.duration - self.progress) or 0, missing = copy(self.missing),
         enabled = self.enabled, targets = self:Targets(), produced = copy(self.produced), consumed = copy(self.consumed),
-        elapsed = self.elapsed, remaining = self.remaining, reserved = { seeds = tuning.AUTOSUPPLY_SEED_RESERVE } }
+        elapsed = self.elapsed, remaining = self.remaining, reserved = { seeds = tuning.AUTOSUPPLY_SEED_RESERVE },
+        available = available, stored_reserved = stored_reserved }
 end
 function PalAutosupply:DailyRationProduction()
     return self.elapsed > 0 and self.produced_rations / self.elapsed * calendar.SecondsPerDay() or 0
@@ -67,7 +81,7 @@ function PalAutosupply:Tick(dt)
         local sources, targets = economy.WorkshopSources(self.inst), self:Targets()
         local requested, unlocked = false, false
         for _, value in ipairs(tuning.AUTOSUPPLY_RECIPES) do
-            if items.Count(self.inst.components.container, value.output) < targets[value.output] then
+            if economy.Count(sources, value.output) < targets[value.output] then
                 requested = true
                 if value.level <= base.components.pal_base_terminal.level then
                     unlocked = true
@@ -105,6 +119,7 @@ function PalAutosupply:Tick(dt)
         return
     end
     self.produced[current.output] = (self.produced[current.output] or 0) + amount
+    logistics.Record(base.components.pal_base_terminal, "produced", current.output, amount)
     if current.output == "pc_pal_ration" then self.produced_rations = self.produced_rations + amount end
     self.recipe, self.remaining, self.progress, self.status = nil, nil, 0, "idle"
 end

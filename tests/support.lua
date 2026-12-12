@@ -199,6 +199,9 @@ function S.reset()
     package.loaded["palcraft/economy"] = nil
     package.loaded["palcraft/forestry"] = nil
     package.loaded["palcraft/locator"] = nil
+    for _, module in ipairs({ "routes", "outpost", "logistics", "readiness", "quick" }) do
+        package.loaded["palcraft/" .. module] = nil
+    end
     package.loaded["components/pal_capture"] = nil
     package.loaded["components/pal_companion"] = nil
     AllPlayers = {}

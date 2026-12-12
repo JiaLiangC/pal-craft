@@ -113,7 +113,7 @@ H.test("all companions can change poses and pages, preserving the selected tab o
         if view == nil then view = Profile(pal) else view:SetPal(pal) end
         H.equal(view.portrait.data, data)
         H.equal(#view.portrait.facings, data.facings or 4)
-        for i = 1, 6 do
+        for i = 1, 7 do
             view.tabs[i].click()
             H.equal(view.tab, i)
             view.portrait:Rotate(1)

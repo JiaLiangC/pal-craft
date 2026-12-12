@@ -4,6 +4,9 @@ local registry = require("palcraft/registry")
 local rules = require("palcraft/rules")
 local ecology = require("palcraft/ecology")
 local access = require("palcraft/access")
+local forestry = require("palcraft/forestry")
+local logistics = require("palcraft/logistics")
+local routes = require("palcraft/routes")
 
 local PalWorker = Class(function(self, inst)
     self.inst = inst
@@ -20,6 +23,8 @@ function PalWorker:EffectiveMode()
     return mode
 end
 function PalWorker:CanWork()
+    if self.standby or self.returning or self.pending_base_id ~= nil
+        or (self.quick ~= nil and not self.quick.executing) then return false end
     local sanity = self.inst.components.pal_sanity
     if self.inst.components.health:IsDead() or not sanity:CanAct() or self.recovering then return false end
     local career = self.inst.components.pal_career
@@ -43,10 +48,18 @@ end
 function PalWorker:Assign(job)
     self:CancelJob()
     self.job, self.progress = job, 0
+    if job.kind == "chop" and self.base ~= nil then
+        local base = self.base.components.pal_base_terminal
+        job.tree_source = forestry.SeedSource(base, self.inst, job.target)
+    end
     self.deadline, self.lastmove = GetTime() + tuning.JOB_TIMEOUT, GetTime()
     self.lastdistance = nil
     self:ExitRoutine()
+    if job.kind == "guard" then require("palcraft/readiness").Tick(self.inst, 0) end
     local career = self.inst.components.pal_career
+    if career ~= nil and job.target ~= nil then
+        career:SetStatus(job.kind == "deliver" and "deliver" or "commute", require("palcraft/career_data").RoleNames[job.kind])
+    end
     if career ~= nil and self.inst.pal_species.ecology.unstable and (job.kind == "kindle" or job.kind == "cool") then
         if career.profile.last_role ~= nil and career.profile.last_role ~= job.kind then
             career.profile.adjust_left = math.max(career.profile.adjust_left, require("palcraft/calendar").ToSeconds(0.125))
@@ -56,6 +69,7 @@ function PalWorker:Assign(job)
 end
 
 function PalWorker:CancelJob(reason)
+    self.seed_reserve = nil
     local career = self.inst.components.pal_career
     if reason ~= nil and career ~= nil then career:SetStatus(reason) end
     if reason == "blocked" and self.job ~= nil and self.job.target:IsValid() then
@@ -79,6 +93,61 @@ end
 function PalWorker:FindBase()
     if self.base ~= nil and not self.base:IsValid() then self:CancelJob() self.base = nil end
     if self.followonly then self.base = nil end
+    self:UpdateSimulation()
+end
+
+-- Only deployed workers need their brains awake when the owner leaves the area.
+function PalWorker:UpdateSimulation()
+    local awake = (self.base ~= nil and self.base:IsValid() and not self.standby) or self.returning == true
+    if self.deployed ~= awake and self.inst.entity ~= nil then
+        self.inst.entity:SetCanSleep(not awake)
+        self.deployed = awake
+    end
+end
+
+function PalWorker:SetStandby(value)
+    self:CancelJob()
+    self:ExitRoutine()
+    self.pending_base_id, self.quick, self.returning = nil, nil, nil
+    self.standby = value == true
+    self.inst.components.locomotor:Stop()
+    if self.standby then self.inst.components.combat:SetTarget(nil) end
+    local career = self.inst.components.pal_career
+    if career ~= nil then
+        career:SetStatus(self.standby and "idle" or (self.base ~= nil and "idle" or "follow"),
+            self.standby and "原地待命，再次派工可恢复" or nil)
+    end
+    self:UpdateSimulation()
+    return true
+end
+
+function PalWorker:ReturnHome()
+    if self.base == nil or not self.base:IsValid() then return false, "请先在基地安排驻守。" end
+    self:SetStandby(false)
+    self.returning, self.lastdistance, self.lastmove = true, nil, GetTime()
+    self.inst.components.pal_career:SetStatus("commute", "返回监工台后待命")
+    return true
+end
+
+function PalWorker:HoldStep()
+    if self.returning then
+        local base = self.base
+        if base ~= nil and base:IsValid() and self.inst:GetDistanceSqToInst(base) > 3 ^ 2 then
+            local distance = self.inst:GetDistanceSqToInst(base)
+            if self.lastdistance == nil or distance < self.lastdistance - .2 then
+                self.lastdistance, self.lastmove = distance, GetTime()
+            elseif GetTime() - self.lastmove > 20 then
+                self:SetStandby(true)
+                self.inst.components.pal_career:SetStatus("blocked", "回程受阻，已停在原地")
+                return true
+            end
+            self.inst.components.locomotor:GoToPoint(base:GetPosition(), nil, true)
+            return true
+        end
+        self:SetStandby(true)
+    end
+    self.inst.components.locomotor:Stop()
+    return true
 end
 
 function PalWorker:SetFollowOnly(value, requested_base)
@@ -93,11 +162,11 @@ function PalWorker:SetFollowOnly(value, requested_base)
                 and (worker.followonly or worker.base == nil)
                 and (other.components.pal_upkeep == nil or not other.components.pal_upkeep.data.deserted) then count = count + 1 end
         end
-        if count >= tuning.FOLLOWER_LIMIT then return false, "FOLLOWER_LIMIT" end
+        if count >= registry.FollowerLimit(owner) then return false, "FOLLOWER_LIMIT" end
     else
         base = requested_base or access.BaseFor(self.inst, owner)
         if base ~= nil and (not base:IsValid() or not access.CanUse(base, owner)
-            or base:GetDistanceSqToInst(self.inst) > base.components.pal_base_terminal.radius ^ 2) then return false, "NO_BASE" end
+            or (self.base ~= base and base:GetDistanceSqToInst(self.inst) > base.components.pal_base_terminal.radius ^ 2)) then return false, "NO_BASE" end
         if base == nil then return false, "NO_BASE" end
         local terminal = base.components.pal_base_terminal
         local budget = require("palcraft/economy").Budget(owner, base)
@@ -111,10 +180,12 @@ function PalWorker:SetFollowOnly(value, requested_base)
     self:CancelJob()
     if self.base ~= nil and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
     self.followonly = value
+    self.returning, self.quick, self.pending_base_id = nil, nil, nil
     self.standby = nil
     self.inst._pal_followonly:set(value)
     self.base = base
     if base ~= nil then base.components.pal_base_terminal.workers[self.inst] = true end
+    self:UpdateSimulation()
     return true
 end
 
@@ -138,6 +209,23 @@ function PalWorker:ExitRoutine()
         or self.inst.sg.currentstate.name == "pal_stretch") then self.inst.sg:GoToState("idle") end
 end
 
+local function mealDistance(pet, station, base, career)
+    local container = station.components.container
+    if container == nil or not access.CanShare(station, pet) then return nil end
+    local needs, favorite = pet.components.pal_sanity, false
+    local edible = false
+    for _, food in pairs(container.slots) do
+        local values = needs:FoodValues(food)
+        local quality = career and career:FoodQuality(food) or 1
+        if values and (needs.stage ~= "broken" or (values.sanity or 0) >= 15)
+            and (quality >= base.rations or needs.hunger < 30 or needs.stage == "broken") then
+            edible = true
+            if career and food.prefab == career.profile.favorite then favorite = true break end
+        end
+    end
+    if edible then return pet:GetDistanceSqToInst(station) * (favorite and .5 or 1) end
+end
+
 function PalWorker:RecoveryStep()
     if not self:NeedsRecovery() then return false end
     self:CancelJob()
@@ -156,15 +244,15 @@ function PalWorker:RecoveryStep()
                         and (station.components.pal_rest.spa or home == nil or home == station)
                         and (sanity.stage ~= "broken" or station.components.pal_rest.spa))
                 if useful then
-                    local d = self.inst:GetDistanceSqToInst(station)
-                    if need_food and career ~= nil and station.components.container ~= nil then
-                        for _, food in pairs(station.components.container.slots) do
-                            if food.prefab == career.profile.favorite then d = d * 0.5 break end
-                        end
-                    end
-                    if distance == nil or d < distance then best, distance = station, d end
+                    local d
+                    if need_food then d = mealDistance(self.inst, station, base, career)
+                    elseif access.CanShare(station, self.inst) then d = self.inst:GetDistanceSqToInst(station) end
+                    if d ~= nil and (distance == nil or d < distance) then best, distance = station, d end
                 end
             end
+        end
+        if best == nil and self.inst:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then
+            best, distance = base.inst, self.inst:GetDistanceSqToInst(base.inst)
         end
         if best ~= nil and self.inst:GetDistanceSqToInst(best) > 4 ^ 2 then
             self:ExitRoutine()
@@ -183,7 +271,8 @@ function PalWorker:RecoveryStep()
         if best ~= nil then
             self.rest_target = best
             if career ~= nil then career:SetStatus(need_food and "eating" or (career.profile.break_left > 0 and "breaktime" or "resting")) end
-        elseif career ~= nil then career:SetStatus(need_food and "no_food" or "resting", need_food and nil or "露天休息，缺少住所") end
+        elseif career ~= nil then career:SetStatus(need_food and "no_food" or "resting",
+            need_food and "请在食槽放入适口食物，或调低口粮要求" or "露天休息，缺少住所") end
     end
     self.inst.components.locomotor:Stop()
     if not need_food and self.inst.sg ~= nil and (self.inst.sg:HasStateTag("idle") or self.inst.sg.currentstate.name == "work") then
@@ -193,7 +282,8 @@ function PalWorker:RecoveryStep()
 end
 
 function PalWorker:FindThreat()
-    if self:Level("guard") <= 0 or self.base == nil or not self.base:IsValid()
+    if self:Level("guard") <= 0 or self.base == nil or not self.base:IsValid() or self.returning
+        or not require("palcraft/readiness").CanPatrol(self.inst)
         or not self.inst.components.pal_sanity:CanAct() then return end
     local x, y, z = self.inst.Transform:GetWorldPosition()
     local threats = TheSim:FindEntities(x, y, z, 12, { "_combat" }, { "INLIMBO", "player", "pal_companion" })
@@ -256,7 +346,8 @@ function PalWorker:UpdateAura()
         if career ~= nil and self.inst.components.pal_genetics:Has("offshift_hero") and not career:WorkWindow() then bonus = 1.2 end
         bonus = math.min(1.35, bonus * self.inst.components.pal_genetics:Multiplier("combat")
             * require("palcraft/trait_effects").Multiplier(self.inst, "combat_when"))
-        self.inst.components.combat:SetDefaultDamage(self.inst.pal_species.damage * ecology.CombatMultiplier(self.inst) * bonus * supply)
+        self.inst.components.combat:SetDefaultDamage(self.inst.pal_species.damage * ecology.CombatMultiplier(self.inst)
+            * bonus * supply * require("palcraft/readiness").CombatMultiplier(self.inst))
         if self.inst.components.planardamage ~= nil then
             self.inst.components.planardamage:SetBaseDamage(self.inst.components.pal_genetics:Has("planar") and 5 * supply or 0)
         end
@@ -282,6 +373,101 @@ function PalWorker:UpdateAura()
     end
 end
 
+function PalWorker:Cargo()
+    local inventory = self.inst.components.inventory
+    if inventory == nil then return nil end
+    for _, item in pairs(inventory.itemslots) do
+        if item:IsValid() and item ~= self.seed_reserve then return item end
+    end
+end
+
+function PalWorker:LoadCount()
+    return items.InventoryCount(self.inst)
+end
+
+function PalWorker:HasRoom()
+    return self:LoadCount() < require("palcraft/bond_data").Carry(self.inst)
+end
+
+function PalWorker:CanBatch()
+    return self:HasRoom() and self.batch_started ~= nil and GetTime() - self.batch_started < 30
+        and self.inst.components.pal_sanity.hunger >= 35
+end
+
+local function workWithLedger(terminal, worker, target, amount, chop)
+    local prefab = target.prefab
+    local x, _, z = target.Transform:GetWorldPosition()
+    local function produced(_, event)
+        local loot = event and event.loot
+        if loot and loot:IsValid() then
+            local count = loot.components.stackable and loot.components.stackable:StackSize() or 1
+            logistics.Record(terminal, "produced", loot.prefab, count)
+            if worker.components.pal_career then worker.components.pal_career:AddMetric("production", count) end
+        end
+    end
+    target:ListenForEvent("loot_prefab_spawned", produced)
+    target.components.workable:WorkedBy(worker, amount)
+    if chop then forestry.AfterChop(terminal, worker, target, prefab, x, z) end
+    if target:IsValid() then target:RemoveEventCallback("loot_prefab_spawned", produced) end
+end
+
+function PalWorker:Pickup(target)
+    local item = target.components.inventoryitem
+    local free = require("palcraft/bond_data").Carry(self.inst) - self:LoadCount()
+    if free < 1 or not item or item.owner ~= nil or not item.canbepickedup or target.components.container ~= nil
+        or target:HasTag("irreplaceable") or target:HasTag("pal_sphere") then return false end
+    local cargo = items.TakeAmount(target, free)
+    if cargo == nil then return false end
+    if not self.inst.components.inventory:GiveItem(cargo) then
+        if cargo:IsValid() and cargo.components.inventoryitem.owner == nil then items.Drop(cargo, self.inst) end
+        return false
+    end
+    self.batch_started = self.batch_started or GetTime()
+    return true
+end
+
+local function quantity(item)
+    return item.components.stackable ~= nil and item.components.stackable:StackSize() or 1
+end
+
+function PalWorker:Unload(terminal, target)
+    local cargo = self:Cargo()
+    local container = target.components.container
+    if cargo == nil or container == nil then return 0 end
+    local count, field = quantity(cargo), false
+    if container.GetNumSlots ~= nil then
+        -- The destination can be dismantled, reconfigured or filled while a carrier travels.
+        if terminal:StorageFor(cargo, self.inst) ~= target then return 0 end
+        if logistics.IsWarehouse(target) then
+            local allowed, room = logistics.Accepts(terminal, target, cargo)
+            if not allowed and require("palcraft/outpost").IsDrop(terminal, self.inst, target) then
+                local zone = routes.Zone(terminal, self.inst)
+                if zone ~= nil then
+                    allowed, room = logistics.FieldAccepts(terminal, zone.inst, target, cargo)
+                    field = allowed
+                end
+            end
+            if not allowed or room <= 0 then return 0 end
+            count = math.min(room, count)
+        end
+    end
+    local prefab = cargo.prefab
+    local inventory = self.inst.components.inventory
+    local parcel
+    if count < quantity(cargo) then parcel = cargo.components.stackable:Get(count)
+    else parcel = inventory:RemoveItem(cargo, true) end
+    if not parcel then return 0 end
+    if not container:GiveItem(parcel, nil, self.inst:GetPosition(), false) and parcel:IsValid() then
+        count = math.max(0, count - quantity(parcel))
+        if not inventory:GiveItem(parcel) and parcel:IsValid() and parcel.components.inventoryitem.owner == nil then
+            items.Drop(parcel, self.inst)
+        end
+    end
+    if count > 0 and not field then logistics.Record(terminal, "received", prefab, count) end
+    self.batch_started = nil
+    return count
+end
+
 function PalWorker:Complete()
     local job, base = self.job, self.base
     local target, kind = job.target, job.kind
@@ -292,48 +478,45 @@ function PalWorker:Complete()
     if kind == "plant" and terminal ~= nil then
         local seed = job.seed ~= nil and job.seed:IsValid() and self.inst.components.inventory:RemoveItem(job.seed, true) or nil
         if seed ~= nil then
-            if not seed.components.farmplantable:Plant(target, self.inst) then items.Drop(seed, self.inst) end
+            local prefab = seed.prefab
+            if seed.components.farmplantable:Plant(target, self.inst) then logistics.Record(terminal, "used", prefab, 1)
+            elseif seed:IsValid() then items.Drop(seed, self.inst) end
         end
     elseif kind == "harvest" or kind == "gather" then
         if target.components.pickable ~= nil and target.components.pickable:CanBePicked() then
+            local harvest = target.components.pickable.product
             target.components.pickable:Pick(self.inst)
+            local gained = items.InventoryCount(self.inst) - before
+            if harvest and gained > 0 then logistics.Record(terminal, "produced", harvest, gained) end
             if self.inst.pal_species.id == "otter" and math.random() < 0.1 then
                 local x, y, z = self.inst.Transform:GetWorldPosition()
                 if TheWorld.Map:IsOceanAtPoint(x + 4, y, z) or TheWorld.Map:IsOceanAtPoint(x - 4, y, z)
                     or TheWorld.Map:IsOceanAtPoint(x, y, z + 4) or TheWorld.Map:IsOceanAtPoint(x, y, z - 4) then
                     local bonus = SpawnPrefab(math.random() < 0.5 and "kelp" or "fishmeat_small")
-                    if bonus ~= nil then self.inst.components.inventory:GiveItem(bonus) end
+                    if bonus ~= nil then
+                        logistics.Record(terminal, "produced", bonus.prefab, 1)
+                        self.inst.components.inventory:GiveItem(bonus)
+                    end
                 end
             end
         end
     elseif kind == "haul" then
-        if target.components.inventoryitem ~= nil and target.components.inventoryitem.owner == nil then
-            local cargo = items.TakeAmount(target, self.inst.pal_species.ecology.carry)
-            if cargo ~= nil then self.inst.components.inventory:GiveItem(cargo) end
-        end
+        local picked
+        if job.outpost then picked = require("palcraft/outpost").Load(terminal, self.inst, target)
+        else picked = self:Pickup(target) end
+        if not picked then self:CancelJob() return end
     elseif kind == "deliver" then
-        local cargo = items.FirstCargo(self.inst)
-        if cargo ~= nil and target.components.container ~= nil then
-            transported = cargo.components.stackable ~= nil and cargo.components.stackable:StackSize() or 1
-            self.inst.components.inventory:RemoveItem(cargo, true)
-            if not target.components.container:GiveItem(cargo, nil, self.inst:GetPosition()) then
-                items.Drop(cargo, self.inst)
-            end
-        end
+        transported = terminal and self:Unload(terminal, target) or 0
+        if transported <= 0 then self:CancelJob("storage_full") return end
     elseif kind == "chop" or kind == "mine" then
         if kind == "chop" then
             if terminal == nil then self:CancelJob("out_of_zone") return end
-            local allowed, reason = require("palcraft/forestry").Allowed(terminal, self.inst, target)
+            local allowed, reason = forestry.Allowed(terminal, self.inst, target)
             if not allowed then self:CancelJob(reason or "out_of_zone") return end
         end
         if target.components.workable ~= nil and target.components.workable:CanBeWorked() then
             local tx, _, tz = target.Transform:GetWorldPosition()
-            local prefab = target.prefab
-            target.components.workable:WorkedBy(self.inst, math.max(1, self:Level(kind)))
-            if kind == "chop" and (not target:IsValid() or target:HasTag("stump")) then
-                terminal.nextscan = 0
-                require("palcraft/forestry").Replant(terminal, self.inst, prefab, tx, tz)
-            end
+            workWithLedger(terminal, self.inst, target, math.max(1, self:Level(kind)), kind == "chop")
             if kind == "chop" and self.inst.pal_species.id == "rook" and terminal ~= nil then
                 local x, _, z = self.inst.Transform:GetWorldPosition()
                 local dx, dz = tx - x, tz - z
@@ -341,23 +524,24 @@ function PalWorker:Complete()
                 if length > 0 then
                     dx, dz = dx / length, dz / length
                     local hit = 0
-                    for _, tree in ipairs(terminal.candidates) do
+                    for _, tree in ipairs(routes.Targets(terminal, routes.Zone(terminal, self.inst))) do
                         if tree:IsValid() and tree ~= target and tree:HasTag("tree") and tree.components.workable ~= nil
                             and tree.components.workable:GetWorkAction() == ACTIONS.CHOP
-                            and require("palcraft/forestry").Allowed(terminal, self.inst, tree) then
+                            and terminal:CanReserve(tree) and forestry.Allowed(terminal, self.inst, tree) then
                             local px, _, pz = tree.Transform:GetWorldPosition()
                             local along, side = (px - x) * dx + (pz - z) * dz, math.abs((px - x) * dz - (pz - z) * dx)
                             if along > 0 and along < 8 and side < 1.5 and hit < 3 then
-                                tree.components.workable:WorkedBy(self.inst, tree.components.workable:GetWorkLeft())
-                                if not tree:IsValid() or tree:HasTag("stump") then
-                                    terminal.nextscan = 0
-                                    require("palcraft/forestry").Replant(terminal, self.inst, tree.prefab, px, pz)
-                                end
+                                workWithLedger(terminal, self.inst, tree, tree.components.workable:GetWorkLeft(), true)
                                 hit = hit + 1
                             end
                         end
                     end
                 end
+            end
+            if kind == "chop" and forestry.Mature(target) and target.components.workable ~= nil
+                and target.components.workable:GetWorkAction() == ACTIONS.CHOP and target.components.workable:CanBeWorked() then
+                self.progress = 0
+                return true
             end
         end
     elseif kind == "tend" then
@@ -370,6 +554,7 @@ function PalWorker:Complete()
             if career ~= nil then career:AddMetric("materials_consumed", 1) end
             local produced = target.components.harvestable.produce
             target.components.harvestable:Harvest(nil)
+            require("palcraft/field_skills").Tick(self.inst)
             if career ~= nil then career:AddMetric("production", produced) end
         end
     elseif kind == "water" then
@@ -377,6 +562,7 @@ function PalWorker:Complete()
         if manager ~= nil then
             local x, y, z = target.Transform:GetWorldPosition()
             manager:AddSoilMoistureAtPoint(x, y, z, 10)
+            require("palcraft/field_skills").Tick(self.inst)
         end
         target._pal_work_cooldown = GetTime() + 30
     elseif kind == "extinguish" then
@@ -403,6 +589,15 @@ function PalWorker:Step(dt)
     if not self:CanWork() or not target:IsValid()
         or self.base == nil or not self.base:IsValid()
         or self.inst.components.combat.target ~= nil then self:CancelJob() return false end
+    if job.kind == "guard" then
+        local readiness = require("palcraft/readiness")
+        local allowed, reason = readiness.CanPatrol(self.inst)
+        if not allowed or (job.escort and readiness.Escort(self.inst) ~= job.escort) then
+            self:CancelJob()
+            if career and reason then career:SetStatus("resting", reason) end
+            return false
+        end
+    end
     if career ~= nil and job.kind ~= "deliver" then
         local allowed, reason = career:JobAllowed(job.kind, target)
         if not allowed then self:CancelJob(reason) return false end
@@ -412,27 +607,47 @@ function PalWorker:Step(dt)
         if career ~= nil then career:AddMetric("wait", dt) end
         return true
     end
-    local seed_source = job.kind == "plant" and job.seed == nil and job.source or nil
+    if job.tree_source and not job.tree_source:IsValid() then job.tree_source = nil end
+    local seed_source = job.tree_source or (job.kind == "plant" and job.seed == nil and job.source or nil)
     if seed_source ~= nil and not seed_source:IsValid() then self:CancelJob() return false end
     local point = seed_source ~= nil and seed_source:GetPosition() or job.point or target:GetPosition()
     local x, _, z = self.inst.Transform:GetWorldPosition()
     local distance = (x - point.x) ^ 2 + (z - point.z) ^ 2
-    if distance > 2.5 ^ 2 then
+    local reach = (seed_source or job.outpost or job.kind == "deliver") and 3 or 2.5
+    if distance > reach ^ 2 then
         self.working = false
         if self.inst.sg.currentstate.name == "work" then self.inst.sg:GoToState("idle") end
         if self.lastdistance == nil or distance < self.lastdistance - 0.2 then
             self.lastdistance, self.lastmove = distance, GetTime()
-        elseif GetTime() - self.lastmove > 10 then self:CancelJob("blocked") return false end
+            self.deadline = self.lastmove + tuning.JOB_TIMEOUT
+        elseif GetTime() - self.lastmove > 20 then self:CancelJob("blocked") return false end
         if career ~= nil then
             local cargo = items.FirstCargo(self.inst)
             local heavy = cargo ~= nil and cargo.components.stackable ~= nil and cargo.components.stackable:StackSize() >= 10
             career:Commute(dt, heavy)
-            career:SetStatus(seed_source ~= nil and "fetching" or (job.kind == "deliver" and "deliver" or "commute"))
+            career:SetStatus(seed_source ~= nil and "fetching" or (job.kind == "deliver" and "deliver" or "commute"),
+                job.escort and "护送运输伙伴" or (job.tree_source and "出发前领取树种" or nil))
         end
-        self.inst.components.locomotor:GoToPoint(point, nil, true)
+        -- Reissuing GoToPoint every tick resets the engine's obstacle detour.
+        local move = self.inst.components.locomotor
+        local dest = job.destination
+        if not dest or not move.dest or (dest.x - point.x) ^ 2 + (dest.z - point.z) ^ 2 > 1 then
+            job.destination = point
+            move:GoToPoint(point, nil, true)
+        end
         return true
     end
     self.inst.components.locomotor:Stop()
+    if job.tree_source then
+        forestry.FetchSeed(self.base.components.pal_base_terminal, self.inst, job.tree_source, target)
+        job.tree_source, self.lastdistance, self.lastmove = nil, nil, GetTime()
+        return true
+    end
+    if job.escort then
+        self.lastdistance, self.lastmove, self.deadline = nil, GetTime(), GetTime() + tuning.JOB_TIMEOUT
+        if career then career:SetStatus("working", "护送运输伙伴") end
+        return true
+    end
     if career ~= nil and career.profile.adjust_left > 0 then
         self.working = false
         career:AddMetric("wait", dt)
@@ -497,7 +712,7 @@ function PalWorker:Step(dt)
     else
         self.progress = self.progress + dt * speed
         local required = career ~= nil and 2 / career:SkillMultiplier(job.kind) or 2
-        if self.progress >= required then self:Complete() return false end
+        if self.progress >= required then return self:Complete() == true end
     end
     return true
 end
@@ -543,11 +758,34 @@ function PalWorker:ShadowStep(dt)
 end
 
 function PalWorker:OnRemoveFromEntity() self:CancelJob() end
-function PalWorker:OnSave() return { followonly = self.followonly == true, standby = self.standby == true } end
+function PalWorker:OnSave()
+    local base = self.base ~= nil and self.base:IsValid() and self.base.components.pal_base_terminal or nil
+    return { followonly = self.followonly == true, standby = self.standby == true, returning = self.returning,
+        base_id = base ~= nil and base.id or self.pending_base_id }
+end
 function PalWorker:OnLoad(data)
     if data ~= nil then
         self.followonly, self.standby = data.followonly == true, data.standby == true
         self.inst._pal_followonly:set(self.followonly)
+        if not self.followonly and require("palcraft/career_data").ValidID(data.base_id) then
+            self.pending_base_id = data.base_id
+            self.inst:DoTaskInTime(0, function()
+                if self.pending_base_id ~= data.base_id then return end
+                self.pending_base_id = nil
+                local base = registry.Base(data.base_id)
+                local c = self.inst.components
+                if base ~= nil and access.CanUse(base, c.pal_companion.owner) and not c.health:IsDead()
+                    and not c.pal_sanity:IsShadow() and (c.pal_upkeep == nil or not c.pal_upkeep.data.deserted) then
+                    self.base = base
+                    base.components.pal_base_terminal.workers[self.inst] = true
+                    if data.returning then self:ReturnHome() end
+                    self:UpdateSimulation()
+                elseif base == nil or not access.CanUse(base, c.pal_companion.owner) then
+                    self.standby = true
+                    c.pal_career:SetStatus("idle", "原基地不再可用，请重新安排")
+                end
+            end)
+        end
     end
 end
 return PalWorker

@@ -33,6 +33,7 @@ function PalFeeder:FeedNearby()
             local requested = base ~= nil and base.rations or 1
             local fed = false
             for _, item in ipairs(choices) do
+                local prefab = item.prefab
                 local values = sanity:FoodValues(item)
                 local quality = career ~= nil and career:FoodQuality(item) or 1
                 local calming = values ~= nil and values.sanity or 0
@@ -42,7 +43,11 @@ function PalFeeder:FeedNearby()
                 if values ~= nil and (hungry or calming > 0)
                     and (sanity.stage ~= "broken" or values.sanity >= 15)
                     and (quality >= requested or sanity.hunger < 30 or sanity.stage == "broken")
-                    and sanity:Feed(item, nil, false) then fed = true break end
+                    and sanity:Feed(item, nil, false) then
+                    require("palcraft/logistics").Record(base, "used", prefab, 1)
+                    fed = true
+                    break
+                end
             end
             if not fed and career ~= nil then career:SetStatus("no_food", "缺少合适口粮") end
         end

@@ -125,7 +125,8 @@ function PalCompanion:UpdateAdventureAbilities()
             end
         end
     end
-    if active and ability.guard and self.inst:GetDistanceSqToInst(player) <= tuning.COMBAT_LEASH ^ 2 then
+    if active and ability.guard and require("palcraft/readiness").CanPatrol(self.inst)
+        and self.inst:GetDistanceSqToInst(player) <= tuning.COMBAT_LEASH ^ 2 then
         local x, y, z = player.Transform:GetWorldPosition()
         local threats = TheSim:FindEntities(x, y, z, 12, { "_combat" }, { "INLIMBO", "player", "pal_companion" })
         for _, target in ipairs(threats) do

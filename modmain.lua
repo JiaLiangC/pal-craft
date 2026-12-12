@@ -128,20 +128,12 @@ AddComponentAction("SCENE", "pal_base_terminal", function(_, _, actions, right)
     if right then actions[#actions + 1] = mode end
 end)
 
-local command = AddAction("PAL_COMMAND", "切换跟随 / 驻守", function(act)
-    local target = act.target
-    if target == nil or target.components.pal_companion == nil
-        or target.components.pal_companion.owner ~= act.doer.userid
-        or target.components.pal_sanity:IsShadow() then return false end
-    local worker = target.components.pal_worker
-    local ok, reason = worker:SetFollowOnly(not worker.followonly)
-    if ok == false then G.require("palcraft/strings").Say(act.doer, reason) end
-    return ok ~= false
+local quick = G.require("palcraft/quick")
+quick.Install(env)
+local command = AddAction("PAL_COMMAND", "伙伴指令", function(act)
+    return quick.Open(act.doer, act.target)
 end)
-command.rmb, command.distance, command.priority = true, 3, 5
-command.strfn = function(act)
-    return act.target ~= nil and act.target._pal_followonly:value() and "BASE" or "FOLLOW"
-end
+command.rmb, command.distance, command.priority = true, 3, 2
 AddComponentAction("SCENE", "pal_companion", function(inst, doer, actions, right)
     if right and inst._pal_owner:value() == doer.userid and inst._pal_state:value() ~= 2 then
         actions[#actions + 1] = command
@@ -255,7 +247,7 @@ management.Open = function(player, inst)
     local base = inst.components.pal_base_terminal
     if management.Authorize(player, base.id) == nil then return false end
     base:Scan()
-    sendPanel(player, management.Snapshot(base), true)
+    sendPanel(player, management.Snapshot(base, nil, player), true)
     return true
 end
 G.require("palcraft/archive_install")(env)

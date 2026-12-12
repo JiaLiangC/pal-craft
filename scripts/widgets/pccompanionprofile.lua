@@ -10,7 +10,7 @@ local roles = require("palcraft/career_data")
 local bond = require("palcraft/bond_data")
 local network = require("palcraft/network")
 local C = UI.colors
-local tabs = { "概况", "专精", "词条", "维护", "履历", "装备" }
+local tabs = { "概况", "工种", "词条", "维护", "履历", "装备", "成长" }
 local ranks = { "新手", "熟手", "老手", "老师傅" }
 
 local function button(parent, caption, x, y, width, callback)
@@ -115,7 +115,7 @@ local function specialty(parent, data)
             .. (pal.has_haul and ("     搬运上限 " .. pal.carry .. " 件") or ""))
         strength:SetString("长处   " .. pal.strength)
         weakness:SetString("短处   " .. pal.weakness)
-        adventure:SetString("随行   " .. pal.adventure)
+        adventure:SetString("本领   " .. pal.adventure)
     end
 end
 
@@ -227,7 +227,56 @@ local function equipment(parent)
     end
 end
 
-local pages = { overview, specialty, genetics, ledger, journal, equipment }
+local function growth(parent, def)
+    local xp = meter(parent, "star", "经验", -249, 110, 331, C.gold)
+    local marks, choices, current = {}, {}
+    local perks = {
+        { level = 3, text = "吃到最爱的食物时，额外恢复 3 点生命" },
+        { level = 5, text = "移动速度提高 " .. (def.id == "crow" and 15 or 5) .. "%" },
+        { level = 7, text = def.skills.haul and ("单趟载量 " .. def.ecology.carry .. " → " .. bond.Capacity(def, 7) .. " 件")
+            or "喜爱餐的额外治疗从 3 点提高到 8 点" },
+    }
+    for i, perk in ipairs(perks) do
+        marks[i] = line(parent, -258, 100 - i * 33, 524, 18)
+        marks[i]:SetString("Lv." .. perk.level .. "     " .. perk.text)
+    end
+    strip(parent, 0, -24, 512, 1, C.muted)
+    local prompt = line(parent, -258, -49, 520, 17, C.gold)
+    for i, option in ipairs(bond.Choices(def)) do
+        local id, x = option, (i - 2) * 179
+        local spec = bond.Specialties[id]
+        local action = button(parent, spec.name, x, -96, 165, function()
+            if network.Send and current and current.bond and ThePlayer and ThePlayer.userid == current.owner
+                and bond.Level(current.bond.xp) >= 10 then
+                network.Send(current.base_id, "specialize", current.id, id)
+            end
+        end)
+        local detail = id == "freight" and ("单趟载量 " .. bond.Capacity(def, 10, id) .. " 件") or spec.detail
+        UI.Label(parent, detail, 16, x, -144, 178, 36, C.muted)
+        choices[i] = { id = id, action = action }
+    end
+    return function(pal)
+        current = pal
+        local saved = pal.bond or bond.Clean()
+        local level = bond.Level(saved.xp)
+        local owner = pal.bond ~= nil and ThePlayer ~= nil and pal.owner == ThePlayer.userid
+        xp(saved.xp, bond.MAX_XP, math.floor(saved.xp) .. "/" .. bond.MAX_XP)
+        for i, perk in ipairs(perks) do
+            marks[i]:SetColour(unpack(level >= perk.level and C.teal or C.muted))
+        end
+        local sources = def.skills.guard and "值勤、战斗和随行" or "工作和随行"
+        prompt:SetString(level < 10 and (sources .. "可积累经验，距满级选专长还差 " .. math.ceil(bond.MAX_XP - saved.xp) .. " 点")
+            or not owner and "只有主人能更改专长" or "满级专长 · 三选一，可随时改选")
+        for _, row in ipairs(choices) do
+            local selected = saved.specialty == row.id
+            row.action:SetText((selected and "已选 · " or "") .. bond.Specialties[row.id].name)
+            row.action:SetTextColour(selected and C.teal or C.cream)
+            if owner and level >= 10 and not selected then row.action:Enable() else row.action:Disable() end
+        end
+    end
+end
+
+local pages = { overview, specialty, genetics, ledger, journal, equipment, growth }
 local Profile = Class(Widget, function(self, pal)
     Widget._ctor(self, "PalCompanionProfile")
     UI.Image(self, "leather", -298, 0, 288, 425)
@@ -251,7 +300,7 @@ local Profile = Class(Widget, function(self, pal)
     self.page:SetPosition(147, 0)
     self.tabs = {}
     for i, caption in ipairs(tabs) do
-        self.tabs[i] = button(self, caption, 147 + (i - 3.5) * 88, 161, 82, function() self:Select(i) end)
+        self.tabs[i] = button(self, caption, 147 + (i - 4) * 77, 161, 73, function() self:Select(i) end)
     end
     self:SetPal(pal)
 end)

@@ -38,6 +38,11 @@ function PalFurnace:Work(dt, worker)
         self.progress = 0
         if not container:GiveItem(output) then items.Drop(output, self.inst) end
         if worker ~= nil and worker.components.pal_career ~= nil then
+            local base = worker.components.pal_career:GetBase()
+            local logistics = require("palcraft/logistics")
+            logistics.Record(base, "used", recipe.input, recipe.count)
+            logistics.Record(base, "used", "charcoal", recipe.fuel)
+            logistics.Record(base, "produced", recipe.output, recipe.amount)
             worker.components.pal_career:AddMetric("production", recipe.amount)
             worker.components.pal_career:AddMetric("jobs", 1)
         end
