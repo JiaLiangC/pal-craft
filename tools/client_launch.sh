@@ -10,6 +10,7 @@ if ! pw-cli list-objects Node | rg --fixed-strings --quiet "node.name = \"$PALCR
     exit 1
 fi
 qa_display=${PALCRAFT_QA_DISPLAY:-:93}
+qa_tools_directory=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 qa_pids=""
 cleanup() {
     trap - EXIT INT TERM
@@ -34,7 +35,8 @@ for shard in Master Caves; do
     ) >"$PALCRAFT_QA_DIRECTORY/$shard-output.log" 2>&1 &
     qa_pids="$qa_pids $!"
 done
-DISPLAY="$qa_display" PULSE_SINK="$PALCRAFT_QA_SINK" SteamAppId=322330 SteamGameId=322330 \
+DISPLAY="$qa_display" PULSE_SINK="$PALCRAFT_QA_SINK" ALSA_CONFIG_PATH="$qa_tools_directory/client_audio_null.conf" \
+    SteamAppId=322330 SteamGameId=322330 \
     ./dontstarve_steam_x64 -persistent_storage_root "$PALCRAFT_QA_DIRECTORY" \
     -conf_dir client -offline -console -skip_update_server_mods -w -width 1280 -height 800 \
     >"$PALCRAFT_QA_DIRECTORY/client-output.log" 2>&1 &
