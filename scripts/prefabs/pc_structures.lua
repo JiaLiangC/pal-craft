@@ -68,6 +68,11 @@ local function make(name, definition)
         if definition.component ~= nil then
             inst:AddComponent(definition.component)
             if definition.spa then inst.components.pal_rest.spa = true end
+            if definition.component == "pal_nursery" then
+                -- Container:OnLoad restores saved items through the same slot checks.
+                inst.OnPreLoad = function(item) item._pal_insertoutput = true end
+                inst.OnLoad = function(item) item._pal_insertoutput = nil end
+            end
         end
         if definition.workplace ~= nil then
             inst:AddComponent("pal_workplace")
@@ -86,10 +91,14 @@ local function make(name, definition)
             item:Remove()
         end)
         MakeSmallBurnable(inst)
+        inst.components.burnable:SetOnBurntFn(function(item)
+            if item.components.container ~= nil then item.components.container:DropEverything() end
+            DefaultBurntFn(item)
+        end)
         MakeSmallPropagator(inst)
         return inst
     end
-    return Prefab(name, fn, assets, { "boards", "pc_pal_sphere", "pc_ancient_sphere" })
+    return Prefab(name, fn, assets, { "ash", "boards", "pc_pal_sphere", "pc_ancient_sphere" })
 end
 
 local prefabs = {}

@@ -24,7 +24,7 @@ function M.Make(data)
             inst:AddTag("HASHEATER")
         end
         inst.DynamicShadow:SetSize(2, 0.75)
-        inst.Transform:SetFourFaced()
+        if data.facings == 6 then inst.Transform:SetSixFaced() else inst.Transform:SetFourFaced() end
         if data.scale ~= nil then inst.Transform:SetScale(data.scale, data.scale, data.scale) end
         MakeCharacterPhysics(inst, 1, 0.5)
         inst.AnimState:SetBank(data.bank)

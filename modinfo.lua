@@ -1,5 +1,5 @@
 name = "Pal-Craft: Eternal Realms"
-description = "23 种伙伴、14 类工种和 56 项词条，涵盖打工、摸鱼、干饭、社交等网梗。各有专精、短板和食性，按游戏天经营后勤。未测试开发版。"
+description = "23 种伙伴、14 类工种和 56 项词条，涵盖打工、摸鱼、干饭、社交等网梗。各有专精、短板和食性，按游戏天经营后勤。开发预览版；本地检查及专服冒烟已通过，联机与长期平衡待验收。"
 author = "Pal-Craft Project"
 version = "0.3.3"
 api_version = 10

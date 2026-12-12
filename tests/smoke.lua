@@ -4,7 +4,7 @@ local S = require("support")
 local function installPrefabEnvironment(master)
     S.reset()
     TheWorld.ismastersim = master
-    TUNING = { GRASSGEKKO_LIFE = 150, GRASSGEKKO_WALK_SPEED = 2,
+    TUNING = { TOTAL_DAY_TIME = 480, GRASSGEKKO_LIFE = 150, GRASSGEKKO_WALK_SPEED = 2,
         GRASSGEKKO_RUN_SPEED = 6 }
     STRINGS = { NAMES = {}, RECIPE_DESC = {}, ACTIONS = {},
         CHARACTERS = { GENERIC = { DESCRIBE = {} } } }
@@ -15,29 +15,46 @@ local function installPrefabEnvironment(master)
     Prefab = function(name, fn, assets, prefabs)
         return { name = name, fn = fn, assets = assets, prefabs = prefabs }
     end
-    net_bool = function()
-        return { set = function(self, value) self.current = value end,
-            value = function(self) return self.current == true end }
+    local function net(default)
+        return { current = default, set = function(self, value) self.current = value end,
+            value = function(self) return self.current end }
     end
-    net_string, net_byte, net_tinybyte = net_bool, net_bool, net_bool
+    net_bool = function() return net(false) end
+    net_string = function() return net("") end
+    net_byte = function() return net(0) end
+    net_tinybyte = net_byte
     MakeInventoryPhysics = function() end
     MakeCharacterPhysics = function() end
+    MakeObstaclePhysics = function() end
     MakeInventoryFloatable = function() end
     MakeSmallBurnableCharacter = function() end
     MakeSmallFreezableCharacter = function() end
+    MakeSmallBurnable = function(inst) inst:AddComponent("burnable") end
+    MakeSmallPropagator = function() end
+    MakePlacer = function(name) return { name = name } end
+    DefaultBurntFn = function(inst) inst:Remove() end
+    FOODTYPE = { GOODIES = "GOODIES" }
+    ACTIONS = { HAMMER = { id = "HAMMER" }, MINE = { id = "MINE" } }
     package.loaded["brains/pc_grassgekkobrain"] = {}
     local methods = { "SetDefaultDamage", "SetAttackPeriod", "SetRange", "SetRetargetFunction", "SetBaseDamage",
         "SetKeepTargetFunction", "SetHurtSound", "KeepLeaderOnAttacked",
         "SetHorizontalSpeed", "SetGravity", "SetLaunchOffset", "SetOnHit",
-        "ChangeImageName", "SetLeader" }
+        "ChangeImageName", "SetLeader", "SetThermics", "WidgetSetup", "SetWorkAction",
+        "SetWorkLeft", "SetOnFinishCallback", "SetPerishTime", "StartPerishing" }
     CreateEntity = function()
         local inst = S.entity("smoke")
         inst.entity = setmetatable({ SetPristine = function() inst.pristine = true end },
             { __index = function() return function() end end })
+        inst.entity.AddLight = function()
+            inst.Light = setmetatable({}, { __index = function() return function() end end })
+        end
         inst.DynamicShadow = { SetSize = function() end }
         inst.Transform.SetFourFaced = function() end
+        inst.Transform.SetSixFaced = function() end
+        inst.Transform.SetScale = function() end
         inst.AnimState.SetBank = function() end
         inst.AnimState.SetBuild = function() end
+        inst.AnimState.SetMultColour = function() end
         inst.AnimState.PlayAnimation = function(_, name)
             inst.animation = name
         end
@@ -51,6 +68,7 @@ local function installPrefabEnvironment(master)
                 local component = self.components[name] or {}
                 self.components[name] = component
                 for _, method in ipairs(methods) do component[method] = function() end end
+                component.SetOnBurntFn = function(self, fn) self.onburnt = fn end
                 component.SetMaxHealth = function(_, value)
                     self.components.health.maxhealth = value
                     self.components.health.currenthealth = value
@@ -65,12 +83,15 @@ end
 
 H.test("client prefab constructors stop before server-only components", function()
     installPrefabEnvironment(false)
-    for _, path in ipairs({ "pc_pal_sphere", "pc_grassgekko" }) do
-        local prefab = dofile("scripts/prefabs/" .. path .. ".lua")
-        local inst = prefab.fn()
-        H.equal(inst.pristine, true)
-        H.equal(inst.components.pal_capture, nil)
-        H.equal(inst.components.pal_companion, nil)
+    for _, path in ipairs({ "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies" }) do
+        for _, prefab in ipairs({ dofile("scripts/prefabs/" .. path .. ".lua") }) do
+            if prefab.fn ~= nil then
+                local inst = prefab.fn()
+                H.equal(inst.pristine, true)
+                H.equal(inst.components.pal_capture, nil)
+                H.equal(inst.components.pal_companion, nil)
+            end
+        end
     end
 end)
 
@@ -98,8 +119,19 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     GetModConfigData = function() return nil end
     modname = "pal-craft-test"
     AddPrefabPostInit = function() end
-    AddClientModRPCHandler = function() end
-    AddModRPCHandler = function() end
+    local clientrpcs, serverrpcs = {}, {}
+    AddClientModRPCHandler = function(namespace, name, fn)
+        H.equal(namespace, modname)
+        H.equal(type(name), "string")
+        H.equal(type(fn), "function")
+        clientrpcs[name] = fn
+    end
+    AddModRPCHandler = function(namespace, name, fn)
+        H.equal(namespace, modname)
+        H.equal(type(name), "string")
+        H.equal(type(fn), "function")
+        serverrpcs[name] = fn
+    end
     Ingredient = function(prefab, amount) return { prefab = prefab, amount = amount } end
     local recipes, actions, collectors, handlers = {}, {}, {}, {}
     AddRecipe2 = function(name, ingredients, tech, config)
@@ -119,6 +151,8 @@ H.test("mod entry point exposes client actions and both player stategraph handle
         handlers[#handlers + 1] = { graph = graph, handler = handler }
     end
     dofile("modmain.lua")
+    H.equal(type(clientrpcs.PAL_PANEL), "function")
+    H.equal(type(serverrpcs.PAL_MANAGE), "function")
     H.equal(#handlers, 12)
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
@@ -141,19 +175,172 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     H.equal(#available, 0)
 end)
 
+H.test("burning a nursery or storage drops its contents before removing the building", function()
+    installPrefabEnvironment(true)
+    local count = 0
+    for _, prefab in ipairs({ dofile("scripts/prefabs/pc_structures.lua") }) do
+        if prefab.fn ~= nil then
+            local inst = prefab.fn()
+            if inst.components.container ~= nil then
+                local dropped = false
+                inst.components.container.DropEverything = function()
+                    H.equal(inst:IsValid(), true)
+                    dropped = true
+                end
+                inst.components.burnable.onburnt(inst)
+                H.equal(dropped, true)
+                H.equal(inst:IsValid(), false)
+                count = count + 1
+            end
+        end
+    end
+    H.equal(count, 5)
+end)
+
+H.test("nursery transfers select matching empty input slots and keep the output slot reserved", function()
+    installPrefabEnvironment(true)
+    require("palcraft/containers").Install()
+    local params = require("containers").params.pc_flesh_nursery
+    local container = { inst = {}, slots = {} }
+    function container:GetItemInSlot(slot) return self.slots[slot] end
+    local parent = S.entity("pc_pal_sphere")
+    parent.tags.pal_sphere = true
+    parent._pal_filled = net_bool()
+    parent._pal_filled:set(true)
+    local function autoslot(item)
+        if not params.itemtestfn(container, item) then return nil end
+        for slot = 1, 9 do
+            if params.itemtestfn(container, item, slot) then return slot end
+        end
+    end
+    H.equal(params.usespecificslotsforitems, true)
+    H.equal(autoslot(parent), 1)
+    container.slots[1] = S.entity("pc_pal_sphere")
+    H.equal(autoslot(parent), 2)
+    H.equal(autoslot(S.entity("royal_jelly")), 3)
+    H.equal(autoslot(S.entity("lavae_egg")), 4)
+    H.equal(autoslot(S.entity("rocks")), nil)
+    parent._pal_filled:set(false)
+    H.equal(autoslot(parent), nil)
+    H.equal(params.itemtestfn(container, parent, 5), false)
+    container.inst._pal_insertoutput = true
+    H.equal(params.itemtestfn(container, parent, 5), true)
+end)
+
+H.test("loading a saved nursery restores its output sphere without allowing later player inserts", function()
+    installPrefabEnvironment(true)
+    require("palcraft/containers").Install()
+    local itemtest = require("containers").params.pc_flesh_nursery.itemtestfn
+    for _, prefab in ipairs({ dofile("scripts/prefabs/pc_structures.lua") }) do
+        if prefab.name == "pc_flesh_nursery" then
+            local inst = prefab.fn()
+            local container = { inst = inst }
+            local sphere = S.entity("pc_pal_sphere")
+            sphere.tags.pal_sphere = true
+            H.equal(itemtest(container, sphere, 5), false)
+            inst:OnPreLoad({})
+            H.equal(itemtest(container, sphere, 5), true)
+            inst:OnLoad({})
+            H.equal(itemtest(container, sphere, 5), false)
+        end
+    end
+end)
+
+local data_directory = os.getenv("DST_DATA_DIRECTORY")
+if data_directory ~= nil then
+    H.test("species assets and animations cover their configured DST banks and directions", function()
+        local function quote(value) return "'" .. value:gsub("'", "'\\''") .. "'" end
+        local function readbundle(path, entry)
+            local pipe = assert(io.popen("unzip -p " .. quote(path) .. " " .. entry .. " 2>/dev/null"))
+            local data = pipe:read("*a")
+            pipe:close()
+            return data
+        end
+        local function contains(data, name)
+            return data:find(string.char(#name, 0, 0, 0) .. name, 1, true) ~= nil
+        end
+        local function u32(data, offset)
+            local a, b, c, d = data:byte(offset, offset + 3)
+            assert(d ~= nil, "truncated DST animation data")
+            return a + b * 256 + c * 65536 + d * 16777216
+        end
+        local function hash(value)
+            local result = 0
+            for i = 1, #value do result = (result * 65599 + value:lower():byte(i)) % 4294967296 end
+            return result
+        end
+        local function addanimations(data, result)
+            if data == "" then return end
+            assert(data:sub(1, 4) == "ANIM" and u32(data, 5) == 4, "unsupported DST animation format")
+            local offset = 25
+            for _ = 1, u32(data, 21) do
+                local length = u32(data, offset)
+                local name = data:sub(offset + 4, offset + 3 + length)
+                offset = offset + 4 + length
+                local facing, bank = data:byte(offset), u32(data, offset + 1)
+                local frames = u32(data, offset + 9)
+                offset = offset + 13
+                result[bank] = result[bank] or {}
+                result[bank][name] = result[bank][name] or {}
+                table.insert(result[bank][name], facing)
+                for _ = 1, frames do
+                    local events = u32(data, offset + 16)
+                    offset = offset + 20 + events * 4
+                    local elements = u32(data, offset)
+                    offset = offset + 4 + elements * 40
+                    assert(offset <= #data + 1, "truncated DST animation frames")
+                end
+            end
+        end
+        for _, id in ipairs(require("palcraft/species").Ordered) do
+            local definition = require("palcraft/species").Get(id)
+            local animations, builds = {}, ""
+            for _, asset in ipairs(definition.assets) do
+                local path = data_directory .. "/anim/" .. asset .. ".zip"
+                local file = assert(io.open(path, "rb"), id .. ": missing " .. path)
+                file:close()
+                addanimations(readbundle(path, "anim.bin"), animations)
+                builds = builds .. readbundle(path, "build.bin")
+            end
+            assert(contains(builds:lower(), definition.build:lower()), id .. ": missing build " .. definition.build)
+            local names = { definition.idle, definition.walk, definition.run, definition.attack,
+                definition.hit or "hit", "death", "frozen", "frozen_loop_pst" }
+            if definition.sleep ~= false then
+                for _, name in ipairs({ "sleep_pre", "sleep_loop", "sleep_pst" }) do
+                    names[#names + 1] = name
+                end
+            end
+            local bank = assert(animations[hash(definition.bank)], id .. ": missing bank " .. definition.bank)
+            local directions = definition.facings == 6 and { 1, 4, 16, 32, 64, 128 } or { 1, 2, 4, 8 }
+            for _, name in ipairs(names) do
+                local facings = assert(bank[name], id .. ": missing animation " .. name)
+                for _, direction in ipairs(directions) do
+                    local covered = false
+                    for _, facing in ipairs(facings) do
+                        if facing % (direction * 2) >= direction then covered = true break end
+                    end
+                    assert(covered, id .. ": animation " .. name .. " missing direction " .. direction)
+                    H.equal(covered, true)
+                end
+            end
+        end
+    end)
+end
+
 H.test("companion movement and attack callbacks only enter defined states", function()
     S.reset()
     State = function(data) return data end
     EventHandler = function(name, fn) return { name = name, fn = fn } end
     TimeEvent = function(time, fn) return { time = time, fn = fn } end
     FRAMES = 1 / 30
+    FrameEvent = function(frame, fn) return TimeEvent(frame * FRAMES, fn) end
     StateGraph = function(name, states, events, initial)
         return { name = name, states = states, events = events, initial = initial }
     end
     local reference = os.getenv("DST_REFERENCE_SCRIPTS")
     if reference ~= nil then
         dofile(reference .. "/stategraphs/commonstates.lua")
-        print("  Common states API: public DST source reference (not the game runtime)")
+        print("  Common states API: provided DST scripts (not the game runtime)")
     else
         CommonStates = {}
         for method, name in pairs({ AddHitState = "hit", AddDeathState = "death",

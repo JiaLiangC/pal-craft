@@ -289,7 +289,7 @@ function PalBaseTerminal:OnRemoveFromEntity()
     registry.RemoveBase(self.inst)
     if self.task ~= nil then self.task:Cancel() self.task = nil end
     for pet in pairs(self.workers) do
-        if pet:IsValid() then
+        if pet:IsValid() and pet.components.pal_worker.base == self.inst then
             pet.components.pal_worker:CancelJob()
             pet.components.pal_worker.base = nil
         end

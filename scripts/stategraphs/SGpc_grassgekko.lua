@@ -84,10 +84,25 @@ local states = {
     },
 }
 
-CommonStates.AddHitState(states)
+CommonStates.AddHitState(states, nil, function(inst) return inst.pal_species.hit or "hit" end)
 CommonStates.AddDeathState(states)
 CommonStates.AddSleepStates(states)
 CommonStates.AddFrozenStates(states)
+
+-- Keep the common sleep events for species without dedicated sleep animations.
+for _, state in ipairs(states) do
+    if state.name == "sleep" or state.name == "sleeping" or state.name == "wake" then
+        local onenter, waking = state.onenter, state.name == "wake"
+        state.onenter = function(inst)
+            if inst.pal_species.sleep ~= false then return onenter(inst) end
+            inst.components.locomotor:StopMoving()
+            inst.AnimState:PlayAnimation(inst.pal_species.idle)
+            if waking and inst.components.sleeper ~= nil and inst.components.sleeper:IsAsleep() then
+                inst.components.sleeper:WakeUp()
+            end
+        end
+    end
+end
 
 return StateGraph("pc_grassgekko", states, {
     EventHandler("locomote", function(inst)

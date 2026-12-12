@@ -348,6 +348,10 @@ function PalWorker:Step(dt)
     if not self:CanWork() or not target:IsValid()
         or self.base == nil or not self.base:IsValid()
         or self.inst.components.combat.target ~= nil then self:CancelJob() return false end
+    if career ~= nil and job.kind ~= "deliver" then
+        local allowed, reason = career:JobAllowed(job.kind, target)
+        if not allowed then self:CancelJob(reason) return false end
+    end
     if self.inst.sg ~= nil and self.inst.sg:HasStateTag("busy") and not self.inst.sg:HasStateTag("palworking") then
         self.working = false
         return true

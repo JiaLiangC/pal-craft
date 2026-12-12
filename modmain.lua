@@ -177,7 +177,7 @@ local namespace = modname
 local function sendPanel(player, snapshot, open)
     G.SendModRPCToClient(G.CLIENT_MOD_RPC[namespace].PAL_PANEL, player.userid, json.encode(snapshot), open == true)
 end
-AddClientModRPCHandler("PAL_PANEL", function(payload, open)
+AddClientModRPCHandler(namespace, "PAL_PANEL", function(payload, open)
     if type(payload) ~= "string" or #payload > 60000 then return end
     local ok, snapshot = pcall(json.decode, payload)
     if not ok or type(snapshot) ~= "table" or G.TheFrontEnd == nil then return end
@@ -193,7 +193,7 @@ AddClientModRPCHandler("PAL_PANEL", function(payload, open)
         G.TheFrontEnd:PushScreen(G.require("screens/palmanagementscreen")(snapshot))
     end
 end)
-AddModRPCHandler("PAL_MANAGE", function(player, baseid, operation, palid, stationid)
+AddModRPCHandler(namespace, "PAL_MANAGE", function(player, baseid, operation, palid, stationid)
     if player == nil or not player:IsValid() then return end
     local now = G.GetTime()
     if player._pal_manage_next ~= nil and now < player._pal_manage_next then return end
