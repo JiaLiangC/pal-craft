@@ -18,11 +18,10 @@ local function run(mode)
     elseif mode == "facilities" then
         screen:Navigate("jobs")
         screen.facility_jobs = true
-        for _, station in ipairs(screen.snapshot.stations) do
-            if station.configurable then screen.selected_station = station.id end
-        end
         screen:Render()
-        if screen.controls.breturnToDuty == nil or screen.controls.bradius1 == nil then print("[Pal-Craft UI QA] FAIL region controls") return end
+        assert(screen.controls.breturnToDuty and not screen.controls.bjobRole)
+        screen:Navigate("areas")
+        assert(screen.controls.bareaSelect1 and not screen.controls.bareaRole)
     elseif mode == "locator" then
         screen:Navigate("locator")
         if screen.controls.bfindTrack1 == nil then print("[Pal-Craft UI QA] FAIL owned locator") return end
@@ -30,7 +29,7 @@ local function run(mode)
         local locator = require("palcraft/locator")
         local entry = screen.snapshot.companions[1]
         locator.Track(entry)
-        for _, station in ipairs(screen.snapshot.stations) do if station.configurable then locator.Preview(station) end end
+        for _, area in ipairs(screen.snapshot.routes) do locator.Preview(area) end
         TheFrontEnd:PopScreen(screen)
     end
     print("[Pal-Craft UI QA] PASS", mode)

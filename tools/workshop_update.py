@@ -44,8 +44,8 @@ try:
         description = (Path(__file__).resolve().parents[1] / "workshop/description.txt").read_bytes().strip()
         assert 1000 < len(description) < 8000 and description.decode().startswith("暗影工坊")
         assert fn("ISteamUGC_SetItemDescription", boolean, ptr, ul, chars)(ugc, update, description)
-    note = (f"{version} 空手右键岗位牌或箱子，走近就能改名。左键照常开箱。\n"
-            "Right-click a work sign or chest with an empty cursor to rename it. Left-click still opens chests.")
+    note = (f"{version} 木牌只划范围，多种工种可共用。伙伴睡满一夜至少回 50 点理智和一半生命。\n"
+            "Work signs now set the range for any job. A full night's sleep restores at least 50 sanity and half of maximum health.")
     call = fn("ISteamUGC_SubmitItemUpdate", ul, ptr, ul, chars)(ugc, update, note.encode())
     assert call
     failed, result = boolean(), Submitted()

@@ -10,12 +10,14 @@ local PalRest = Class(function(self, inst)
 end)
 
 function PalRest:Tick()
+    -- Night recovery is settled by the sleeping pet, including its station bonus.
+    if TheWorld.state.isnight then return end
     for pet in registry.Members() do
         if pet:IsValid() and pet.components.pal_sanity ~= nil
             and not pet.components.health:IsDead() and pet:GetDistanceSqToInst(self.inst) <= 5 ^ 2 then
             local sanity = pet.components.pal_sanity
             local worker = pet.components.pal_worker
-            if access.CanShare(self.inst, pet)
+            if not pet.components.combat.target and not sanity:IsShadow() and access.CanShare(self.inst, pet)
                 and (worker.rest_target == self.inst or (worker.rest_target == nil and self.spa and sanity.stage == "broken"))
                 and (pet._pal_rest_tick == nil or GetTime() - pet._pal_rest_tick >= 1.9) then
                 pet._pal_rest_tick = GetTime()

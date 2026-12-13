@@ -60,7 +60,7 @@ player:DoTaskInTime(2, function()
     local forestry = require("palcraft/forestry")
     assert(not forestry.Allowed(base, pig, young))
     local post = build("pc_pal_workpost", 9, 0).components.pal_workplace
-    post.role, post.base, post.forest_mode = "chop", base.id, "protect"
+    post.base, post.forest_mode = base.id, "protect"
     post:SetRadius(5)
     assert(not forestry.Allowed(base, pig, tree))
     print("[Pal-Craft 0.5.1 QA] PASS native sapling and no-chop protection")
@@ -99,10 +99,10 @@ player:DoTaskInTime(2, function()
         return management.Handle(player, base.id, op, value or "", zone.id)
     end
     request("route_bind")
-    request("role_set", "chop")
+    management.Handle(player, base.id, "duty_only", pig.components.pal_career.profile.id, "chop")
     request("route_dest", id)
     request("assign", pig.components.pal_career.profile.id)
-    assert(zone.base == base.id and zone.role == "chop" and zone.destination == id)
+    assert(zone.base == base.id and zone.role == "area" and zone.destination == id)
     assert(pig.components.pal_career:GetStation() == zone.inst, "remote station not assigned")
     local cargo = spawn("log", 58, 1)
     cargo.components.stackable:SetStackSize(4)

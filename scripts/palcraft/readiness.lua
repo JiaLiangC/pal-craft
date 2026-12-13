@@ -27,7 +27,7 @@ local function assigned(pet)
     if worker == nil or worker:Level("guard") <= 0 or worker.standby or worker.returning then return false end
     if worker.followonly then return true end
     local post = station(pet)
-    if post ~= nil then return post.components.pal_workplace.role == "guard" end
+    if post and not post.components.pal_workplace.configurable then return post.components.pal_workplace.role == "guard" end
     local career = pet.components.pal_career
     local role = career ~= nil and career.profile.duty_role or nil
     return role == "guard" or (role == nil and pet.pal_species.primary == "guard")
@@ -52,8 +52,8 @@ function M.CanPatrol(pet)
     if worker.followonly then return true end
     local career = pet.components.pal_career
     local post = station(pet)
-    if (post and post.components.pal_workplace.role ~= "guard")
-        or (not post and career and career.profile.duty_mode == "only" and career.profile.duty_role ~= "guard") then
+    if (post and not post.components.pal_workplace.configurable and post.components.pal_workplace.role ~= "guard")
+        or (career and career.profile.duty_mode == "only" and career.profile.duty_role ~= "guard") then
         return false, "已指定其他专职，只在遇袭时自卫"
     end
     if policyFor(pet).rate == 0 then return false, "守卫休整中，可在监工台切换战备" end
@@ -83,7 +83,7 @@ end
 -- A target outside the camp must still be near a bound workpost or convoy.
 function M.Anchor(pet)
     local post = station(pet)
-    if post and post.components.pal_workplace.role == "guard" then
+    if post and (post.components.pal_workplace.configurable or post.components.pal_workplace.role == "guard") then
         return post, (post.components.pal_workplace.radius_tiles or 8) * 4
     end
     local escort = M.Escort(pet)

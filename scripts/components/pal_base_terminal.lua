@@ -128,7 +128,7 @@ end
 
 function PalBaseTerminal:StorageFor(item, pet)
     local zone = pet and routes.Zone(self, pet) or nil
-    if zone and zone.source and zone:RoleFor(pet) ~= "haul" then
+    if zone and zone.source and not zone:Contains(zone.haulers, pet.components.pal_career.profile.id) then
         return require("palcraft/outpost").DropTarget(self, zone, item)
     end
     if zone and zone.destination then
@@ -253,19 +253,6 @@ function PalBaseTerminal:Emergency(pet)
     if closest ~= nil then return { kind = "extinguish", target = closest } end
 end
 
-local function fieldProduct(zone, item)
-    if zone == nil or zone.role == "haul" then return true end
-    if zone.role == "chop" then return forestry.IsWood(item) end
-    if zone.role == "mine" then
-        return item.prefab == "rocks" or item.prefab == "flint" or item.prefab == "goldnugget"
-            or item.prefab == "nitre" or item.prefab == "ice" or item.prefab == "moonrocknugget"
-            or item.prefab == "moonglass" or item.prefab == "rock_avocado_fruit"
-    end
-    if zone.role == "gather" then return item.prefab == "berries" or item.prefab == "berries_juicy" end
-    if zone.role == "apiary" then return item.prefab == "honey" end
-    return item.components.farmplantable ~= nil or item.components.edible ~= nil
-end
-
 function PalBaseTerminal:JobFor(pet)
     local worker = pet.components.pal_worker
     local career = pet.components.pal_career
@@ -318,7 +305,6 @@ function PalBaseTerminal:JobFor(pet)
                 and c.container == nil
                 and not target:HasTag("pal_sphere") and not target:HasTag("irreplaceable")
                 and (worker:Level("haul") > 0 or (target.prefab == "log" and worker:Level("chop") > 0))
-                and fieldProduct(zone, target)
                 and (not batch or (target.prefab == cargo.prefab and pet:GetDistanceSqToInst(target) <= 16 ^ 2)) then
                 if destinations[target.prefab] == nil then
                     local dest, why = self:StorageFor(target, pet)
@@ -341,7 +327,7 @@ function PalBaseTerminal:JobFor(pet)
                     local allowed, reason = forestry.Allowed(self, pet, target, wood_stock)
                     if allowed then kind = "chop" elseif reason ~= "other_role" then rejected = reason end
                 elseif action == ACTIONS.MINE and worker:Level("mine") > 0 then
-                    local marked = FINITE_ORES[target.prefab] and zone ~= nil and zone.role == "mine"
+                    local marked = FINITE_ORES[target.prefab] and zone ~= nil
                     if marked or target.prefab == "rock_avocado_fruit" or target.prefab == "moonglass_rock"
                         or target.prefab == "moonglass_rock_fused" or target.prefab == "pc_pal_vein" then kind = "mine" end
                 end
@@ -357,8 +343,8 @@ function PalBaseTerminal:JobFor(pet)
                     if career.profile.personality == "homebody" then value = value - math.sqrt(pet:GetDistanceSqToInst(target)) * 0.15 end
                 end
                 if target.components.pal_workplace ~= nil then value = value + target.components.pal_workplace.priority * 10 end
-                if kind == "haul" and zone ~= nil and not zone.source and zone.role == "chop" and #zone.haulers > 0
-                    and zone:RoleFor(pet) ~= "haul" then value = value - 80 end
+                if kind == "haul" and zone ~= nil and not zone.source and #zone.haulers > 0
+                    and zone:RoleFor(pet) == "chop" then value = value - 80 end
                 if not allowed and reason ~= "other_role" then rejected = reason end
                 if allowed and cooldown <= GetTime() and (score == nil or value > score) then
                     selected, score = { kind = kind, target = target, source = kind == "plant" and seed_source or nil }, value

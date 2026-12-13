@@ -2,7 +2,8 @@ local data = require("palcraft/career_data")
 local registry = require("palcraft/registry")
 local PalWorkplace = Class(function(self, inst)
     self.inst, self.id = inst, data.ID("station")
-    self.role, self.capacity, self.priority, self.quality = "plant", 1, 2, 1
+    self.configurable = inst.prefab == "pc_pal_workpost"
+    self.role, self.capacity, self.priority, self.quality = "area", 1, 2, 1
     self.primary, self.reserve, self.residents, self.haulers = {}, {}, {}, {}
     self.radius_tiles, self.forest_mode = 8, "work"
     registry.AddStation(inst)
@@ -30,9 +31,18 @@ function PalWorkplace:Unassign(id)
     end
 end
 function PalWorkplace:RoleFor(pet)
-    return self:Contains(self.haulers, pet.components.pal_career.profile.id) and "haul" or self.role
+    if not self.configurable then return self.role end
+    return pet.components.pal_career.profile.duty_role or pet.pal_species.primary
 end
-function PalWorkplace:Assign(pet, reserve, haul)
+function PalWorkplace:SyncHauler(profile)
+    for i, id in ipairs(self.haulers) do
+        if id == profile.id then table.remove(self.haulers, i) break end
+    end
+    if profile.duty_role == "haul" and profile.duty_mode == "only" then
+        self.haulers[#self.haulers + 1] = profile.id
+    end
+end
+function PalWorkplace:Assign(pet, reserve)
     local career = pet.components.pal_career
     if self.role == "home" then
         if not self:Contains(self.residents, career.profile.id) and #self.residents >= self.capacity then return false, "住所已满" end
@@ -43,22 +53,28 @@ function PalWorkplace:Assign(pet, reserve, haul)
         career.profile.home = self.id
         career:Log("home")
     else
-        local role = haul and "haul" or self.role
-        if pet.components.pal_worker:Level(role) <= 0 then return false, "伙伴不具备该岗位适应性" end
-        local list = haul and self.haulers or reserve and self.reserve or self.primary
-        if not self:Contains(list, career.profile.id) and #list >= (haul and 2 or self.capacity) then return false, "岗位编制已满" end
+        local list = not self.configurable and reserve and self.reserve or self.primary
+        if not self.configurable then
+            if pet.components.pal_worker:Level(self.role) <= 0 then return false, "伙伴不具备该岗位适应性" end
+            if not self:Contains(list, career.profile.id) and #list >= self.capacity then return false, "岗位编制已满" end
+        end
         local old = registry.Station(career.profile.station)
         if old ~= nil then old.components.pal_workplace:Unassign(career.profile.id) end
         self:Unassign(career.profile.id)
         list[#list + 1] = career.profile.id
         career.profile.station = self.id
-        career.profile.duty_role, career.profile.duty_mode = nil, "auto"
+        if self.configurable then
+            self:SyncHauler(career.profile)
+        else
+            career.profile.duty_role, career.profile.duty_mode = nil, "auto"
+            career:Log("assigned", data.RoleNames[self.role])
+        end
         pet.components.pal_worker:CancelJob()
-        career:Log("assigned", data.RoleNames[role])
     end
     return true
 end
 function PalWorkplace:Allows(pet)
+    if self.configurable then return true end
     if self.role == "home" then return false end
     local id = pet.components.pal_career.profile.id
     if self:Contains(self.primary, id) or self:Contains(self.haulers, id) then return true end
@@ -105,11 +121,11 @@ function PalWorkplace:OnLoad(saved)
     if type(saved) ~= "table" or saved.version ~= 1 or not data.ValidID(saved.id) then return end
     self.id = saved.id
     self.base = data.ValidID(saved.base) and saved.base or nil
-    self.role = data.RoleNames[saved.role] ~= nil and saved.role or self.role
+    self.configurable = self.configurable or saved.configurable == true
+    self.role = self.configurable and "area" or data.RoleNames[saved.role] ~= nil and saved.role or self.role
     self.capacity = saved.capacity == 2 and self.role ~= "cool" and self.role ~= "kindle" and 2 or 1
     self.priority = saved.priority == 1 and 1 or (saved.priority == 3 and 3 or 2)
     self.quality = saved.quality == 2 and 2 or 1
-    self.configurable = saved.configurable == true
     self.radius_tiles = saved.radius_tiles == 5 and 5 or saved.radius_tiles == 12 and 12 or saved.radius_tiles == 18 and 18 or 8
     self.forest_mode = saved.forest_mode == "protect" and "protect" or "work"
     if self.configurable then
@@ -124,9 +140,20 @@ function PalWorkplace:OnLoad(saved)
         self[name] = {}
         if type(saved[name]) == "table" then
             for _, id in ipairs(saved[name]) do
-                if data.ValidID(id) and #self[name] < 2 and not self:Contains(self[name], id) then self[name][#self[name] + 1] = id end
+                if data.ValidID(id) and (self.configurable or #self[name] < 2) and not self:Contains(self[name], id) then
+                    self[name][#self[name] + 1] = id
+                end
             end
         end
+    end
+    if self.configurable then
+        -- Legacy signs kept separate staff lists. Everyone now shares one area.
+        for _, list in ipairs({ self.reserve, self.haulers }) do
+            for _, id in ipairs(list) do
+                if not self:Contains(self.primary, id) then self.primary[#self.primary + 1] = id end
+            end
+        end
+        self.reserve = {}
     end
 end
 function PalWorkplace:OnRemoveFromEntity()

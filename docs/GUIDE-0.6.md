@@ -1,4 +1,4 @@
-# 暗影工坊 0.6.3：从第一只猪人到远程林场
+# 暗影工坊 0.6.4：从第一只猪人到远程林场
 
 在科学机器旁做草绳暗影球。把空球拿到鼠标上，右键野生猪人。捕捉花 5 点理智，目标越虚弱越容易成功。右键背包里装了伙伴的球就能放出来，猪人不用先交维护包。
 
@@ -18,15 +18,17 @@
 
 鼠标上没有拿东西时，右键自己建的岗位牌、分类箱、补给箱、木箱或龙鳞箱。角色走近后输入名字，按回车或点「保存」。左键照常开箱。
 
-在监工台的「工作 → 工作区域」选中岗位牌，点「改名」。家里的箱子可以在「物资 → 仓储」改名，选收货箱、暂存箱时也能直接改。改名会保留派工和送货绑定。到「工作 → 工作分配」选中伙伴，点「选择岗位牌」，按名字派工。没有改名的牌和箱子也有编号，可用「显示位置」核实。
+在监工台的「工作 → 工作区域」选中岗位牌，点「改名」。家里的箱子可以在「物资 → 仓储」改名，选收货箱、暂存箱时也能直接改。改名会保留派工和送货绑定。到「工作 → 工作分配」选中伙伴，点「工作范围」，按名字选牌。没有改名的牌和箱子也有编号，可用「显示位置」核实。
 
 1. 家里放暗影监工台、食槽和分类箱。放出猪人；如果它跟着你，右键它，点「加入基地」。
 2. 只砍家附近的树：监工台 → 工作分配 → 猪人 → 伐木 → 专职。选「优先」则有空时也会兼做别的活。
 3. 去远处砍：由基地主人在林中建伙伴岗位牌，再回监工台 → 工作区域，绑定这块牌。改名后更容易分清林场和矿场。
-4. 工种改为伐木，选范围、作业伙伴和家里的收货箱。没有专职搬运也能让猪人自己送。换工种会清除原有的岗位安排，先选工种再派人。
+4. 到「工作分配」选猪人，点伐木「专职」，再点「工作范围」选林场的牌。在「工作区域」选家里的收货箱。猪人能自己送木头。木牌只划范围，换工种不必换牌，选「基地范围」也会保留分工。
 5. 要分开干活，另派会搬运的伙伴。在营地外、岗位牌旁 3 格内建自己的伙伴分类箱，点「暂存」选箱并授权。再指定家里的收货箱和区域搬运伙伴。不要把不打算运走的东西放进暂存箱。
 
 只有基地主人建的岗位牌才能把工作区延伸到营地外。旧牌没有建造者记录时，需要在林中重建。区域不能跨越地表和洞穴；陆路不通时请调整位置。禁伐区覆盖的树和未成熟的树会被跳过。
+
+伙伴睡满一夜至少回 50 点理智和 50% 最大生命。普通窝、改善过的窝和温泉分别提高到 55%、65% 和 75%。睡半夜就按一半算。夜里睡着仍会饿，醒来后才会受饥饿伤害。
 
 木材目标只算已入库。补种优先用带去的树种，也能使用附近掉落的树种。没有合适的树种或空地就跳过。指定箱满、过滤不符时先查「仓储」，不要反复派工。
 
@@ -75,11 +77,11 @@ Use Companions → Revival at a terminal on the shard where your companion fell.
 
 New catches can be released immediately. Wait 8 seconds after release to recall, 5 seconds after recall to release, and 10 seconds after combat to recall. These limits follow each individual, not the sphere. The handbook's Imprints tab lets you spend supplies to improve guarding or productive work at levels 1, 4 and 7.
 
-Most companions head home at dusk, use their assigned bed or a free one, and resume at dawn. Night workers and explicit orders can override this routine. Hover over unavailable controls to see what is missing. Right-click a companion for temporary jobs. When recalling a loaded companion, unload first or confirm that cargo can drop at its feet.
+Most companions head home at dusk, use their assigned bed or a free one, and resume at dawn. Night workers and explicit orders can override this routine. Hover over unavailable controls to see what is missing. Right-click a companion for temporary jobs. When recalling a loaded companion, unload first or confirm that cargo can drop at its feet. A full night's sleep restores at least 50 sanity and half of maximum health. Partial sleep counts proportionally.
 
 Catch a pig with a grass sphere, then right-click the filled sphere to release it. No toolkit is needed for a pig. Right-click your companion empty-handed to follow, stay, resume work or chop one mature tree. For regular work, assign logging at the terminal.
 
-For a distant forest, build a work sign there as the camp owner. Link it under Work Areas, choose logging, assign a worker and select a receiving chest at home. A pig can haul its own wood. For larger crews, add a carrier and a field storage chest. Keep the route on reachable land in the same shard.
+For a distant forest, build a work sign there as the camp owner. Link it under Work Areas and select a receiving chest at home. Give the pig a logging job and choose the sign as its range. Workers with different jobs can share a sign. A pig can haul its own wood. For larger crews, add a carrier and a field storage chest. Keep the route on reachable land in the same shard.
 
 Regular chests receive goods by default. Supply crates allow withdrawals. Set filters and minimum reserves under Storage. Automatic production and guard supplies leave your backpack alone. Check the seven-day ledger for deliveries and consumption.
 

@@ -177,43 +177,35 @@ local function placement(player, pet, base)
     if free < need then return "后勤还差 " .. (need - free) .. " 点，先腾出名额或升级基地。" end
 end
 
-local function zoneBlock(player, pet, base, zone, haul)
-    if zone.forest_mode == "protect" and zone.role == "chop" then return "这里是禁伐区，请先在工作区域恢复伐木。" end
-    if haul and base.owner ~= player.userid then
-        return "区域搬运需由基地主人安排。"
-    end
-    local roster = haul and zone.haulers or zone.primary
-    if not zone:Contains(roster, pet.components.pal_career.profile.id) and #roster >= (haul and 2 or zone.capacity) then
-        return "区域岗位已满，请在监工台调整编制。"
-    end
-end
-
 local function assign(player, pet, op, value)
     local c = pet.components
     local w, base = c.pal_worker, campFor(player, pet)
     local reason = placement(player, pet, base)
     if reason then return reason end
-    local zone, haul = nil, op == "carrier"
-    if op == "site" or haul then
+    local zone
+    if op == "site" then
         local station = catalog.ValidID(value) and registry.Station(value) or nil
         if not routes.Managed(base, station) or not station.components.pal_workplace.configurable then
             return "工作区已变更，请重新选择。"
         end
         zone = station.components.pal_workplace
-        reason = zoneBlock(player, pet, base, zone, haul)
-        if reason then return reason end
-        value = haul and "haul" or zone.role
+    elseif op == "clear_area" then
+        local current = routes.Zone(base, pet)
+        if not current or current.id ~= value then return "工作范围已变更，请重新选择。" end
     elseif op == "escort" then value = "guard"
     elseif op == "auto" then value = nil end
-    if op ~= "auto" and (not catalog.RoleNames[value] or w:Level(value) < 1) then
+    if (op == "duty" or op == "escort") and (not catalog.RoleNames[value] or w:Level(value) < 1) then
         return "这位伙伴不擅长这项工作。"
     end
     local ok, code = w:SetFollowOnly(false, base.inst)
     if not ok then return strings.Messages[code] or "无法驻守，请检查营地名额。" end
     local message
     if zone then
-        ok, message = zone:Assign(pet, false, haul)
-        if ok then message = "已安排去" .. routes.Name(zone) .. "：" .. catalog.RoleNames[value] .. "。" end
+        ok, message = zone:Assign(pet, false)
+        if ok then message = "工作范围已设为「" .. routes.Name(zone) .. "」。" end
+    elseif op == "clear_area" then
+        ok, message = c.pal_career:ClearArea()
+        if ok then message = "已改回基地范围，分工不变。" end
     else
         ok, message = c.pal_career:SetDuty(value, op == "auto" and "auto" or "only")
         if ok and value == "guard" then
@@ -261,7 +253,7 @@ function M.Handle(player, pet, op, value, baseid)
     elseif op == "rest" then
         local _, message = w:RequestRest()
         return message
-    elseif op == "site" or op == "carrier" or op == "duty" or op == "auto" or op == "escort" then
+    elseif op == "site" or op == "clear_area" or op == "duty" or op == "auto" or op == "escort" then
         return assign(player, pet, op, value)
     elseif op == "chop" or op == "haul" then
         return start(player, pet, op)
@@ -290,9 +282,10 @@ function M.Snapshot(player, pet, terminal)
     local followers, slots = registry.CountFollowing(player.userid, pet), registry.FollowerLimit(player.userid)
     local localOnly = not near(player, pet) and "走到伙伴身边才能执行这条指令。" or nil
     local blockedAtBase = placement(player, pet, base)
+    local duty = career:DutySnapshot()
     local info = { id = career.profile.id, species = pet.pal_species.id, name = career:Name(),
         hp = math.ceil(c.health.currenthealth), hunger = math.floor(c.pal_sanity.hunger), sanity = math.floor(c.pal_sanity.sanity),
-        duty = w.standby and "待命" or w.followonly and "随行" or career:DutySnapshot().label,
+        duty = w.standby and "待命" or w.followonly and "随行" or duty.label, zone_id = duty.zone_id,
         status = career:StatusText(), bag = c.container ~= nil, stationed = w.base ~= nil and w.base:IsValid(),
         followers = registry.CountFollowing(player.userid), slots = slots, home = terminal and terminal.id,
         paused = w.standby or w.returning or w.quick ~= nil or w.rest_left ~= nil,
@@ -321,14 +314,8 @@ function M.Snapshot(player, pet, terminal)
     if base and not blockedAtBase then
         for _, site in ipairs(routes.Snapshot(base)) do
             if site.bound then
-                local zone = registry.Station(site.id).components.pal_workplace
-                for _, haul in ipairs({ false, true }) do
-                    local role = haul and "haul" or site.role
-                    if w:Level(role) > 0 and (not haul or site.role ~= "haul") then
-                        info.sites[#info.sites + 1] = { id = site.id, name = site.name, role = role, carrier = haul,
-                            distance = site.distance, blocked = zoneBlock(player, pet, base, zone, haul) }
-                    end
-                end
+                info.sites[#info.sites + 1] = { id = site.id, name = site.name, location = site.location,
+                    distance = site.distance, radius = site.radius_tiles }
             end
             if #info.sites >= 48 then break end
         end

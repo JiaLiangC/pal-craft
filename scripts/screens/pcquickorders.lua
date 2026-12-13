@@ -61,14 +61,17 @@ local Orders = Class(Screen, function(self, data, send)
         if work then
             for _, role in ipairs(catalog.Roles) do
                 if species.skills[role] then
-                    add("duty", "营地 · " .. catalog.RoleNames[role], role, "改为营地专职，解除现有区域指派", role)
+                    add("duty", "专职 · " .. catalog.RoleNames[role], role, "只做这项工作，保留已选范围", role)
                 end
             end
-            add("auto", "自动分工", "terminal", "解除指定岗位，由营地按需派工，住所不变")
+            add("auto", "自动分工", "terminal", "按需派工，保留工作范围和住所")
+            add("clear_area", data.zone_id and "基地范围" or "当前 · 基地范围", "terminal",
+                "回到基地范围工作，保留分工", data.zone_id, not data.zone_id and "当前已在基地范围工作。" or nil)
             for _, zone in ipairs(data.sites or {}) do
-                local role = catalog.RoleNames[zone.role]
-                add(zone.carrier and "carrier" or "site", zone.name .. " · " .. role, zone.role,
-                    "改派到" .. zone.name .. "，距监工台 " .. zone.distance .. " 格", zone.id, zone.blocked)
+                local active = data.zone_id == zone.id
+                local detail = zone.name .. " · " .. zone.location .. " " .. zone.distance .. " 格，半径 " .. zone.radius .. " 格"
+                add("site", (active and "当前 · " or "范围 · ") .. zone.name, "workpost",
+                    detail, zone.id, active and ("已选 " .. detail) or nil)
             end
         else
             add("follow", species.skills.guard and "随行护卫" or "跟我走", "paw", "离开驻守编制，跟随你一起冒险")
@@ -113,7 +116,7 @@ local Orders = Class(Screen, function(self, data, send)
                 UI.Label(container, page .. " / " .. pages, 18, 160, -165, 94)
             end
         end
-        local hint = work and "选择后替换原岗位。到监工台「工作区域」绑定更多岗位牌。"
+        local hint = work and "专职选做什么，范围选去哪里。新木牌在监工台「工作区域」绑定。"
             or "收球前先卸货。长期派工选「安排工作」，临时指令不改岗位。"
         UI.Label(container, hint, 17, 0, -222, 650, 35, C.gold)
     end

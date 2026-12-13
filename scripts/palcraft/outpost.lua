@@ -80,7 +80,7 @@ end
 
 function M.IsDrop(base, pet, target)
     local zone = require("palcraft/routes").Zone(base, pet)
-    return zone ~= nil and zone:RoleFor(pet) ~= "haul" and selected(base, zone) == target
+    return zone ~= nil and not zone:Contains(zone.haulers, pet.components.pal_career.profile.id) and selected(base, zone) == target
 end
 
 function M.DropTarget(base, zone, item)

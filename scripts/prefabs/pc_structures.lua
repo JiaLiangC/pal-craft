@@ -58,7 +58,7 @@ local definitions = {
     pc_flesh_nursery = { component = "pal_nursery", container = true },
     pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true },
     pc_pal_storage = { container = true },
-    pc_pal_workpost = { workplace = "plant", configurable = true, scale = 0.7 },
+    pc_pal_workpost = { workplace = "area", configurable = true, scale = 0.7 },
     pc_pal_supply_crate = { supply = true, container = true },
     pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true },
 }
@@ -119,7 +119,9 @@ local function make(name, definition)
                 return "放入木炭和石料、月亮玻璃或铥矿碎片，由冶炼伙伴加工。进度 " .. item._pal_progress:value() .. "% 。"
             elseif item.components.pal_workplace ~= nil then
                 local workplace = item.components.pal_workplace
-                if workplace.role == "home" then
+                if workplace.configurable then
+                    return require("palcraft/routes").Name(workplace) .. "，工作半径 " .. workplace.radius_tiles .. " 格。通过监工台给伙伴划定范围。"
+                elseif workplace.role == "home" then
                     return "住所舒适等级 " .. workplace.quality .. "；通过监工台指定住户，并用木板与草改善。"
                 end
                 return "岗位：" .. require("palcraft/career_data").RoleNames[workplace.role]

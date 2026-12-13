@@ -111,3 +111,77 @@ H.test("night shifts are exempt and a voluntary break is interruptible at full n
     w:InterruptRest()
     H.equal(w:NeedsRecovery(), false)
 end)
+
+local function sleeper()
+    local _, pet, bed = scene()
+    local pig, worker = pet()
+    local needs, health = pig.components.pal_sanity, pig.components.health
+    for _, key in ipairs({"_pal_hunger", "_pal_sanity", "_pal_state"}) do pig[key] = {set = function() end} end
+    function pig:WatchWorldState(key, fn)
+        H.equal(key, "isnight")
+        self.nightChanged = fn
+    end
+    function pig:StopWatchingWorldState(key, fn)
+        H.equal(self.nightChanged, fn)
+        self.nightChanged = nil
+    end
+    TheWorld.state.timeinphase = 0
+    needs.sanity, health.currenthealth, health.maxhealth = 20, 40, 200
+    return pig, needs, health, worker, bed
+end
+
+H.test("sleeping through a short night restores at least half even without a bed", function()
+    for _, expected in ipairs({50, 55, 65, 75}) do
+        local pig, needs, health, worker, bed = sleeper()
+        if expected > 50 then
+            local home = bed(0)
+            home.components.pal_workplace.quality = expected == 65 and 2 or 1
+            home.components.pal_rest.spa = expected == 75
+            worker.rest_target = home
+        end
+        TheWorld.state.isnight = false
+        needs:BeginSleep()
+        TheWorld.state.isnight = true
+        pig:nightChanged(true)
+        TheWorld.state.timeinphase = 28 / 30
+        needs:UpdateSleep(TheWorld.state.timeinphase)
+        TheWorld.state.isnight = false
+        pig:nightChanged(false)
+        needs:EndSleep()
+        H.near(needs.sanity, 20 + expected)
+        H.near(health.currenthealth, 40 + 2 * expected)
+    end
+end)
+
+H.test("late sleep, waking and restarting only count time actually asleep", function()
+    local _, needs, health = sleeper()
+    TheWorld.state.timeinphase = .25
+    needs:BeginSleep()
+    TheWorld.state.timeinphase = .5
+    needs:EndSleep()
+    needs:BeginSleep()
+    needs:EndSleep()
+    TheWorld.state.timeinphase = .75
+    needs:BeginSleep()
+    TheWorld.state.timeinphase = 1
+    needs:EndSleep()
+    H.near(needs.sanity, 45)
+    H.near(health.currenthealth, 90)
+end)
+
+H.test("sleep cannot bank recovery during combat or revive a dead companion", function()
+    local pig, needs, health = sleeper()
+    needs:BeginSleep()
+    pig.components.combat.target = S.entity("hound")
+    needs:UpdateSleep(.5)
+    pig.components.combat.target = nil
+    TheWorld.state.timeinphase = .5
+    needs:EndSleep()
+    H.near(health.currenthealth, 40)
+    needs:BeginSleep()
+    health.currenthealth = 0
+    TheWorld.state.timeinphase = 1
+    needs:EndSleep()
+    H.near(health.currenthealth, 0)
+    H.near(needs.sanity, 20)
+end)

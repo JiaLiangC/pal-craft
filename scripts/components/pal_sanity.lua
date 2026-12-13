@@ -57,6 +57,52 @@ function PalSanity:Calm(amount)
     self:Sync()
 end
 
+local function sleepRecovery(inst, station)
+    if not station or not station:IsValid() or not station.components.pal_rest
+        or inst:GetDistanceSqToInst(station) > 5 ^ 2
+        or not require("palcraft/access").CanShare(station, inst) then return 50 end
+    if station.components.pal_rest.spa then return 75 end
+    local workplace = station.components.pal_workplace
+    return workplace and workplace.quality == 2 and 65 or 55
+end
+
+-- DST reports phase progress from 0 to 1 regardless of season or clock segments.
+function PalSanity:UpdateSleep(progress)
+    local previous = self.sleep_progress
+    if previous == nil or progress <= previous then return end
+    self.sleep_progress = progress
+    local c = self.inst.components
+    if self:IsShadow() or c.health:IsDead() or c.combat.target or c.pal_worker.working then return end
+    -- ExitRoutine clears rest_target before the stategraph settles the last interval.
+    self.sleep_station = c.pal_worker.rest_target or self.sleep_station
+    local amount = (progress - previous) * sleepRecovery(self.inst, self.sleep_station)
+    self:Calm(amount * math.max(1, c.pal_genetics:Multiplier("rest_sanity")))
+    local heal = math.min(c.health.maxhealth - c.health.currenthealth, c.health.maxhealth * amount / 100)
+    if heal > 0 then c.health:DoDelta(heal, true, "pal_sleep") end
+end
+
+local function onNight(inst, isnight)
+    local sanity = inst.components.pal_sanity
+    if isnight then
+        sanity.sleep_progress = 0
+    else
+        sanity:UpdateSleep(1)
+        sanity.sleep_progress = nil
+    end
+end
+
+function PalSanity:BeginSleep()
+    self.sleep_station = self.inst.components.pal_worker.rest_target
+    self.sleep_progress = TheWorld.state.isnight and TheWorld.state.timeinphase or nil
+    self.inst:WatchWorldState("isnight", onNight)
+end
+
+function PalSanity:EndSleep()
+    self.inst:StopWatchingWorldState("isnight", onNight)
+    self:UpdateSleep(TheWorld.state.isnight and TheWorld.state.timeinphase or 1)
+    self.sleep_progress, self.sleep_station = nil, nil
+end
+
 function PalSanity:BecomeShadow()
     if self:IsShadow() then return end
     self.stage, self.deadline = "shadow", nil
@@ -149,6 +195,7 @@ function PalSanity:UpdateOverwork(dt, working, mode)
 end
 
 function PalSanity:Tick(dt)
+    if self.sleep_progress ~= nil then self:UpdateSleep(TheWorld.state.timeinphase) end
     if self.inst.components.health:IsDead() then return end
     if self:IsShadow() then return end
     local worker = self.inst.components.pal_worker
@@ -170,7 +217,7 @@ function PalSanity:Tick(dt)
         if genetics:Has("innate_worker") and self.hunger < 30 then change = change - 8 end
         if genetics:Has("pretend_stable") and self.sanity < 50 then change = change - 8 end
     end
-    if self.hunger <= 0 then
+    if self.hunger <= 0 and self.sleep_progress == nil then
         local hunger_damage = math.max(5, self.inst.components.health.maxhealth * 0.2)
         self.inst.components.health:DoDelta(-calendar.ToDays(dt) * hunger_damage, true, "pal_starvation")
         change = change - 24
@@ -185,7 +232,7 @@ function PalSanity:Tick(dt)
         local owner = self.inst.components.pal_companion:GetOwnerPlayer()
         if owner ~= nil and owner.components.talker ~= nil then owner.components.talker:Say("伙伴理智过低，需要休息或安抚！") end
     elseif self.sanity >= 30 then self.warned = nil end
-    if self.mode == 1 and self.sanity < 20 and self.stage == "normal" and math.random() < 0.01 then
+    if self.sleep_progress == nil and self.mode == 1 and self.sanity < 20 and self.stage == "normal" and math.random() < 0.01 then
         self.strike_until = GetTime() + calendar.ToSeconds(0.0625)
         self.inst:PushEvent("gotosleep")
         self.inst:DoTaskInTime(calendar.ToSeconds(0.0625), function() self.inst:PushEvent("onwakeup") end)

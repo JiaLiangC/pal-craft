@@ -1,5 +1,4 @@
 local C = require("palcraft/forgeui").colors
-local jobs = require("palcraft/career_data")
 local species = require("palcraft/species")
 local network = require("palcraft/network")
 
@@ -120,7 +119,7 @@ local function picker(self, data, area)
         if target then return rename(self, target, true) end
         self.rename_box = nil
     end
-    local title = ({ destination = "选择收货箱", source = "选择暂存箱", worker = "指派" .. jobs.RoleNames[area.role], haul = "指定搬运伙伴" })[kind]
+    local title = ({ destination = "选择收货箱", source = "选择暂存箱", worker = "选择在这里工作的伙伴" })[kind]
     self:Label("areaPickerTitle", area.name .. "  /  " .. title, 21, 66, 162, 520, C.gold)
     self:Button("areaPickerBack", "返回区域", 439, 162, 183, 36, setAction(self))
     local options = {}
@@ -140,34 +139,23 @@ local function picker(self, data, area)
                 fn = choose(self, "route_dest", box.id, area.id) }
         end
     else
-        local haul = kind == "haul"
-        local role = haul and "haul" or area.role
         for _, pal in ipairs(data.pals) do
-            local level = species.Get(pal.species_id).skills[role] or 0
-            if level > 0 then
-                local hauling = find(area.haulers or {}, pal.id) ~= nil
-                local active = (haul and hauling) or (not haul and not hauling and pal.station_id == area.id and not pal.reserve)
-                local op = haul and "route_haul" or (active and "unassign" or "assign")
-                local detail = active and "已安排 · 点击解除" or (pal.assigned and pal.station or "尚未驻守")
-                local first, second = pal.id, area.id
-                local action = choose(self, op, first, second)
-                if not active and pal.station_id and pal.station_id ~= area.id then
-                    action = function() self:Confirm("调动" .. pal.name .. "到" .. area.name .. "，替换原安排？", op, first, second) end
+            local active = pal.station_id == area.id
+            local detail = active and "点击改回基地范围" or (pal.area_name or (pal.assigned and "基地范围" or "尚未驻守"))
+            local action = choose(self, active and "unassign" or "assign", pal.id, area.id)
+            if not active and pal.entry_block then
+                action, detail = nil, pal.entry_block
+            elseif not active and pal.station_id and not pal.duty.zone_id then
+                action = function()
+                    self:Confirm("解除" .. pal.name .. "的固定设施安排，改到「" .. area.name .. "」工作？", "assign", pal.id, area.id)
                 end
-                local post = find(data.stations, area.id)
-                if not active and ((haul and #area.haulers >= 2)
-                    or (not haul and post and post.primary_count >= post.capacity)) then
-                    action, detail = nil, haul and "已有两名搬运员，请先撤下一名。" or "岗位已满，请先撤下伙伴或增加编制。"
-                elseif not active and pal.entry_block then
-                    action, detail = nil, pal.entry_block
-                end
-                options[#options + 1] = { name = pal.name .. " · " .. pal.species, icon = role, selected = active,
-                    detail = jobs.RoleNames[role] .. " Lv." .. level .. "  /  " .. detail, fn = action }
             end
+            options[#options + 1] = { name = pal.name .. " · " .. pal.species, icon = pal.duty.role or "paw", selected = active,
+                detail = pal.duty.label .. "  /  " .. detail, fn = action }
         end
     end
     if #options == 0 then
-        self:Label("noAreaChoices", "没有擅长这项工作的伙伴。\n先在基地附近释放合适的伙伴。", 19, 161, 12, 620, C.muted, 93)
+        self:Label("noAreaChoices", "先在基地附近释放伙伴。", 19, 161, 12, 620, C.muted, 93)
     end
     local start = self:Pager("area_picker_page", options, 6, 165, -229)
     for i = 1, 6 do
@@ -193,30 +181,26 @@ end
 
 local function areas(self, data)
     if #data.routes == 0 then
-        return none(self, "workpost", "还没有工作区域", "请基地主人在林场或矿区建一块伙伴岗位牌（木板 ×2、莎草纸 ×1）。\n回到监工台绑定区域，再选工种、伙伴和收货箱。")
+        return none(self, "workpost", "还没有工作区域", "请基地主人在林场或矿区建一块伙伴岗位牌（木板 ×2、莎草纸 ×1）。\n回来绑定木牌，设置工作半径和收货箱。伙伴的工种在「工作分配」里选。")
     end
     local area = selector(self, data.routes, "area", "岗位牌", function(entry)
-        return entry.name, (entry.bound and jobs.RoleNames[entry.role] or "待绑定") .. "  /  " .. location(entry), entry.role
+        return entry.name, (entry.bound and "半径 " .. entry.radius_tiles .. " 格" or "待绑定") .. "  /  " .. location(entry), "workpost"
     end)
-    local station = find(data.stations, area.id)
     local owner = self:IsOwner()
-    if self.area_action == "name" or (self.area_action and station and area.bound) then return picker(self, data, area) end
+    if self.area_action == "name" or (self.area_action and area.bound) then return picker(self, data, area) end
     self:Label("areaHeading", area.name, 23, 20, 163, 412, C.gold)
-    self:Button("areaShow", "显示位置", 443, 163, 176, 37, preview(self, station or area, true), false, "workpost",
+    self:Button("areaShow", "显示位置", 443, 163, 176, 37, preview(self, area, true), false, "workpost",
         "在岗位牌附近标记区域边界，持续 20 秒")
     self:Button("areaRename", "改名", 281, 163, 122, 37, owner and setAction(self, "name") or nil, false, nil, not owner and "只有基地主人能更改区域名" or nil)
-    if not area.bound or not station then
-        self:Label("areaUnbound", "距营地 " .. area.distance .. " 格  /  " .. jobs.RoleNames[area.role], 21, 156, 62, 655, C.muted)
+    if not area.bound then
+        self:Label("areaUnbound", location(area) .. "  /  半径 " .. area.radius_tiles .. " 格", 21, 156, 62, 655, C.muted)
         self:Button("bindArea", "绑定当前营地", 156, -16, 328, 45, owner and choose(self, "route_bind", "", area.id) or nil,
             true, "terminal", not owner and "请基地主人绑定自己建造的岗位牌。" or "将这块岗位牌交给当前监工台管理。")
-        self:Label("bindRule", owner and "绑定后可指定工种、人员和收货箱。" or "只有基地主人能绑定岗位牌。", 18, 156, -72, 640)
+        self:Label("bindRule", owner and "绑定后，不同工种的伙伴可以共用这块木牌。" or "只有基地主人能绑定岗位牌。", 18, 156, -72, 640)
         return
     end
-    local protected = station.role == "chop" and station.forest_mode == "protect"
-    self:Button("areaRole", jobs.RoleNames[area.role] .. " · 换工种", -67, 102, 246, 42, function()
-        self.selected_station, self.role_picker, self.pending = area.id, area.id, nil
-        self:Render()
-    end, true, area.role)
+    local protected = area.forest_mode == "protect"
+    self:Label("areaLocation", location(area), 18, -67, 102, 246, C.cream)
     self:Label("areaRadius", "工作半径", 18, 134, 102, 139, C.muted)
     for i, radius in ipairs({5, 8, 12, 18}) do
         self:Button("areaRadius" .. i, radius .. "格", 242 + (i - 1) * 82, 102, 77, 36,
@@ -224,30 +208,22 @@ local function areas(self, data)
     end
     local box = find(data.logistics.warehouses, area.destination)
     local destination = box and (box.name .. " · " .. box.filter_name) or (area.destination and "仓库已失效，请重新选择" or "自动选择可用仓库")
-    local hasStaff = station.primary ~= ""
-    local staff = hasStaff and station.primary or "未指派"
-    if station.reserve ~= "" then staff = staff .. " · 替补 " .. station.reserve end
     local lines = {
-        { "作业伙伴", staff, "worker", area.role }, { "搬运伙伴", names(area.haulers), "haul", "haul" },
-        { "收货箱", destination, "destination", "storage" },
+        { "选择伙伴", names(area.workers), setAction(self, "worker"), "paw", "点击伙伴设置工作范围，再点一次改回基地范围。" },
+        { "工作分配", "专职搬运：" .. names(area.haulers), open(self, "jobs"), "haul", "在工作分配中选专职搬运，再选这块木牌作为工作范围。" },
+        { "收货箱", destination, owner and setAction(self, "destination") or nil, "storage", not owner and "请基地主人指定收货箱。" or nil },
     }
     for i, row in ipairs(lines) do
         local y = 38 - (i - 1) * 58
-        local allowed = not protected and (i == 1 or owner)
-        self:Button("areaSelect" .. i, row[1], -68, y, 241, 41, allowed and setAction(self, row[3]) or nil,
-            false, row[4], protected and "这里是禁伐区，先点下方「恢复伐木」才能派工。" or
-                i ~= 1 and not owner and "请基地主人指定搬运伙伴和收货箱" or nil)
+        self:Button("areaSelect" .. i, row[1], -68, y, 241, 41, row[3], false, row[4], row[5])
         self:Label("areaSelection" .. i, row[2], 18, 305, y, 439, C.cream, 50)
     end
-    local hint = not hasStaff and "还未指派作业伙伴。" or "可另派搬运伙伴往返送货。"
-    if area.role == "chop" then
-        hint = protected and "禁伐区内所有树木均受保护。" or ("待搬木头 " .. (area.wood or 0) .. " 根 · " .. hint)
-        self:Button("protectArea", protected and "恢复伐木" or "设为禁伐区", -68, -151, 241, 41,
-            choose(self, "forest_mode", "", area.id), protected, "chop")
-    end
+    local hint = protected and "伙伴会避开区内树木，其他工作照常。" or "待搬木头 " .. (area.wood or 0) .. " 根"
+    self:Button("protectArea", protected and "恢复伐木" or "设为禁伐区", -68, -151, 241, 41,
+        choose(self, "forest_mode", "", area.id), protected, "chop", "仅影响伙伴砍树，其他工作照常。")
     self:Label("areaHint", hint, 18, 305, -151, 439, C.teal, 52)
     self:Button("areaStore", "仓储设置", -68, -218, 241, 39, open(self, "warehouse"), false, "storage")
-    if station.remote then
+    if area.remote then
         self:Button("areaSource", area.source_label or "暂存：未启用", 179, -218, 239, 39,
             owner and setAction(self, "source") or nil, false, "cargo",
             owner and area.source_hint or "请基地主人设置野外暂存箱")
@@ -440,14 +416,11 @@ local function revival(self, data)
     end
 end
 
-return function(pages, rolePicker)
-    pages.hints.areas = "先绑定岗位牌，再选工种和人员。另派搬运伙伴时，请把收货箱设在基地里。"
+return function(pages)
+    pages.hints.areas = "岗位牌只划范围。到「工作分配」给伙伴选工种，多只伙伴能共用同一块牌。"
     pages.hints.warehouse = "普通箱默认只收货，补给仓默认可用。自动消耗优先看仓库授权与保留量。"
     pages.hints.battle = "战备预算按当前出勤估算；遇敌和长时间护送会增加消耗。"
     pages.hints.history = "最近七天的实际收支。野外待搬和运输中的货物不计入库。"
-    pages.areas = function(self, data, _, station)
-        if station and self.role_picker == station.id then return rolePicker(self, station) end
-        return areas(self, data)
-    end
+    pages.areas = areas
     pages.warehouse, pages.history, pages.battle, pages.revival = warehouse, history, battle, revival
 end

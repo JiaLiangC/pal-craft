@@ -25,7 +25,7 @@ local function scenario(fn)
     home.components.pal_base_terminal, base.owner = base, owner.userid
     local post = S.entity("pc_pal_workpost", 254)
     local zone = require("components/pal_workplace")(post)
-    post.components.pal_workplace, zone.configurable, zone.role = zone, true, "chop"
+    post.components.pal_workplace = zone
     post:PushEvent("onbuilt", { builder = owner })
     local function spawn(id)
         local pet = S.pet()
@@ -87,11 +87,42 @@ H.test("field signs bind only to their owner's camp and keep routing settings ac
     end)
 end)
 
+H.test("work areas accept mixed skills and merge legacy workers without a capacity limit", function()
+    scenario(function(base, owner, zone, spawn, _, _, routes)
+        routes.Handle(base, owner, "route_bind", "", zone.id)
+        local pig, cow, mole = spawn("pigman"), spawn("beefalo"), spawn("mole")
+        H.equal(zone.role, "area")
+        H.equal(zone:Assign(pig), true)
+        H.equal(zone:Assign(cow), true)
+        H.equal(zone:Assign(mole), true)
+        local career = pig.components.pal_career
+        H.equal(career:DutySnapshot().mode, "auto")
+        H.equal(career:JobAllowed("haul", S.entity("rocks", 255)), true)
+        H.equal(career:JobAllowed("chop", S.entity("evergreen", 255)), true)
+        H.equal(cow.components.pal_career:SetDuty("haul", "only"), true)
+        zone:OnLoad(zone:OnSave())
+        local route = routes.Snapshot(base)[1]
+        H.equal(#route.workers, 3)
+        H.equal(route.role, nil)
+        H.equal(route.workers[1].name, career:Name())
+        H.equal(#route.haulers, 1)
+        local saved = zone:OnSave()
+        saved.role, saved.primary, saved.reserve = "plant", { career.profile.id }, { mole.components.pal_career.profile.id }
+        zone:OnLoad(saved)
+        H.equal(zone.role, "area")
+        H.equal(#zone.primary, 3)
+        H.equal(#zone.reserve, 0)
+        H.equal(zone:RoleFor(mole), "mine")
+        H.equal(cow.components.pal_career:GetStation(), zone.inst)
+    end)
+end)
+
 H.test("field workers use the sign's area and deliver full batches home without bypassing filters", function()
     scenario(function(base, owner, zone, spawn, chest, found, routes)
         routes.Handle(base, owner, "route_bind", "", zone.id)
         local pig, cow = spawn("pigman"), spawn("beefalo")
         local cowid = cow.components.pal_career.profile.id
+        H.equal(pig.components.pal_career:SetDuty("chop", "only"), true)
         H.equal(zone:Assign(pig), true)
         routes.Handle(base, owner, "route_haul", cowid, zone.id)
         H.equal(zone:RoleFor(cow), "haul")

@@ -263,7 +263,7 @@ function M.Snapshot(base, message, viewer)
     end
     for station in registry.Stations() do
         local workplace = station.components.pal_workplace
-        if localStation(base, station) and #result.stations < 64 then
+        if not workplace.configurable and localStation(base, station) and #result.stations < 64 then
             local x, _, z = station.Transform:GetWorldPosition()
             local distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(station)) / 4 * 10) / 10
             if result.role_summary[workplace.role] ~= nil then
@@ -417,7 +417,7 @@ local function handle(player, baseid, operation, palid, stationid)
     if operation == "auto_all" then
         if player.userid ~= base.owner then return M.Snapshot(base, "只有基地主人可以重置全基地排班。") end
         for current in registry.Stations() do
-            if localStation(base, current) and current.components.pal_workplace.role ~= "home" then
+            if not current.components.pal_workplace.configurable and localStation(base, current) and current.components.pal_workplace.role ~= "home" then
                 current.components.pal_workplace:Clear()
             end
         end
@@ -483,10 +483,10 @@ local function handle(player, baseid, operation, palid, stationid)
             message = "工作半径已设为 " .. workplace.radius_tiles .. " 格，以岗位牌为中心。"
         else message = "只有岗位牌可以调整范围。" end
     elseif operation == "forest_mode" and workplace ~= nil then
-        if workplace.configurable and workplace.role == "chop" then
+        if workplace.configurable then
             workplace.forest_mode = workplace.forest_mode == "protect" and "work" or "protect"
             message = workplace.forest_mode == "protect" and "已设为禁伐区，覆盖范围内的树木不会被伙伴砍伐。" or "已恢复伐木区。"
-        else message = "请先把岗位牌设为伐木。" end
+        else message = "请选择一块岗位牌。" end
     elseif operation == "assign" or operation == "reserve" then
         if pet ~= nil and workplace ~= nil then
             if operation == "reserve" and workplace.role == "home" then return M.Snapshot(base, "住所没有替补编制。") end
@@ -499,9 +499,13 @@ local function handle(player, baseid, operation, palid, stationid)
             end
             if pet.components.pal_worker.base ~= base.inst and count >= base:WorkerLimit() then return M.Snapshot(base, "基地编制已满，请升级基地或调整人员。") end
             local id, role = pet.components.pal_career.profile.id, workplace.role
-            local list = role == "home" and workplace.residents or (operation == "reserve" and workplace.reserve or workplace.primary)
-            if not workplace:Contains(list, id) and #list >= workplace.capacity then return M.Snapshot(base, "所选岗位或住所已满。") end
-            if role ~= "home" and pet.components.pal_worker:Level(role) <= 0 then return M.Snapshot(base, "伙伴不具备该岗位适应性。") end
+            if workplace.configurable then
+                if operation == "reserve" then return M.Snapshot(base, "工作范围不设替补。") end
+            else
+                local list = role == "home" and workplace.residents or (operation == "reserve" and workplace.reserve or workplace.primary)
+                if not workplace:Contains(list, id) and #list >= workplace.capacity then return M.Snapshot(base, "所选岗位或住所已满。") end
+                if role ~= "home" and pet.components.pal_worker:Level(role) <= 0 then return M.Snapshot(base, "伙伴不具备该岗位适应性。") end
+            end
             local stationed, placement_reason = pet.components.pal_worker:SetFollowOnly(false, base.inst)
             if not stationed then
                 return M.Snapshot(base, require("palcraft/strings").Messages[placement_reason] or "无法加入当前基地。")
@@ -510,13 +514,22 @@ local function handle(player, baseid, operation, palid, stationid)
             if ok then
                 message = workplace.role == "home" and "住所已分配。" or "岗位已安排，休息或换班时由替补补位。"
                 if workplace.configurable then
-                    message = career:Name() .. "已安排到「" .. require("palcraft/routes").Name(workplace) .. "」 · " .. catalog.RoleNames[role]
+                    message = career:Name() .. "的工作范围已改为「" .. require("palcraft/routes").Name(workplace) .. "」。"
+                    base.nextscan = 0
+                    base:Dispatch()
                 end
             else message = reason end
         end
     elseif operation == "unassign" and career ~= nil then
         local old = registry.Station(career.profile.station)
         if old ~= nil and not localStation(base, old) then return M.Snapshot(base, "该岗位不属于当前基地。") end
+        if old and old.components.pal_workplace.configurable then
+            if station ~= old then return M.Snapshot(base, "工作范围已变更，请重新选择。") end
+            career:ClearArea()
+            base.nextscan = 0
+            base:Dispatch()
+            return M.Snapshot(base, "已改回基地范围，分工不变。")
+        end
         if old ~= nil then old.components.pal_workplace:Unassign(career.profile.id) end
         career:SetDuty(nil, "auto")
         message = "伙伴已恢复自由分工。"
@@ -551,32 +564,8 @@ local function handle(player, baseid, operation, palid, stationid)
         if maximum == 1 then message = "这个岗位只支持一个编制。"
         elseif workplace.capacity == 2 and (#workplace.primary > 1 or #workplace.reserve > 1) then message = "先清理多余编制，再缩减岗位。"
         else workplace.capacity = workplace.capacity == 1 and 2 or 1 message = "岗位编制已调整。" end
-    elseif operation == "role_set" and workplace ~= nil then
-        if not workplace.configurable then return M.Snapshot(base, "设施工种固定，请选择岗位牌。") end
-        if station:GetDistanceSqToInst(base.inst) > base.radius ^ 2 and not require("palcraft/routes").IsFieldRole(palid) then
-            return M.Snapshot(base, "野外岗位不支持这个工种，请在基地安排。")
-        end
-        for _, role in ipairs(catalog.Roles) do
-            if palid == role and role ~= workplace.role then
-                workplace:Clear()
-                workplace.role, workplace.forest_mode, workplace.route_scan = role, "work", nil
-                if role == "cool" or role == "kindle" then workplace.capacity = 1 end
-                message = "岗位牌改为" .. catalog.RoleNames[role] .. "，原员工恢复自动派工。"
-                break
-            end
-        end
-    elseif operation == "role" and workplace ~= nil then
-        if not workplace.configurable then message = "设施工种固定，请使用岗位牌安排其他工种。"
-        else
-            local index = 1
-            for i, role in ipairs(catalog.Roles) do if role == workplace.role then index = i break end end
-            local remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2
-            repeat index = index % #catalog.Roles + 1
-            until not remote or require("palcraft/routes").IsFieldRole(catalog.Roles[index])
-            workplace:Clear()
-            workplace.role, workplace.forest_mode, workplace.route_scan = catalog.Roles[index], "work", nil
-            message = "岗位牌已换工种，原员工恢复自由分工。"
-        end
+    elseif operation == "role_set" or operation == "role" then
+        message = "岗位牌只划范围，请在工作分配中选择伙伴的技能。"
     elseif operation == "upgrade" and workplace ~= nil then
         if workplace.role ~= "home" then message = "请选择住所进行改善。"
         elseif workplace.quality >= 2 then message = "住所已经改善过。"

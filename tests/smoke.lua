@@ -739,5 +739,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.6.3")
+    H.equal(version, "0.6.4")
 end)

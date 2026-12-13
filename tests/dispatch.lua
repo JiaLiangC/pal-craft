@@ -79,7 +79,7 @@ H.test("forestry checks maturity, protection, range and target again at executio
         local post = S.entity("pc_pal_workpost", 8)
         post.components.pal_workplace = require("components/pal_workplace")(post)
         local zone = post.components.pal_workplace
-        zone.base, zone.role, zone.configurable, zone.forest_mode = base.id, "chop", true, "protect"
+        zone.base, zone.forest_mode = base.id, "protect"
         H.equal(select(2, forestry.Allowed(base, pet, target)), "protected")
         pet.components.pal_worker:Assign({kind = "chop", target = target})
         pet.components.pal_worker:Complete()

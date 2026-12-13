@@ -134,6 +134,7 @@ end)
 local function staffed()
     local base, owner, member = world()
     local terminal = base.components.pal_base_terminal
+    function terminal:Dispatch() self.dispatched = true end
     terminal:SetMember(member.userid, true)
     local post = S.entity("pc_pal_workpost")
     local workplace = require("components/pal_workplace")(post)
@@ -151,7 +152,7 @@ local function staffed()
     return terminal, owner, member, workplace, pet
 end
 
-H.test("the duty matrix checks assignment, primary proficiency, permissions and role changes", function()
+H.test("work signs preserve personal skills, shared ranges and access checks", function()
     local base, owner, member, workplace, pet = staffed()
     local management = require("palcraft/management")
     local palid = pet.components.pal_career.profile.id
@@ -164,29 +165,27 @@ H.test("the duty matrix checks assignment, primary proficiency, permissions and 
     H.equal(snapshot.pals[1].title, "熟手·播种")
     H.equal(snapshot.pals[1].skill_days.water, 3)
     H.equal(snapshot.pals[1].species_id, "grassgekko")
-    H.equal(handle("reserve").pals[1].reserve, true)
-    handle("auto_all")
-    H.equal(#workplace.reserve, 1)
-    handle("priority_set", "3")
-    H.equal(workplace.priority, 3)
-    handle("priority_set", "99")
-    H.equal(workplace.priority, 3)
-    handle("role_set", "home")
-    H.equal(workplace.role, "plant")
-    H.equal(#workplace.reserve, 1)
+    H.equal(#snapshot.stations, 0)
+    H.equal(handle("reserve").pals[1].reserve, false)
     handle("role_set", "mine")
-    H.equal(workplace.role, "mine")
-    H.equal(#workplace.reserve, 0)
-    handle("assign")
-    H.equal(#workplace.primary, 0)
-    handle("role_set", "water")
-    handle("assign")
+    H.equal(workplace.role, "area")
     H.equal(#workplace.primary, 1)
-    handle("auto_all", "", owner)
-    H.equal(#workplace.primary, 0)
+    local changed = management.Handle(member, base.id, "duty_only", palid, "water")
+    H.equal(changed.pals[1].duty.zone_id, workplace.id)
+    H.equal(changed.pals[1].duty.role, "water")
+    local cleared = handle("unassign")
+    H.equal(cleared.pals[1].duty.role, "water")
+    H.equal(cleared.pals[1].duty.zone_id, nil)
+    handle("forest_mode")
+    H.equal(workplace.forest_mode, "protect")
+    H.equal(handle("assign").pals[1].duty.role, "water")
+    base.workers[pet] = true
+    H.equal(handle("auto_all").pals[1].duty.role, "water")
+    H.equal(handle("auto_all", "", owner).pals[1].duty.mode, "auto")
+    H.equal(#workplace.primary, 1)
     workplace.inst.components.pal_storage_owner = { owner = "KU_outsider" }
-    H.equal(#handle("role_set", "plant").stations, 0)
-    H.equal(workplace.role, "water")
+    handle("unassign")
+    H.equal(#workplace.primary, 1)
     pet.components.pal_worker.base = S.entity("pc_dark_terminal")
     H.equal(#handle("recover").pals, 0)
     H.equal(pet.components.pal_worker.recovering, nil)
@@ -194,6 +193,10 @@ end)
 
 H.test("management tab changes preserve controls on refresh and require destructive confirmation", function()
     local base, owner, _, workplace = staffed()
+    local facility = S.entity("pc_farm")
+    local fixed = require("components/pal_workplace")(facility)
+    facility.components.pal_workplace = fixed
+    fixed.base, fixed.role = base.id, "plant"
     local management = require("palcraft/management")
     local snapshot = management.Snapshot(base, nil, owner)
     local calls, old_modules = {}, {}
@@ -271,7 +274,7 @@ H.test("management tab changes preserve controls on refresh and require destruct
         cell.click()
         H.equal(calls[1][2], "assign")
         H.equal(calls[1][3], snapshot.pals[1].id)
-        H.equal(calls[1][4], workplace.id)
+        H.equal(calls[1][4], fixed.id)
         screen:UpdateSnapshot(management.Snapshot(base, nil, owner))
         H.equal(screen.controls.bpost1cell1, cell)
         H.equal(screen.controls.bshift.pc_action, nil)
@@ -280,10 +283,11 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(#calls, 1)
         screen.controls.bcancel.click()
         H.equal(#calls, 1)
-        screen.controls.bjobRole.click()
-        screen.controls.brole2.click()
-        H.equal(calls[2][2], "role_set")
-        H.equal(calls[2][3], "harvest")
+        H.equal(screen.controls.bjobRole, nil)
+        screen.controls.bclear.click()
+        screen.controls.bconfirm.click()
+        H.equal(calls[2][2], "clear")
+        H.equal(calls[2][4], fixed.id)
         screen.controls.btab4.click()
         H.equal(screen.page, "warehouse")
         screen.controls.bsubhistory.click()
@@ -308,10 +312,10 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(calls[3][4], workplace.id)
         calls[3] = nil
         screen.snapshot.logistics.warehouses[1] = nil
-        screen.snapshot.stations[1].remote = true
+        screen.snapshot.routes[1].remote = true
         screen:Render()
         H.equal(screen.controls.bareaSource.pc_action ~= nil, true)
-        screen.snapshot.stations[1].remote = false
+        screen.snapshot.routes[1].remote = false
         screen.controls.bareaSelect1.click()
         screen.controls.bpickArea1.click()
         H.equal(screen.pending, nil)

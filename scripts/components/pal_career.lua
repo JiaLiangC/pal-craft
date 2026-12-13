@@ -75,16 +75,30 @@ function PalCareer:GetHome()
     if base ~= nil and workplace.base ~= base.id then return nil end
     return workplace.role == "home" and workplace:Contains(workplace.residents, self.profile.id) and home or nil
 end
+function PalCareer:ClearArea()
+    local station = registry.Station(self.profile.station)
+    if not station or not station.components.pal_workplace.configurable then return false, "未指定工作范围。" end
+    station.components.pal_workplace:Unassign(self.profile.id)
+    self.profile.station = nil
+    self.inst.components.pal_worker:CancelJob()
+    self:SetStatus("idle")
+    return true, "已解除工作范围。"
+end
 function PalCareer:SetDuty(role, mode)
     mode = mode or "only"
     if mode ~= "auto" and mode ~= "prefer" and mode ~= "only" then return false, "无效工作方式。" end
     if mode ~= "auto" and (catalog.RoleNames[role] == nil or role == "home" or role == "deliver"
         or self.inst.components.pal_worker:Level(role) <= 0) then return false, "伙伴不具备该工种适应性。" end
-    local old = registry.Station(self.profile.station)
-    if old ~= nil then old.components.pal_workplace:Unassign(self.profile.id) end
-    self.profile.station = nil
     self.profile.duty_role = mode ~= "auto" and role or nil
     self.profile.duty_mode = mode
+    local old = registry.Station(self.profile.station)
+    local workplace = old and old.components.pal_workplace
+    if workplace and workplace.configurable then
+        workplace:SyncHauler(self.profile)
+    else
+        if workplace then workplace:Unassign(self.profile.id) end
+        self.profile.station = nil
+    end
     self.inst.components.pal_worker:CancelJob()
     self:SetStatus("idle")
     if mode ~= "auto" then self:Log("assigned", catalog.RoleNames[role]) end
@@ -95,8 +109,9 @@ function PalCareer:DutySnapshot()
     local workplace = station ~= nil and station.components.pal_workplace or nil
     local job = self.inst.components.pal_worker.job
     local target = job and (job.tree_source or (job.kind == "plant" and not job.seed and job.source) or job.target) or nil
-    local role = workplace ~= nil and workplace:RoleFor(self.inst) or self.profile.duty_role
-    local mode = workplace ~= nil and "only" or (self.profile.duty_mode or "auto")
+    local fixed = workplace and not workplace.configurable
+    local role = fixed and workplace.role or self.profile.duty_role
+    local mode = fixed and "only" or (self.profile.duty_mode or "auto")
     local label = role ~= nil and ((catalog.RoleNames[role] or role) .. (mode == "prefer" and "优先" or "专职")) or "自动分工"
     return { role = role, mode = mode, label = label, status = self:StatusText(),
         carrying = items.InventoryCount(self.inst), capacity = require("palcraft/bond_data").Carry(self.inst),
@@ -165,12 +180,13 @@ function PalCareer:JobAllowed(kind, target)
     local assigned = self:GetStation()
     if assigned ~= nil then
         local workplace = assigned.components.pal_workplace
-        local assigned_role = workplace:RoleFor(self.inst)
-        local wood_pickup = assigned_role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)
-        if assigned_role ~= kind and not wood_pickup then return false, "other_role" end
-        if not workplace.configurable and assigned ~= target then return false, "reserved" end
-        if not workplace:Allows(self.inst) then return false, "standby" end
-        if workplace.configurable and kind ~= "guard" and not workplace:Includes(target) then return false, "out_of_zone" end
+        if workplace.configurable then
+            if kind ~= "guard" and kind ~= "deliver" and not workplace:Includes(target) then return false, "out_of_zone" end
+        else
+            if workplace.role ~= kind then return false, "other_role" end
+            if assigned ~= target then return false, "reserved" end
+            if not workplace:Allows(self.inst) then return false, "standby" end
+        end
     end
     local workplace = target.components.pal_workplace
     if workplace ~= nil and workplace.role == kind and not workplace:Allows(self.inst) then return false, "reserved" end
@@ -338,7 +354,8 @@ function PalCareer:Tick(dt)
     end
     local base = self:GetBase()
     local station = registry.Station(self.profile.station)
-    if station ~= nil and self.inst.components.pal_worker:Level(station.components.pal_workplace:RoleFor(self.inst)) <= 0 then
+    if station ~= nil and not station.components.pal_workplace.configurable
+        and self.inst.components.pal_worker:Level(station.components.pal_workplace.role) <= 0 then
         station.components.pal_workplace:Unassign(self.profile.id)
         self.profile.station = nil
         self.inst.components.pal_worker:CancelJob()

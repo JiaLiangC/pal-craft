@@ -12,7 +12,7 @@ function M.IsWood(target) return target ~= nil and WOOD[target.prefab] == true e
 function M.ProtectedPoint(base, x, z)
     for station in registry.Stations() do
         local zone = station.components.pal_workplace
-        if station:IsValid() and zone.base == base.id and zone.configurable and zone.role == "chop"
+        if station:IsValid() and zone.base == base.id and zone.configurable
             and zone.forest_mode == "protect" then
             local sx, _, sz = station.Transform:GetWorldPosition()
             if (sx - x) ^ 2 + (sz - z) ^ 2 <= (zone.radius_tiles * 4) ^ 2 then return true end

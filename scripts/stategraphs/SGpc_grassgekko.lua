@@ -42,6 +42,10 @@ local states = {
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
             inst.AnimState:PlayAnimation("sleep_loop", true)
+            inst.components.pal_sanity:BeginSleep()
+        end,
+        onexit = function(inst)
+            inst.components.pal_sanity:EndSleep()
         end,
     },
     State {

@@ -129,6 +129,43 @@ H.test("a valid nearby forest order wakes standby while retaining the permanent 
     end)
 end)
 
+H.test("quick work ranges are independent of skills and reject stale resets", function()
+    fieldScenario(function(player, pet, w, targets, quick)
+        package.loaded["components/pal_career"] = nil
+        package.loaded["components/pal_workplace"] = nil
+        local home = S.entity("pc_dark_terminal")
+        local base = { id = "base-range", owner = player.userid, radius = 80, inst = home, Dispatch = function() end }
+        home.components.pal_base_terminal = base
+        require("palcraft/registry").AddBase(home)
+        w.base = home
+        pet.components.pal_sanity.hunger = 100
+        function w:NightRestDue() return false end
+        local career = require("components/pal_career")(pet)
+        pet.components.pal_career = career
+        local sign = S.entity("pc_pal_workpost", 120)
+        local zone = require("components/pal_workplace")(sign)
+        sign.components.pal_workplace = zone
+        zone.builder, zone.base, zone.route_name = player.userid, base.id, "North"
+        zone.primary[1], zone.forest_mode = "pal-existing", "protect"
+        local menu = quick.Snapshot(player, pet)
+        H.equal(#menu.sites, 1)
+        H.equal(menu.sites[1].role, nil)
+        quick.Handle(player, pet, "duty", "chop")
+        quick.Handle(player, pet, "site", zone.id)
+        H.equal(career.profile.duty_role, "chop")
+        H.equal(career.profile.station, zone.id)
+        quick.Handle(player, pet, "auto")
+        H.equal(career.profile.station, zone.id)
+        quick.Handle(player, pet, "duty", "chop")
+        quick.Handle(player, pet, "clear_area", "old-id")
+        H.equal(career.profile.station, zone.id)
+        quick.Handle(player, pet, "clear_area", zone.id)
+        H.equal(career.profile.station, nil)
+        H.equal(career.profile.duty_role, "chop")
+        H.equal(#zone.primary, 1)
+    end)
+end)
+
 H.test("camp orders check live authorization and never open a distant pack", function()
     fieldScenario(function(player, pet, w, targets, quick)
         local home = S.entity("pc_dark_terminal")

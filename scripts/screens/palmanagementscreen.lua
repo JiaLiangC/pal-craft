@@ -163,13 +163,13 @@ end
 
 function ManagementScreen:Navigate(page, pal)
     self.pick_sign = nil
-    self.page, self.role_picker, self.pending = page, nil, nil
+    self.page, self.pending = page, nil
     self.facility_jobs, self.area_action, self.rename_box = false, nil, nil
     self.area_picker_page = 1
     if pal then self.selected_pal = pal.id end
     local current, idx = selected(self.snapshot.pals, self.selected_pal)
     self.pal_page = math.ceil(idx / (page == "pals" and 6 or page == "jobs" and 7 or 8))
-    if page == "jobs" and pal and current and current.station_id then
+    if page == "jobs" and pal and current and current.station_id and not current.duty.zone_id then
         local _, station_index = selected(self.snapshot.stations, current.station_id)
         self.selected_station, self.station_page = current.station_id, math.ceil(station_index / 6)
     end
@@ -179,7 +179,7 @@ end
 function ManagementScreen:Send(operation, palid, stationid)
     if network.Send then
         if operation ~= "refresh" then
-            self.pending, self.role_picker = nil, nil
+            self.pending = nil
             self.next_refresh = GetTime() + 1
         end
         network.Send(self.snapshot.id, operation, palid or self.selected_pal or "", stationid or self.selected_station or "")
@@ -198,7 +198,6 @@ function ManagementScreen:UpdateSnapshot(snapshot)
     local station = selected(snapshot.stations, self.selected_station)
     self.selected_pal = pal and pal.id
     self.selected_station = station and station.id
-    if self.role_picker and self.role_picker ~= self.selected_station then self.pending, self.role_picker = nil, nil end
     if snapshot.message then
         self.notice, self.notice_until = snapshot.message, GetTime() + 4
     end
@@ -270,8 +269,8 @@ function ManagementScreen:OnControl(control, down)
         elseif self.rename_box then
             self.rename_box = nil
             self:Render()
-        elseif self.pending or self.role_picker or self.area_action then
-            if self.pending then self.pending = nil else self.role_picker, self.area_action = nil, nil end
+        elseif self.pending or self.area_action then
+            if self.pending then self.pending = nil else self.area_action = nil end
             self:Render()
         else TheFrontEnd:PopScreen(self) end
         return true

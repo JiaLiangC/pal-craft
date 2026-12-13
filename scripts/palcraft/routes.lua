@@ -5,11 +5,6 @@ local tuning = require("palcraft/tuning")
 local places = require("palcraft/place_names")
 local M = {}
 
-local field_roles = { chop = true, mine = true, plant = true, harvest = true, water = true,
-    gather = true, apiary = true, tend = true, haul = true, guard = true }
-
-function M.IsFieldRole(role) return field_roles[role] == true end
-
 M.CleanName = places.Clean
 
 function M.Managed(base, station)
@@ -59,7 +54,7 @@ end
 
 -- Scan only staffed signs, sharing one bounded list among workers on that sign.
 function M.Targets(base, zone)
-    if zone == nil or not field_roles[zone.role] then return base.candidates end
+    if zone == nil then return base.candidates end
     if zone.route_scan == nil or GetTime() >= zone.route_scan then
         zone.route_targets = base:ScanTargets(zone.inst, zone.radius_tiles * 4)
         zone.route_scan = GetTime() + tuning.BASE_SCAN
@@ -78,10 +73,12 @@ function M.Snapshot(base)
             local free = zone.builder == base.owner and registry.Base(zone.base) == nil
             if managed or free then
                 local x, _, z = station.Transform:GetWorldPosition()
-                local haulers = {}
-                for _, id in ipairs(zone.haulers) do
+                local workers, haulers = {}, {}
+                for _, id in ipairs(zone.primary) do
                     local pet = registry.Pal(id)
-                    haulers[#haulers + 1] = { id = id, name = pet and pet.components.pal_career:Name() or "离岗" }
+                    local entry = { id = id, name = pet and pet.components.pal_career:Name() or "离岗" }
+                    workers[#workers + 1] = entry
+                    if zone:Contains(zone.haulers, id) then haulers[#haulers + 1] = entry end
                 end
                 local wood = nil
                 if managed and zone.route_targets ~= nil then
@@ -94,7 +91,8 @@ function M.Snapshot(base)
                     end
                 end
                 local label, hint = require("palcraft/outpost").Describe(base, zone)
-                result[#result + 1] = { id = zone.id, name = M.Name(zone), role = zone.role, bound = managed,
+                result[#result + 1] = { id = zone.id, name = M.Name(zone), workers = workers, bound = managed,
+                    remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
                     location = places.Location(base, station), custom_name = zone.route_name,
                     source = zone.source, source_label = label, source_hint = hint,
                     sources = managed and require("palcraft/outpost").Choices(base, zone) or {},
@@ -122,18 +120,17 @@ local function toggleHauler(base, zone, id)
         return "请让伙伴先回到本营地，再安排搬运。"
     end
     if zone:Contains(zone.haulers, id) then
-        zone:Unassign(id)
         if career.profile.station == zone.id then career:SetDuty(nil, "auto") end
         return "已解除区域搬运，伙伴恢复自动分工。"
     end
     if worker:Level("haul") <= 0 then return "这位伙伴不会搬运，可安排猪人、乌鸦或皮弗娄牛。" end
-    if #zone.haulers >= 2 then return "这里已有两名搬运伙伴，请先撤下一位。" end
     if worker.base ~= base.inst or worker.standby or worker.returning or worker.quick ~= nil then
         local ok, reason = worker:SetFollowOnly(false, base.inst)
         if not ok then return require("palcraft/strings").Messages[reason] or "请先检查驻地人数和后勤余量。" end
     end
-    local ok, reason = zone:Assign(pet, false, true)
+    local ok, reason = career:SetDuty("haul", "only")
     if not ok then return reason end
+    zone:Assign(pet, false)
     M.Refresh(base, pet)
     return career:Name() .. "负责" .. M.Name(zone) .. "的搬运，装满或附近没货时返程。"
 end
@@ -147,12 +144,8 @@ function M.Handle(base, player, op, value, stationid)
         if zone.builder ~= player.userid or (zone.base ~= base.id and registry.Base(zone.base) ~= nil) then
             return "只能绑定自己建造、尚未归属其他营地的岗位牌。"
         end
-        if not M.IsFieldRole(zone.role) and station:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then
-            zone:Clear()
-            zone.role = "plant"
-        end
         zone.base, zone.unbound, zone.route_scan = base.id, false, nil
-        return "已绑定" .. M.Name(zone) .. "。选工种、派伙伴，再选收货箱；不选时自动入库。"
+        return "已绑定" .. M.Name(zone) .. "。可给伙伴划定工作范围，未选收货箱时自动入库。"
     end
     if op == "route_name" and (M.Managed(base, station)
         or (zone.builder == player.userid and registry.Base(zone.base) == nil)) then
@@ -170,7 +163,7 @@ function M.Handle(base, player, op, value, stationid)
         require("palcraft/outpost").Disable(base, zone)
         zone:Clear()
         zone.base, zone.unbound, zone.destination, zone.route_targets = nil, true, nil, nil
-        return "已解除绑定。工作人员恢复自动分工，已拾取的货物随伙伴带回。"
+        return "已解除工作范围，伙伴保留原分工，已拾取的货物随伙伴带回。"
     elseif op == "route_dest" then
         if value == "" then zone.destination = nil return "已恢复自动选择仓库。" end
         local dest = catalog.ValidID(value) and require("palcraft/logistics").Find(base, value)

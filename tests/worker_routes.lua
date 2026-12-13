@@ -39,6 +39,37 @@ local function world()
     return base, pet, worker
 end
 
+H.test("switching and clearing work areas preserves personal duties", function()
+    local base, pet = world()
+    local function sign()
+        local post = S.entity("pc_pal_workpost")
+        local zone = require("components/pal_workplace")(post)
+        post.components.pal_workplace, zone.base = zone, base.id
+        return zone
+    end
+    local first, second = sign(), sign()
+    local career = pet.components.pal_career
+    H.equal(career:SetDuty("chop", "prefer"), true)
+    H.equal(first:Assign(pet, false), true)
+    H.equal(career:DutySnapshot().mode, "prefer")
+    H.equal(career:SetDuty("haul", "only"), true)
+    H.equal(career:GetStation(), first.inst)
+    H.equal(#first.haulers, 1)
+    H.equal(second:Assign(pet, false), true)
+    H.equal(#first.haulers, 0)
+    H.equal(#first.primary, 0)
+    H.equal(#second.haulers, 1)
+    H.equal(career:SetDuty(nil, "auto"), true)
+    H.equal(career:GetStation(), second.inst)
+    H.equal(#second.haulers, 0)
+    H.equal(career:SetDuty("chop", "only"), true)
+    H.equal(career:ClearArea(), true)
+    H.equal(career:GetStation(), nil)
+    H.equal(#second.primary, 0)
+    H.equal(career.profile.duty_role, "chop")
+    H.equal(career.profile.duty_mode, "only")
+end)
+
 H.test("field workers restore their own terminal beyond its radius and return to standby", function()
     local base, pet, worker = world()
     pet.tasks, pet.x = {}, base.radius + 200

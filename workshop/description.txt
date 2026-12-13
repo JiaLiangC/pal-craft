@@ -12,7 +12,7 @@
 右键装载球放出伙伴，拿空球右键收回。放出后等 8 秒才能收，收回后等 5 秒才能放。战斗中不能收，脱战后再等 10 秒。手册里的守护铭印能提高战力，勤作铭印能加快干活。
 
 [h2]树林离家太远怎么办？[/h2]
-带猪人到林边，空手右键它，先试试「砍一棵树」。想让它常去，就在林里立块岗位牌，回监工台的「工作区域」绑定，选伐木，再指定家里的收货箱。猪人能自己把木头带回来。林子大了，还能叫牛来跑运输。
+林里立块岗位牌，到监工台「工作区域」绑定，选好收货箱。再到「工作分配」让猪人专职伐木，点「工作范围」选那块牌。猪人能自己送木头，也能和搬运的牛共用一块牌。
 
 守卫一份战备要两根木头、一块石头、两把草。巡逻和实战花得更多。想看看木头用到哪儿去了，翻翻监工台的七天账本。普通箱子默认只收货，允许取用的物资放进补给箱。
 
@@ -54,7 +54,7 @@ Craft a basic sphere at a Science Machine. Pick it up with the cursor and right-
 Right-click a filled sphere to release. Throw an empty sphere to recall. Wait 8s after release or 10s after combat to recall, and 5s to redeploy. Craft guard and work imprints in the handbook.
 
 [h2]A forest far from camp[/h2]
-Right-click your pig empty-handed to chop one tree. For regular deliveries, plant a work sign in the woods, link it at the terminal, choose logging and pick a chest back home. The pig can carry logs, or you can put a beefalo on the route.
+Link a forest sign and a receiving chest at the terminal. Assign logging to your pig and choose the sign as its range. A beefalo can share the same range to haul logs.
 
 A guard kit takes two logs, one rock and two cut grass. Patrols and fights use more supplies. Check the seven-day ledger to see where they went. Ordinary chests receive goods by default; put shared supplies in a supply crate.
 
