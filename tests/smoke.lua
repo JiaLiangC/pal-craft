@@ -423,7 +423,25 @@ H.test("mod entry point exposes client actions and both player stategraph handle
     clientrpcs.PAL_PANEL("{}", false)
     H.equal(updated, true)
     json.decode, TheFrontEnd = previous_decode, previous_frontend
-    H.equal(#handlers, 14)
+    H.equal(#handlers, 16)
+    H.equal(type(clientrpcs.PC_RENAME_PROMPT), "function")
+    H.equal(type(serverrpcs.PC_RENAME_SAVE), "function")
+    local doer = S.player()
+    local active
+    doer.replica = {inventory = {GetActiveItem = function() return active end}}
+    for _, prefab in ipairs({"pc_pal_workpost", "pc_pal_storage", "pc_pal_supply_crate", "treasurechest", "dragonflychest"}) do
+        local target = S.entity(prefab, 20)
+        local pick = collectors.SCENE[prefab == "pc_pal_workpost" and "pal_workplace" or "pal_storage_owner"]
+        local choices = {}
+        pick(target, doer, choices, false)
+        H.equal(#choices, 0)
+        active = {}
+        pick(target, doer, choices, true)
+        H.equal(#choices, 0)
+        active = nil
+        pick(target, doer, choices, true)
+        H.equal(choices[1], actions.PC_RENAME_PLACE)
+    end
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
     local sphere = dofile("scripts/prefabs/pc_pal_sphere.lua").fn()
@@ -721,5 +739,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.6.2")
+    H.equal(version, "0.6.3")
 end)

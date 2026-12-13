@@ -159,7 +159,9 @@ AddComponentAction("INVENTORY", "pal_capture", function(inst, doer, actions, rig
     end
 end)
 
+local renamePlace = G.require("palcraft/place_names").RegisterAction(env)
 for _, graph in ipairs({ "wilson", "wilson_client" }) do
+    AddStategraphActionHandler(graph, G.ActionHandler(renamePlace, "doshortaction"))
     AddStategraphActionHandler(graph, G.ActionHandler(capture, "doshortaction"))
     AddStategraphActionHandler(graph, G.ActionHandler(release, "doshortaction"))
     AddStategraphActionHandler(graph, G.ActionHandler(feed, "doshortaction"))

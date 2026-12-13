@@ -51,6 +51,106 @@ function M.Sync(component)
     if label then label:set(M.Name(component)) end
 end
 
+function M.CanRename(player, inst)
+    if not require("palcraft/rules").AlivePlayer(player) or not inst or not inst:IsValid()
+        or not kinds[inst.prefab] or inst:IsInLimbo() or inst:HasTag("burnt") then
+        return nil, "目标已失效。"
+    end
+    if player:GetDistanceSqToInst(inst) > 4 ^ 2 then return nil, "请走近后再改名。" end
+    local sign = inst.prefab == "pc_pal_workpost"
+    local component = sign and inst.components.pal_workplace or inst.components.pal_storage_owner
+    if not component then return nil, "目标已失效。" end
+    local access = require("palcraft/access")
+    local owner = component.builder or access.Owner(inst)
+    if not owner and not sign then
+        local base = access.BaseFor(inst, player.userid)
+        owner = base and base.components.pal_base_terminal.owner
+    end
+    if not owner and sign and not component.builder and not component.base then
+        return nil, "旧岗位牌没有归属，请在所属营地的监工台改名。"
+    end
+    if owner ~= player.userid then return nil, "请让建造者或所属营地的主人改名。" end
+    return component
+end
+
+function M.SaveNearby(player, token, value)
+    local request = player._pc_rename
+    if not request or request.token ~= token then return end
+    player._pc_rename = nil
+    if value == nil then return end
+    local component, reason = M.CanRename(player, request.inst)
+    if not component then return reason end
+    if component.id ~= request.id or M.Name(component) ~= request.label then
+        return "名字已经变了，请重新右键确认。"
+    end
+    local name = M.Clean(value)
+    if not name then return "名称不能为空，最多 12 个汉字。" end
+    if request.inst.prefab == "pc_pal_workpost" then component.route_name = name
+    else component.box_name = name end
+    M.Sync(component)
+    return "已改名为「" .. name .. "」。"
+end
+
+function M.RegisterAction(env)
+    local ns = env.modname
+    local action = env.AddAction("PC_RENAME_PLACE", "改名", function(act)
+        local player, target = act.doer, act.target
+        local component, reason = M.CanRename(player, target)
+        if not component then
+            if player.components.talker then player.components.talker:Say(reason) end
+            return false
+        end
+        local token = ((player._pc_rename_seq or 0) + 1) % 100000
+        player._pc_rename_seq = token
+        local request = {token = token, inst = target, id = component.id, label = M.Name(component)}
+        player._pc_rename = request
+        player:DoTaskInTime(90, function()
+            if player._pc_rename == request then player._pc_rename = nil end
+        end)
+        SendModRPCToClient(CLIENT_MOD_RPC[ns].PC_RENAME_PROMPT, player.userid, token,
+            request.label, component.route_name or component.box_name or "")
+        return true
+    end)
+    action.rmb, action.distance, action.priority = true, 2, 3
+    local function collect(inst, doer, actions, right)
+        if not right or not kinds[inst.prefab] or doer:HasTag("playerghost") or inst:HasTag("burnt") then return end
+        local inventory = doer.replica and doer.replica.inventory
+        if inventory and inventory:GetActiveItem() then return end
+        actions[#actions+1] = action
+    end
+    env.AddComponentAction("SCENE", "pal_workplace", collect)
+    env.AddComponentAction("SCENE", "pal_storage_owner", collect)
+    env.AddModRPCHandler(ns, "PC_RENAME_SAVE", function(player, token, value)
+        if not player or not player:IsValid() then return end
+        local message = M.SaveNearby(player, token, value)
+        if message and player.components.talker then player.components.talker:Say(message) end
+    end)
+    env.AddClientModRPCHandler(ns, "PC_RENAME_PROMPT", function(token, label, current)
+        local dialog
+        local function save()
+            if TheFrontEnd:GetActiveScreen() ~= dialog then return end
+            local name = M.Clean(dialog.edit_text:GetString())
+            if not name then
+                dialog.bg.body:SetString("请输入名称，最多 12 个汉字。")
+                dialog.edit_text:SetEditing(true)
+                return
+            end
+            dialog:Close()
+            SendModRPCToServer(MOD_RPC[ns].PC_RENAME_SAVE, token, name)
+        end
+        dialog = require("screens/redux/inputdialog")("改名 · " .. label, {
+            {text = "保存", cb = save},
+            {text = "取消", cb = function() dialog:Close() end},
+        }, true)
+        dialog.edit_text:SetTextLengthLimit(36)
+        dialog:OverrideText(current)
+        dialog.edit_text.OnTextEntered = save
+        TheFrontEnd:PushScreen(dialog)
+        dialog.edit_text:SetEditing(true)
+    end)
+    return action
+end
+
 function M.Install(inst)
     if not kinds[inst.prefab] then return end
     local original = inst.displaynamefn

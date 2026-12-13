@@ -36,6 +36,36 @@ local function chest(owner, prefab, x)
     end
     return inst, inst.components.pal_storage_owner
 end
+H.test("world rename checks ownership and distance on save, without requiring a terminal", function()
+    local _, owner = setup()
+    local places = require("palcraft/place_names")
+    local box, storage = chest(owner, "pc_pal_storage", 75)
+    local sign = S.entity("pc_pal_workpost", 76)
+    sign.components.pal_workplace = { inst = sign, builder = owner.userid, id = "post-1000" }
+    owner.x = 76
+    for _, inst in ipairs({box, sign}) do
+        local c = places.CanRename(owner, inst)
+        H.equal(c ~= nil, true)
+        local stranger = S.player("KU_other")
+        stranger.x = 76
+        H.equal(places.CanRename(stranger, inst), nil)
+        local function begin()
+            owner._pc_rename = {token = 1, id = c.id, inst = inst, label = places.Name(c)}
+        end
+        begin()
+        owner.x = 0
+        places.SaveNearby(owner, 1, "too far")
+        owner.x = 76
+        H.equal(places.Name(c) == "too far", false)
+        begin()
+        places.SaveNearby(owner, 1, "北林")
+        places.SaveNearby(owner, 1, "stale")
+        H.equal(places.Name(c), "北林")
+    end
+    H.equal(storage:OnSave().box_name, "北林")
+    H.equal(sign.components.pal_workplace.route_name, "北林")
+end)
+
 local function add(inst, prefab, count)
     for _ = 1, count do inst.components.container:GiveItem(S.entity(prefab)) end
 end
