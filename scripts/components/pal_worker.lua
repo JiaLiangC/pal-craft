@@ -7,6 +7,8 @@ local access = require("palcraft/access")
 local forestry = require("palcraft/forestry")
 local logistics = require("palcraft/logistics")
 local routes = require("palcraft/routes")
+local schedule = require("palcraft/rest_schedule")
+local imprints = require("palcraft/imprints")
 
 local PalWorker = Class(function(self, inst)
     self.inst = inst
@@ -26,7 +28,7 @@ function PalWorker:CanWork()
     if self.standby or self.returning or self.pending_base_id ~= nil
         or (self.quick ~= nil and not self.quick.executing) then return false end
     local sanity = self.inst.components.pal_sanity
-    if self.inst.components.health:IsDead() or not sanity:CanAct() or self.recovering then return false end
+    if self.inst.components.health:IsDead() or not sanity:CanAct() or self.recovering or self.rest_left then return false end
     local career = self.inst.components.pal_career
     if career ~= nil and career.incompatible ~= nil then return false end
     if self.inst.components.combat.target ~= nil then
@@ -35,7 +37,7 @@ function PalWorker:CanWork()
     end
     if career ~= nil then
         if not career:DutyAvailable() then
-            career:SetStatus(career.profile.break_left > 0 and "breaktime" or "offshift")
+            if not self.in_routine then career:SetStatus(career.profile.break_left > 0 and "breaktime" or "offshift") end
             return false
         end
     end
@@ -46,6 +48,9 @@ function PalWorker:CanWork()
 end
 
 function PalWorker:Assign(job)
+    if job.kind == "guard" then
+        require("palcraft/guidance").Show(self.inst.components.pal_companion:GetOwnerPlayer(), "guard")
+    end
     self:CancelJob()
     self.job, self.progress = job, 0
     if job.kind == "chop" and self.base ~= nil then
@@ -92,13 +97,21 @@ end
 
 function PalWorker:FindBase()
     if self.base ~= nil and not self.base:IsValid() then self:CancelJob() self.base = nil end
-    if self.followonly then self.base = nil end
+    if self.followonly then
+        self.base = nil
+        if not self.sleep_base_id then schedule.Base(self) end
+        if self.rejoining then
+            local owner = self.inst.components.pal_companion:GetOwnerPlayer()
+            if not owner or self.inst:GetDistanceSqToInst(owner) <= 8 ^ 2 then self.rejoining = nil end
+        end
+    end
     self:UpdateSimulation()
 end
 
 -- Only deployed workers need their brains awake when the owner leaves the area.
 function PalWorker:UpdateSimulation()
     local awake = (self.base ~= nil and self.base:IsValid() and not self.standby) or self.returning == true
+        or (self.followonly and self.in_routine == true) or self.rejoining == true
     if self.deployed ~= awake and self.inst.entity ~= nil then
         self.inst.entity:SetCanSleep(not awake)
         self.deployed = awake
@@ -110,6 +123,7 @@ function PalWorker:SetStandby(value)
     self:ExitRoutine()
     self.pending_base_id, self.quick, self.returning = nil, nil, nil
     self.standby = value == true
+    self.rest_left, self.follow_tonight, self.rejoining = nil, nil, nil
     self.inst.components.locomotor:Stop()
     if self.standby then self.inst.components.combat:SetTarget(nil) end
     local career = self.inst.components.pal_career
@@ -178,105 +192,144 @@ function PalWorker:SetFollowOnly(value, requested_base)
         end
     end
     self:CancelJob()
-    if self.base ~= nil and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
+    self:ExitRoutine()
+    self.rest_left, self.follow_tonight, self.rejoining = nil, nil, nil
+    if self.base ~= nil and self.base:IsValid() then
+        self.sleep_base_id = self.base.components.pal_base_terminal.id
+        self.base.components.pal_base_terminal.workers[self.inst] = nil
+    end
     self.followonly = value
     self.returning, self.quick, self.pending_base_id = nil, nil, nil
     self.standby = nil
     self.inst._pal_followonly:set(value)
     self.base = base
     if base ~= nil then base.components.pal_base_terminal.workers[self.inst] = true end
+    if base ~= nil or not self.sleep_base_id then schedule.Base(self) end
     self:UpdateSimulation()
     return true
 end
 
+function PalWorker:NightRestDue()
+    return schedule.NightDue(self)
+end
+
+function PalWorker:CanTakeOrder()
+    local c = self.inst.components
+    local needs = c.pal_sanity
+    if needs:IsShadow() or c.health:IsDead() then return false, "暂时无法下令。" end
+    if needs.hunger < 30 then return false, "先喂食或在食槽放入合适的口粮。" end
+    if needs.stage == "broken" or needs.sanity < 20 then return false, "理智太低，请先安抚或安排休养。" end
+    if c.pal_upkeep and c.pal_upkeep:IsOnStrike() then return false, "正在罢工，请检查补给仓和食槽。" end
+    if not needs:CanAct() or self.recovering then return false, "还在恢复体力，请先完成休养。" end
+    if c.combat.target then return false, "交战中，请等脱战后再下令。" end
+    return true
+end
+
+function PalWorker:InterruptRest(explicit_follow)
+    self.rest_left = nil
+    if explicit_follow and self.followonly and (TheWorld.state.isdusk or TheWorld.state.isnight) then
+        self.follow_tonight = TheWorld.state.cycles
+    end
+    self:ExitRoutine()
+end
+
+function PalWorker:RequestRest()
+    local c = self.inst.components
+    if c.pal_sanity:IsShadow() or c.health:IsDead() then return false, "无法安排休养。" end
+    if c.combat.target then return false, "交战中，请等脱战后再休养。" end
+    self:SetStandby(false)
+    self.rest_left = 30
+    if c.pal_sanity.overwork > 0 then self.recovering = true end
+    self:RecoveryStep()
+    return true, schedule.Base(self) and "已安排回营休养，恢复后自动继续。" or "附近没有营地，先在原地休息。"
+end
+
 function PalWorker:NeedsRecovery()
-    local sanity = self.inst.components.pal_sanity
+    local c = self.inst.components
+    local sanity, career = c.pal_sanity, c.pal_career
     if sanity:IsShadow() then return false end
-    local career = self.inst.components.pal_career
-    local low = sanity.hunger < 30 or sanity.stage == "broken" or (sanity.mode ~= 3 and sanity.sanity < 20)
-    if low then self.recovering = true end
+    if sanity.hunger < 30 or sanity.stage == "broken" or (sanity.mode ~= 3 and sanity.sanity < 20) then
+        self.recovering = true
+    end
     if self.recovering and sanity.hunger >= 70 and sanity.sanity >= 50
         and sanity.stage == "normal" and sanity.overwork <= 0 then self.recovering = nil end
     local routine = career ~= nil and self.base ~= nil and not career:DutyAvailable()
-    local legacy_night = career == nil and TheWorld.state.isnight and not self.inst.components.pal_genetics:Has("perpetual")
-    local strike = self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep:IsOnStrike()
-    return self.recovering == true or routine or legacy_night or strike
+    local strike = c.pal_upkeep ~= nil and c.pal_upkeep:IsOnStrike()
+    if self.recovering or self.rest_left or strike then return true end
+    if self.quick then return false end
+    return routine or self:NightRestDue()
+end
+
+local function wake(worker)
+    local sg = worker.inst.sg
+    if sg and (sg.currentstate.name == "pal_resting" or sg.currentstate.name == "pal_stretch") then sg:GoToState("idle") end
 end
 
 function PalWorker:ExitRoutine()
-    self.rest_target = nil
-    if self.inst.sg ~= nil and (self.inst.sg.currentstate.name == "pal_resting"
-        or self.inst.sg.currentstate.name == "pal_stretch") then self.inst.sg:GoToState("idle") end
-end
-
-local function mealDistance(pet, station, base, career)
-    local container = station.components.container
-    if container == nil or not access.CanShare(station, pet) then return nil end
-    local needs, favorite = pet.components.pal_sanity, false
-    local edible = false
-    for _, food in pairs(container.slots) do
-        local values = needs:FoodValues(food)
-        local quality = career and career:FoodQuality(food) or 1
-        if values and (needs.stage ~= "broken" or (values.sanity or 0) >= 15)
-            and (quality >= base.rations or needs.hunger < 30 or needs.stage == "broken") then
-            edible = true
-            if career and food.prefab == career.profile.favorite then favorite = true break end
-        end
-    end
-    if edible then return pet:GetDistanceSqToInst(station) * (favorite and .5 or 1) end
+    if self.in_routine and self.followonly then self.rejoining = true end
+    self.in_routine, self.rest_target, self.meal_missing = nil, nil, nil
+    self.routine_target, self.rest_skip = nil, nil
+    schedule.Claim(self, nil)
+    wake(self)
 end
 
 function PalWorker:RecoveryStep()
-    if not self:NeedsRecovery() then return false end
+    if not self:NeedsRecovery() then self:ExitRoutine() return false end
     self:CancelJob()
-    local base = self.base ~= nil and self.base:IsValid() and self.base.components.pal_base_terminal or nil
-    local sanity = self.inst.components.pal_sanity
-    local career = self.inst.components.pal_career
-    local need_food = sanity.hunger < 70 or (TheWorld.state.isdusk and sanity.hunger < 95)
+    self.in_routine, self.rejoining = true, nil
+    self:UpdateSimulation()
+    local pet, base = self.inst, schedule.Base(self)
+    local sanity, career = pet.components.pal_sanity, pet.components.pal_career
+    local hungry = sanity.hunger < 70 or (TheWorld.state.isdusk and sanity.hunger < 95)
+    local best, meal
+    if base then best, meal = schedule.Destination(self, base, hungry) end
+    self.meal_missing = hungry and not meal and true or nil
     self.rest_target = nil
-    if base ~= nil then
-        local best, distance
-        local home = career ~= nil and career:GetHome() or nil
-        for _, station in ipairs(base.candidates) do
-            if station:IsValid() and (station._pal_recovery_skip or 0) <= GetTime() then
-                local useful = need_food and station.components.pal_feeder ~= nil
-                    or (not need_food and station.components.pal_rest ~= nil
-                        and (station.components.pal_rest.spa or home == nil or home == station)
-                        and (sanity.stage ~= "broken" or station.components.pal_rest.spa))
-                if useful then
-                    local d
-                    if need_food then d = mealDistance(self.inst, station, base, career)
-                    elseif access.CanShare(station, self.inst) then d = self.inst:GetDistanceSqToInst(station) end
-                    if d ~= nil and (distance == nil or d < distance) then best, distance = station, d end
-                end
-            end
-        end
-        if best == nil and self.inst:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then
-            best, distance = base.inst, self.inst:GetDistanceSqToInst(base.inst)
-        end
-        if best ~= nil and self.inst:GetDistanceSqToInst(best) > 4 ^ 2 then
-            self:ExitRoutine()
-            if self.routine_target ~= best or self.routine_distance == nil or distance < self.routine_distance - 0.2 then
-                self.routine_target, self.routine_distance, self.routine_moved = best, distance, GetTime()
-            elseif GetTime() - self.routine_moved > 10 then
-                best._pal_recovery_skip = GetTime() + 10
-                if career ~= nil then career:SetStatus("blocked") end
-                self.inst.components.locomotor:Stop()
-                return true
-            end
-            if career ~= nil then career:SetStatus(need_food and "food" or "going_rest") career:Commute(0.5, false) end
-            self.inst.components.locomotor:GoToPoint(best:GetPosition(), nil, true)
+    local move = pet.components.locomotor
+    local distance = best and pet:GetDistanceSqToInst(best)
+    if distance and distance > 4 ^ 2 then
+        wake(self)
+        local changed = self.routine_target ~= best
+        if changed or distance < self.routine_distance - .2 then
+            self.routine_target, self.routine_distance, self.routine_moved = best, distance, GetTime()
+        elseif GetTime() - self.routine_moved > 20 then
+            self.rest_skip = self.rest_skip or setmetatable({}, {__mode = "k"})
+            self.rest_skip[best] = GetTime() + 20
+            self.routine_target = nil
+            if career then career:SetStatus("blocked", "回营道路受阻，请检查围墙与入口") end
+            move:Stop()
             return true
         end
-        if best ~= nil then
-            self.rest_target = best
-            if career ~= nil then career:SetStatus(need_food and "eating" or (career.profile.break_left > 0 and "breaktime" or "resting")) end
-        elseif career ~= nil then career:SetStatus(need_food and "no_food" or "resting",
-            need_food and "请在食槽放入适口食物，或调低口粮要求" or "露天休息，缺少住所") end
+        if career then
+            career:SetStatus(meal and "food" or "going_rest", not meal and best == base.inst and "没有空窝，返回监工台" or nil)
+            career:Commute(.5, false)
+        end
+        if changed or not move.dest then move:GoToPoint(best:GetPosition(), nil, true) end
+        return true
     end
-    self.inst.components.locomotor:Stop()
-    if not need_food and self.inst.sg ~= nil and (self.inst.sg:HasStateTag("idle") or self.inst.sg.currentstate.name == "work") then
-        self.inst.sg:GoToState("pal_resting")
+    self.routine_target = nil
+    self.rest_target = best
+    move:Stop()
+    if meal then
+        wake(self)
+        if career then career:SetStatus("eating") end
+        return true
+    end
+    if self.rest_left then
+        self.rest_left = self.rest_left - .5
+        if self.rest_left <= 0 then self.rest_left = nil end
+    end
+    if career then
+        local detail
+        if self.meal_missing then detail = "缺少适口食物，请投喂或补充食槽"
+        elseif not base then detail = "就地休息"
+        elseif best == base.inst then detail = "没有空窝，在监工台旁休息"
+        elseif best.components.pal_rest.spa then detail = "在温泉恢复"
+        else detail = "已回宠物窝" end
+        career:SetStatus(career.profile.break_left > 0 and "breaktime" or "resting", detail)
+    end
+    if pet.sg and (pet.sg:HasStateTag("idle") or pet.sg.currentstate.name == "work") then
+        pet.sg:GoToState("pal_resting")
     end
     return true
 end
@@ -346,8 +399,10 @@ function PalWorker:UpdateAura()
         if career ~= nil and self.inst.components.pal_genetics:Has("offshift_hero") and not career:WorkWindow() then bonus = 1.2 end
         bonus = math.min(1.35, bonus * self.inst.components.pal_genetics:Multiplier("combat")
             * require("palcraft/trait_effects").Multiplier(self.inst, "combat_when"))
-        self.inst.components.combat:SetDefaultDamage(self.inst.pal_species.damage * ecology.CombatMultiplier(self.inst)
-            * bonus * supply * require("palcraft/readiness").CombatMultiplier(self.inst))
+        local combat = ecology.CombatMultiplier(self.inst) * bonus * require("palcraft/readiness").CombatMultiplier(self.inst)
+        local ward = imprints.Combat(self.inst)
+        if ward > 1 then combat = math.min(2.65, combat * ward) end
+        self.inst.components.combat:SetDefaultDamage(self.inst.pal_species.damage * combat * supply)
         if self.inst.components.planardamage ~= nil then
             self.inst.components.planardamage:SetBaseDamage(self.inst.components.pal_genetics:Has("planar") and 5 * supply or 0)
         end
@@ -684,7 +739,7 @@ function PalWorker:Step(dt)
     local upkeep = self.inst.components.pal_upkeep
     local condition = math.min(1, habitat) * (upkeep ~= nil and upkeep:Efficiency() or 1)
     local unpenalized = speed
-    speed = speed * condition
+    speed = speed * condition * imprints.Work(self.inst, job.kind, dt)
     if job.kind == "kindle" then
         if target.components.stewer == nil or not target.components.stewer:IsCooking() then
             self:CancelJob() return false
@@ -757,15 +812,22 @@ function PalWorker:ShadowStep(dt)
     return true
 end
 
-function PalWorker:OnRemoveFromEntity() self:CancelJob() end
+function PalWorker:OnRemoveFromEntity()
+    schedule.Claim(self, nil)
+    self:CancelJob()
+end
 function PalWorker:OnSave()
     local base = self.base ~= nil and self.base:IsValid() and self.base.components.pal_base_terminal or nil
     return { followonly = self.followonly == true, standby = self.standby == true, returning = self.returning,
-        base_id = base ~= nil and base.id or self.pending_base_id }
+        base_id = base ~= nil and base.id or self.pending_base_id, sleep_base_id = self.sleep_base_id,
+        follow_tonight = self.follow_tonight, rest_left = self.rest_left }
 end
 function PalWorker:OnLoad(data)
     if data ~= nil then
         self.followonly, self.standby = data.followonly == true, data.standby == true
+        if require("palcraft/career_data").ValidID(data.sleep_base_id) then self.sleep_base_id = data.sleep_base_id end
+        if data.follow_tonight == TheWorld.state.cycles then self.follow_tonight = data.follow_tonight end
+        if type(data.rest_left) == "number" and data.rest_left > 0 and data.rest_left <= 30 then self.rest_left = data.rest_left end
         self.inst._pal_followonly:set(self.followonly)
         if not self.followonly and require("palcraft/career_data").ValidID(data.base_id) then
             self.pending_base_id = data.base_id

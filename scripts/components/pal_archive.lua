@@ -1,4 +1,5 @@
 local record = require("palcraft/record")
+local cooldown = require("palcraft/cooldown")
 local rules = require("palcraft/rules")
 local catalog = require("palcraft/career_data")
 local species = require("palcraft/species")
@@ -75,20 +76,20 @@ function Archive:Snapshot(player, message)
     inventory_balls(player, function(item, id, data)
         list[#list + 1] = summary(id, data, nil, item.prefab)
     end)
-    return { id = self.id, entries = list, capacity = self.capacity, count = #self.entries,
+    return { id = self.id, entries = list, capacity = self.capacity, count = #self.entries, blocked = self.blocked ~= nil,
         message = self.blocked and "此存档版本暂不支持，原资料已保留。"
             or (unavailable > 0 and "部分记录暂不兼容，已原样保留。" or message) }
 end
 
 local function deposit(self, player, id)
-    if #self.entries >= self.capacity then return false, "收藏箱已满。" end
+    if #self.entries >= self.capacity then return false, "藏位已满，请先取回一只箱内伙伴。" end
     local ball
     inventory_balls(player, function(item, key)
         if id == key then ball = item end
     end)
     if not ball then return false, "装载球已移动，或不属于你。" end
     local raw = ball.components.pal_capture.record
-    if player.components.inventory:RemoveItem(ball, true) ~= ball then return false, "存入失败。" end
+    if player.components.inventory:RemoveItem(ball, true) ~= ball then return false, "请把装载球放回随身背包，点刷新后再存入。" end
     -- Keep the full, server-validated payload, never the small UI projection.
     self.serial = self.serial + 1
     self.entries[#self.entries + 1] = { id = "case-" .. self.serial, prefab = ball.prefab, record = raw }
@@ -139,9 +140,10 @@ local function update(self, player, operation, id)
 end
 
 function Archive:Act(player, operation, id)
-    if not self:CanUse(player) or self.busy or self.blocked or type(id) ~= "string" or #id > 64 then
-        return false, "无法操作此收藏箱。"
-    end
+    if not self:CanUse(player) then return false, "请靠近自己建造的收藏箱。" end
+    if self.busy then return false, "收藏箱正在存取，请稍后再试。" end
+    if self.blocked then return false, "此存档版本暂不支持，原资料已保留。" end
+    if type(id) ~= "string" or #id > 64 then return false, "请刷新并重新选择装载球。" end
     self.busy = true
     local ok, result, message = pcall(update, self, player, operation, id)
     self.busy = nil
@@ -153,7 +155,8 @@ function Archive:Act(player, operation, id)
 end
 
 function Archive:OnSave()
-    return self.blocked or { version = 1, owner = self.owner, id = self.id, serial = self.serial, entries = self.entries }
+    return self.blocked or { version = 1, owner = self.owner, id = self.id, serial = self.serial,
+        entries = cooldown.Archive(self.entries, cooldown.SaveRecord) }
 end
 
 function Archive:OnLoad(saved)
@@ -175,7 +178,7 @@ function Archive:OnLoad(saved)
     end
     if count ~= #saved.entries or count > self.capacity then self.blocked = saved return end
     self.serial = math.max(serial, math.floor(tonumber(saved.serial) or 0))
-    self.entries = saved.entries
+    self.entries = cooldown.Archive(saved.entries, cooldown.LoadRecord)
 end
 
 return Archive

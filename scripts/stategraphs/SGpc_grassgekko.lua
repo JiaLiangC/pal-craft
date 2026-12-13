@@ -41,7 +41,7 @@ local states = {
         tags = { "busy", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.idle, true)
+            inst.AnimState:PlayAnimation("sleep_loop", true)
         end,
     },
     State {
@@ -49,7 +49,7 @@ local states = {
         tags = { "busy", "palworking", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.attack, true)
+            inst.AnimState:PlayAnimation("work", true)
         end,
     },
     State {

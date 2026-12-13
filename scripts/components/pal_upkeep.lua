@@ -104,7 +104,9 @@ function PalUpkeep:Tick(dt)
         for _, count in pairs(kind.maintenance) do consumed = consumed + count end
         if career ~= nil then career:AddMetric("materials_consumed", consumed) end
     end
-    local bad = (not worker.standby and budget.allowed[self.inst] ~= true) or due or sanity.hunger < balance.LOW_HUNGER or sanity.sanity < 15
+    self.maintenance_due = due
+    self.over_capacity = not worker.standby and budget.allowed[self.inst] ~= true
+    local bad = self.over_capacity or due or sanity.hunger < balance.LOW_HUNGER or sanity.sanity < 15
     local healthy = not bad and sanity.hunger >= balance.RECOVER_HUNGER and sanity.sanity >= 25
     balance.Exposure(self.data, days, bad, healthy, worker.rest_target ~= nil or worker.recovering)
     local previous = self.state
@@ -113,8 +115,7 @@ function PalUpkeep:Tick(dt)
         worker:CancelJob("strike")
         self.inst.components.combat:SetTarget(nil)
     elseif self.state == 1 then career:SetStatus(due and "maintenance" or "shortage") end
-    if previous < 1 and self.state >= 1 then career:Emote("*口粮和维护物资不够了……*", true) end
-    if previous < 2 and self.state >= 2 then career:Log("strike") career:Emote("*先把补给问题解决再说*", true) end
+    if previous < 2 and self.state >= 2 then career:Log("strike") end
     if previous >= 2 and self.state < 2 then career:Log("restored") end
     if self.data.low >= balance.DESERT_TIME and (sanity.shadow_risk or sanity.overwork >= tuning.OVERWORK_SHADOW_DAYS) then self:Desert() end
 end

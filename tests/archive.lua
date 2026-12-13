@@ -112,7 +112,11 @@ H.test("archive preserves incompatible saves and handles failed native delivery"
     box:OnLoad(future)
     H.equal(box:OnSave(), future)
     H.equal(box:IsEmpty(), false)
-    H.equal(box:Act(owner, "withdraw", key), false)
+    local snapshot = box:Snapshot(owner)
+    H.equal(snapshot.blocked, true)
+    local ok, reason = box:Act(owner, "withdraw", key)
+    H.equal(ok, false)
+    H.equal(reason, snapshot.message)
 end)
 
 H.test("archive browser paginates, sorts, and searches nickname, species and tags", function()

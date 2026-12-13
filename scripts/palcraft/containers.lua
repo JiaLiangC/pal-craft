@@ -46,7 +46,7 @@ local function layouts()
             slots = { Vector3(-218, 46, 0), Vector3(-108, 46, 0),
                 Vector3(6, 46, 0), Vector3(112, 46, 0), Vector3(231, 46, 0) },
             trim = "slot_iron", brass = { [1] = true, [2] = true, [5] = true },
-            button = button("开始孵化", 0, -163, begin, function(inst) return inst._pal_ready:value() end),
+            button = button("开始孵化", 0, -163, begin),
         },
         pc_pal_furnace = {
             skin = "furnace", icon = "smelt", title = "伙伴熔炉", width = 572, height = 430,

@@ -2,6 +2,8 @@ local data = require("palcraft/career_data")
 local PalSociety = Class(function(self, inst)
     self.inst, self.losses, self.order, self.archive = inst, {}, {}, {}
     self.mutation_pity, self.mutation_order = {}, {}
+    self.guide_seen, self.guide_order = {}, {}
+    self.revivals = {}
 end)
 function PalSociety:RecordLoss(id)
     if not data.ValidID(id) or self.losses[id] ~= nil then return end
@@ -27,7 +29,9 @@ function PalSociety:RecordMutation(owner, success)
 end
 function PalSociety:OnSave()
     return { losses = self.losses, order = self.order, archive = self.archive,
-        mutation_pity = self.mutation_pity, mutation_order = self.mutation_order }
+        revivals = require("palcraft/revival").Save(self),
+        mutation_pity = self.mutation_pity, mutation_order = self.mutation_order,
+        guide_seen = self.guide_seen, guide_order = self.guide_order }
 end
 function PalSociety:ClearLoss(id)
     self.losses[id] = nil
@@ -36,6 +40,16 @@ function PalSociety:ClearLoss(id)
 end
 function PalSociety:OnLoad(saved)
     if type(saved) ~= "table" or type(saved.losses) ~= "table" or type(saved.order) ~= "table" then return end
+    self.revivals = require("palcraft/revival").Load(saved.revivals)
+    if type(saved.guide_order) == "table" and type(saved.guide_seen) == "table" then
+        for _, id in ipairs(saved.guide_order) do
+            if type(saved.guide_seen[id]) == "table" then
+                for event, value in pairs(saved.guide_seen[id]) do
+                    if value == true then require("palcraft/guidance").First(self, id, event) end
+                end
+            end
+        end
+    end
     for _, id in ipairs(saved.order) do
         if data.ValidID(id) and type(saved.losses[id]) == "number" and #self.order < 256 then
             self.losses[id] = saved.losses[id]

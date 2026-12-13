@@ -7,16 +7,8 @@ local species = require("palcraft/species")
 local economy = require("palcraft/economy")
 local network = require("palcraft/network")
 
-local function cargo(target)
-    local c = target.components
-    local count = 0
-    for _, slots in ipairs({ c.inventory and c.inventory.itemslots or {}, c.container and c.container.slots or {} }) do
-        for _, item in pairs(slots) do
-            if item:IsValid() then count = count + 1 end
-        end
-    end
-    return count
-end
+local recall = require("palcraft/recall")
+local cooldown = require("palcraft/cooldown")
 
 local PalCapture = Class(function(self, inst)
     self.inst = inst
@@ -42,7 +34,7 @@ function PalCapture:IsHeldBy(doer)
         and self.inst.components.inventoryitem:GetGrandOwner() == doer
 end
 
-function PalCapture:Throw(doer, target)
+function PalCapture:Throw(doer, target, approved)
     if self.record ~= nil or self._flight ~= nil or not self:IsHeldBy(doer) then
         return self:Fail(doer, "INVALID")
     end
@@ -59,18 +51,16 @@ function PalCapture:Throw(doer, target)
     end
     local deserter = target.components.pal_upkeep ~= nil and target.components.pal_upkeep.data.deserted
     local wild = target.components.pal_companion == nil or deserter
-    local loads = not wild and cargo(target) or 0
-    if loads > 0 then
-        local last = self.recall_notice
-        if not last or last.target ~= target or last.userid ~= doer.userid or last.until_time < GetTime() or last.loads ~= loads then
-            self.recall_notice = { target = target, userid = doer.userid, until_time = GetTime() + 8, loads = loads }
-            if doer.components.talker then
-                doer.components.talker:Say("还有 " .. loads .. " 格货物，会落在伙伴脚下。先卸货，或 8 秒内再次收纳。")
-            end
-            return false
-        end
+    local loads, manifest = 0, ""
+    if not wild then
+        local blocked = cooldown.RecallReason(target.components.pal_companion)
+        if blocked then return cooldown.Notify(doer, blocked) end
+        loads, manifest = recall.Manifest(target)
     end
-    self.recall_notice = nil
+    if loads > 0 and approved ~= manifest then
+        recall.Ask(doer, target, self, loads, manifest)
+        return true
+    end
     local kind = deserter and target.pal_species or (wild and species.FromWild(target.prefab) or nil)
     if kind ~= nil and math.min(kind.tier, 2) > (self.inst.pal_ball_tier or 1) then
         return self:Fail(doer, "BALL_TIER")
@@ -82,7 +72,7 @@ function PalCapture:Throw(doer, target)
     if doer.components.inventory:RemoveItem(self.inst, true) ~= self.inst then
         return self:Fail(doer, "INVALID")
     end
-    self._flight = { doer = doer, target = target, origin = { x = x, z = z }, loads = loads }
+    self._flight = { doer = doer, target = target, origin = { x = x, z = z }, manifest = manifest }
     self.inst._pal_inflight:set(true)
     self.inst.components.inventoryitem.canbepickedup = false
     self.inst.Transform:SetPosition(x, 0, z)
@@ -119,7 +109,10 @@ function PalCapture:Land(timedout)
         local chance = companion ~= nil and not deserter and 1 or record.Chance(
             target.components.health:GetPercent(), rules.StatusMultiplier(target),
             tuning.CAPTURE_BASE * (self.inst.pal_ball_multiplier or 1), tuning.CAPTURE_CAP)
-        if companion ~= nil and not deserter and cargo(target) > flight.loads then
+        local blocked = companion and not deserter and cooldown.RecallReason(companion)
+        if blocked then
+            cooldown.Notify(doer, blocked)
+        elseif companion ~= nil and not deserter and select(2, recall.Manifest(target)) ~= flight.manifest then
             strings.Say(doer, "CARGO_CHANGED")
         elseif math.random() < chance then
             local data
@@ -127,12 +120,14 @@ function PalCapture:Land(timedout)
             elseif companion ~= nil then data = companion:GetRecord()
             else data = record.Snapshot(target, doer.userid) end
             if data ~= nil then
+                if companion and not deserter then data.release_at = GetTime() + cooldown.AFTER_RECALL end
                 self:SetRecord(data)
                 if target.components.inventory ~= nil then target.components.inventory:DropEverything() end
                 if target.components.container ~= nil then target.components.container:DropEverything() end
                 target:Remove()
                 strings.Say(doer, companion ~= nil and not deserter and "RECALLED" or "CAPTURED")
                 if (companion == nil or deserter) and network.NotifyCapture ~= nil then
+                    require("palcraft/guidance").Show(doer, "capture")
                     network.NotifyCapture(doer, data.species, data.career and data.career.nickname or "", data.traits or {})
                 end
             else
@@ -167,6 +162,8 @@ function PalCapture:Release(doer)
     if data.owner ~= doer.userid then
         return self:Fail(doer, "NOT_OWNER")
     end
+    local blocked = cooldown.ReleaseReason(data)
+    if blocked then return cooldown.Notify(doer, blocked) end
     if registry.Count(data.owner) >= tuning.COMPANION_LIMIT then
         return self:Fail(doer, "LIMIT")
     end
@@ -229,15 +226,17 @@ function PalCapture:Release(doer)
         self._busy = nil
         return self:Fail(doer, failure or "SPAWN_FAILED")
     end
+    pet.components.pal_companion.recall_after = GetTime() + cooldown.AFTER_RELEASE
     self:SetRecord(nil)
     self._busy = nil
     strings.Say(doer, pet.components.pal_worker.followonly and "RELEASED" or "STATIONED")
+    require("palcraft/guidance").Show(doer, "release")
     return true
 end
 
 function PalCapture:OnSave()
     return {
-        record = self.record,
+        record = cooldown.SaveRecord(self.record),
         landing = self._flight ~= nil and self._flight.origin or nil,
     }
 end
@@ -247,7 +246,7 @@ function PalCapture:OnLoad(data)
         return
     end
     -- Keep incompatible records intact for a future migration; never spawn arbitrary prefabs.
-    self:SetRecord(data.record)
+    self:SetRecord(cooldown.LoadRecord(data.record))
     local landing = data.landing
     if type(landing) == "table" and type(landing.x) == "number" and type(landing.z) == "number"
         and rules.SafeGround(landing.x, 0, landing.z) then

@@ -242,16 +242,33 @@ H.test("opening and refreshing each container reads replicated items and progres
                 end
                 if name == "pc_flesh_nursery" then
                     H.equal(visible("蜂蜜 ×3"), true)
+                    window.button = {
+                        SetText = noop,
+                        SetTooltip = function(self, text) self.tip = text end,
+                        Enable = function(self) self.enabled = true end,
+                        Disable = function(self) self.enabled = false end,
+                    }
+                    inst._pal_parent_owner, inst._pal_nursery_hint = net_string(), net_string()
                     items[1], items[2], items[3] = { _pal_species = net_string() }, { _pal_species = net_string() }, S.entity("royal_jelly")
                     items[1]._pal_species:set("firehound")
                     items[2]._pal_species:set("icehound")
                     inst._pal_ready:set(true)
                     inst._pal_misses:set(9)
                     inst._pal_inheritance:set("手脚麻利")
+                    inst._pal_parent_owner:set("KU_other")
                     inst:PushEvent("pal_station_dirty")
+                    H.equal(window.button.enabled, false)
+                    H.equal(window.button.tip:find("双亲的主人", 1, true) ~= nil, true)
+                    inst._pal_parent_owner:set("KU_test")
+                    inst:PushEvent("pal_station_dirty")
+                    H.equal(window.button.enabled, true)
                     H.equal(visible("100%"), true)
                     H.equal(visible("确保继承：手脚麻利"), true)
                     inst._pal_ready:set(false)
+                    inst._pal_nursery_hint:set("还缺 1 份蜂蜜。")
+                    inst:PushEvent("pal_station_dirty")
+                    H.equal(window.button.enabled, false)
+                    H.equal(window.button.tip, "还缺 1 份蜂蜜。")
                     items[5] = { _pal_species = net_string() }
                     items[5]._pal_species:set("frostfirehound")
                     inst:PushEvent("itemget")
@@ -502,8 +519,7 @@ H.test("loading a saved nursery restores its output sphere without allowing late
     end
 end)
 
-local data_directory = os.getenv("DST_DATA_DIRECTORY")
-if data_directory ~= nil then
+do
     H.test("species assets and animations cover their configured DST banks and directions", function()
         local function quote(value) return "'" .. value:gsub("'", "'\\''") .. "'" end
         local function readbundle(path, entry)
@@ -552,14 +568,14 @@ if data_directory ~= nil then
             local definition = require("palcraft/species").Get(id)
             local animations, builds = {}, ""
             for _, asset in ipairs(definition.assets) do
-                local path = data_directory .. "/anim/" .. asset .. ".zip"
+                local path = "anim/" .. asset .. ".zip"
                 local file = assert(io.open(path, "rb"), id .. ": missing " .. path)
                 file:close()
                 addanimations(readbundle(path, "anim.bin"), animations)
                 builds = builds .. readbundle(path, "build.bin")
             end
             assert(contains(builds:lower(), definition.build:lower()), id .. ": missing build " .. definition.build)
-            local names = { definition.idle, definition.walk, definition.run, definition.attack,
+            local names = { definition.idle, definition.walk, definition.run, definition.attack, "work",
                 definition.hit or "hit", "death", "frozen", "frozen_loop_pst" }
             if definition.sleep ~= false then
                 for _, name in ipairs({ "sleep_pre", "sleep_loop", "sleep_pst" }) do
@@ -705,5 +721,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.6.0")
+    H.equal(version, "0.6.1")
 end)

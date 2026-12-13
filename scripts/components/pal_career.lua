@@ -29,6 +29,9 @@ function PalCareer:AddMetric(key, amount)
     self.profile.daily[key] = math.min(1000000000, (self.profile.daily[key] or 0) + amount)
 end
 function PalCareer:SetStatus(code, detail)
+    if code == "no_food" or self.inst.components.pal_worker.meal_missing then
+        require("palcraft/guidance").Show(self.inst.components.pal_companion:GetOwnerPlayer(), "hungry")
+    end
     if self.status == "blocked" and (self.status_until or 0) > GetTime()
         and (code == "idle" or code == "no_target" or code == "raw_materials") then return end
     self.status, self.detail = code, detail
@@ -313,6 +316,7 @@ function PalCareer:RecordLoss(reason)
     if TheWorld.components.pal_society ~= nil then
         TheWorld.components.pal_society:RecordLoss(self.profile.id)
         TheWorld.components.pal_society:RecordDeparture(self, self.inst.components.pal_companion.owner, self.inst.pal_species.name, reason)
+        if reason == "death" then require("palcraft/revival").Remember(TheWorld.components.pal_society, self.inst) end
     end
     if buddy ~= nil then buddy.components.pal_career:LostBuddy() end
 end
@@ -354,7 +358,7 @@ function PalCareer:Tick(dt)
     elseif upkeep ~= nil and upkeep.state == 1 then self:SetStatus("shortage")
     elseif sanity.stage == "broken" then self:SetStatus("broken")
     elseif self.inst.components.combat.target ~= nil then self:SetStatus("combat")
-    elseif self:GetBase() == nil and not self.inst.components.pal_worker.recovering
+    elseif self:GetBase() == nil and not self.inst.components.pal_worker.recovering and not self.inst.components.pal_worker.in_routine
         and not self.inst.components.pal_worker.standby and self.inst.components.pal_worker.quick == nil then self:SetStatus("follow") end
     self:Social(dt)
     self:ComputeSatisfaction()

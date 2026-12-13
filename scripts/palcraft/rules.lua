@@ -73,6 +73,7 @@ function M.CanFight(inst, target)
     local anchor = stationed and (guard and base or inst) or leader
     local leash = stationed and guard and base.components.pal_base_terminal.radius or (guard and tuning.COMBAT_LEASH or 8)
     local retaliation = target ~= nil and companion._retaliation == target and GetTime() <= (companion._retaliation_until or 0)
+    if worker and (worker.in_routine or worker.rest_left) and not retaliation then return false end
     if guard then
         local readiness = require("palcraft/readiness")
         if retaliation then

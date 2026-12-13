@@ -95,11 +95,14 @@ check("release and projectile recall preserve identity and supplies", function()
     created[#created + 1] = pet
     local identity = pet.components.pal_career.profile.id
     local sanity = player.components.sanity.current
+    assert(not capture:Throw(player, pet), "fresh release ignored recall cooldown")
+    pet.components.pal_companion.recall_after = GetTime()
     assert(capture:Throw(player, pet), "recall rejected")
     sphere.Transform:SetPosition(pet.Transform:GetWorldPosition())
     capture:Land(false)
     assert(not pet:IsValid() and registry.Count(owner) == 0, "recalled companion remains")
     assert(capture.record.career.id == identity and capture.record.tail == false, "recall changed record")
+    assert(not capture:Release(player), "fresh recall ignored release cooldown")
     assert(math.abs(capture.record.health - 0.37) < 0.00001, "recall changed health")
     assert(player.components.sanity.current == sanity, "recall charged sanity")
     assert(ration.components.stackable:StackSize() == 20, "normal release charged supplies")

@@ -15,6 +15,8 @@ local PalNursery = Class(function(self, inst)
     end)
     inst:ListenForEvent("itemget", function() self:Refresh() end)
     inst:ListenForEvent("itemlose", function() self:Refresh() end)
+    self.stack_changed = function() self:Refresh() end
+    inst:ListenForEvent("onopen", self.stack_changed)
 end)
 
 local function frostpair(a, b)
@@ -36,11 +38,11 @@ end
 
 function PalNursery:CycleParent(doer, slot)
     if (slot ~= 1 and slot ~= 2) or self.offspring ~= nil or not require("palcraft/rules").AlivePlayer(doer)
-        or self.inst:GetDistanceSqToInst(doer) > 6 ^ 2 then return false end
+        or self.inst:GetDistanceSqToInst(doer) > 6 ^ 2 then return false, "请靠近空闲的孵化巢再选择词条。" end
     local container = self.inst.components.container
-    if not container:IsOpenedBy(doer) or container.readonlycontainer then return false end
-    local a, b, _, advanced = self:Parents()
-    if a == nil then return false, "先备齐双亲与培养料。" end
+    if not container:IsOpenedBy(doer) or container.readonlycontainer then return false, "请打开可操作的孵化巢。" end
+    local a, b, _, advanced, _, reason = self:Parents()
+    if a == nil then return false, reason end
     if a.owner ~= doer.userid then return false, "只有双亲的主人能挑选词条。" end
     if slot == 2 and not advanced then return false, "使用蜂王浆才能指定亲代二的词条。" end
     local parent = slot == 1 and a or b
@@ -61,33 +63,61 @@ function PalNursery:Misses(owner)
     return society and owner and society:MutationMisses(owner) or self.mutation_misses
 end
 
+local function blocked(reason) return nil, nil, nil, nil, nil, reason end
+
 function PalNursery:Parents()
     local container = self.inst.components.container
-    if container:GetItemInSlot(5) ~= nil then return end
+    if self.offspring ~= nil then return blocked("正在孵化，请等后代球出现。") end
+    if container:GetItemInSlot(5) ~= nil then return blocked("孵化完成，请先领取后代球。") end
     local first, second = container:GetItemInSlot(1), container:GetItemInSlot(2)
-    if first == nil or second == nil or first.components.pal_capture == nil or second.components.pal_capture == nil then return end
+    if not first and not second then return blocked("先放两只同科伙伴球，再放蜂蜜 ×3 或蜂王浆 ×1。") end
+    if not first or not first.components.pal_capture then return blocked("第 1 格缺少亲代一的装载球。") end
+    if not second or not second.components.pal_capture then return blocked("第 2 格缺少亲代二的装载球。") end
     local a, b = record.Validate(first.components.pal_capture.record), record.Validate(second.components.pal_capture.record)
-    if a == nil or b == nil or a.owner ~= b.owner then return end
+    if not a or not b then return blocked("第 " .. (not a and "1" or "2") .. " 格伙伴球为空或档案不兼容。") end
+    if a.owner ~= b.owner then return blocked("请换成同一位玩家捕捉的两只伙伴。") end
     local base = access.BaseFor(self.inst, a.owner)
-    if a.owner ~= self.owner and (base == nil or not access.CanUse(base, self.owner)) then return end
-    if species.Get(a.species).family ~= species.Get(b.species).family then return end
+    if a.owner ~= self.owner and (base == nil or not access.CanUse(base, self.owner)) then
+        return blocked("双亲主人没有使用此巢的权限，请在监工台申请授权。")
+    end
+    if species.Get(a.species).family ~= species.Get(b.species).family then return blocked("双亲不同科，请更换其中一只。") end
     local ingredient = container:GetItemInSlot(3)
-    if ingredient == nil or (ingredient.prefab ~= "honey" and ingredient.prefab ~= "royal_jelly") then return end
+    if ingredient == nil or (ingredient.prefab ~= "honey" and ingredient.prefab ~= "royal_jelly") then
+        return blocked("第 3 格缺蜂蜜 ×3 或蜂王浆 ×1。")
+    end
     local advanced = ingredient.prefab == "royal_jelly"
     local count = ingredient.components.stackable ~= nil and ingredient.components.stackable:StackSize() or 1
-    if count < (advanced and 1 or 3) then return end
+    if count < (advanced and 1 or 3) then
+        return blocked(advanced and "第 3 格缺蜂王浆 ×1。" or ("蜂蜜 " .. count .. "/3，还缺 " .. (3 - count) .. " 份，或改用蜂王浆 ×1。"))
+    end
     local family = species.Get(a.species).family
     local catalyst = container:GetItemInSlot(4)
-    if family == "bird" and (catalyst == nil or catalyst.prefab ~= "tallbirdegg") then return end
-    if family == "lavae" and (catalyst == nil or catalyst.prefab ~= "lavae_egg") then return end
+    if family == "bird" and (catalyst == nil or catalyst.prefab ~= "tallbirdegg") then return blocked("鸟类需要第 4 格放高脚鸟蛋 ×1。") end
+    if family == "lavae" and (catalyst == nil or catalyst.prefab ~= "lavae_egg") then return blocked("火龙蝇需要第 4 格放龙蝇蛋 ×1。") end
     local guaranteed = catalyst ~= nil and catalyst.prefab == "opalpreciousgem"
-    if guaranteed and (not advanced or not frostpair(a, b) or self:Misses(a.owner) >= tuning.MUTATION_PITY - 1) then return end
-    if catalyst ~= nil and family ~= "bird" and family ~= "lavae" and not guaranteed then return end
+    if guaranteed and (not advanced or not frostpair(a, b)) then return blocked("取回宝石，或放入火猎犬、冰猎犬和蜂王浆。") end
+    if guaranteed and self:Misses(a.owner) >= tuning.MUTATION_PITY - 1 then return blocked("本次已保底，请取回宝石后再开始。") end
+    if catalyst ~= nil and family ~= "bird" and family ~= "lavae" and not guaranteed then return blocked("这对亲代不需要蛋，请清空第 4 格。") end
     return a, b, family, advanced, guaranteed
 end
 
 function PalNursery:Refresh()
-    local a, b, _, advanced = self:Parents()
+    local ingredient = self.inst.components.container:GetItemInSlot(3)
+    -- Adding to a stack may not change its slot or emit itemget.
+    if ingredient ~= self.ingredient then
+        if self.ingredient and self.ingredient:IsValid() then
+            self.inst:RemoveEventCallback("stacksizechange", self.stack_changed, self.ingredient)
+        end
+        self.ingredient = ingredient
+        if ingredient then self.inst:ListenForEvent("stacksizechange", self.stack_changed, ingredient) end
+    end
+    local a, b, _, advanced, _, reason = self:Parents()
+    if self.inst._pal_nursery_hint then
+        self.inst._pal_nursery_hint:set(reason or "")
+        self.inst._pal_parent_owner:set(a and a.owner or "")
+        self.inst._pal_trait_mask:set((a and a.career and #a.traits > 1 and 1 or 0)
+            + (b and b.career and #b.traits > 1 and 2 or 0))
+    end
     self.inst._pal_ready:set(self.offspring == nil and a ~= nil)
     if self.inst._pal_inheritance ~= nil then
         local second = advanced and selectedTraits(b, self.selection[2])[1] or nil
@@ -104,10 +134,10 @@ end
 
 function PalNursery:Begin(doer)
     if not require("palcraft/rules").AlivePlayer(doer) or self.offspring ~= nil then return false end
-    local first, second, family, advanced, guaranteed = self:Parents()
+    local first, second, family, advanced, guaranteed, reason = self:Parents()
     if first == nil or first.owner ~= doer.userid then
         if doer.components.talker then
-            doer.components.talker:Say(first and "只有双亲的主人能开始孵化。" or "请打开孵化巢，检查亲代和培养料。")
+            doer.components.talker:Say(first and "只有双亲的主人能开始孵化。" or reason)
         end
         return false
     end

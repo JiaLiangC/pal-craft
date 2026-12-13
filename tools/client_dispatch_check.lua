@@ -6,7 +6,7 @@ local function run(mode)
     end
     if screen == nil then print("[Pal-Craft UI QA] FAIL management screen missing") return end
     if mode == "tour" then
-        for _, page in ipairs({"pals", "jobs", "areas", "warehouse", "battle", "history", "locator", "base"}) do
+        for _, page in ipairs({"pals", "jobs", "areas", "warehouse", "battle", "history", "locator", "supply", "welfare", "members", "upgrade", "base"}) do
             screen:Navigate(page)
             assert(screen.page == page)
             print("[Pal-Craft UI QA] PASS", page)

@@ -10,6 +10,7 @@ end)
 
 function PalBond:Sync()
     local inst, saved = self.inst, self.data
+    require("palcraft/imprints").Armor(inst)
     inst._pal_tool:set(saved.tool or "")
     inst._pal_charm:set(saved.charm or "")
     inst._pal_level:set(data.Level(saved.xp))
@@ -25,6 +26,7 @@ end
 
 function PalBond:Tick(dt)
     local c = self.inst.components
+    require("palcraft/imprints").Armor(self.inst)
     if self.invalid or c.health:IsDead() or c.pal_sanity:IsShadow() or c.pal_companion.owner == nil
         or c.pal_upkeep.data.deserted or c.pal_worker.standby then return end
     local d, days = self.data, calendar.ToDays(dt)
@@ -165,6 +167,8 @@ function PalBond:OnLoad(saved)
     self:Sync()
 end
 function PalBond:OnRemoveFromEntity()
+    local health = self.inst.components.health
+    if health and health.externalabsorbmodifiers then health.externalabsorbmodifiers:RemoveModifier(self.inst, "pc_ward") end
     if self.task ~= nil then self.task:Cancel() end
 end
 return PalBond

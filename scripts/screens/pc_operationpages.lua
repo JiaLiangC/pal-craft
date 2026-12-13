@@ -123,8 +123,15 @@ local function picker(self, data, area)
                 local detail = active and "已安排 · 点击解除" or (pal.assigned and pal.station or "尚未驻守")
                 local first, second = pal.id, area.id
                 local action = choose(self, op, first, second)
-                if not active and (pal.station_id or pal.following) then
+                if not active and pal.station_id and pal.station_id ~= area.id then
                     action = function() self:Confirm("调动" .. pal.name .. "到" .. area.name .. "，替换原安排？", op, first, second) end
+                end
+                local post = find(data.stations, area.id)
+                if not active and ((haul and #area.haulers >= 2)
+                    or (not haul and post and post.primary_count >= post.capacity)) then
+                    action, detail = nil, haul and "已有两名搬运员，请先撤下一名。" or "岗位已满，请先撤下伙伴或增加编制。"
+                elseif not active and pal.entry_block then
+                    action, detail = nil, pal.entry_block
                 end
                 options[#options + 1] = { name = pal.name .. " · " .. pal.species, icon = role, selected = active,
                     detail = jobs.RoleNames[role] .. " Lv." .. level .. "  /  " .. detail, fn = action }
@@ -160,7 +167,8 @@ local function areas(self, data)
         "在岗位牌附近标记区域边界，持续 20 秒")
     if not area.bound or not station then
         self:Label("areaUnbound", "距营地 " .. area.distance .. " 格  /  " .. jobs.RoleNames[area.role], 21, 156, 62, 655, C.muted)
-        self:Button("bindArea", "绑定当前营地", 156, -16, 328, 45, owner and choose(self, "route_bind", "", area.id) or nil, true, "terminal")
+        self:Button("bindArea", "绑定当前营地", 156, -16, 328, 45, owner and choose(self, "route_bind", "", area.id) or nil,
+            true, "terminal", not owner and "请基地主人绑定自己建造的岗位牌。" or "将这块岗位牌交给当前监工台管理。")
         self:Label("bindRule", owner and "绑定后可指定工种、人员和收货箱。" or "只有基地主人能绑定岗位牌。", 18, 156, -72, 640)
         return
     end
@@ -188,7 +196,8 @@ local function areas(self, data)
         local y = 38 - (i - 1) * 58
         local allowed = not protected and (i == 1 or owner)
         self:Button("areaSelect" .. i, row[1], -68, y, 241, 41, allowed and setAction(self, row[3]) or nil,
-            false, row[4], i ~= 1 and not owner and "请基地主人指定搬运伙伴和收货箱" or nil)
+            false, row[4], protected and "这里是禁伐区，先点下方「恢复伐木」才能派工。" or
+                i ~= 1 and not owner and "请基地主人指定搬运伙伴和收货箱" or nil)
         self:Label("areaSelection" .. i, row[2], 18, 305, y, 439, C.cream, 50)
     end
     local hint = not hasStaff and "还未指派作业伙伴。" or "可另派搬运伙伴往返送货。"
@@ -227,14 +236,29 @@ local function warehouse(self, data)
     for i, option in ipairs(filters) do
         local x, y = -103 + (i - 1) % 4 * 178, i <= 4 and 19 or -30
         self:Button("boxFilter" .. i, option[2], x, y, 169, 40,
-            owner and choose(self, "warehouse_filter", option[1], box.id) or nil, box.filter == option[1])
+            owner and choose(self, "warehouse_filter", option[1], box.id) or nil, box.filter == option[1], nil,
+            not owner and "请让仓库主人调整收货分类。" or "只影响伙伴送货，不影响手动放入。")
     end
     self:Button("boxAuto", box.auto and "允许自动取用" or "禁止自动取用", -73, -108, 236, 43,
-        owner and box.owner and choose(self, "warehouse_auto", "", box.id) or nil, box.auto, "gear")
-    self:Button("boxReserve", "保留 " .. box.reserve .. " 件", 167, -108, 219, 43,
-        owner and choose(self, "warehouse_reserve", "next", box.id) or nil, false, nil, "每种物品分别保留，不供自动生产与消耗")
-    self:Button("boxLimit", "上限 " .. (box.limit > 0 and box.limit .. " 件" or "不限"), 409, -108, 219, 43,
-        owner and choose(self, "warehouse_limit", "next", box.id) or nil, false, nil, "每种物品达到上限后不再送入")
+        owner and box.owner and choose(self, "warehouse_auto", "", box.id) or nil, box.auto, "gear",
+        not box.owner and "旧仓库无建造记录，仅能收货。请使用自己建的箱子。"
+            or not owner and "请让仓库主人授权自动取用。" or "控制生产和战备是否能消耗箱内物资。")
+    local function stepper(key, title, current, x, values, help)
+        local index = 1
+        for i, n in ipairs(values) do if n == current then index = i end end
+        local amount = key == "limit" and current == 0 and "不限" or current
+        self:Label("boxCount" .. key, title .. " " .. amount, 17, x, -108, 120, C.gold)
+        for _, step in ipairs({-1, 1}) do
+            local nextValue = values[index + step]
+            local reason = not owner and "只有仓库主人能修改数量。"
+                or not nextValue and (step == -1 and "已达最低档。" or "已达最高档。")
+            self:Button("box" .. key .. step, step == -1 and "-" or "+", x + step * 88, -108, 43, 39,
+                not reason and choose(self, "warehouse_" .. key, tostring(nextValue), box.id) or nil,
+                false, nil, reason or help)
+        end
+    end
+    stepper("reserve", "保留", box.reserve, 167, {0, 4, 8, 12, 20, 40, 80, 160}, "每种物品单独保留，不供生产和战备消耗。")
+    stepper("limit", "上限", box.limit, 409, {4, 8, 12, 20, 40, 80, 160, 0}, "每种物品达到上限后停止入库，最高档为不限。")
     local note = not owner and "只有仓库主人能修改设置。" or (not box.owner and "旧仓库没有主人，无法开启自动取用。"
         or "保留和上限按每种物品分别计算；过滤只影响伙伴送货。")
     self:Label("boxNote", note, 18, 162, -163, 713, C.muted, 46)
@@ -298,11 +322,78 @@ local function battle(self, data)
             local action = choose(self, "readiness_escort", pal.id, "")
             if posted or not pal.assigned or info.eligible == false then action = function() self:Navigate("jobs", pal) end end
             self:Button("escort" .. i, label, 397, y, 246, 40, mine and action or nil, info.escort, "cargo",
-                posted and "先切换为基地分工，再安排护送" or info.hint)
+                not mine and "只有伙伴主人能安排护送。" or posted and "先切换为基地分工，再安排护送" or info.hint)
         end
     end
     self:Button("battleStock", "补充仓储", -401, -220, 261, 36, open(self, "warehouse"), false, "storage")
     self:Button("battleLog", "查看消耗记录", -111, -220, 267, 36, open(self, "history"), false, "book")
+end
+
+local revivalStates = { lost = "待复活", healing = "复活中", ready = "可领取" }
+local rarity = { "普通", "稀有", "变异" }
+local function duration(seconds)
+    seconds = math.max(0, math.ceil(seconds))
+    return string.format("%d 分 %02d 秒", math.floor(seconds / 60), seconds % 60)
+end
+
+local function revival(self, data)
+    local entries = data.revivals or {}
+    self.update_revival = nil
+    if #entries == 0 then
+        self.pending = nil
+        return none(self, "heart", "暂无可复活的伙伴", "这里仅列出自己在当前世界层遇难、尚未领回的伙伴。")
+    end
+    local entry = selector(self, entries, "revival", "我的伙伴", function(item)
+        return item.name, "Lv." .. item.level .. "   /   " .. revivalStates[item.state], "paw"
+    end)
+    local healing, ready = entry.state == "healing", entry.state == "ready"
+    local canStart = entry.state == "lost" and entry.can_pay
+    if self.pending and (self.pending.palid ~= entry.id or not canStart or self.pending.cost ~= entry.cost_text) then
+        self.pending = nil
+    end
+    self:Portrait("revivalFace", entry, -128, 95, 132)
+    local definition = species.Get(entry.species_id)
+    self:Label("revivalName", entry.name .. "  ·  " .. (definition and definition.name or "伙伴"),
+        25, 222, 143, 550, C.gold)
+    self:Label("revivalRank", "Lv." .. entry.level .. "    /    " .. rarity[entry.tier] .. "    /    价值 " .. entry.value,
+        19, 222, 99, 550, C.cream)
+    self:Label("revivalStatus", revivalStates[entry.state], 21, 222, 56, 550, ready and C.teal or C.gold)
+    self:Label("revivalQuote", (entry.state == "lost" and "复活费用：" or "已支付：") .. entry.cost_text,
+        19, 158, -14, 722, C.cream, 76)
+    local missing = not canStart and entry.state == "lost" and
+        (entry.missing ~= "" and ("还缺：" .. entry.missing .. "。可随身携带或放入允许取用的仓库。") or "正在处理，请稍候。") or nil
+    local detail = missing or (ready and "领取后生命恢复至一半。请留一个空位，右键伙伴球即可放出。"
+        or healing and "可离开监工台，复活进度会随世界保存。" or "材料齐了。费用已含制球，不需要另备空球。")
+    self:Label("revivalDetail", detail, 18, 158, -84, 716, missing and C.red or C.teal, 57)
+    if healing then
+        local shown
+        self.update_revival = function()
+            local time = math.max(0, math.ceil(entry.remaining - (GetTime() - self.received_at)))
+            if time == shown then return end
+            shown = time
+            self:Label("revivalClock", time == 0 and "等待服务器确认" or "还需 " .. duration(time),
+                18, 158, -135, 670, C.gold)
+            self:Meter("revival", 158, -161, 524, 1 - time / math.max(1, entry.seconds), C.teal)
+        end
+        self.update_revival()
+    else
+        self:Label("revivalClock", ready and "已完成" or "需要 " .. duration(entry.seconds),
+            18, 158, -135, 670, C.gold)
+    end
+    if ready then
+        local reason = entry.can_claim == false and (entry.claim_reason ~= "" and entry.claim_reason or "正在处理，请稍候。") or nil
+        self:Button("revivalClaim", "领取伙伴球", 158, -211, 344, 45,
+            not reason and choose(self, "revive_claim", entry.id, "") or nil, true, "sphere_full",
+            reason or "领到背包，不会重复收费。")
+    else
+        local function pay()
+            self.pending = { message = "消耗所列材料复活" .. entry.name .. "？需要 " .. duration(entry.seconds) .. "。",
+                operation = "revive_start", palid = entry.id, stationid = "", cost = entry.cost_text }
+            self:Render()
+        end
+        self:Button("revivalPay", healing and "正在复活" or "支付并复活", 158, -211, 344, 45,
+            canStart and pay or nil, canStart, "heart", missing or (healing and "已扣材料，完成后可领取伙伴球。" or "确认费用后开始复活。"))
+    end
 end
 
 return function(pages, rolePicker)
@@ -314,5 +405,5 @@ return function(pages, rolePicker)
         if station and self.role_picker == station.id then return rolePicker(self, station) end
         return areas(self, data)
     end
-    pages.warehouse, pages.history, pages.battle = warehouse, history, battle
+    pages.warehouse, pages.history, pages.battle, pages.revival = warehouse, history, battle, revival
 end

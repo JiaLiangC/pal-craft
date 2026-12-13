@@ -10,7 +10,7 @@ local roles = require("palcraft/career_data")
 local bond = require("palcraft/bond_data")
 local network = require("palcraft/network")
 local C = UI.colors
-local tabs = { "概况", "工种", "词条", "维护", "履历", "装备", "成长" }
+local tabs = { "概况", "工种", "词条", "维护", "履历", "装备", "成长", "铭印" }
 local ranks = { "新手", "熟手", "老手", "老师傅" }
 
 local function button(parent, caption, x, y, width, callback)
@@ -210,8 +210,17 @@ local function equipment(parent)
             local label = def.slot == "tool" and "工具" or "饰品"
             title:SetString(label .. "  /  " .. def.name .. (equipped == id and "   已装备" or ""))
             title:SetColour(unpack(equipped == id and C.teal or C.cream))
+            local inventory = own and ThePlayer.replica and ThePlayer.replica.inventory
+            local reason
+            if not current.bond then reason = "伙伴档案不可用，暂不能更换装备。"
+            elseif not own then reason = "请让伙伴主人更换装备。"
+            elseif current.at_camp == false then reason = "伙伴在营地外，回营后才能更换装备。"
+            elseif equipped and equipped ~= id then reason = "请先卸下" .. bond.Gear[equipped].name .. "，腾出" .. label .. "槽。"
+            elseif not equipped and inventory and not inventory:Has(id, 1) then
+                reason = "背包里缺少" .. def.name .. " ×1，请先制作并随身携带。"
+            end
             action:SetText(not own and "仅主人" or (equipped == id and "卸下" or (equipped and "已占用" or "装备")))
-            if own and (equipped == nil or equipped == id) then action:Enable() else action:Disable() end
+            UI.Available(action, not reason, reason or (equipped and "取回装备，背包满时落在脚下。" or def.effect))
         end
     end
     return function(pal)
@@ -271,12 +280,85 @@ local function growth(parent, def)
             local selected = saved.specialty == row.id
             row.action:SetText((selected and "已选 · " or "") .. bond.Specialties[row.id].name)
             row.action:SetTextColour(selected and C.teal or C.cream)
-            if owner and level >= 10 and not selected then row.action:Enable() else row.action:Disable() end
+            local reason = not owner and "只有主人能选专长。"
+                or level < 10 and ("达到 Lv.10 才能选专长，还差 " .. math.ceil(bond.MAX_XP - saved.xp) .. " 点经验。")
+                or selected and "已启用。选择其他专长即可更换。"
+            UI.Available(row.action, not reason, reason or bond.Specialties[row.id].detail)
         end
     end
 end
 
-local pages = { overview, specialty, genetics, ledger, journal, equipment, growth }
+local function imprints(parent, def)
+    local marks = require("palcraft/imprints")
+    local current, rows, confirmation = nil, {}, nil
+    line(parent, -254, 116, 513, 16, C.muted):SetString("铭印随伙伴永久保留，不占装备槽。打造可用随身与营地材料。")
+    for i, id in ipairs(marks.Order) do
+        local spec, y = marks.Specs[id], 78 - (i - 1) * 139
+        UI.Image(parent, spec.icon, -235, y, 36)
+        local title = line(parent, -208, y, 352, 17, C.gold)
+        local nextEffect = line(parent, -251, y - 31, 520, 16, C.teal)
+        local prices = line(parent, -251, y - 60, 520, 15, C.cream, 34)
+        local note = line(parent, -251, y - 93, 520, 15, C.muted, 35)
+        local action
+        action = button(parent, "打造", 203, y, 111, function()
+            if not current.bond or not current.id or not ThePlayer or current.owner ~= ThePlayer.userid then return end
+            local token = id .. ((current.bond[id] or 0) + 1)
+            local key = current.id .. token
+            if confirmation ~= key then
+                confirmation = key
+                for _, update in ipairs(rows) do update(current) end
+            elseif network.Send then
+                confirmation = nil
+                network.Send(current.base_id, "imprint", current.id, token)
+            end
+        end)
+        rows[i] = function(pal)
+            local saved = pal.bond or bond.Clean()
+            local rank = saved[id] or 0
+            local nextRank = rank + 1
+            local level = marks.Tiers[nextRank]
+            local quote = pal.mark_quotes and pal.mark_quotes[id]
+            local suitable = marks.Eligible(def, id)
+            local active = id == "ward" and pal.readiness and (pal.readiness.bonus or 1) > 1
+                or id == "craft" and (saved.charge or 0) > 0
+            local benefit = marks.Effect(id, rank)
+            if rank > 0 and not active then
+                benefit = id == "ward" and "战力 +15%，减伤 5%" or "等待补充，保持基础效率"
+            end
+            title:SetString(spec.name .. "  " .. rank .. "/3  ·  " .. benefit)
+            local reason
+            if not suitable then
+                reason = id == "ward" and "需要守卫适应性，猎犬和蜘蛛战士可以学习。" or "适用于搬运、采集、冶炼等计时工作。"
+            elseif not level then reason = "已经升到最高阶。"
+            elseif not pal.id or not pal.bond then reason = "伙伴档案未就绪，请重新打开手册。"
+            elseif not ThePlayer or pal.owner ~= ThePlayer.userid then reason = "只有伙伴主人能打造。"
+            elseif pal.at_camp == false then reason = "请等伙伴回营后再打造。"
+            elseif bond.Level(saved.xp) < level then reason = "还需成长至 " .. level .. " 级。"
+            elseif not quote then reason = "请在自己的监工台附近查看所需材料。"
+            elseif not quote.ready then reason = "材料不足\n" .. quote.text .. "\n放入允许取用的仓库或随身携带。" end
+            local confirm = not reason and confirmation == pal.id .. id .. nextRank
+            action:SetText(not suitable and "不适用" or not level and "已满阶" or confirm and "确认消耗" or rank == 0 and "打造" or "升阶")
+            UI.Available(action, not reason, reason or "确认后按所列数量消耗材料，不能拆解。")
+            nextEffect:SetString(not suitable and reason or level and ("下阶 · Lv." .. level .. "   " .. marks.Effect(id, nextRank))
+                or ("满阶 · " .. marks.Effect(id, rank)))
+            local material = quote and quote.text:gsub("\n", "    ") or ""
+            prices:SetString(material ~= "" and material or (suitable and reason or ""))
+            if not suitable then note:SetString("")
+            elseif id == "ward" then
+                note:SetString("沿用战备，不重复扣料。战备不足仍有 15% 战力与 5% 减伤；战力总上限 2.65 倍。")
+            else
+                note:SetString("余量 " .. math.ceil((saved.charge or 0)*100) .. "% · 每工作日木头 2、石头 1、燧石 1。回营工作时从授权仓补充。")
+            end
+        end
+    end
+    return function(pal)
+        if current and current.id ~= pal.id then confirmation = nil end
+        current = pal
+        for _, update in ipairs(rows) do update(pal) end
+    end
+end
+
+local pages = { overview, specialty, genetics, ledger, journal, equipment, growth, imprints }
 local Profile = Class(Widget, function(self, pal)
     Widget._ctor(self, "PalCompanionProfile")
     UI.Image(self, "leather", -298, 0, 288, 425)
@@ -300,7 +382,7 @@ local Profile = Class(Widget, function(self, pal)
     self.page:SetPosition(147, 0)
     self.tabs = {}
     for i, caption in ipairs(tabs) do
-        self.tabs[i] = button(self, caption, 147 + (i - 4) * 77, 161, 73, function() self:Select(i) end)
+        self.tabs[i] = button(self, caption, 147 + (i - 4.5) * 68, 161, 65, function() self:Select(i) end)
     end
     self:SetPal(pal)
 end)

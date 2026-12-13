@@ -9,7 +9,7 @@
 
 在科学机器旁做个草绳暗影球，拿在鼠标上，右键朝目标扔。目标血量越低越好抓，冻住或睡着时也更容易得手。抓野生生物每次花 5 点理智，没抓到，球还能捡回来。
 
-右键背包里的装载球放出伙伴。拿空球右键自己的伙伴，命中就能收回来，不花理智。平时反复收放也不扣饲料。
+右键装载球放出伙伴，拿空球右键收回。放出后等 8 秒才能收，收回后等 5 秒才能放。战斗中不能收，脱战后再等 10 秒。手册里的守护铭印能提高战力，勤作铭印能加快干活。
 
 [h2]树林离家太远怎么办？[/h2]
 带猪人到林边，空手右键它，先试试「砍一棵树」。想让它常去，就在林里立块岗位牌，回监工台的「工作区域」绑定，选伐木，再指定家里的收货箱。猪人能自己把木头带回来。林子大了，还能叫牛来跑运输。
@@ -17,6 +17,7 @@
 守卫一份战备要两根木头、一块石头、两把草。巡逻和实战花得更多。想看看木头用到哪儿去了，翻翻监工台的七天账本。普通箱子默认只收货，允许取用的物资放进补给箱。
 
 [h2]出门三天，家里谁管饭？[/h2]
+天快黑了，普通伙伴会自己回窝，天亮再去上工。空手右键伙伴能临时指定林区，按钮变灰时把鼠标放上去看看缺什么。
 右键暗影监工台，给伙伴挑个固定岗，再排个替补。兔子摘回来的浆果能送进食槽，也能和种子一起做成饲料。给自动补给台设好库存目标，做够就停，还会留三粒种子给农田。
 
 要是大家忙了一天，箱子里却没多少东西，看看营地总览里的通勤时间。食槽和仓库放在果园另一头，兔子可就光顾着跑了。
@@ -33,7 +34,9 @@
 
 火猎犬和冰猎犬配对，第三格换成一份蜂王浆，等三天。每胎有 10% 的机会出冰火变种。同一玩家在当前世界连续九胎没出，第十胎必出。
 
-[b]下洞前先卸货。[/b] 皮弗娄牛能帮你背九格东西。收纳时装备跟着伙伴走，驮包里的货会掉在地上。进出洞穴前记得把随行伙伴收进球，再把球带在身上。
+[b]伙伴倒下了？[/b] 到监工台的「伙伴复活」交材料，时间到了领回伙伴球。等级越高、越稀有，吃得越多，复活也更贵、更久。装备和货物留在原地。
+
+[b]下洞前先卸货。[/b] 牛有九格驮包。进出洞穴前，记得收好随行伙伴，带上装载球。
 
 [b]联机安装[/b] 房主在世界的模组页启用。所有玩家、地面服和洞穴服用同一版。升级前备份存档，别同时开本地版和工坊版。
 
@@ -48,7 +51,7 @@ Try a rabbit if you have berry bushes. For a farm, till the soil and leave seeds
 
 Craft a basic sphere at a Science Machine. Pick it up with the cursor and right-click a wild creature to throw. Injured, sleeping or frozen creatures are easier to catch. Each wild attempt costs 5 sanity. You can recover the sphere if you miss.
 
-Right-click a filled sphere in your inventory to release a companion. Throw an empty one at your own companion to recall it. A hit guarantees the recall. It costs no sanity, and releasing it again costs no rations.
+Right-click a filled sphere to release. Throw an empty sphere to recall. Wait 8s after release or 10s after combat to recall, and 5s to redeploy. Craft guard and work imprints in the handbook.
 
 [h2]A forest far from camp[/h2]
 Right-click your pig empty-handed to chop one tree. For regular deliveries, plant a work sign in the woods, link it at the terminal, choose logging and pick a chest back home. The pig can carry logs, or you can put a beefalo on the route.
@@ -56,6 +59,7 @@ Right-click your pig empty-handed to chop one tree. For regular deliveries, plan
 A guard kit takes two logs, one rock and two cut grass. Patrols and fights use more supplies. Check the seven-day ledger to see where they went. Ordinary chests receive goods by default; put shared supplies in a supply crate.
 
 [h2]Who's keeping camp fed?[/h2]
+Most companions go home at dusk and head back to work at dawn. Right-click one to mark a temporary logging area. Hover over greyed-out actions to see what is missing.
 Right-click the terminal to assign jobs and backups. Send berries to the feeding trough or turn them into rations with seeds. The supply workshop stops at your stock target and sets aside three seeds for planting.
 
 Busy crew, empty chests? Check travel time on the camp overview. Moving a chest closer to the berry bushes might do more than putting everyone on overtime.
@@ -72,6 +76,8 @@ Place two of your own compatible parent spheres in the first two nursery slots. 
 
 For a frostfire hound, pair a fire hound with an ice hound and use one royal jelly instead. Each attempt takes three days and has a 10% chance. After nine misses by the same player in the same world, the tenth is guaranteed.
 
-[b]Before entering or leaving caves[/b] Empty your beefalo's nine-slot saddlebags first. Equipped gear travels with your companion, but cargo drops on the ground. Recall followers and carry the filled spheres with you.
+[b]Revival[/b] Pay at the terminal and collect the sphere when ready. Higher levels and rarity mean more food, more materials and longer recovery. Gear and cargo stay where your companion fell.
+
+[b]Caves[/b] Unload saddlebags, recall companions and bring their spheres.
 
 [b]Multiplayer[/b] The host enables the mod in the world's Mods tab. All players and both shards need the same version. Back up your save and disable duplicate local copies. Chinese UI, English guide included.

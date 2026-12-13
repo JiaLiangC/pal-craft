@@ -86,6 +86,9 @@ local function make(name, definition)
         if definition.component == "pal_nursery" then
             inst._pal_misses = net_byte(inst.GUID, name .. ".misses", "pal_station_dirty")
             inst._pal_inheritance = net_string(inst.GUID, name .. ".inheritance", "pal_station_dirty")
+            inst._pal_nursery_hint = net_string(inst.GUID, name .. ".reason", "pal_station_dirty")
+            inst._pal_parent_owner = net_string(inst.GUID, name .. ".parentowner", "pal_station_dirty")
+            inst._pal_trait_mask = net_tinybyte(inst.GUID, name .. ".traitmask", "pal_station_dirty")
             inst.displaynamefn = function(item)
                 local progress = item._pal_progress:value()
                 local title = STRINGS.NAMES.PC_FLESH_NURSERY

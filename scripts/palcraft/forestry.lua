@@ -118,7 +118,12 @@ function M.Replant(base, pet, prefab, x, z)
     local seed = getSeed(base, pet, name, x, z)
     local bond = pet.components.pal_bond
     local grove = bond and bond.data.specialty == "grove"
-    if seed == nil then return false end
+    if seed == nil then
+        pet._pc_seed_missing = name
+        pet._pc_seed_until = GetTime() + 30
+        return false
+    end
+    pet._pc_seed_missing = nil
     for i = -1, grove and 39 or 23 do
         local angle, radius = i % 8 * math.pi / 4, i < 0 and 0 or 4 + math.floor(i / 8) * 2
         local point = Vector3(x + math.cos(angle) * radius, 0, z + math.sin(angle) * radius)

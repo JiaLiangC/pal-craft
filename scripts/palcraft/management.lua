@@ -4,7 +4,68 @@ local rules = require("palcraft/rules")
 local tuning = require("palcraft/tuning")
 local calendar = require("palcraft/calendar")
 local access = require("palcraft/access")
+local marks = require("palcraft/imprints")
 local M = {}
+local homeCost = {boards = 2, cutgrass = 4}
+local function costs(sources, cost)
+    local rows, ready = {}, true
+    for id, needed in pairs(cost) do
+        local count = require("palcraft/economy").Count(sources, id)
+        local missing = math.max(0, needed - count)
+        local name = STRINGS.NAMES[id:upper()] or id
+        rows[#rows + 1] = name .. "  " .. count .. " / " .. needed .. (missing > 0 and "  差 " .. missing or "  齐了")
+        if missing > 0 then ready = false end
+    end
+    table.sort(rows)
+    return { ready = ready, text = table.concat(rows, "\n") }
+end
+
+-- The inventory part of a quote must be private to this particular viewer.
+local function quote(result, base, viewer)
+    if not viewer or result.closed then return result end
+    result.revivals = require("palcraft/revival").Snapshot(base, viewer)
+    local society = TheWorld.components.pal_society
+    local archive = society and society.archive or {}
+    for i = #archive, 1, -1 do
+        local entry = archive[i]
+        if entry.owner == viewer.userid then
+            result.archive[#result.archive + 1] = "第" .. (entry.day + 1) .. "天 " .. entry.name .. "（" .. entry.species .. "）\n"
+                .. catalog.Events[entry.reason] .. (entry.returned and "，后来已被追回。" or "。")
+            if #result.archive == 10 then break end
+        end
+    end
+    local economy = require("palcraft/economy")
+    for _, entry in ipairs(result.pals) do
+        if not entry.assigned and entry.owner == viewer.userid then
+            local pet = registry.Pal(entry.id)
+            entry.order_distant = pet == nil or pet:GetDistanceSqToInst(viewer) > 6 ^ 2
+                or access.BaseFor(pet, viewer.userid) ~= base.inst
+        end
+    end
+    local nextLevel = tuning.BASE_LEVELS[result.level + 1]
+    result.home_quote = costs(economy.ExplicitSources(viewer.userid, viewer), homeCost)
+    if nextLevel and viewer.userid == base.owner then
+        result.upgrade_quote = costs(economy.ExplicitSources(viewer.userid, base.inst), nextLevel.upgrade)
+    end
+    local sources = economy.ExplicitSources(viewer.userid, base.inst)
+    local prices = {}
+    for _, entry in ipairs(result.pals) do
+        if entry.bond and entry.owner == viewer.userid then
+            entry.mark_quotes = {}
+            local def = require("palcraft/species").Get(entry.species_id)
+            for _, id in ipairs(marks.Order) do
+                local target = (entry.bond[id] or 0) + 1
+                local cost = marks.Specs[id].prices[target]
+                if cost and marks.Eligible(def, id) then
+                    local key = id .. target
+                    if not prices[key] then prices[key] = costs(sources, cost) end
+                    entry.mark_quotes[id] = prices[key]
+                end
+            end
+        end
+    end
+    return result
+end
 
 local function localStation(base, station)
     return station ~= nil and require("palcraft/routes").Managed(base, station)
@@ -53,7 +114,7 @@ function M.Snapshot(base, message, viewer)
         support = { used = budget.used, capacity = budget.capacity, housing = budget.housing, food = budget.food,
             food_days = budget.food_days, food_balance = budget.food_balance,
             daily_consumption = budget.daily_consumption or 0, daily_production = budget.daily_production or 0 },
-        message = message, pals = {}, stations = {}, archive = {}, role_summary = {},
+        message = message, pals = {}, stations = {}, archive = {}, revivals = {}, role_summary = {},
         base_tiles = base.radius / 4, forestry = { target = base.wood_target or 80, replant = base.replant ~= false,
             stock = require("palcraft/forestry").Stock(base) } }
     result.routes = require("palcraft/routes").Snapshot(base)
@@ -63,7 +124,6 @@ function M.Snapshot(base, message, viewer)
     local areas = {}
     for _, area in ipairs(result.routes) do areas[area.id] = area end
     for _, role in ipairs(catalog.Roles) do result.role_summary[role] = { facilities = 0, assigned = 0 } end
-    local society = TheWorld.components.pal_society
     for _, player in ipairs(AllPlayers) do
         if player:IsValid() and player.userid ~= nil and player.userid ~= base.owner
             and player:GetDistanceSqToInst(base.inst) <= 12 ^ 2 then
@@ -97,15 +157,6 @@ function M.Snapshot(base, message, viewer)
         end
     end
     table.sort(result.workshops, function(a, b) return a.id < b.id end)
-    if society ~= nil then
-        for i = #society.archive, 1, -1 do
-            local entry = society.archive[i]
-            if entry.owner == base.owner and #result.archive < 10 then
-                result.archive[#result.archive + 1] = "第" .. (entry.day + 1) .. "天 " .. entry.name .. "（" .. entry.species .. "）\n"
-                    .. catalog.Events[entry.reason] .. (entry.returned and "，后来已被追回。" or "。")
-            end
-        end
-    end
     for pet in registry.Members() do
         local career = pet.components.pal_career
         if career ~= nil and localPet(base, pet) and #result.pals < 32 then
@@ -146,6 +197,9 @@ function M.Snapshot(base, message, viewer)
             end
             result.pals[#result.pals + 1] = { id = profile.id, name = career:Name(), species = pet.pal_species.name,
                 base_id = base.id, area_name = area and area.name,
+                at_camp = pet:GetDistanceSqToInst(base.inst) <= base.radius ^ 2,
+                fighting = pet.components.combat.target ~= nil,
+                can_night = pet.pal_species.ecology.nocturnal == true or pet.components.pal_genetics:Has("perpetual"),
                 remote = pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
                 readiness = pet.components.pal_worker:Level("guard") > 0 and require("palcraft/readiness").Describe(pet) or nil,
                 bond = pet.components.pal_bond ~= nil and require("palcraft/bond_data").Clean(pet.components.pal_bond.data) or nil,
@@ -169,7 +223,7 @@ function M.Snapshot(base, message, viewer)
                 rest = calendar.Round(calendar.ToDays(profile.daily.rest)),
                 production = profile.totals.production, transported = profile.totals.transported, battles = profile.totals.battles,
                 rescues = profile.totals.rescues, skills = skills, journal = journal,
-                points = cost.points, food_rate = cost.food, license = balance.CostText(cost.license),
+                points = cost.points, food_rate = require("palcraft/value").FoodRate(pet), license = balance.CostText(cost.license),
                 following = pet.components.pal_worker.followonly == true,
                 overwork = calendar.Round(pet.components.pal_sanity.overwork or 0),
                 shadow_risk = pet.components.pal_sanity.shadow_risk == true,
@@ -221,6 +275,8 @@ function M.Snapshot(base, message, viewer)
                 remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
                 role_name = catalog.RoleNames[workplace.role], capacity = workplace.capacity, priority = workplace.priority,
                 quality = workplace.quality, configurable = workplace.configurable == true,
+                primary_count = #workplace.primary, reserve_count = #workplace.reserve, resident_count = #workplace.residents,
+                hauler_count = #(workplace.haulers or {}),
                 primary = staffNames(workplace.primary), reserve = staffNames(workplace.reserve), residents = staffNames(workplace.residents) }
         end
     end
@@ -228,6 +284,15 @@ function M.Snapshot(base, message, viewer)
         if a.assigned ~= b.assigned then return a.assigned end
         return a.id < b.id
     end)
+    for _, pal in ipairs(result.pals) do
+        if not pal.assigned then
+            if result.report.workers >= result.worker_limit then
+                pal.entry_block = "驻守位已满。先调离一位伙伴，或升级基地。"
+            elseif budget.used + pal.points > budget.capacity then
+                pal.entry_block = "还差 " .. (budget.used + pal.points - budget.capacity) .. " 点后勤。请升级或调整驻守人员。"
+            end
+        end
+    end
     table.sort(result.stations, function(a, b)
         if a.role ~= b.role and (a.role == "home" or b.role == "home") then return b.role == "home" end
         return a.id < b.id
@@ -245,7 +310,7 @@ function M.Snapshot(base, message, viewer)
     end
     if result.report.commute_percent >= 40 then result.alerts[#result.alerts + 1] = "通勤占比较高，可将仓库、食槽和岗位靠近。" end
     table.sort(result.alerts)
-    return withFollowerCount(result, viewer and viewer.userid or base.owner)
+    return quote(withFollowerCount(result, viewer and viewer.userid or base.owner), base, viewer)
 end
 
 function M.Authorize(player, baseid)
@@ -263,7 +328,10 @@ local function handle(player, baseid, operation, palid, stationid)
     if type(palid) ~= "string" or type(stationid) ~= "string" or #palid > 128 or #stationid > 128 then
         return M.Snapshot(base, "参数无效，请刷新后重试。")
     end
-    if operation:sub(1, 6) == "route_" then
+    if operation == "revive_start" or operation == "revive_claim" then
+        if not catalog.ValidID(palid) then return M.Snapshot(base, "请重新选择要复活的伙伴。") end
+        return M.Snapshot(base, require("palcraft/revival").Handle(base, player, operation, palid))
+    elseif operation:sub(1, 6) == "route_" then
         return M.Snapshot(base, require("palcraft/routes").Handle(base, player, operation, palid, stationid))
     elseif operation:sub(1, 10) == "warehouse_" then
         return M.Snapshot(base, require("palcraft/logistics").Handle(base, player, operation, palid, stationid))
@@ -272,7 +340,9 @@ local function handle(player, baseid, operation, palid, stationid)
     end
     if operation == "wood_target" then
         local targets = { [0] = 40, [40] = 80, [80] = 160, [160] = 0 }
-        base.wood_target = targets[base.wood_target or 80] or 80
+        if palid == "" then base.wood_target = targets[base.wood_target or 80] or 80
+        elseif targets[tonumber(palid)] then base.wood_target = tonumber(palid)
+        else return M.Snapshot(base, "木材目标可选 40、80、160 或不限。") end
         return M.Snapshot(base, base.wood_target == 0 and "木材目标已设为不限量。" or ("木材达到 " .. base.wood_target .. " 根后停止伐木。"))
     end
     if operation == "replant" then
@@ -357,6 +427,15 @@ local function handle(player, baseid, operation, palid, stationid)
     end
     local pet = catalog.ValidID(palid) and registry.Pal(palid) or nil
     if not localPet(base, pet) then pet = nil end
+    if operation == "open_orders" then
+        if not pet or pet.components.pal_companion.owner ~= player.userid then
+            return M.Snapshot(base, "只能给自己在本营地的伙伴下令。")
+        end
+        if not require("palcraft/quick").Open(player, pet, base) then
+            return M.Snapshot(base, "请靠近伙伴，或先安排它在本营地驻守。")
+        end
+        return M.Snapshot(base)
+    end
     if operation == "duty_only" or operation == "duty_prefer" or operation == "duty_auto" then
         if pet == nil then return M.Snapshot(base, "伙伴不在当前基地，请先查看伙伴位置。") end
         local mode = operation == "duty_only" and "only" or operation == "duty_prefer" and "prefer" or "auto"
@@ -370,11 +449,14 @@ local function handle(player, baseid, operation, palid, stationid)
         base:Dispatch()
         return M.Snapshot(base, message .. " " .. pet.components.pal_career:StatusText())
     end
-    if operation == "equip" or operation == "unequip" or operation == "specialize" then
+    if operation == "imprint" or operation == "equip" or operation == "unequip" or operation == "specialize" then
         if pet == nil or pet.components.pal_bond == nil or type(stationid) ~= "string" then
             return M.Snapshot(base, "伙伴不在当前基地。")
         end
         local bond = pet.components.pal_bond
+        if operation == "imprint" then
+            return M.Snapshot(base, marks.Imprint(pet, base, player, stationid))
+        end
         if operation ~= "specialize" and pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then
             return M.Snapshot(base, "伙伴在外作业，回到基地后才能更换装备。")
         end
@@ -449,9 +531,8 @@ local function handle(player, baseid, operation, palid, stationid)
             message = "班次已调整。"
         end
     elseif operation == "recover" and career ~= nil then
-        pet.components.pal_worker:CancelJob("resting")
-        pet.components.pal_worker.recovering = true
-        message = "已安排休养，伙伴会寻找食槽与住所，恢复后返回岗位。"
+        local _, reason = pet.components.pal_worker:RequestRest()
+        message = reason or "已安排休养，恢复后返回岗位。"
     elseif operation == "priority" and workplace ~= nil then
         workplace.priority = workplace.priority % 3 + 1
         message = "岗位优先级已调整。"
@@ -495,9 +576,7 @@ local function handle(player, baseid, operation, palid, stationid)
     elseif operation == "upgrade" and workplace ~= nil then
         if workplace.role ~= "home" then message = "请选择住所进行改善。"
         elseif workplace.quality >= 2 then message = "住所已经改善过。"
-        elseif player.components.inventory:Has("boards", 2) and player.components.inventory:Has("cutgrass", 4) then
-            player.components.inventory:ConsumeByName("boards", 2)
-            player.components.inventory:ConsumeByName("cutgrass", 4)
+        elseif require("palcraft/economy").SpendExplicit(player.userid, homeCost, player) then
             workplace.quality = 2
             message = "住所已改善：提高舒适度、休息恢复并减轻雨天不满。"
         else message = "改善住所需要两块木板和四份草。" end
@@ -509,7 +588,9 @@ local function handle(player, baseid, operation, palid, stationid)
 end
 function M.Handle(player, baseid, operation, palid, stationid)
     local result = handle(player, baseid, operation, palid or "", stationid or "")
-    if result.closed or player.userid == result.owner then return result end
-    return withFollowerCount(result, player.userid)
+    if result.closed then return result end
+    local base = registry.Base(result.id)
+    if not base then return { closed = true, message = "监工台已拆除。" } end
+    return quote(withFollowerCount(result, player.userid), base.components.pal_base_terminal, player)
 end
 return M

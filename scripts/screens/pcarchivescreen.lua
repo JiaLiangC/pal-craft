@@ -14,7 +14,7 @@ local C = UI.colors
 local filters = { { "all", "全部" }, { "stored", "箱内" }, { "bag", "背包" }, { "favorite", "标星" }, { "locked", "上锁" } }
 local orders = { { "date", "存入顺序" }, { "xp", "成长最高" }, { "health", "生命最低" }, { "species", "物种" }, { "name", "昵称" } }
 
-local function button(parent, x, y, width, height, text, action, icon, active, bg)
+local function button(parent, x, y, width, height, text, action, icon, active, bg, tip)
     local texture = UI.tex(bg or "banner")
     local control = parent:AddChild(Button(UI.atlas, texture, texture, texture, texture, texture))
     control.scale_on_focus = false
@@ -25,7 +25,8 @@ local function button(parent, x, y, width, height, text, action, icon, active, b
     control:SetImageDisabledColour(.45, .45, .45, .85)
     if icon then UI.Image(control, icon, -width / 2 + 23, 0, 27) end
     if text then UI.Label(control, text, 19, icon and 14 or 0, 0, width - (icon and 32 or 8), height - 4, active and C.gold or C.cream) end
-    if action then control:SetOnClick(action) else control:Disable() end
+    if action then control:SetOnClick(action) end
+    UI.Available(control, not not action, tip or text)
     return control
 end
 
@@ -139,9 +140,11 @@ function ArchiveScreen:Render()
         self.page = page + delta
         self:Render()
     end
-    button(parent, -460, -258, 135, 44, "上一页", page > 1 and function() scroll(-1) end)
+    button(parent, -460, -258, 135, 44, "上一页", page > 1 and function() scroll(-1) end,
+        nil, nil, nil, page == 1 and "已经是第一页。")
     UI.Label(parent, string.format("%d / %d  ·  %d 只", page, pages, count), 20, -226, -258, 269, 38)
-    button(parent, 6, -258, 135, 44, "下一页", page < pages and function() scroll(1) end)
+    button(parent, 6, -258, 135, 44, "下一页", page < pages and function() scroll(1) end,
+        nil, nil, nil, page >= pages and "已经是最后一页。")
     UI.Image(parent, "panel", 319, -6, 455, 448)
     if selected and pinned and selected ~= pinned then
         detail(parent, pinned, 214, "已固定")
@@ -152,19 +155,26 @@ function ArchiveScreen:Render()
         UI.Image(parent, "book", 319, 34, 112)
         UI.Label(parent, "暂无可显示的伙伴", 20, 319, -66, 317, 37, C.muted)
     end
-    button(parent, 150, -246, 112, 47, pinned and "取消" or "对比", (selected or pinned) and function()
+    local empty = not selected and "未选中伙伴。请调整筛选或把装载球带在身上。"
+    local unavailable = data.blocked and "档案版本不兼容，已保留原资料。" or empty
+    local not_stored = unavailable or not selected.stored and "先将装载球存入收藏箱。"
+    local no_transfer = unavailable or selected.locked and "先点左侧「解锁」，再取回伙伴。"
+        or not selected.stored and data.count >= data.capacity and "藏位已满，请先取回一只箱内伙伴。"
+    local can_compare = pinned or selected and #data.entries >= 2
+    button(parent, 150, -246, 112, 47, pinned and "取消" or "对比", can_compare and function()
         if pinned then self.pinned = nil else self.pinned = selected.id end
         self:Render()
-    end, "compare", pinned ~= nil)
+    end, "compare", pinned ~= nil, nil, pinned and "取消固定这只伙伴。" or empty
+        or not can_compare and "至少需要两只装载球才能对比。" or "固定当前伙伴，再选一只进行比较。")
     button(parent, 262, -246, 108, 47, selected and selected.favorite and "摘星" or "标星",
-        selected and selected.stored and function() self:Send(selected.favorite and "unfavorite" or "favorite", selected) end,
-        "star", selected and selected.favorite)
+        not not_stored and function() self:Send(selected.favorite and "unfavorite" or "favorite", selected) end,
+        "star", selected and selected.favorite, nil, not_stored)
     button(parent, 373, -246, 108, 47, selected and selected.locked and "解锁" or "锁定",
-        selected and selected.stored and function() self:Send(selected.locked and "unlock" or "lock", selected) end,
-        selected and selected.locked and "unlock" or "lock", selected and selected.locked)
+        not not_stored and function() self:Send(selected.locked and "unlock" or "lock", selected) end,
+        selected and selected.locked and "unlock" or "lock", selected and selected.locked, nil, not_stored)
     button(parent, 488, -246, 116, 47, selected and selected.stored and "取回" or "存入",
-        selected and not selected.locked and function() self:Send(selected.stored and "withdraw" or "deposit", selected) end,
-        "cargo", selected ~= nil)
+        not no_transfer and function() self:Send(selected.stored and "withdraw" or "deposit", selected) end,
+        "cargo", selected ~= nil, nil, no_transfer or (selected.stored and "取回装载球需要 1 个随身空位。" or "存入这枚装载球。"))
     UI.Label(parent, data.message or "", 17, 0, -295, 1024, 27, C.teal)
 end
 

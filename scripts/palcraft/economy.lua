@@ -30,6 +30,11 @@ local function appendWarehouses(result, base)
         if logistics.AllowsWithdrawal(result.terminal, inst) then append(result, inst, inst.components.container, true) end
     end
 end
+function M.WarehouseSources(userid, preferred)
+    local result, base = {}, M.BaseFor(userid, preferred)
+    if base then appendWarehouses(result, base) end
+    return result
+end
 function M.Sources(userid, preferred)
     local result, base = {}, M.BaseFor(userid, preferred)
     if base == nil then return result end
@@ -125,7 +130,7 @@ function M.Mode(inst)
     return worker ~= nil and worker:EffectiveMode() or (inst.components.pal_sanity ~= nil and inst.components.pal_sanity.mode or 2)
 end
 function M.DailyConsumption(inst)
-    local hunger = tuning.HUNGER_PER_DAY * balance.Species(inst.pal_species.id).food
+    local hunger = tuning.HUNGER_PER_DAY * require("palcraft/value").FoodRate(inst)
         * require("palcraft/readiness").HungerMultiplier(inst)
     if inst.components.pal_genetics ~= nil then hunger = hunger * inst.components.pal_genetics:Multiplier("hunger") end
     return hunger / 12.5

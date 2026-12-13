@@ -37,7 +37,9 @@ end
 function M.Carry(pet)
     local bond = pet.components.pal_bond
     local saved = bond ~= nil and bond.data or nil
-    return M.Capacity(pet.pal_species, saved and M.Level(saved.xp or 0) or 1, saved and saved.specialty)
+    local count = M.Capacity(pet.pal_species, saved and M.Level(saved.xp or 0) or 1, saved and saved.specialty)
+    local rank = require("palcraft/imprints").WorkRank(pet)
+    return count + (pet.pal_species.skills.haul and math.ceil(count * rank * .1) or 0)
 end
 function M.MealHealth(def, level, specialty)
     if level < 3 then return 0 end
@@ -61,7 +63,15 @@ function M.Clean(data)
         if id ~= nil and (M.Gear[id] == nil or M.Gear[id].slot ~= slot) then return nil end
     end
     if data.specialty ~= nil and (M.Specialties[data.specialty] == nil or M.Level(data.xp) < 10) then return nil end
-    return { version = 1, xp = data.xp, trust = data.trust, tool = data.tool, charm = data.charm, specialty = data.specialty }
+    for _, mark in ipairs({ "ward", "craft" }) do
+        local rank = data[mark]
+        if rank ~= nil and (not bounded(rank, 3) or rank ~= math.floor(rank)) then return nil end
+        if rank and rank > 0 and M.Level(data.xp) < require("palcraft/imprints").Tiers[rank] then return nil end
+    end
+    if data.charge ~= nil and not bounded(data.charge, 1) then return nil end
+    if (data.charge or 0) > 0 and not data.craft then return nil end
+    return { version = 1, xp = data.xp, trust = data.trust, tool = data.tool, charm = data.charm,
+        specialty = data.specialty, ward = data.ward, craft = data.craft, charge = data.charge }
 end
 
 return M

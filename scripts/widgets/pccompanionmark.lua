@@ -4,13 +4,17 @@ local species = require("palcraft/species")
 local traits = require("palcraft/traits")
 local C = UI.colors
 local M = {}
+local warnings = { heart = true, alert = true, toolkit = true, supply = true, storage = true }
 
 local function badge(inst, owner)
     if inst._pal_state:value() ~= 0 or inst._pal_labor:value() >= 2 then return "alert", C.red end
     if inst._pal_hunger:value() < 30 then return "ration", C.red end
     if inst._pal_sanity:value() < 20 then return "brain", C.red end
+    local activity = inst._pc_activity and inst._pc_activity:value() or ""
+    if activity ~= "" and warnings[activity] then return activity, activity == "heart" and C.red or C.gold end
     if inst._pal_labor:value() == 1 then return "alert", C.gold end
     local color = inst._pal_owner:value() == owner.userid and C.gold or C.teal
+    if activity ~= "" then return activity, color end
     return inst._pal_followonly:value() and "paw" or inst.pal_species.primary, color
 end
 
@@ -22,11 +26,15 @@ local Mark = Class(Widget, function(self, target)
     self.symbol = UI.Image(self, "paw", 0, 0, 21)
     self.hint = self:AddChild(Widget("PalCraftNeeds"))
     self.hint:SetClickable(false)
-    UI.Image(self.hint, "panel", 0, 27, 174, 34)
-    UI.Image(self.hint, "ration", -66, 27, 21)
-    UI.Image(self.hint, "brain", 17, 27, 21)
-    self.food = UI.Label(self.hint, "", 17, -31, 27, 44, 24, C.cream)
-    self.sanity = UI.Label(self.hint, "", 17, 52, 27, 44, 24, C.cream)
+    UI.Image(self.hint, "panel", 0, 77, 364, 122)
+    UI.Image(self.hint, "ration", -143, 111, 21)
+    UI.Image(self.hint, "brain", -50, 111, 21)
+    self.food = UI.Label(self.hint, "", 17, -104, 111, 55, 24, C.cream)
+    self.sanity = UI.Label(self.hint, "", 17, -12, 111, 55, 24, C.cream)
+    self.action = UI.Label(self.hint, "", 16, 96, 111, 128, 24, C.teal)
+    self.order = UI.Label(self.hint, "", 18, 0, 84, 330, 24, C.gold)
+    self.advice = UI.Label(self.hint, "", 16, 0, 49, 326, 46, C.cream)
+    self.advice:EnableWordWrap(true)
     self.hint:Hide()
     self:StartUpdating()
     self:OnUpdate()
@@ -55,6 +63,28 @@ function Mark:OnUpdate()
     if self.color ~= color then self.back:SetTint(unpack(color)) self.color = color end
     if TheInput:GetWorldEntityUnderMouse() == inst then
         if not self.hint.shown then self.hint:Show() end
+        if TheSim.GetScreenSize then
+            local width, height = TheSim:GetScreenSize()
+            self.hint:SetPosition(math.max(192, math.min(width - 192, sx)) - sx, sy + 150 > height and -154 or 0)
+        end
+        local mine = inst._pal_state:value() ~= 2 and inst._pal_owner:value() == owner.userid
+        local order = inst._pc_order and inst._pc_order:value() or ""
+        local tip = inst._pc_advice and inst._pc_advice:value() or ""
+        if inst._pal_state:value() == 2 then
+            order, tip = "暗影暴走", "保持距离。"
+        elseif inst._pal_labor:value() == 3 then
+            order, tip = "已离开营地", "可尝试用捕捉球追回。"
+        elseif not mine then
+            order, tip = inst.pal_species.name, "这位伙伴由其他玩家管理。"
+        elseif tip == "空手右键下令" then
+            tip = "拿食物右键投喂，拿空球右键收纳。"
+        end
+        if self.mine ~= mine then
+            self.action:SetString(mine and "空手右键下令" or "")
+            self.mine = mine
+        end
+        if self.lastorder ~= order then self.order:SetString(order) self.lastorder = order end
+        if self.lasttip ~= tip then self.advice:SetString(tip) self.lasttip = tip end
         local food, sanity = inst._pal_hunger:value(), inst._pal_sanity:value()
         if self.lastfood ~= food then self.food:SetString(food .. "%") self.lastfood = food end
         if self.lastsanity ~= sanity then self.sanity:SetString(sanity .. "%") self.lastsanity = sanity end

@@ -9,11 +9,11 @@ local C = UI.colors
 local species = require("palcraft/species")
 local pages = require("screens/pc_managementpages")
 local nav = {
-    { "base", "营地总览", "terminal" }, { "pals", "伙伴手册", "paw" },
-    { "jobs", "工作分配", "workpost" }, { "supply", "生产计划", "workshop" },
-    { "welfare", "生活保障", "bed" }, { "members", "成员档案", "book" },
-    { "areas", "工作区域", "workpost" }, { "warehouse", "仓储", "storage" },
-    { "battle", "战备", "guard" }, { "history", "账本", "book" },
+    { "营地", "terminal", { "base", "营地总览" }, { "upgrade", "基地升级" } },
+    { "伙伴", "paw", { "pals", "伙伴手册" }, { "locator", "伙伴定位" }, { "revival", "伙伴复活" } },
+    { "工作", "workpost", { "jobs", "工作分配" }, { "areas", "工作区域" } },
+    { "物资", "storage", { "warehouse", "仓储" }, { "supply", "生产计划" }, { "history", "七天账本" } },
+    { "管理", "gear", { "welfare", "生活保障" }, { "battle", "战备" }, { "members", "成员档案" } },
 }
 local NORMAL, ACTIVE, WARN = {.76,.79,.84,1}, {1,.92,.68,1}, {1,.56,.46,1}
 
@@ -125,10 +125,7 @@ function ManagementScreen:Button(key, label, x, y, w, h, click, active, icon, ti
     end)
     button:SetPosition(x, y)
     button.pc_action = click
-    button:SetTooltip(tip)
-    if click then
-        if button:IsDisabledState() then button:Enable() end
-    elseif not button:IsDisabledState() then button:Disable() end
+    UI.Available(button, click ~= nil, tip)
     if icon and button.pc_icon_key ~= icon then
         button.pc_icon:SetTexture(UI.atlas, UI.tex(icon))
         button.pc_icon:SetSize(math.min(28, h - 6), math.min(28, h - 6))
@@ -195,6 +192,7 @@ end
 
 function ManagementScreen:UpdateSnapshot(snapshot)
     self.snapshot = snapshot
+    self.received_at = GetTime()
     local pal = selected(snapshot.pals, self.selected_pal)
     local station = selected(snapshot.stations, self.selected_station)
     self.selected_pal = pal and pal.id
@@ -204,6 +202,11 @@ function ManagementScreen:UpdateSnapshot(snapshot)
         self.notice, self.notice_until = snapshot.message, GetTime() + 4
     end
     self:Render()
+end
+
+function ManagementScreen:OnUpdate(dt)
+    if self.page == "revival" and self.update_revival then self.update_revival() end
+    return ManagementScreen._base.OnUpdate(self, dt)
 end
 
 function ManagementScreen:Render()
@@ -222,10 +225,19 @@ function ManagementScreen:Render()
     self:Label("food", "饲料 " .. days, 20, 353, 282, 166, C.teal)
     self:Button("close", "×", 506, 282, 42, 42, function() TheFrontEnd:PopScreen(self) end, false, nil, "关闭经营中心")
     for i, entry in ipairs(nav) do
-        local page = entry[1]
-        local x = -479 + (i - 1) * 106
-        self:Button("tab" .. i, entry[2], x, 221, 104, 41, function() self:Navigate(page) end, page == self.page)
-        if page == self.page then self:Meter("tab", x, 198, 84, 1, C.teal) end
+        local active = false
+        for j = 3, #entry do if entry[j][1] == self.page then active = true end end
+        local page = entry[3][1]
+        local x = -429 + (i - 1) * 214
+        self:Button("tab" .. i, entry[1], x, 240, 207, 34, function() self:Navigate(page) end, active, entry[2])
+        if active then
+            for j = 3, #entry do
+                local key, label = entry[j][1], entry[j][2]
+                local sx = (j - 3 - (#entry - 3) / 2) * 239
+                self:Button("sub" .. key, label, sx, 205, 231, 30, function() self:Navigate(key) end,
+                    self.page == key, nil, pages.hints[key])
+            end
+        end
     end
     pages[self.page](self, data, selected(data.pals, self.selected_pal), selected(data.stations, self.selected_station))
     local action = self.pending

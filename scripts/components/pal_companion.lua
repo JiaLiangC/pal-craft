@@ -2,6 +2,7 @@ local tuning = require("palcraft/tuning")
 local record = require("palcraft/record")
 local registry = require("palcraft/registry")
 local rules = require("palcraft/rules")
+local cooldown = require("palcraft/cooldown")
 
 local PalCompanion = Class(function(self, inst)
     self.inst = inst
@@ -19,10 +20,16 @@ local PalCompanion = Class(function(self, inst)
         self:OnRemoveFromEntity()
     end
     inst:ListenForEvent("attacked", self._attacked)
+    local function engaged() cooldown.Combat(self) end
+    for _, event in ipairs({ "attacked", "doattack", "onattackother", "onmissother", "onareaattackother",
+        "newcombattarget", "droppedtarget" }) do
+        inst:ListenForEvent(event, engaged)
+    end
     inst:ListenForEvent("onremove", self._removed)
     registry.Add(inst)
     self._poll = inst:DoPeriodicTask(tuning.OWNER_POLL_PERIOD, function()
         self:RefreshOwner()
+        if self.owner and not inst.components.health:IsDead() then cooldown.Track(self) end
     end)
 end)
 
@@ -153,15 +160,21 @@ function PalCompanion:Assist(target)
     end
 end
 
+local function applyTail(inst, tail)
+    if inst.pal_species.short_build and inst.AnimState.SetBuild then
+        inst.AnimState:SetBuild(tail and inst.pal_species.build or inst.pal_species.short_build)
+    elseif not tail then
+        inst.AnimState:Hide("tail")
+    end
+end
+
 function PalCompanion:ApplyRecord(data)
     local clean = assert(record.Validate(data), "invalid companion record")
     self.owner = clean.owner
     registry.IndexOwner(self.inst, self.owner)
     if self.inst._pal_owner ~= nil then self.inst._pal_owner:set(self.owner) end
     self.tail = clean.tail
-    if not self.tail then
-        self.inst.AnimState:Hide("tail")
-    end
+    applyTail(self.inst, self.tail)
     self.inst.components.health:SetPercent(clean.health)
     if self.inst.components.pal_genetics ~= nil then self.inst.components.pal_genetics:SetTraits(clean.traits) end
     if self.inst.components.pal_career ~= nil then self.inst.components.pal_career:Apply(clean.career) end
@@ -171,13 +184,13 @@ function PalCompanion:ApplyRecord(data)
     self:RefreshOwner()
 end
 
-function PalCompanion:GetRecord()
+function PalCompanion:GetRecord(healthOverride)
     return record.Validate({
         version = 3,
         species = self.inst.pal_species ~= nil and self.inst.pal_species.id or "grassgekko",
         owner = self.owner,
         tail = self.tail,
-        health = self.inst.components.health:GetPercent(),
+        health = healthOverride or self.inst.components.health:GetPercent(),
         traits = self.inst.components.pal_genetics ~= nil and self.inst.components.pal_genetics.traits or {},
         hunger = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.hunger or 100,
         sanity = self.inst.components.pal_sanity ~= nil and self.inst.components.pal_sanity.sanity or 100,
@@ -194,18 +207,18 @@ function PalCompanion:GetRecord()
 end
 
 function PalCompanion:OnSave()
-    return { version = 1, owner = self.owner, tail = self.tail }
+    local recall, combat = cooldown.SavePet(self)
+    return { version = 1, owner = self.owner, tail = self.tail, recall_left = recall, combat_left = combat }
 end
 
 function PalCompanion:OnLoad(data)
     if data ~= nil and data.version == 1 then
+        cooldown.LoadPet(self, data)
         self.owner = type(data.owner) == "string" and data.owner or nil
         registry.IndexOwner(self.inst, self.owner)
         if self.inst._pal_owner ~= nil then self.inst._pal_owner:set(self.owner or "") end
         self.tail = data.tail ~= false
-        if not self.tail then
-            self.inst.AnimState:Hide("tail")
-        end
+        applyTail(self.inst, self.tail)
         self.inst:DoTaskInTime(0, function()
             registry.ReconcileFollowers(self.owner)
             self:RefreshOwner()

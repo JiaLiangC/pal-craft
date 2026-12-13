@@ -1,10 +1,18 @@
-# 暗影工坊 0.6：从第一只猪人到远程林场
+# 暗影工坊 0.6.1：从第一只猪人到远程林场
 
 在科学机器旁做草绳暗影球。把空球拿到鼠标上，右键野生猪人。捕捉花 5 点理智，目标越虚弱越容易成功。右键背包里装了伙伴的球就能放出来，猪人不用先交维护包。
 
 ## 先试一棵树
 
+空手右键伙伴处理眼前的事。点「指定林区」后移动鼠标选择中心，滚轮调范围，左键确认、右键取消。一次最多砍 8 棵成熟树。「指定拾取区」只捡一叠。持续采集请到监工台的「工作」安排岗位。悬停灰色操作查看原因。首次提示可在模组设置中关闭。
+
 空手右键猪人，选「砍一棵树」。它会找你周围 4 格内的成熟树，木头落在树旁。选「把木材捡来」让它送一叠到你脚边。临时指令做完后，原来的岗位不变。想让它在原地等，就点「原地待命」；要继续走或干活，点「恢复」。
+
+## 天黑以后
+
+普通伙伴黄昏开始回营。饿了先找能吃的东西，再去自己的宠物窝；没有指定住所会找空窝，没空窝就回监工台旁休息。白天继续原来的工作或随行。夜行伙伴、安排夜班的永动机、当晚明确要求随行的伙伴有例外。留在原地的待命指令优先；没有可用基地时不会凭空传送。
+
+监工台分为营地、伙伴、工作、物资和管理。找不到伙伴时进入「伙伴 → 伙伴定位」。收纳提示中的「先卸货」只转移背包装得下的货物，不会把伙伴一起收走。
 
 ## 长期供木
 
@@ -43,9 +51,27 @@
 
 ## 培养和孵化
 
+在营地打开「伙伴 → 伙伴手册 → 铭印」，使用材料为这只伙伴打造。1、4、7 级可逐阶提升。守护铭印需要守卫适应性，有战备时提高 50% / 75% / 100% 攻击和 10% / 20% / 30% 减伤。使用原有战备，缺战备时只保留 15% 攻击和 5% 减伤。勤作铭印给计时工作加速 15% / 30% / 45%，载量加 10% / 20% / 30%。每个有效工作日补充木头 2、石头 1、燧石 1，休息不消耗。材料不足时保留基础能力。
+
+收服的 23 种伙伴使用独立墨线外观。新抓到的伙伴可立即放出；放出后 8 秒才能收纳，收纳后 5 秒才能再次放出。战斗中不能收纳，脱战还要等 10 秒。限制按伙伴计算，命中前又发生战斗也会取消收纳。
+
 伙伴手册的成长页可查看 3、5、7 级奖励和满级的专长选择。孵化巢放入两只同科伙伴球和 3 份蜂蜜，普通孵化可选第一亲代的遗传词条。蜂王浆可从双亲各选一条。火猎犬与冰猎犬用蜂王浆孵化仍有 10% 变异机会，第十次保底；也能额外消耗一颗彩虹宝石直接确定变异。
 
+## 伙伴复活
+
+在伙伴倒下的世界层，右键监工台 → 伙伴 → 伙伴复活。只有主人能查看档案。看清材料和等待时间，确认付款后可以离开。倒计时随世界存档保留，完成后腾出一个背包格领取装载球，不用再准备空球。
+
+普通、稀有、变种的起始价值分别为 0、6、14。每升一级加 1，每条金色词条加 2，永久铭印每阶加 1。每点价值在物种基础耗粮上增加 2%，复活多等 0.05 个游戏日，多用一份木头或石头。普通 1 级无加成伙伴从 0.25 个游戏日起步。高级球还需要金块、蜘蛛丝等材料，变种另需红、蓝宝石。
+
+领回时生命恢复至 50%，等级、词条、铭印和熟练度保留。装备和货物留在倒下的地方，原岗位和住所需要重新分配。只支持本版本记录的普通死亡，旧离队记录、叛逃和暗影化不适用。
+
 ## English quick start
+
+Use Companions → Revival at a terminal on the shard where your companion fell. Check the price and time before paying. Levels, rarity, gold traits and imprint ranks raise food costs, revival time and material requirements. Claim the filled sphere with a free inventory slot. The companion returns at half health with its training intact. Loose gear and cargo stay where it fell.
+
+New catches can be released immediately. Wait 8 seconds after release to recall, 5 seconds after recall to release, and 10 seconds after combat to recall. These limits follow each individual, not the sphere. The handbook's Imprints tab lets you spend supplies to improve guarding or productive work at levels 1, 4 and 7.
+
+Most companions head home at dusk, use their assigned bed or a free one, and resume at dawn. Night workers and explicit orders can override this routine. Hover over unavailable controls to see what is missing. Right-click a companion for temporary jobs. When recalling a loaded companion, unload first or confirm that cargo can drop at its feet.
 
 Catch a pig with a grass sphere, then right-click the filled sphere to release it. No toolkit is needed for a pig. Right-click your companion empty-handed to follow, stay, resume work or chop one mature tree. For regular work, assign logging at the terminal.
 

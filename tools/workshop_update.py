@@ -44,8 +44,8 @@ try:
         description = (Path(__file__).resolve().parents[1] / "workshop/description.txt").read_bytes().strip()
         assert 1000 < len(description) < 8000 and description.decode().startswith("暗影工坊")
         assert fn("ISteamUGC_SetItemDescription", boolean, ptr, ul, chars)(ugc, update, description)
-    note = (f"{version}：远处建林场，指定仓库收货。右键伙伴下令，监工台查看战备和七天账本。\n"
-            "Remote work sites, delivery routes, companion orders, guard supplies, seven-day records and breeding choices.")
+    note = (f"{version}：伙伴倒下后可在监工台复活。等级、稀有度和培养投入影响耗粮、复活材料与等待时间。新增墨线外观、铭印、夜归、选区指令和收放冷却。\n"
+            "Revive fallen companions at the terminal. Food costs, revival materials and recovery time scale with progression. New art, imprints, bedtime routines, field orders and recall cooldowns.")
     call = fn("ISteamUGC_SubmitItemUpdate", ul, ptr, ul, chars)(ugc, update, note.encode())
     assert call
     failed, result = boolean(), Submitted()

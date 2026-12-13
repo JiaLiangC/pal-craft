@@ -18,7 +18,7 @@ local function sphere_kind(item)
     return item ~= nil and item._pal_species ~= nil and species.Get(item._pal_species:value()) or nil
 end
 
-local function nursery(bg, inst, spec)
+local function nursery(bg, inst, spec, doer)
     local labels = {}
     for i, title in ipairs({ "亲代一", "亲代二", "培养料", "催化物", "后代球" }) do
         local x = spec.slots[i].x
@@ -46,7 +46,6 @@ local function nursery(bg, inst, spec)
             button:SetTextColour(C.cream)
             button:SetTextFocusColour(C.teal)
             button:SetText(i == 1 and "换亲代一词条" or "换亲代二词条")
-            button:SetTooltip(i == 1 and "切换后代必定继承的词条，双亲的词条不变" or "放入蜂王浆后，可另选亲代二的一条词条")
             button:SetOnClick(function()
                 if inst:IsValid() and inst.replica.container and not inst.replica.container:IsBusy() then
                     network.CycleParent(inst, slot)
@@ -66,21 +65,17 @@ local function nursery(bg, inst, spec)
         local gem = items[4] ~= nil and items[4].prefab == "opalpreciousgem"
         labels[4]:SetString(gem and "彩虹宝石" or catalyst or "可留空")
         labels[5]:SetString(child and child.name or "待孵化")
-        local ready = inst._pal_ready:value()
+        local owner = inst._pal_parent_owner and inst._pal_parent_owner:value() or ""
+        local own = owner == "" or doer and doer.userid == owner
+        local ready = inst._pal_ready:value() and own and not items[5]
         local variant = advanced and a and b and ((a.id == "firehound" and b.id == "icehound")
             or (a.id == "icehound" and b.id == "firehound"))
         local attempt = (inst._pal_misses:value() or 0) + 1
-        local honey = items[3] and items[3].prefab == "honey" and items[3].replica and items[3].replica.stackable
-        local honey_count = honey and honey:StackSize() or 1
+        local reason = inst._pal_nursery_hint and inst._pal_nursery_hint:value() or ""
         local line = "放入双亲球，再放蜂蜜 ×3 或蜂王浆 ×1"
         if items[5] then line = "孵化完成，请先领取后代球"
-        elseif gem and not variant then line = "取回宝石，或放入火猎犬、冰猎犬和蜂王浆"
-        elseif gem and attempt >= tuning.MUTATION_PITY then line = "本次已保底，请取回彩虹宝石后再开始"
-        elseif a and b and a.family ~= b.family then line = "双亲不同科，无法孵化"
-        elseif a and b and catalyst and not items[4] then line = "缺少催化材料：" .. catalyst
-        elseif a and b and items[3] and not advanced and not ready and honey_count < 3 then
-            line = "还缺 " .. (3 - honey_count) .. " 份蜂蜜，或换成蜂王浆 ×1"
-        elseif a and b and not catalyst and items[4] and not gem then line = "这对亲代不需要蛋，请取回第 4 格的蛋"
+        elseif not own then line = "只有双亲的主人可以选词条和开始孵化。"
+        elseif reason ~= "" then line = reason
         elseif ready and variant and gem then line = "消耗彩虹宝石 ×1 和蜂王浆 ×1 · 必得冰火猎犬"
         elseif ready and variant then
             line = attempt >= tuning.MUTATION_PITY and "3 天 · 本次保底 100% 冰火猎犬"
@@ -92,9 +87,14 @@ local function nursery(bg, inst, spec)
         local guaranteed = inst._pal_inheritance:value()
         inheritance:SetString(ready and guaranteed ~= "" and "确保继承：" .. guaranteed
             or "双亲同科、同主人 · 孵化期间锁定")
+        local mask = inst._pal_trait_mask and inst._pal_trait_mask:value() or 0
         for slot, button in ipairs(selectors) do
-            if ready and (slot == 1 or advanced) then button:Enable() else button:Disable() end
+            local can_choose = slot == 1 and mask % 2 == 1 or slot == 2 and mask >= 2
+            local issue = not ready and line or slot == 2 and not advanced and "第 3 格换成蜂王浆 ×1，才能选亲代二的词条。"
+                or not can_choose and "这位亲代没有其他词条可选。"
+            UI.Available(button, not issue, issue or "切换必定继承的词条，不改变亲代。")
         end
+        return ready, line
     end
 end
 
@@ -166,21 +166,23 @@ function M.Decorate(window, inst, doer, spec)
     UI.Image(bg, spec.icon, -112, y, 50)
     UI.Label(bg, title, 29, 24, y, 213, 45, C.gold)
     local paint
-    if spec.icon == "nursery" then paint = nursery(bg, inst, spec)
+    if spec.icon == "nursery" then paint = nursery(bg, inst, spec, doer)
     elseif spec.icon == "smelt" or spec.icon == "workshop" then paint = production(bg, inst, spec.icon == "workshop")
     else paint = inventory(bg, inst, spec) end
     local function refresh()
         if not inst:IsValid() or inst.replica.container == nil then return end
         local items = inst.replica.container:GetItems()
-        paint(items)
+        local enabled, tip = paint(items)
         if spec.icon == "nursery" and window.button ~= nil then
             local gem = items[4] and items[4].prefab == "opalpreciousgem"
             window.button:SetText(gem and "消耗宝石孵化" or "开始孵化")
-            if inst._pal_ready:value() then window.button:Enable() else window.button:Disable() end
+            UI.Available(window.button, enabled, tip)
+        elseif spec.icon == "cargo" and window.button ~= nil then
+            UI.Available(window.button, next(items) ~= nil, next(items) and "把驮包物品移到背包，装不下的会保留。" or "驮包是空的。")
         end
     end
     refresh()
-    if spec.icon == "nursery" then
+    if spec.icon == "nursery" or spec.icon == "cargo" then
         -- DST creates its native action button after bganim_visualfn.
         bg.inst:DoTaskInTime(0, refresh)
     end

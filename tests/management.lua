@@ -195,7 +195,7 @@ end)
 H.test("management tab changes preserve controls on refresh and require destructive confirmation", function()
     local base, owner, _, workplace = staffed()
     local management = require("palcraft/management")
-    local snapshot = management.Snapshot(base)
+    local snapshot = management.Snapshot(base, nil, owner)
     local calls, old_modules = {}, {}
     local function widget()
         local item = {}
@@ -210,6 +210,7 @@ H.test("management tab changes preserve controls on refresh and require destruct
         function item:Enable() self.disabled = false end
         function item:IsDisabledState() return self.disabled end
         function item:SetOnClick(fn) self.click = fn end
+        function item:SetTooltip(text) self.tip = text end
         return item
     end
     local originalClass, player = Class, ThePlayer
@@ -234,10 +235,20 @@ H.test("management tab changes preserve controls on refresh and require destruct
         end
         local screen = dofile("scripts/screens/palmanagementscreen.lua")(snapshot)
         local tab = screen.controls.btab1
+        H.equal(screen.controls.btab6, nil)
+        screen.controls.bsubupgrade.click()
+        H.equal(screen.page, "upgrade")
+        H.equal(screen.controls.bupgradeBase.pc_action, nil)
+        H.equal(screen.controls.bupgradeBase.tip:find("差", 1, true) ~= nil, true)
+        tab.click()
         screen.controls.bcrew1.click()
         H.equal(screen.page, "pals")
+        H.equal(snapshot.pals[1].at_camp, true)
+        screen.controls.bpalOrders.click()
+        H.equal(calls[1][2], "open_orders")
+        calls = {}
         local profile = screen.controls.profile
-        screen:UpdateSnapshot(management.Snapshot(base))
+        screen:UpdateSnapshot(management.Snapshot(base, nil, owner))
         H.equal(screen.controls.profile, profile)
         screen.controls.btab3.click()
         H.equal(screen.page, "jobs")
@@ -253,19 +264,27 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(calls[1][2], "assign")
         H.equal(calls[1][3], snapshot.pals[1].id)
         H.equal(calls[1][4], workplace.id)
-        screen:UpdateSnapshot(management.Snapshot(base))
+        screen:UpdateSnapshot(management.Snapshot(base, nil, owner))
         H.equal(screen.controls.bpost1cell1, cell)
+        H.equal(screen.controls.bshift.pc_action, nil)
+        H.equal(screen.controls.bshift.tip:find("夜班", 1, true) ~= nil, true)
         screen.controls.bclear.click()
         H.equal(#calls, 1)
         screen.controls.bcancel.click()
         H.equal(#calls, 1)
         screen.controls.bjobRole.click()
         screen.controls.brole2.click()
-        H.equal(#calls, 1)
-        screen.controls.bconfirm.click()
         H.equal(calls[2][2], "role_set")
         H.equal(calls[2][3], "harvest")
-        for i = 4, 6 do screen.controls["btab" .. i].click() end
+        screen.controls.btab4.click()
+        H.equal(screen.page, "warehouse")
+        screen.controls.bsubhistory.click()
+        H.equal(screen.page, "history")
+        screen.controls.btab5.click()
+        H.equal(screen.page, "welfare")
+        H.equal(screen.controls.bpolicy13.pc_action, nil)
+        H.equal(screen.controls.bpolicy13.tip:find("二级", 1, true) ~= nil, true)
+        screen.controls.bsubmembers.click()
         H.equal(screen.page, "members")
         screen:Navigate("areas")
         H.equal(screen.controls.bareaSelect1 ~= nil, true)
@@ -276,8 +295,7 @@ H.test("management tab changes preserve controls on refresh and require destruct
         screen.snapshot.stations[1].remote = false
         screen.controls.bareaSelect1.click()
         screen.controls.bpickArea1.click()
-        H.equal(screen.pending.operation, "assign")
-        screen.controls.bconfirm.click()
+        H.equal(screen.pending, nil)
         H.equal(calls[3][2], "assign")
         H.equal(calls[3][4], workplace.id)
         screen:Navigate("warehouse")
@@ -293,10 +311,106 @@ H.test("management tab changes preserve controls on refresh and require destruct
         screen:Navigate("locator")
         H.equal(screen.locator_page, 1)
         H.equal(screen.controls.tfindEmpty ~= nil, true)
+        screen.controls.bsubrevival.click()
+        H.equal(screen.page, "revival")
+        H.equal(screen.controls.topEmptyTitle ~= nil, true)
+        local entry = { id = "pal-lost", name = "test", species_id = "grassgekko", level = 4, tier = 1, value = 3,
+            cost_text = "log x 4", missing = "log x 2", can_pay = false, state = "lost", seconds = 80, remaining = 80 }
+        snapshot.revivals = { entry }
+        screen:UpdateSnapshot(snapshot)
+        H.equal(screen.controls.brevivalPay.pc_action, nil)
+        H.equal(screen.controls.brevivalPay.tip:find("log x 2", 1, true) ~= nil, true)
+        entry.can_pay, entry.missing = true, ""
+        screen:UpdateSnapshot(snapshot)
+        screen.controls.brevivalPay.click()
+        H.equal(#calls, 4)
+        H.equal(screen.pending.palid, entry.id)
+        entry.cost_text = "log x 5"
+        screen:UpdateSnapshot(snapshot)
+        H.equal(screen.pending, nil)
+        screen.controls.brevivalPay.click()
+        screen.controls.bconfirm.click()
+        H.equal(calls[5][2], "revive_start")
+        H.equal(calls[5][3], entry.id)
+        entry.state, entry.remaining, entry.can_pay = "healing", 75, false
+        screen:UpdateSnapshot(snapshot)
+        H.equal(screen.controls.brevivalPay.pc_action, nil)
+        H.equal(screen.controls.trevivalClock.pc_value:find("15", 1, true) ~= nil, true)
+        screen.received_at = GetTime() - 10
+        screen.update_revival()
+        H.equal(screen.controls.trevivalClock.pc_value:find("05", 1, true) ~= nil, true)
+        entry.state, entry.remaining, entry.can_claim, entry.claim_reason = "ready", 0, false, "no slot"
+        screen:UpdateSnapshot(snapshot)
+        H.equal(screen.controls.brevivalClaim.pc_action, nil)
+        H.equal(screen.controls.brevivalClaim.tip, entry.claim_reason)
+        H.equal(screen.update_revival, nil)
+        entry.can_claim = true
+        screen:UpdateSnapshot(snapshot)
+        screen.controls.brevivalClaim.click()
+        H.equal(calls[6][2], "revive_claim")
+        H.equal(calls[6][3], entry.id)
         H.equal(screen.controls.btab1, tab)
         H.equal(tab.killed, nil)
     end)
     Class, ThePlayer = originalClass, player
     for name, value in pairs(old_modules) do package.loaded[name] = value[1] end
     if not ok then error(err) end
+end)
+
+H.test("death and revival records in shared terminals belong to the viewer, not the camp", function()
+    local base, owner, member, outsider = world()
+    local terminal = base.components.pal_base_terminal
+    terminal:SetMember(member.userid, true)
+    local management = require("palcraft/management")
+    local society = { archive = {}, revivals = {} }
+    TheWorld.components.pal_society = society
+    for _, player in ipairs({owner, member}) do
+        local id = player.userid
+        table.insert(society.archive, { owner = id, name = id, day = 1, species = "grassgekko", reason = "death" })
+        local record = S.data(id)
+        record.career = require("palcraft/career_data").New("grassgekko", "captured")
+        record.career.id, record.career.nickname = id, id
+        record.bond, record.traits = {xp = 0}, {}
+        society.revivals[id] = {record = record}
+    end
+    H.equal(#management.Snapshot(terminal).revivals, 0)
+    H.equal(#management.Snapshot(terminal).archive, 0)
+    local personal = management.Snapshot(terminal, nil, owner)
+    H.equal(#personal.revivals, 1)
+    H.equal(personal.revivals[1].id, owner.userid)
+    local guest = management.Handle(member, terminal.id, "refresh")
+    H.equal(#guest.archive, 1)
+    H.equal(guest.archive[1]:find(member.userid, 1, true) ~= nil, true)
+    H.equal(#guest.revivals, 1)
+    H.equal(guest.revivals[1].id, member.userid)
+    H.equal(management.Handle(outsider, terminal.id, "revive_start", owner.userid).closed, true)
+    management.Handle(member, terminal.id, "revive_start", owner.userid)
+    H.equal(society.revivals[owner.userid].deadline, nil)
+    management.Handle(member, terminal.id, "revive_claim", owner.userid)
+    H.equal(society.revivals[owner.userid] ~= nil, true)
+end)
+
+H.test("upgrade quotes count personal inventory without leaking it to other viewers", function()
+    local base, owner, member = world()
+    local terminal = base.components.pal_base_terminal
+    terminal:SetMember(member.userid, true)
+    local management = require("palcraft/management")
+    local function add(kind, size)
+        local item = S.entity(kind)
+        item.components.inventoryitem = {}
+        item.components.stackable = { StackSize = function() return size end }
+        owner.components.inventory:GiveItem(item)
+    end
+    add("boards", 4)
+    add("cutstone", 4)
+    add("goldnugget", 4)
+    add("cutgrass", 4)
+    local personal = management.Handle(owner, terminal.id, "refresh")
+    local guest = management.Handle(member, terminal.id, "refresh")
+    H.equal(personal.upgrade_quote.ready, true)
+    H.equal(personal.home_quote.ready, true)
+    H.equal(guest.upgrade_quote, nil)
+    H.equal(guest.home_quote.ready, false)
+    H.equal(management.Handle(member, terminal.id, "wood_target", "160").forestry.target, 160)
+    H.equal(management.Handle(member, terminal.id, "wood_target", "999").forestry.target, 160)
 end)

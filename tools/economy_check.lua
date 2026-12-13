@@ -244,12 +244,18 @@ add("fifty release-recall cycles preserve identity, limits and licence costs", f
     capture:SetRecord(original)
     assert(player.components.inventory:GiveItem(sphere))
     for iteration = 1, 50 do
+        if iteration > 1 then
+            assert(not capture:Release(player), "fresh recall bypassed cooldown")
+            capture.record.release_at = GetTime()
+        end
         assert(capture:Release(player), "release failed at cycle " .. iteration)
         local inst
         for candidate in registry.Owned(owner) do inst = candidate break end
         assert(inst ~= nil and registry.Count(owner) == 1, "release count leaked")
         track(inst)
         assert(inst.components.pal_career.profile.id == original.career.id, "release changed identity")
+        assert(not capture:Throw(player, inst), "fresh release bypassed cooldown")
+        inst.components.pal_companion.recall_after = GetTime()
         assert(capture:Throw(player, inst), "recall rejected")
         sphere.Transform:SetPosition(inst.Transform:GetWorldPosition())
         capture:Land(false)
@@ -260,7 +266,7 @@ add("fifty release-recall cycles preserve identity, limits and licence costs", f
         assert(capture.record.shadow_risk, "recall cleared overwork risk")
     end
     assert(items.Count(stock.components.container, "pc_pal_ration") == 120, "release incorrectly charged a ration fee")
-    assert(items.Count(stock.components.container, "pc_pal_toolkit") == 0, "licence charged more than once")
+    assert(items.Count(stock.components.container, "pc_pal_toolkit") == 1, "ordinary release charged supplies")
 end)
 
 add("recall freezes breakdown and retains accumulated shortage", function()

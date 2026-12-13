@@ -75,6 +75,9 @@ function M.Make(data)
         inst._pal_identity = net_string(inst.GUID, data.prefab .. ".identity", "pal_dirty")
         inst._pal_nickname = net_string(inst.GUID, data.prefab .. ".nickname", "pal_dirty")
         inst._pal_status = net_string(inst.GUID, data.prefab .. ".status", "pal_dirty")
+        inst._pc_activity = net_string(inst.GUID, data.prefab .. ".activity", "pal_dirty")
+        inst._pc_advice = net_string(inst.GUID, data.prefab .. ".advice", "pal_dirty")
+        inst._pc_order = net_string(inst.GUID, data.prefab .. ".order", "pal_dirty")
         inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
         inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
         inst._pal_tool = net_string(inst.GUID, data.prefab .. ".tool", "pc_gear_dirty")
@@ -156,6 +159,7 @@ function M.Make(data)
         inst:AddComponent("talker")
         inst.components.talker.font = BODYTEXTFONT
         inst.components.talker.fontsize = 18
+        inst:DoPeriodicTask(2, require("palcraft/speech").Update)
         if inst.Light ~= nil or (data.ability ~= nil and data.ability.thermal ~= nil) then
             inst:AddComponent("heater")
             local cold = data.ability ~= nil and data.ability.thermal == "cold"

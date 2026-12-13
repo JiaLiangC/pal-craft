@@ -39,7 +39,7 @@ local function policyFor(pet)
 end
 local function onBreak(pet)
     local worker, career = pet.components.pal_worker, pet.components.pal_career
-    return worker.standby or worker.returning or worker.recovering or worker.rest_target ~= nil
+    return worker.standby or worker.returning or worker.recovering or worker.in_routine or worker.rest_left or worker.rest_target ~= nil
         or (not worker.followonly and career ~= nil and not career:DutyAvailable())
 end
 
@@ -167,9 +167,6 @@ function M.Tick(pet, days)
             d.kit, d.kit_shortage = 1, 0
             if c.pal_career then c.pal_career:AddMetric("materials_consumed", 5) end
         else
-            if days > 0 and d.kit_shortage == 0 and c.pal_career then
-                c.pal_career:Emote("*战备不足，补给仓需要木头、石头和草*", true)
-            end
             d.kit_shortage = math.min(1, (d.kit_shortage or 0) + days * rate)
             if d.kit_shortage >= 1 and c.pal_worker.job and c.pal_worker.job.kind == "guard" then
                 c.pal_worker:CancelJob("resting")

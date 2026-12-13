@@ -3,6 +3,8 @@ local Widget = require("widgets/widget")
 local ImageButton = require("widgets/imagebutton")
 local Portrait = require("widgets/pcportrait")
 local UI = require("palcraft/forgeui")
+local catalog = require("palcraft/career_data")
+local network = require("palcraft/network")
 local C = UI.colors
 
 local Orders = Class(Screen, function(self, data, send)
@@ -11,7 +13,7 @@ local Orders = Class(Screen, function(self, data, send)
     root:SetHAnchor(ANCHOR_MIDDLE)
     root:SetVAnchor(ANCHOR_MIDDLE)
     root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Image(root, "frame", 0, 0, 690, 507)
+    UI.Image(root, "frame", 0, 0, 740, 542)
     local species = require("palcraft/species").Get(data.species)
     local anchor = root:AddChild(Widget("Portrait"))
     anchor:SetPosition(-242, 158)
@@ -20,44 +22,108 @@ local Orders = Class(Screen, function(self, data, send)
     UI.Label(root, data.duty .. "  ·  " .. data.status, 18, 26, 162, 466, 40, C.teal)
     UI.Label(root, "生命 " .. data.hp .. "    饱食 " .. data.hunger .. "    理智 " .. data.sanity ..
         "    随行 " .. data.followers .. "/" .. data.slots, 18, 26, 122, 470)
-    local rows = {}
-    local function add(op, title, icon, tip)
-        rows[#rows + 1] = { op, title, icon, tip }
-    end
-    add("follow", "跟我走", "paw", "离开基地编制，跟随你一起冒险")
-    add("stay", "原地待命", "bed", "停止手头工作，保留驻守岗位")
-    add("resume", "恢复", "workpost", "恢复原有工作；没有基地时恢复随行")
-    if data.stationed then add("home", "回家待命", "terminal", "走回所属监工台，抵达后待命")
-    else add("station", "加入基地", "terminal", "加入附近有空位的基地") end
-    if species.skills.chop then add("chop", "砍一棵树", "chop", "砍最近的成熟树，跳过禁伐区，木材留在原地") end
-    if species.skills.haul then add("haul", "把木材捡来", "haul", "将地上的木头或树种送到你脚边") end
-    if data.bag then add("bag", "打开驮包", "cargo", "收球前记得卸货") end
     local tex = UI.tex("banner")
-    local function button(x, y, width, title, icon, action)
-        local button = root:AddChild(ImageButton(UI.atlas, tex, tex, tex, tex, tex))
-        button:ForceImageSize(width, 52)
+    local function button(parent, x, y, width, title, icon, action, tip, reason)
+        local button = parent:AddChild(ImageButton(UI.atlas, tex, tex, tex, tex, tex))
+        button:ForceImageSize(width, 44)
         button:SetPosition(x, y)
         button.scale_on_focus = false
         if icon then UI.Image(button, icon, 30 - width / 2, 0, 31) end
-        UI.Label(button, title, 21, icon and 12 or 0, 0, width - 35, 42, C.cream)
-        button:SetOnClick(action)
-        return button
+        UI.Label(button, title, 19, icon and 14 or 0, 0, width - (icon and 43 or 10), 39, reason and C.muted or C.cream)
+        if not reason then button:SetOnClick(action) end
+        UI.Available(button, not reason, reason or tip)
     end
-    for i, row in ipairs(rows) do
-        local op = row[1]
-        local b = button(i % 2 == 1 and -143 or 143, 57 - math.floor((i-1)/2)*66, 270, row[2], row[3],
-            function() TheFrontEnd:PopScreen(self) send(op) end)
-        b:SetTooltip(row[4])
+    button(root, 253, 203, 102, "关闭", nil, function() TheFrontEnd:PopScreen(self) end, "关闭伙伴指令")
+    local blocked = data.blocked or {}
+    local function issue(op, value)
+        return function()
+            TheFrontEnd:PopScreen(self)
+            local picking = op == "area" or op == "collect"
+            if data.home and (picking or op == "bag") then
+                local screen = TheFrontEnd:GetActiveScreen()
+                if screen and screen.name == "PalCraftManagement" then TheFrontEnd:PopScreen(screen) end
+            end
+            if picking then
+                data.area_kind = op == "area" and "chop" or "haul"
+                network.PickArea(data)
+            else send(op, value) end
+        end
     end
-    button(242, 203, 92, "关闭", nil, function() TheFrontEnd:PopScreen(self) end)
-    UI.Label(root, (species.skills.chop or species.skills.haul) and "临时指令只找附近 4 格的目标，完成后恢复原安排。"
-        or "在监工台安排长期工作。空球右键伙伴可收纳。", 18, 0, -180, 600, 42, C.muted)
-    UI.Label(root, "收球时货物会掉在伙伴脚边，请先卸货。", 17, 0, -213, 600, 28, C.gold)
+    local function render(work, page)
+        if self.actions then self.actions:Kill() end
+        local container = root:AddChild(Widget("OrderChoices"))
+        self.actions, self.work = container, work
+        local rows = {}
+        local function add(op, title, icon, tip, value, disabled)
+            local fn = op == "choices" and function() render(true, 1) end or issue(op, value)
+            rows[#rows + 1] = { title, icon, fn, tip, disabled or blocked[op] }
+        end
+        if work then
+            for _, role in ipairs(catalog.Roles) do
+                if species.skills[role] then
+                    add("duty", "营地 · " .. catalog.RoleNames[role], role, "改为营地专职，解除现有区域指派", role)
+                end
+            end
+            add("auto", "自动分工", "terminal", "解除指定岗位，由营地按需派工，住所不变")
+            for _, zone in ipairs(data.sites or {}) do
+                local role = catalog.RoleNames[zone.role]
+                add(zone.carrier and "carrier" or "site", zone.name .. " · " .. role, zone.role,
+                    "改派到" .. zone.name .. "，距监工台 " .. zone.distance .. " 格", zone.id, zone.blocked)
+            end
+        else
+            add("follow", species.skills.guard and "随行护卫" or "跟我走", "paw", "离开驻守编制，跟随你一起冒险")
+            if data.paused then add("resume", "恢复原安排", "workpost", "结束待命、临时指令或主动休养")
+            else add("stay", "原地待命", "bed", "暂停工作并留在原地，保留岗位") end
+            if data.bag then add("bag", "打开驮包", "cargo", "查看或卸下货物") end
+            if species.skills.chop then
+                add("chop", "砍一棵树", "chop", "只砍附近 4 格的成熟树，木头留在树旁")
+                add("area", "指定林区", "chop", "临时砍伐选区内最多 8 棵成熟树，木头留在原地")
+            end
+            if species.skills.haul then
+                add("haul", "把木材捡来", "haul", "捡起附近 4 格的一叠木头或树种，送到你脚边")
+                add("collect", "指定拾取区", "cargo", "从选定区域捡一叠木头或树种，送到你脚边")
+            end
+            if species.skills.guard then
+                add("duty", "守卫营地", "guard", "改派为营地守卫，按出勤消耗战备", "guard")
+                add("escort", "护送搬运伙伴", "guard", "改派为营地守卫，优先护送正在运货的伙伴", nil, blocked.duty)
+            end
+            if data.stationed then add("home", "回家待命", "terminal", "走回所属监工台，抵达后待命")
+            else add("station", "加入基地", "terminal", "加入附近有空位的基地") end
+            add("feed", "喂一份饲料", "ration", "从随身物品中取 1 份伙伴饲料")
+            add("rest", "去休养", "bed", "去住处休养，恢复后自动继续原来的安排")
+            add("choices", "安排工作", "workpost", "更换长期工种或派到已绑定的工作区", nil, blocked.duty)
+        end
+        local count = work and 8 or 10
+        local pages = math.ceil(#rows / count)
+        for i = 1, count do
+            local row = rows[(page - 1) * count + i]
+            if row then
+                button(container, i % 2 == 1 and -160 or 160, 65 - math.floor((i - 1) / 2) * 56, 308,
+                    row[1], row[2], row[3], row[4], row[5])
+            end
+        end
+        if work then
+            button(container, -160, -165, 246, "返回指令", nil, function() render(false, 1) end, "不更改工作安排")
+            if pages > 1 then
+                for _, d in ipairs({-1, 1}) do
+                    local next_page = (page - 1 + d) % pages + 1
+                    button(container, 160 + d * 86, -165, 64, d < 0 and "<" or ">", nil,
+                        function() render(true, next_page) end, d < 0 and "上一页" or "下一页")
+                end
+                UI.Label(container, page .. " / " .. pages, 18, 160, -165, 94)
+            end
+        end
+        local hint = work and "选择后替换原岗位。到监工台「工作区域」绑定更多岗位牌。"
+            or "收球前先卸货。长期派工选「安排工作」，临时指令不改岗位。"
+        UI.Label(container, hint, 17, 0, -222, 650, 35, C.gold)
+    end
+    self.back = function() render(false, 1) end
+    render(false, 1)
 end)
 function Orders:OnControl(control, down)
     if Orders._base.OnControl(self, control, down) then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
-        TheFrontEnd:PopScreen(self)
+        if self.work then self.back() else TheFrontEnd:PopScreen(self) end
         return true
     end
 end

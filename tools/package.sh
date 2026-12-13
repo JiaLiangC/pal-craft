@@ -10,7 +10,7 @@ cp -R "$root/scripts" "$root/images" "$root/anim" "$staging/pal-craft/"
 mkdir "$staging/pal-craft/docs"
 cp "$root/docs/UI-0.5.md" "$root/docs/GUIDE-0.4.md" "$root/docs/TRAITS_CATALOG.md" "$root/docs/WORK-JOBS-0.5.1.md" "$staging/pal-craft/docs/"
 cd "$staging"
-archive="$root/dist/pal-craft-0.6.0-preview.zip"
+archive="$root/dist/pal-craft-0.6.1-preview.zip"
 if test -e "$archive"; then
     rm "$archive"
 fi

@@ -71,6 +71,8 @@ local function ui()
     function Widget:SetOnClick(value) self.click = value end
     function Widget:Enable() self.enabled = true end
     function Widget:Disable() self.enabled = false end
+    function Widget:SetTooltip(text) self.tooltip = text end
+    function Widget:IsDisabledState() return self.enabled == false end
     for _, name in ipairs({ "SetTextFocusColour", "SetTextSize", "SetClickable", "SetTextColour", "ForceImageSize",
         "SetFont", "SetText", "SetHAlign", "SetPosition", "SetSize", "SetRegionSize", "SetColour", "EnableWordWrap",
         "SetTint", "SetBank", "SetBuild", "SetMultColour", "StartUpdating", "MoveToBack", "SetTexture" }) do
@@ -113,7 +115,7 @@ H.test("all companions can change poses and pages, preserving the selected tab o
         if view == nil then view = Profile(pal) else view:SetPal(pal) end
         H.equal(view.portrait.data, data)
         H.equal(#view.portrait.facings, data.facings or 4)
-        for i = 1, 7 do
+        for i = 1, 8 do
             view.tabs[i].click()
             H.equal(view.tab, i)
             view.portrait:Rotate(1)
@@ -123,6 +125,22 @@ H.test("all companions can change poses and pages, preserving the selected tab o
             H.equal(view.portrait.facing, facing)
         end
     end
+    env.ThePlayer = { userid = "KU_test", replica = { inventory = { Has = function() return false end } } }
+    pal.owner, pal.bond = "KU_test", require("palcraft/bond_data").Clean()
+    view:SetPal(pal)
+    local function hint(fragment)
+        for _, child in ipairs(view.page.children) do
+            if child.enabled == false and child.tooltip and child.tooltip:find(fragment, 1, true) then return true end
+        end
+        return false
+    end
+    view.tabs[6].click()
+    H.equal(hint("背包里缺少"), true)
+    pal.at_camp = false
+    view:SetPal(pal)
+    H.equal(hint("回营后"), true)
+    view.tabs[7].click()
+    H.equal(hint("还差 900 点经验"), true)
     pal.traits = {}
     view:Select(3)
     H.equal(view.tab, 3)

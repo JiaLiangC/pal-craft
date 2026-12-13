@@ -37,6 +37,7 @@ function M.Validate(data)
     if upkeep == nil or upkeep.deserted then return nil end
     local saved_bond = bond.Clean(data.bond)
     if saved_bond == nil then return nil end
+    if data.release_at ~= nil and (not finite(data.release_at) or data.release_at < 0) then return nil end
     return {
         version = 3,
         species = data.species,
@@ -53,6 +54,7 @@ function M.Validate(data)
         career = career,
         upkeep = upkeep,
         bond = saved_bond,
+        release_at = data.release_at,
     }
 end
 

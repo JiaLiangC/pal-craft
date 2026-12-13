@@ -125,6 +125,7 @@ local function nest()
     package.loaded["components/pal_nursery"] = nil
     local owner, inst = S.player(), S.entity("pc_flesh_nursery")
     inst._pal_ready, inst._pal_progress, inst._pal_misses, inst._pal_inheritance = net(), net(), net(), net()
+    inst._pal_nursery_hint, inst._pal_parent_owner, inst._pal_trait_mask = net(), net(), net()
     local box = { slots = {}, Close = function() end, opened = true,
         IsOpenedBy = function(self) return self.opened end, GetItemInSlot = function(self, i) return self.slots[i] end }
     inst.components.container = box
@@ -148,6 +149,32 @@ local function nest()
     end
     return owner, nursery, box
 end
+
+H.test("nursery explains shortages and refreshes prompts when a stack changes in place", function()
+    local owner, nursery, box = nest()
+    local inst, honey = nursery.inst, box.slots[3]
+    honey.prefab, box.slots[4] = "honey", nil
+    honey.components.stackable = { count = 2, StackSize = function(self) return self.count end }
+    nursery:Refresh()
+    H.equal(inst._pal_ready.current, false)
+    H.equal(inst._pal_nursery_hint.current:find("还缺 1 份", 1, true) ~= nil, true)
+    local _, message = nursery:CycleParent(owner, 1)
+    H.equal(message, inst._pal_nursery_hint.current)
+    honey.components.stackable.count = 3
+    honey:PushEvent("stacksizechange")
+    H.equal(inst._pal_ready.current, true)
+    H.equal(inst._pal_parent_owner.current, owner.userid)
+    H.equal(inst._pal_nursery_hint.current, "")
+    H.equal(inst._pal_trait_mask.current, 3)
+    box.slots[2].components.pal_capture.record.traits = { "perpetual" }
+    nursery:Refresh()
+    H.equal(inst._pal_trait_mask.current, 1)
+    box.slots[2].components.pal_capture.record.owner = "KU_other"
+    nursery:Refresh()
+    H.equal(inst._pal_ready.current, false)
+    H.equal(inst._pal_nursery_hint.current:find("同一位玩家", 1, true) ~= nil, true)
+    H.equal(inst._pal_parent_owner.current, "")
+end)
 
 H.test("nursery selection belongs to the owner and survives reload without editing the parents", function()
     local owner, nursery, box = nest()
