@@ -115,6 +115,7 @@ function PalWorkplace:OnLoad(saved)
     if self.configurable then
         self.builder = type(saved.builder) == "string" and #saved.builder <= 128 and saved.builder or nil
         self.route_name = require("palcraft/routes").CleanName(saved.route_name)
+        require("palcraft/place_names").Sync(self)
         self.destination = data.ValidID(saved.destination) and saved.destination or nil
         self.source = data.ValidID(saved.source) and saved.source or nil
         self.unbound = saved.unbound == true

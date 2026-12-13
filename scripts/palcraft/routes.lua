@@ -2,6 +2,7 @@ local access = require("palcraft/access")
 local catalog = require("palcraft/career_data")
 local registry = require("palcraft/registry")
 local tuning = require("palcraft/tuning")
+local places = require("palcraft/place_names")
 local M = {}
 
 local field_roles = { chop = true, mine = true, plant = true, harvest = true, water = true,
@@ -9,11 +10,7 @@ local field_roles = { chop = true, mine = true, plant = true, harvest = true, wa
 
 function M.IsFieldRole(role) return field_roles[role] == true end
 
-function M.CleanName(name)
-    if type(name) ~= "string" or #name > 36 or name:find("%c") then return nil end
-    name = name:match("^%s*(.-)%s*$")
-    return name ~= "" and name or nil
-end
+M.CleanName = places.Clean
 
 function M.Managed(base, station)
     if station == nil or not station:IsValid() then return false end
@@ -70,9 +67,7 @@ function M.Targets(base, zone)
     return zone.route_targets
 end
 
-function M.Name(zone)
-    return zone.route_name or (catalog.RoleNames[zone.role] .. "区 · " .. zone.id:sub(-4))
-end
+M.Name = places.Name
 
 function M.Snapshot(base)
     local result = {}
@@ -100,7 +95,9 @@ function M.Snapshot(base)
                 end
                 local label, hint = require("palcraft/outpost").Describe(base, zone)
                 result[#result + 1] = { id = zone.id, name = M.Name(zone), role = zone.role, bound = managed,
+                    location = places.Location(base, station), custom_name = zone.route_name,
                     source = zone.source, source_label = label, source_hint = hint,
+                    sources = managed and require("palcraft/outpost").Choices(base, zone) or {},
                     x = x, z = z, distance = math.floor(math.sqrt(station:GetDistanceSqToInst(base.inst)) * 2.5) / 10,
                     radius_tiles = zone.radius_tiles, configurable = true, forest_mode = zone.forest_mode,
                     destination = zone.destination, haulers = haulers, wood = wood, can_unbind = zone.builder == base.owner }
@@ -157,27 +154,29 @@ function M.Handle(base, player, op, value, stationid)
         zone.base, zone.unbound, zone.route_scan = base.id, false, nil
         return "已绑定" .. M.Name(zone) .. "。选工种、派伙伴，再选收货箱；不选时自动入库。"
     end
+    if op == "route_name" and (M.Managed(base, station)
+        or (zone.builder == player.userid and registry.Base(zone.base) == nil)) then
+        local name = M.CleanName(value)
+        if not name then return "岗位牌名称不能为空，最多 12 个汉字。" end
+        zone.route_name = name
+        places.Sync(zone)
+        return "岗位牌已改名为「" .. name .. "」。"
+    end
     if not M.Managed(base, station) then return "请先在工作区域中绑定这块岗位牌。" end
     if op == "route_source" then
-        return require("palcraft/outpost").Next(base, zone)
+        return require("palcraft/outpost").Next(base, zone, value)
     elseif op == "route_unbind" then
         if zone.builder ~= player.userid then return "旧岗位牌没有建造者记录，请重建后再跨营地绑定。" end
         require("palcraft/outpost").Disable(base, zone)
         zone:Clear()
         zone.base, zone.unbound, zone.destination, zone.route_targets = nil, true, nil, nil
         return "已解除绑定。工作人员恢复自动分工，已拾取的货物随伙伴带回。"
-    elseif op == "route_name" then
-        local name = M.CleanName(value)
-        if name == nil then return "请输入工作区名称，最多 12 个汉字。" end
-        zone.route_name = name
-        return "工作区已改名为" .. name .. "。"
     elseif op == "route_dest" then
         if value == "" then zone.destination = nil return "已恢复自动选择仓库。" end
-        if not catalog.ValidID(value) or require("palcraft/logistics").Find(base, value) == nil then
-            return "找不到收货箱，请选择本营地的可用仓库。"
-        end
+        local dest = catalog.ValidID(value) and require("palcraft/logistics").Find(base, value)
+        if not dest then return "找不到收货箱，请选择本营地的可用仓库。" end
         zone.destination = value
-        return "收货箱已指定。箱满或过滤规则拒收时，伙伴会等你处理。"
+        return "收货箱已指定为「" .. places.Name(dest.components.pal_storage_owner) .. "」。"
     elseif op == "route_haul" then
         return toggleHauler(base, zone, value)
     end

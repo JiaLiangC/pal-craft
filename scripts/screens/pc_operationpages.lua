@@ -56,7 +56,7 @@ local function selector(self, list, key, title, describe)
         if entry then
             local y, head, body, icon = 106 - (i - 1) * 56, describe(entry)
             self:Button(key .. "Entry" .. i, head, -379, y, 310, 36, function()
-                self[field], self.area_action, self.pending = entry.id, nil, nil
+                self[field], self.area_action, self.pending, self.rename_box = entry.id, nil, nil, nil
                 self:Render()
             end, entry.id == selected.id, icon, body)
             self:Label(key .. "Detail" .. i, body, 15, -379, y - 25, 309, entry.id == selected.id and C.teal or C.muted)
@@ -72,43 +72,71 @@ local function setAction(self, action)
     end
 end
 
-local function rename(self, area)
+local function location(entry)
+    return (entry.location or "距营地") .. " " .. entry.distance .. "格"
+        .. (entry.custom_name and "  #" .. entry.id:sub(-4) or "")
+end
+
+local function rename(self, entry, box)
+    local title = box and "箱子" or "岗位牌"
+    self:Label("renaming", "给" .. title .. "改名  /  " .. location(entry), 21, 149, 122, 646, C.gold)
     self:Image("renameFrame", "panel", 149, 48, 498, 63)
-    local field = self:Keep("areaName" .. area.id, function()
-        local edit = self.content:AddChild(require("widgets/textedit")(BODYTEXTFONT, 22, area.name))
+    local field = self:Keep("placeName" .. entry.id, function()
+        local edit = self.content:AddChild(require("widgets/textedit")(BODYTEXTFONT, 22, entry.custom_name or ""))
         edit:SetPosition(149, 48)
         edit:SetRegionSize(432, 36)
         edit:SetIdleTextColour(unpack(C.cream))
         edit:SetEditTextColour(unpack(C.gold))
         edit:SetEditCursorColour(unpack(C.gold))
         edit:SetTextLengthLimit(36)
-        edit:SetTextPrompt("区域名称，最多 12 个汉字", C.muted)
+        edit:SetTextPrompt(box and "例如：家里木材箱" or "例如：北方松树林", C.muted)
         return edit
     end)
-    self:Button("areaSaveName", "保存名称", 149, -33, 242, 41, function()
-        local name = field:GetString()
-        if #name > 36 or not name:find("%S") then
-            self.notice, self.notice_until = "区域名称不能为空，最长为 12 个汉字或 36 个英文字符。", GetTime() + 5
+    self:Button("areaSaveName", "保存名称", 25, -33, 226, 41, function()
+        local name = require("palcraft/place_names").Clean(field:GetString())
+        if not name then
+            self.notice, self.notice_until = "请输入名称，最多 12 个汉字或 36 个英文字符。", GetTime() + 5
             self:Render()
             return
         end
-        choose(self, "route_name", name, area.id)()
+        self.rename_box = nil
+        self:Send(box and "warehouse_name" or "route_name", name, entry.id)
+        if not box then self.area_action = nil end
+        self:Render()
     end)
+    self:Button("cancelName", "取消", 275, -33, 226, 41, function()
+        self.rename_box = nil
+        if not box then self.area_action = nil end
+        self:Render()
+    end)
+    self:Label("renameTip", "最多 12 个汉字。改名不会更改已有的工作和送货安排。", 17, 149, -99, 664, C.muted)
 end
 
 local function picker(self, data, area)
     local kind = self.area_action
-    local title = ({ destination = "选择收货箱", worker = "指派" .. jobs.RoleNames[area.role], haul = "指定搬运伙伴", name = "更改名称" })[kind]
+    if kind == "name" then return rename(self, area, false) end
+    if self.rename_box then
+        local target = find(kind == "source" and area.sources or data.logistics.warehouses, self.rename_box)
+        if target then return rename(self, target, true) end
+        self.rename_box = nil
+    end
+    local title = ({ destination = "选择收货箱", source = "选择暂存箱", worker = "指派" .. jobs.RoleNames[area.role], haul = "指定搬运伙伴" })[kind]
     self:Label("areaPickerTitle", area.name .. "  /  " .. title, 21, 66, 162, 520, C.gold)
     self:Button("areaPickerBack", "返回区域", 439, 162, 183, 36, setAction(self))
-    if kind == "name" then return rename(self, area) end
     local options = {}
-    if kind == "destination" then
+    if kind == "source" then
+        options[1] = { name = "关闭暂存", detail = "牌旁 3 格内建自己的分类箱。选中即授权取货。",
+            selected = not area.source, fn = choose(self, "route_source", "", area.id), icon = "cargo" }
+        for _, box in ipairs(area.sources or {}) do
+            options[#options + 1] = { name = box.name, icon = "storage", selected = box.id == area.source, box = box,
+                detail = location(box) .. "\n野外暂存箱", fn = choose(self, "route_source", box.id, area.id) }
+        end
+    elseif kind == "destination" then
         options[1] = { name = "自动分配", detail = "按仓库过滤条件和余量选择", selected = not area.destination,
             fn = choose(self, "route_dest", "", area.id), icon = "cargo" }
         for _, box in ipairs(data.logistics.warehouses) do
-            options[#options + 1] = { name = box.name, icon = "storage", selected = box.id == area.destination,
-                detail = box.filter_name .. " · 已用 " .. box.used .. "/" .. box.slots .. " 格 · 距营地 " .. box.distance .. " 格",
+            options[#options + 1] = { name = box.name, icon = "storage", selected = box.id == area.destination, box = box,
+                detail = location(box) .. "\n" .. box.filter_name .. " · 已用 " .. box.used .. "/" .. box.slots .. " 格",
                 fn = choose(self, "route_dest", box.id, area.id) }
         end
     else
@@ -147,7 +175,18 @@ local function picker(self, data, area)
         if item then
             local y = 103 - (i - 1) * 55
             self:Button("pickArea" .. i, item.name, -39, y, 289, 44, item.fn, item.selected, item.icon, item.detail)
-            self:Label("pickAreaHint" .. i, item.detail, 17, 320, y, 403, item.selected and C.teal or C.muted, 48)
+            if item.box then
+                local box = item.box
+                local own = (box.owner or data.owner) == ThePlayer.userid
+                self:Label("pickBoxInfo" .. i, item.detail, 16, 226, y, 224, C.muted, 48)
+                self:Button("pickRename" .. i, "改名", 386, y, 82, 34, own and function()
+                    self.rename_box = box.id
+                    self:Render()
+                end or nil, false, nil, not own and "请让箱子主人改名。" or nil)
+                self:Button("pickShow" .. i, "位置", 480, y, 82, 34, preview(self, box, false))
+            else
+                self:Label("pickAreaHint" .. i, item.detail, 17, 320, y, 403, item.selected and C.teal or C.muted, 48)
+            end
         end
     end
 end
@@ -157,14 +196,15 @@ local function areas(self, data)
         return none(self, "workpost", "还没有工作区域", "请基地主人在林场或矿区建一块伙伴岗位牌（木板 ×2、莎草纸 ×1）。\n回到监工台绑定区域，再选工种、伙伴和收货箱。")
     end
     local area = selector(self, data.routes, "area", "岗位牌", function(entry)
-        return entry.name, (entry.bound and jobs.RoleNames[entry.role] or "待绑定") .. "  /  距营地 " .. entry.distance .. " 格", entry.role
+        return entry.name, (entry.bound and jobs.RoleNames[entry.role] or "待绑定") .. "  /  " .. location(entry), entry.role
     end)
     local station = find(data.stations, area.id)
     local owner = self:IsOwner()
-    if self.area_action and station and area.bound then return picker(self, data, area) end
+    if self.area_action == "name" or (self.area_action and station and area.bound) then return picker(self, data, area) end
     self:Label("areaHeading", area.name, 23, 20, 163, 412, C.gold)
     self:Button("areaShow", "显示位置", 443, 163, 176, 37, preview(self, station or area, true), false, "workpost",
         "在岗位牌附近标记区域边界，持续 20 秒")
+    self:Button("areaRename", "改名", 281, 163, 122, 37, owner and setAction(self, "name") or nil, false, nil, not owner and "只有基地主人能更改区域名" or nil)
     if not area.bound or not station then
         self:Label("areaUnbound", "距营地 " .. area.distance .. " 格  /  " .. jobs.RoleNames[area.role], 21, 156, 62, 655, C.muted)
         self:Button("bindArea", "绑定当前营地", 156, -16, 328, 45, owner and choose(self, "route_bind", "", area.id) or nil,
@@ -172,7 +212,6 @@ local function areas(self, data)
         self:Label("bindRule", owner and "绑定后可指定工种、人员和收货箱。" or "只有基地主人能绑定岗位牌。", 18, 156, -72, 640)
         return
     end
-    self:Button("areaRename", "改名", 281, 163, 122, 37, owner and setAction(self, "name") or nil, false, nil, "只有基地主人能更改区域名")
     local protected = station.role == "chop" and station.forest_mode == "protect"
     self:Button("areaRole", jobs.RoleNames[area.role] .. " · 换工种", -67, 102, 246, 42, function()
         self.selected_station, self.role_picker, self.pending = area.id, area.id, nil
@@ -210,7 +249,7 @@ local function areas(self, data)
     self:Button("areaStore", "仓储设置", -68, -218, 241, 39, open(self, "warehouse"), false, "storage")
     if station.remote then
         self:Button("areaSource", area.source_label or "暂存：未启用", 179, -218, 239, 39,
-            owner and choose(self, "route_source", "next", area.id) or nil, false, "cargo",
+            owner and setAction(self, "source") or nil, false, "cargo",
             owner and area.source_hint or "请基地主人设置野外暂存箱")
     end
     self:Button("areaDetach", "解除绑定", 421, -218, 216, 39, owner and area.can_unbind and function()
@@ -224,12 +263,17 @@ local function warehouse(self, data)
         return none(self, "storage", "营地内没有可用仓库", "在监工台附近放置伙伴分类箱、补给仓或木箱。\n普通箱默认只收货；补给仓默认可供伙伴消耗。")
     end
     local box = selector(self, boxes, "warehouse", "营地仓库", function(item)
-        return item.name, item.filter_name .. "  /  已用 " .. item.used .. " 格  /  距营地 " .. item.distance .. " 格", "storage"
+        return item.name, item.filter_name .. "  /  已用 " .. item.used .. " 格  /  " .. location(item), "storage"
     end)
     local owner = ThePlayer and ThePlayer.userid == box.owner or (not box.owner and self:IsOwner())
-    self:Label("boxName", box.name .. "  ·  已用 " .. box.used .. "/" .. box.slots .. " 格", 21, 53, 161, 489, C.gold)
+    if self.rename_box == box.id then return rename(self, box, true) end
+    self:Label("boxName", box.name, 21, 0, 161, 380, C.gold)
+    self:Button("boxRename", "改名", 252, 161, 117, 37, owner and function()
+        self.rename_box = box.id
+        self:Render()
+    end or nil, false, nil, not owner and "只有仓库主人能改名。" or nil)
     self:Button("boxPreview", "显示位置", 420, 161, 213, 36, preview(self, box), false, "storage")
-    self:Label("boxSelection", box.summary, 17, 159, 110, 708, C.muted, 46)
+    self:Label("boxSelection", "已用 " .. box.used .. "/" .. box.slots .. " 格  /  " .. box.summary, 17, 159, 110, 708, C.muted, 46)
     self:Label("boxFilterName", "伙伴可送入", 19, -97, 61, 180, C.teal)
     local filters = { {"all", "不限"}, {"wood", "木材"}, {"seeds", "种子"}, {"ore", "矿石"},
         {"food", "食物"}, {"supply", "补给"}, {"other", "其他"}, {"closed", "停止收货"} }

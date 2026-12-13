@@ -40,6 +40,33 @@ local function add(inst, prefab, count)
     for _ = 1, count do inst.components.container:GiveItem(S.entity(prefab)) end
 end
 
+H.test("chest names persist, replicate and stay tied to the original warehouse", function()
+    local base, owner, logistics = setup()
+    local a, first = chest(owner, "pc_pal_storage", 4)
+    local _, second = chest(owner, "pc_pal_storage", -4)
+    local names = require("palcraft/place_names")
+    local list = logistics.Snapshot(base).warehouses
+    H.equal(list[1].location ~= list[2].location, true)
+    H.equal(names.Name(first):find(first.id:sub(-4), 1, true) ~= nil, true)
+    local renamed
+    a._pc_place_name = {set = function(_, value) renamed = value end}
+    logistics.Handle(base, owner, "warehouse_name", "  海边木材箱  ", first.id)
+    H.equal(renamed, "海边木材箱")
+    local guest = S.player("KU_friend")
+    base.members[guest.userid] = true
+    logistics.Handle(base, guest, "warehouse_name", "other", first.id)
+    for _, bad in ipairs({" ", "　", "x\ny", string.rep("箱", 13), string.char(228,184)}) do
+        logistics.Handle(base, owner, "warehouse_name", bad, first.id)
+    end
+    local saved = first:OnSave()
+    first.box_name = nil
+    first:OnLoad(saved)
+    H.equal(first.box_name, "海边木材箱")
+    H.equal(second.box_name, nil)
+    H.equal(logistics.Find(base, first.id), a)
+    H.equal(names.Short("海边木材箱", 3), "海边木…")
+end)
+
 H.test("warehouse rules are personal, local, bounded and saved independently of the chest contents", function()
     local base, owner, logistics = setup()
     local guest = S.player("KU_guest")

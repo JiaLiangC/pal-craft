@@ -2,6 +2,7 @@ local access = require("palcraft/access")
 local catalog = require("palcraft/career_data")
 local items = require("palcraft/items")
 local registry = require("palcraft/registry")
+local places = require("palcraft/place_names")
 local M = {}
 
 local warehouses = { treasurechest = true, dragonflychest = true, pc_pal_storage = true, pc_pal_supply_crate = true }
@@ -224,7 +225,8 @@ function M.Snapshot(base)
             end
             local x, _, z = inst.Transform:GetWorldPosition()
             snapshot.warehouses[#snapshot.warehouses + 1] = {
-                id = storage.id, name = displayName(inst.prefab) .. " · " .. storage.id:sub(-4), owner = access.Owner(inst),
+                id = storage.id, name = places.Name(storage), owner = access.Owner(inst),
+                location = places.Location(base, inst), custom_name = storage.box_name,
                 x = x, z = z, distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(inst)) * 2.5) / 10,
                 filter = storage.filter, filter_name = labels[storage.filter], auto = M.AllowsWithdrawal(base, inst),
                 reserve = storage.reserve, limit = storage.limit, used = used, slots = container:GetNumSlots(),
@@ -251,10 +253,27 @@ end
 function M.Handle(base, player, op, value, id)
     if player == nil or not access.CanUse(base, player.userid) then return "没有这个基地的管理权限。" end
     local inst = M.Find(base, id)
+    if not inst and op == "warehouse_name" and player.userid == base.owner then
+        for sign in registry.Stations() do
+            if sign:IsValid() and sign.components.pal_workplace.configurable
+                and require("palcraft/routes").Managed(base, sign) then
+                for _, box in ipairs(M.FieldStorage(base, sign)) do
+                    if M.ID(box) == id then inst = box break end
+                end
+                if inst then break end
+            end
+        end
+    end
     if inst == nil then return "仓库已移走或不在当前基地。" end
     local owner, storage = access.Owner(inst), inst.components.pal_storage_owner
     if player.userid ~= (owner or base.owner) then return "只有建造者能改这个仓库的规则。" end
-    if op == "warehouse_filter" then
+    if op == "warehouse_name" then
+        local name = places.Clean(value)
+        if not name then return "箱名不能为空，最多 12 个汉字。" end
+        storage.box_name = name
+        places.Sync(storage)
+        return "收货箱已改名为「" .. name .. "」。"
+    elseif op == "warehouse_filter" then
         local nextFilter = choice(filters, storage.filter, value)
         if nextFilter == nil then return "请选择有效的收货分类。" end
         storage.filter = nextFilter

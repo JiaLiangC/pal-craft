@@ -270,6 +270,7 @@ function M.Snapshot(base, message, viewer)
                 result.role_summary[workplace.role].facilities = result.role_summary[workplace.role].facilities + 1
             end
             result.stations[#result.stations + 1] = { id = workplace.id,
+                sign_name = workplace.configurable and require("palcraft/place_names").Name(workplace) or nil,
                 name = (areas[workplace.id] and areas[workplace.id].name or stationName(station) .. " · " .. workplace.id:sub(-4)) .. " · " .. distance .. "格", role = workplace.role,
                 x = x, z = z, radius_tiles = workplace.radius_tiles, forest_mode = workplace.forest_mode,
                 remote = station:GetDistanceSqToInst(base.inst) > base.radius ^ 2,
@@ -508,6 +509,9 @@ local function handle(player, baseid, operation, palid, stationid)
             local ok, reason = workplace:Assign(pet, operation == "reserve")
             if ok then
                 message = workplace.role == "home" and "住所已分配。" or "岗位已安排，休息或换班时由替补补位。"
+                if workplace.configurable then
+                    message = career:Name() .. "已安排到「" .. require("palcraft/routes").Name(workplace) .. "」 · " .. catalog.RoleNames[role]
+                end
             else message = reason end
         end
     elseif operation == "unassign" and career ~= nil then

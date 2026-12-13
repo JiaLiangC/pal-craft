@@ -162,8 +162,9 @@ function ManagementScreen:IsOwner()
 end
 
 function ManagementScreen:Navigate(page, pal)
+    self.pick_sign = nil
     self.page, self.role_picker, self.pending = page, nil, nil
-    self.facility_jobs, self.area_action = false, nil
+    self.facility_jobs, self.area_action, self.rename_box = false, nil, nil
     self.area_picker_page = 1
     if pal then self.selected_pal = pal.id end
     local current, idx = selected(self.snapshot.pals, self.selected_pal)
@@ -263,7 +264,13 @@ end
 function ManagementScreen:OnControl(control, down)
     if ManagementScreen._base.OnControl(self, control, down) then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
-        if self.pending or self.role_picker or self.area_action then
+        if self.pick_sign and not self.pending then
+            self.pick_sign = nil
+            self:Render()
+        elseif self.rename_box then
+            self.rename_box = nil
+            self:Render()
+        elseif self.pending or self.role_picker or self.area_action then
             if self.pending then self.pending = nil else self.role_picker, self.area_action = nil, nil end
             self:Render()
         else TheFrontEnd:PopScreen(self) end

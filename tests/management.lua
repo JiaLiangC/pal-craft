@@ -252,6 +252,14 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(screen.controls.profile, profile)
         screen.controls.btab3.click()
         H.equal(screen.page, "jobs")
+        screen.snapshot.routes[1].name = "北边农田"
+        screen.controls.bopenAreas.click()
+        H.equal(screen.controls.bassignSign1.pc_value, "北边农田")
+        screen.controls.bassignSign1.click()
+        H.equal(calls[1][2], "assign")
+        H.equal(calls[1][4], workplace.id)
+        calls = {}
+        screen.controls.bbackToJobs.click()
         H.equal(screen.controls.bdutyRole1.disabled == true, false)
         H.equal(screen.controls.bdutyRole8, nil)
         screen.controls.bdutyPrefer1.click()
@@ -289,6 +297,17 @@ H.test("management tab changes preserve controls on refresh and require destruct
         screen:Navigate("areas")
         H.equal(screen.controls.bareaSelect1 ~= nil, true)
         H.equal(screen.controls.bareaSource, nil)
+        screen.snapshot.logistics.warehouses[1] = { id = "box-first", name = "农场收货箱", used = 2,
+            filter_name = "全部", slots = 9, owner = owner.userid, location = "东", distance = 2 }
+        screen.controls.bareaSelect3.click()
+        H.equal(screen.controls.bpickArea2.pc_value, "农场收货箱")
+        H.equal(screen.controls.bpickRename2.pc_action ~= nil, true)
+        screen.controls.bpickArea2.click()
+        H.equal(calls[3][2], "route_dest")
+        H.equal(calls[3][3], "box-first")
+        H.equal(calls[3][4], workplace.id)
+        calls[3] = nil
+        screen.snapshot.logistics.warehouses[1] = nil
         screen.snapshot.stations[1].remote = true
         screen:Render()
         H.equal(screen.controls.bareaSource.pc_action ~= nil, true)

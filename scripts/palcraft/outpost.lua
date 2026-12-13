@@ -1,5 +1,6 @@
 -- A field store is never a camp warehouse. Only a designated carrier may withdraw.
 local M = {}
+local places = require("palcraft/place_names")
 local function stores(base, zone)
     if zone.builder ~= base.owner or zone.base ~= base.id or zone.unbound
         or zone.inst:GetDistanceSqToInst(base.inst) <= base.radius ^ 2 then return {} end
@@ -14,11 +15,24 @@ local function selected(base, zone)
     end
 end
 
+function M.Choices(base, zone)
+    local result = {}
+    for _, box in ipairs(stores(base, zone)) do
+        local storage = box.components.pal_storage_owner
+        local x, _, z = box.Transform:GetWorldPosition()
+        result[#result + 1] = { id = storage.id, name = places.Name(storage), custom_name = storage.box_name,
+            owner = base.owner, x = x, z = z, location = places.Location(base, box),
+            distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(box)) * 2.5) / 10 }
+    end
+    return result
+end
+
 function M.Describe(base, zone)
-    local hint = "牌旁 3 格内放自己的伙伴分类箱，点此切换并授权取货。再切到关闭即可停用。"
+    local hint = "在牌旁 3 格内放自己的分类箱，按名称选择并授权取货。"
     if zone.source then
-        if not selected(base, zone) then return "暂存：不可用", "箱子已拆、已归入营地或已禁用取货。点此重新选择。" end
-        return "暂存：" .. zone.source:sub(-4) .. " 已授权", hint
+        local box = selected(base, zone)
+        if not box then return "暂存：不可用", "箱子已拆、已归入营地或已禁用取货。点此重新选择。" end
+        return "暂存：" .. require("palcraft/place_names").Name(box.components.pal_storage_owner), hint
     end
     return #stores(base, zone) == 0 and "暂存：未建箱" or "暂存：未开启", hint
 end
@@ -29,7 +43,7 @@ function M.Disable(base, zone)
     zone.source = nil
 end
 
-function M.Next(base, zone)
+function M.Next(base, zone, requested)
     local choices, index = stores(base, zone), 1
     for i, inst in ipairs(choices) do
         if inst.components.pal_storage_owner.id == zone.source then index = i + 1 end
@@ -41,6 +55,18 @@ function M.Next(base, zone)
     end
     while choices[index] and linked[choices[index].components.pal_storage_owner.id] do index = index + 1 end
     local next_store = choices[index]
+    if requested and requested ~= "next" then
+        if requested == "" then
+            M.Disable(base, zone)
+            return "已停止暂存，箱中物资保留。"
+        end
+        if linked[requested] then return "这个暂存箱已被其他区域使用。" end
+        next_store = nil
+        for _, box in ipairs(choices) do
+            if box.components.pal_storage_owner.id == requested then next_store = box break end
+        end
+        if not next_store then return "暂存箱已失效，请重新选择。" end
+    end
     if not next_store then
         if not zone.source then return "请在野外岗位牌旁 3 格内建自己的伙伴分类箱，避开基地范围。" end
         M.Disable(base, zone)

@@ -12,12 +12,15 @@ local PalStorageOwner = Class(function(self, inst)
 end)
 
 function PalStorageOwner:OnSave()
-    return { owner = self.owner, id = self.id, filter = self.filter, reserve = self.reserve, limit = self.limit, auto = self.auto }
+    return { owner = self.owner, id = self.id, box_name = self.box_name, filter = self.filter, reserve = self.reserve, limit = self.limit, auto = self.auto }
 end
 function PalStorageOwner:OnLoad(data)
     if type(data) ~= "table" then return end
     if type(data.owner) == "string" and #data.owner > 0 and #data.owner <= 128 then self.owner = data.owner end
     require("palcraft/logistics").Restore(self, data)
+    local places = require("palcraft/place_names")
+    self.box_name = places.Clean(data.box_name)
+    places.Sync(self)
 end
 
 return PalStorageOwner

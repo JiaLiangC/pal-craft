@@ -176,6 +176,9 @@ for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", 
         if G.TheWorld.ismastersim and inst.components.pal_storage_owner == nil then inst:AddComponent("pal_storage_owner") end
     end)
 end
+for _, prefab in ipairs({ "pc_pal_workpost", "pc_pal_storage", "pc_pal_supply_crate", "treasurechest", "dragonflychest" }) do
+    AddPrefabPostInit(prefab, G.require("palcraft/place_names").Install)
+end
 for name, role in pairs({ cookpot = "kindle", icebox = "cool", saltbox = "cool" }) do
     local station_role = role
     AddPrefabPostInit(name, function(inst)
