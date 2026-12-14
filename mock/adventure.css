@@ -1,3 +1,30 @@
+.todayStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.todayStats .row {
+  margin: 0;
+  padding: 10px;
+}
+.honorMark {
+  display: flex;
+  align-items: center;
+  padding: 14px 10px;
+  margin-bottom: 12px;
+  gap: 12px;
+  color: #f5dbaf;
+  border-block: 1px solid #85633e;
+  background: linear-gradient(115deg, #563b22aa, transparent);
+}
+.honorMark img {
+  width: 54px;
+}
+@media (max-width: 900px) {
+  .todayStats {
+    grid-template-columns: 1fr;
+  }
+}
 .forestPath {
   display: flex;
   align-items: center;

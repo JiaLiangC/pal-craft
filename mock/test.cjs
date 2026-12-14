@@ -57,13 +57,28 @@ async function run() {
     await t.goto(start);
     await visit("A01");
     const body = () => t.locator("#screen").innerText();
+    await visit("C04");
+    assert.match(await body(), /144\.1%/);
+    assert.equal(await t.locator(".ability-line.muted").count(), 1);
     await t.click("#items");
     await click("肉丸");
     await click("喂给伙伴");
     assert.match(await body(), /不吃肉/);
     await click("阿福");
     assert.match(await body(), /21 → 51/);
-    assert.equal(await t.evaluate(() => S.food[0]), 1);
+    assert.deepEqual(
+      await t.evaluate(() => [S.food[0], S.products[0].amount]),
+      [2, 2],
+    );
+    await click("继续喂食");
+    await click("阿福");
+    await click("完成");
+    await screen("C04");
+    assert.match(await body(), /177\.1%/);
+    assert.equal(await t.locator(".ability-line.muted").count(), 0);
+    await t.keyboard.press("ArrowRight");
+    assert.match(await body(), /大力士/);
+    assert.doesNotMatch(await body(), /先天牛马圣体/);
     await debug("重置全部数据");
     await t.getByText("确认重置").click();
     await visit("A02");
@@ -73,16 +88,22 @@ async function run() {
     await t.keyboard.press("Escape");
     await screen("A03");
     await click("查看状态");
-    await click("技能");
+    await click("能力");
+    assert.equal(await t.locator(".folio-tabs button").count(), 4);
+    assert.match(await body(), /手脚麻利/);
+    assert.doesNotMatch(await body(), /工位焊死|空位|先天牛马圣体/);
     await t.keyboard.press("ArrowRight");
     assert.equal(await t.evaluate(() => p.id), 3);
-    assert.match(await body(), /职业技能/);
+    assert.match(await body(), /永动机/);
+    assert.doesNotMatch(await body(), /手脚麻利/);
     await visit("A02");
     await click("黑牙");
     await click("查看状态");
-    await click("技能");
+    await click("能力");
+    assert.match(await body(), /天生战狂/);
+    assert.doesNotMatch(await body(), /永动机|先天牛马圣体/);
     await click("狂暴");
-    assert.match(await body(), /提高攻击/);
+    assert.match(await body(), /攻击提高 30%/);
     assert.doesNotMatch(await body(), /生命绽放/);
     await visit("E05");
     assert.doesNotMatch(await body(), /开始复活/);
@@ -132,9 +153,11 @@ async function run() {
     await click("木材专用箱");
     await click("确认更换");
     await screen("B05");
-    await visit("D08");
-    await debug("模拟交货");
+    await click("查看第一趟");
+    await screen("D08");
+    await click("自己送回一批");
     assert.equal(await t.evaluate(() => z.delivered), 6);
+    assert.equal(await t.evaluate(() => !!S.firstRelay), false);
     await click("运送方式");
     await click("谁来搬");
     await t.locator("dialog button").filter({ hasText: "大壮" }).click();
@@ -149,12 +172,14 @@ async function run() {
     ]);
     await t.keyboard.press("Escape");
     await screen("D08");
-    await debug("模拟采集入箱");
+    await click("采集一批");
+    assert.equal(await t.evaluate(() => !!S.firstRelay), false);
     assert.deepEqual(
       await t.evaluate(() => [S.boxes[z.store].wood, z.delivered]),
       [6, 6],
     );
-    await debug("模拟交货");
+    await click("搬运回家");
+    assert.equal(await t.evaluate(() => S.firstRelay.amount), 6);
     assert.deepEqual(
       await t.evaluate(() => [S.boxes[z.store].wood, z.delivered]),
       [0, 12],
@@ -214,6 +239,24 @@ async function run() {
     await t.getByText("确认重置").click();
     await screen("A01");
     assert.equal(await t.evaluate(() => S.pets.length), 8);
+    await visit("D03");
+    for (const step of ["食物", "肉丸", "推荐", "开始生产", "完成本批"])
+      await click(step);
+    assert.match(await body(), /还差 1 份肉/);
+    for (const step of ["补足", "继续生产", "完成本批"]) await click(step);
+    assert.deepEqual(
+      await t.evaluate(() => [S.cooking.made, S.cooking.used, S.food[0]]),
+      [7, 7, 10],
+    );
+    await visit("F01");
+    assert.match(await body(), /肉丸出锅 7 份/);
+    await visit("D05");
+    await click("伙伴窝");
+    await click("熔炉旁");
+    assert.match(await body(), /风险/);
+    await click("温泉旁");
+    await click("确认放置");
+    assert.match(await body(), /温泉旁新窝/);
     assert.deepEqual(faults, []);
     console.log(
       "Passed",

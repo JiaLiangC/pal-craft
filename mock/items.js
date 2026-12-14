@@ -33,12 +33,16 @@ function feedCheck(a, i) {
   if (a.hunger >= 100) return "已吃饱";
   return !S.food[i] ? "已经用完" : "";
 }
+function spendFood(i) {
+  S.food[i]--;
+  if (i === 0) S.products[0].amount = S.food[i];
+}
 function giveFood(a, i) {
   const reason = feedCheck(a, i);
   if (reason) return toast(reason);
   const food = provisions[i],
     before = { ...a };
-  S.food[i]--;
+  spendFood(i);
   a.hunger = Math.min(100, a.hunger + food.hunger);
   a.hp = Math.min(a.max, a.hp + food.heal);
   a.trust = Math.min(100, a.trust + (food.favorite.includes(a.art) ? 3 : 1));
@@ -174,7 +178,7 @@ function bagItem(i) {
               "食用",
               () => {
                 if (!S.food[i]) return;
-                S.food[i]--;
+                spendFood(i);
                 render();
                 toast("主人吃了" + name);
               },
@@ -191,7 +195,7 @@ function bagItem(i) {
                 if (slot < 0) return toast("食槽已满");
                 if (!S.food[i]) return;
                 slots[slot] = name;
-                S.food[i]--;
+                spendFood(i);
                 go("H01", { container: "食槽" });
               },
               "转移一份到附近食槽",

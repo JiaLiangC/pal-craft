@@ -353,7 +353,23 @@ function preset(k) {
     },
   );
 }
+const bedLocations = [
+  ["温泉旁", "休养区 · 附近的温泉方便伤员休养"],
+  ["林间空地", "安静 · 远离熔炉和其他住户"],
+  ["熔炉旁", "有风险 · 夜间开炉会影响怕热住户"],
+];
+function bedSpot() {
+  return Math.min(2, Math.max(0, Math.floor(((v.pos?.[0] ?? 50) * 3) / 100)));
+}
 function makeStructure(i) {
+  if (i === 2) {
+    S.bedSpot = bedLocations[bedSpot()];
+    S.bedSites ??= [];
+    S.bedSites.push(S.bedSpot);
+    S.rooms.push(-1);
+    done("新窝已安放在" + S.bedSpot[0] + "，可以安排住户", "I02");
+    return;
+  }
   if (i === 3) {
     S.zones.push({
       name: "新工作区",
@@ -390,10 +406,14 @@ function woodRoom(b) {
   return b.limit ? Math.max(0, b.limit - b.wood) : Infinity;
 }
 function stageWood() {
+  const collector = crew().find((a) => a.zone === S.area && a.duty === "伐木");
+  if (!collector || z.protected || !z.bound)
+    return toast("请先为可伐木的林场安排采集伙伴");
   const field = S.boxes[z.store];
   const amount = Math.min(6, woodRoom(field));
   if (!amount) return toast("中转箱已满或拒收木头");
   field.wood += amount;
+  field.collector = collector.id;
   field.free--;
   done("已暂存 " + amount + " 根，基地库存不变");
 }
@@ -417,6 +437,31 @@ function runDelivery() {
   if (field) {
     field.wood -= amount;
     if (!field.wood) field.free = field.slots;
+    const collector = S.pets[field.collector];
+    if (!S.firstRelay && collector && collector.id !== worker.id) {
+      S.firstRelay = {
+        collector: collector.name,
+        carrier: worker.name,
+        area: z.name,
+        day: S.day,
+        amount,
+      };
+      const memory =
+        "第 " +
+        S.day +
+        " 天 · " +
+        collector.name +
+        " 和 " +
+        worker.name +
+        " 在" +
+        z.name +
+        "首次交接 " +
+        amount +
+        " 根木头";
+      collector.notes.unshift(memory);
+      worker.notes.unshift(memory);
+      log("黄金伐木队 · 第一次合作送回木材", "F04", worker.id);
+    }
   }
   target.wood += amount;
   target.free--;
@@ -424,7 +469,9 @@ function runDelivery() {
   S.products[2].amount += amount;
   z.delivered = (z.delivered || 0) + amount;
   worker.status = "返回林场";
-  done(worker.name + "送回 " + amount + " 根木头");
+  log("送回 " + amount + " 根木头", "D08", worker.id);
+  render();
+  toast(worker.name + "送回 " + amount + " 根木头");
 }
 const productionTypes = {
   食物: ["肉丸", "鱼", "炸鱼条", "蔬菜杂烩", "蔬菜"],
@@ -524,9 +571,85 @@ function ensureProducts() {
   }
   for (const a of S.products) a.defaults ??= { low: a.low, high: a.high };
 }
+// The mock tracks the limiting ingredient per product. Reopening the planner
+// must not refill the kitchen or grant another set of finished goods.
+function batchPreview(item, target = item.high) {
+  const [, , , , , material, opening] = productSpecs[item.name];
+  const stock = item.input ?? opening;
+  const needed = target ? Math.max(0, target - item.amount) : opening;
+  const count = Math.min(needed, stock);
+  return { material, stock, needed, count, short: needed - count };
+}
+
+function shortage(batch) {
+  if (!batch.needed) return "已达标，暂停补货";
+  return batch.short
+    ? "还差 " + batch.short + " 份" + batch.material
+    : "用" + batch.material + " " + batch.count + " 份，正好补齐";
+}
+
+function completeBatch() {
+  const { count, material, stock, short } = batchPreview(product);
+  if (!product.task || product.paused || !count) return;
+  const chef = product.worker;
+  product.last = { before: product.amount, count, stock, material, chef };
+  product.input = stock - count;
+  product.amount += count;
+  if (product.name === "肉丸") {
+    S.food[0] = product.amount;
+    S.cooking = {
+      made: (S.cooking?.made ?? 0) + count,
+      used: (S.cooking?.used ?? 0) + count,
+      chef,
+    };
+  }
+  if (product.name === "饲料") S.food[1] += count;
+  if (product.name in S.stock) S.stock[product.name] += count;
+  done(
+    product.name +
+      "入库 " +
+      count +
+      " 份" +
+      (short ? "，等待补料" : "，已完成本批"),
+  );
+}
+
+function restock(target = product.high) {
+  const batch = batchPreview(product, target);
+  if (!batch.short) return;
+  product.input = batch.stock + batch.short;
+  if (product.task) product.paused = true;
+  done("从外部调入 " + batch.short + " 份" + batch.material + "，库存成品不变");
+}
+
 function productionMenu() {
   ensureProducts();
   v.onBack = null;
+  if (v.existing) {
+    v.onBack = update(() => (v.existing = false));
+    const existing = S.products
+      .map((item, i) =>
+        item.task
+          ? row(
+              item.name + " · " + item.worker,
+              () => {
+                S.job = i;
+                go("D09");
+              },
+              item.paused
+                ? "已暂停"
+                : "库存 " + item.amount + " / " + (item.high || "不限"),
+              item.icon,
+            )
+          : "",
+      )
+      .join("");
+    return pane(
+      "现有计划",
+      (existing || note("尚未下单，选一种成品开始安排。")) +
+        btn("上一步", v.onBack),
+    );
+  }
   if (v.category) {
     v.onBack = update(() => (v.category = null));
     return pane(
@@ -544,13 +667,7 @@ function productionMenu() {
                 " / " +
                 (a.high || "不限") +
                 " · " +
-                (a.paused
-                  ? "已暂停"
-                  : a.high && a.amount >= a.high
-                    ? "已达标"
-                    : a.amount < a.low
-                      ? "待补货"
-                      : "等待消耗"),
+                (a.paused ? "已暂停" : shortage(batchPreview(a))),
               a.icon,
             );
           })
@@ -602,6 +719,10 @@ function productionMenu() {
         update(() => (v.presets = true)),
       ),
       btn("补给台", "H03"),
+      btn(
+        "现有计划",
+        update(() => (v.existing = true)),
+      ),
       btn("七天账本", "F03"),
     )
   );
@@ -609,6 +730,7 @@ function productionMenu() {
 function targetMenu() {
   ensureProducts();
   const { name, defaults } = product;
+  const supply = batchPreview(product);
   const choose = (low, high) => go("D06", { low, high });
   const tree = name === "木头";
   v.onBack = v.custom ? update(() => (v.custom = false)) : null;
@@ -618,6 +740,7 @@ function targetMenu() {
         name + " · 储备目标",
         art(product.icon, "illustration") +
           pair("当前库存", product.amount) +
+          pair("可用" + supply.material, supply.stock + " 份") +
           pair(
             "当前计划",
             product.high
@@ -637,6 +760,7 @@ function targetMenu() {
         v.custom
           ? counter("低于", v.low, (n) => (v.low = n), 1, 0, 479) +
               counter("补至", v.high, (n) => (v.high = n), 1, 1, 480) +
+              note(shortage(batchPreview(product, v.high))) +
               group(
                 btn("返回预设", v.onBack),
                 big(
@@ -655,7 +779,10 @@ function targetMenu() {
                 return row(
                   label + " · " + high + " 份",
                   () => choose(low, high),
-                  "低于 " + low + " 份自动补货",
+                  "低于 " +
+                    low +
+                    " 份补货 · " +
+                    shortage(batchPreview(product, high)),
                   "workshop",
                   i === 1,
                 );
@@ -687,7 +814,7 @@ function targetMenu() {
 }
 function jobConditions() {
   v.onBack = null;
-  const [task, worker, sites, from, to, mat, qty] = productSpecs[product.name];
+  const [task, worker, sites, from, to] = productSpecs[product.name];
   const skilled = crew()
     .filter((a) => [a.main, a.extra].includes(task))
     .map((a) => html(a.name));
@@ -753,21 +880,26 @@ function jobConditions() {
         .join("") + btn("取消", v.onBack),
     );
   }
-  const gap = Math.max(0, high - product.amount),
-    count = high ? Math.min(gap, qty) : qty,
-    short = high ? gap - count : 0;
+  const batch = batchPreview(product, high);
   return split(
     pane(
       product.name + " · " + task,
       lines(
         "现存 " + product.amount,
         "储备目标 " + (high || "不限"),
-        "当前可制作 " + count + " 份",
+        "当前可制作 " + batch.count + " 份",
+        "完成后库存 " + product.amount + " → " + (product.amount + batch.count),
       ) +
-        note(
-          short ? "距目标还缺 " + short + " 份" + mat : "已备齐本批所需物资",
-        ) +
-        group(btn("查看用料", "D01"), btn("返回修改数量", back)),
+        note(shortage(batch)) +
+        group(
+          batch.short
+            ? btn("补足 " + batch.short + " 份" + batch.material, () => {
+                restock(high);
+              })
+            : "",
+          btn("查看用料", "D01"),
+          btn("返回修改数量", back),
+        ),
     ),
     pane(
       "推荐安排",
@@ -785,10 +917,16 @@ function jobConditions() {
           big(
             "开始生产",
             () => {
-              Object.assign(product, plan, { paused: false, available: count });
+              Object.assign(product, plan, { paused: false });
               done("已创建" + product.name + "计划", "D09");
             },
             "workshop",
+            batch.count ? "本批 " + batch.count + " 份" : "",
+            batch.needed && !batch.count
+              ? "原料不足，请先补足"
+              : !batch.needed
+                ? "已达标，无需开工"
+                : "",
           ),
           btn(
             "调整安排",
@@ -800,47 +938,106 @@ function jobConditions() {
 }
 function taskDetails() {
   const [task] = productSpecs[product.name];
-  const ready = product.task && !product.paused,
-    over = product.high > 0 && product.amount >= product.high;
-  const status = product.paused
-    ? "已暂停"
-    : !product.task
-      ? "待确认安排"
-      : over
-        ? "库存已达标"
-        : product.available
-          ? "执行中"
-          : "等待下一批材料";
-  return pane(
-    product.name + " · " + task + " · " + status,
-    pair("库存", product.amount + " / " + (product.high || "不限")) +
+  const batch = batchPreview(product);
+  const last = product.last;
+  const status = !product.task
+    ? "待确认安排"
+    : !batch.needed
+      ? "库存已达标"
+      : !batch.count
+        ? "等待补料"
+        : product.paused
+          ? "等待继续"
+          : "执行中";
+  const supply =
+    batch.short && product.task
+      ? big(
+          "补足 " + batch.short + " 份" + batch.material,
+          () => restock(),
+          "supply",
+          "从外部调入",
+        )
+      : "";
+  const action = !product.task
+    ? big("选人和设施", "D06")
+    : !batch.needed || !batch.count
+      ? ""
+      : product.paused
+        ? big(
+            "继续生产",
+            update(() => (product.paused = false)),
+          )
+        : big(
+            "完成本批",
+            completeBatch,
+            "workshop",
+            "入库 " +
+              batch.count +
+              " 份，用" +
+              batch.material +
+              " " +
+              batch.count +
+              " 份",
+          );
+  const result = last
+    ? pair(
+        last.chef + " · 上批成品",
+        last.before + " → " + (last.before + last.count),
+      ) +
+      pair(
+        last.material + " · 上批消耗 " + last.count + " 份",
+        last.stock + " → " + (last.stock - last.count),
+      )
+    : note("完成一批后会在这里显示原料与成品的变化。");
+  return split(
+    pane(
+      product.name + " · " + task + " · " + status,
+      metric(
+        "库存",
+        product.amount,
+        product.high || Math.max(1, product.amount),
+      ) +
+        pair("原料 · " + batch.material, batch.stock + " 份") +
+        note(shortage(batch)) +
+        group(
+          action,
+          supply,
+          product.task && !product.paused && batch.count
+            ? btn(
+                "暂停本单",
+                update(() => (product.paused = true)),
+              )
+            : "",
+        ),
+    ),
+    pane(
+      "本批安排",
       (product.task
         ? pair("执行者", product.worker + " · " + product.site) +
           pair("流向", product.source + " → " + product.dest)
         : "") +
+        result +
+        (product.name === "肉丸" && S.cooking
+          ? pair(
+              "累计制作",
+              S.cooking.made + " 份，用肉 " + S.cooking.used + " 份",
+            )
+          : ""),
+    ) +
       group(
         btn("查看保留量", "D01"),
-        btn(product.task ? "调整安排" : "选人和设施", "D06"),
-        btn(
-          product.paused ? "继续生产" : "暂停本单",
-          update(() => (product.paused = !product.paused)),
-        ),
-        btn("撤销未开工部分", () =>
-          confirmDo("撤销计划", "已进锅的材料留在原锅。", () => {
-            product.paused = true;
-            done("已取消", "D03");
-          }),
-        ),
+        btn("调整安排", "D06"),
+        btn("查看账本", "F03"),
+        product.task
+          ? btn("撤销未开工部分", () =>
+              confirmDo("撤销计划", "保留已入库的成品和未用原料。", () => {
+                product.task = null;
+                product.paused = true;
+                done("已取消", "D03");
+              }),
+            )
+          : "",
         btn("返回计划", "D03"),
-      ) +
-      debugBtn(
-        "模拟生产",
-        update(() => {
-          if (!ready || over || !product.available) return;
-          const n = Math.min(product.available, 4);
-          product.amount += n;
-          product.available -= n;
-        }),
       ),
   );
 }
@@ -885,9 +1082,21 @@ Object.assign(pages, {
           ];
           render();
         })}><img alt="" style="width:32%;left:${v.pos?.[0] || 50}%;top:${v.pos?.[1] || 50}%;transform:translate(-50%,-50%)" src="art/building-${buildingArt[i]}.webp"></div>` +
-          note(
-            i === 2 ? "留意熔炉、相邻住户和温泉" : "点击地面换位置，预览通路。",
-          ) +
+          (i === 2
+            ? tabs(
+                bedLocations.map((a) => a[0]),
+                bedSpot(),
+                (_, n) => {
+                  v.pos = [18 + n * 32, 50];
+                  render();
+                },
+              ) +
+              note(
+                bedLocations[bedSpot()][1],
+                bedSpot() === 2 ? "alert" : "bed",
+              ) +
+              (S.bedSpot ? pair("上次布置", S.bedSpot[0]) : "")
+            : note("点击地面换位置，预览通路。")) +
           (i === 4 && z.remote
             ? tabs(["营地内", "当前木牌旁"], v.nearSign ? 1 : 0, (_, n) => {
                 v.nearSign = n === 1;
@@ -996,12 +1205,30 @@ Object.assign(pages, {
               )
             : "") +
           group(
-            btn("换收货箱", () => go("B03", { manage: true })),
-            btn("查过滤", viewBox),
-            btn("新建木箱", () => go("D05", { building: 4 })),
-            btn("运送方式", "B10"),
-            btn("回到周报", () => returnToReport()),
+            field ? btn("采集一批", stageWood, "chop") : "",
+            blocked
+              ? btn("检查收货箱", viewBox, "storage")
+              : big(field ? "搬运回家" : "自己送回一批", runDelivery, "haul"),
+            S.firstRelay
+              ? btn("黄金伐木队", () => go("F04", { kind: "搭档" }), "star")
+              : "",
+            v.firstTrip ? btn("回到派工结果", back) : "",
           ) +
+          group(
+            btn("运送方式", "B10"),
+            btn("回到周报", returnToReport),
+            btn(
+              v.more ? "收起设置" : "更多设置",
+              update(() => (v.more = !v.more)),
+            ),
+          ) +
+          (v.more
+            ? group(
+                btn("换收货箱", () => go("B03", { manage: true })),
+                btn("查过滤", viewBox),
+                btn("新建木箱", () => go("D05", { building: 4 })),
+              )
+            : "") +
           debugBtn(
             "清出空间",
             update(() => {
@@ -1253,6 +1480,18 @@ function incubate() {
                   status: "球内",
                   level: 1,
                   stage: 0,
+                  traits: [
+                    ...new Set(
+                      adv
+                        ? [S.parent1 || "手脚麻利", S.parent2 || "永动机"]
+                        : [S.parent1 || "手脚麻利"],
+                    ),
+                  ],
+                  skill: "掌火",
+                  candidates: null,
+                  training: 0,
+                  mark: 0,
+                  rank: 1,
                   notes: ["孵化出生"],
                   bag: [],
                 });

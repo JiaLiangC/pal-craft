@@ -118,7 +118,7 @@ function initial() {
     area: 0,
     box: 0,
     owner: true,
-    food: [2, 8, 3],
+    food: [3, 8, 3],
     stock: {
       树枝: 4,
       木头: 62,
@@ -178,7 +178,26 @@ function initial() {
         tool: "工匠齿轮",
         charm: "黄铜铃铛",
         speciesJob: main,
-        skill: id === 5 ? "狂暴" : "熟练" + main,
+        traits: [
+          ["先天牛马圣体"],
+          ["大力士"],
+          ["手脚麻利"],
+          ["永动机"],
+          ["节俭"],
+          ["天生战狂"],
+          ["大胃王"],
+          ["手脚麻利"],
+        ][id],
+        skill: [
+          "熟能生巧",
+          "强力运输",
+          "丰收体质",
+          "掌火",
+          "扩散授粉",
+          "狂暴",
+          "连续作业",
+          "精打细算",
+        ][id],
         rank: 1,
         pity: 18,
         mark: 1,
@@ -488,6 +507,7 @@ function render(moved = false) {
     idx = ids.indexOf(id);
   if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
   $("frame").className = id === "A01" ? "landing" : "";
+  $("frame").dataset.screen = id;
   $("screen").innerHTML = pages[id]();
   const names = {
     A01: "暗影监工台",
@@ -510,7 +530,7 @@ function render(moved = false) {
     C01: "野外捕捉",
     C02: "伙伴球袋",
     C03: html(p.name) + "的档案",
-    C04: "能力与词条",
+    C04: html(p.name) + "的档案",
     C05: "更换装备",
     C06: "收回球内",
     C07: "伙伴驮包",

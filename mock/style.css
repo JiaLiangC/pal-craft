@@ -970,6 +970,46 @@ dialog p {
     gap: 2px;
   }
 }
+.camp-tools {
+  background: #131b21cc;
+  border: 1px solid var(--line);
+  padding: 10px 16px;
+}
+.camp-tools summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.camp-tools[open] summary {
+  margin-bottom: 12px;
+}
+@media (max-width: 720px) {
+  #frame[data-screen="D08"] aside {
+    display: grid;
+    grid-template-columns: 76px 1fr;
+    align-items: center;
+    gap: 6px;
+  }
+  #frame[data-screen="D08"] .illustration {
+    width: 74px;
+    margin: 0;
+    grid-row: 1/3;
+  }
+  #frame[data-screen="D08"] h2 {
+    font-size: 17px;
+  }
+  #frame[data-screen="D08"] aside .note {
+    padding: 3px 0;
+    border: 0;
+    background: none;
+    font-size: 12px;
+  }
+  #frame[data-screen="D08"] aside .note img {
+    display: none;
+  }
+  #frame[data-screen="A06"] .scene {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

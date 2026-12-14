@@ -24,7 +24,7 @@ function selectedCard(a) {
 function capture() {
   const k = S.pets.length;
   const a = {
-    ...S.pets[0],
+    ...S.pets[v.catch === "hound" ? 5 : 0],
     id: k,
     art: v.catch || "pigman",
     species: v.catch === "hound" ? "猎犬" : "猪人",
@@ -36,6 +36,9 @@ function capture() {
     rank: 1,
     training: 0,
     stage: 0,
+    traits: ["手脚麻利"],
+    candidates: null,
+    mark: 0,
     bag: [],
     inBall: true,
     status: "球内",
@@ -111,7 +114,7 @@ function manageBag() {
     )
   );
 }
-const profileTabs = ["概况", "能力", "技能", "装备", "经历"];
+const profileTabs = ["概况", "能力", "装备", "经历"];
 const gearInfo = {
   工匠齿轮: ["work_gear", "工作 +8%"],
   行旅绑带: ["travel_gear", "移动 +10%"],
@@ -122,7 +125,10 @@ const skillInfo = {
   利爪: ["攻击 +12%，持续生效", "持续作战"],
   好战: ["攻击速度 +8%", "长时间接战"],
   连击: ["每 4 次普攻追加一次半额伤害", "持续输出"],
-  狂暴: ["周期性提高攻击，爆发后短暂疲劳", "短时间爆发"],
+  狂暴: ["攻击提高 30%，持续 8 秒，结束后短暂疲劳", "短时间爆发"],
+  强力运输: ["搬运量 +30%", "大宗运输"],
+  掌火: ["生火效率 +15%", "炉火作业"],
+  扩散授粉: ["一次照料最多 3 株作物", "邻近作物"],
   致命一击: ["20% 概率造成双倍伤害", "爆发输出"],
   狩猎之王: ["连续攻击同一目标，最高增伤 50%", "长时间对抗强敌"],
   熟能生巧: ["工作速度提高 10%", "通用作业"],
@@ -147,77 +153,134 @@ function skillDetail(skill, rank = p.rank) {
     ];
   return skillInfo[key] || [p.main + "作业时提高本职效率", "适用于" + p.main];
 }
-function traitCards() {
-  const current = p.hunger >= 60;
-  const list = [
-    p.main === "护卫"
-      ? ["天生战狂", "金", "攻击提高 45%，战备消耗增加 20%。"]
-      : [
-          "先天牛马圣体",
-          "金",
-          current ? "工作 +30%，耗粮 +20%" : "未激活，饱食低于 60",
-        ],
-    ["手脚麻利", "白", "移速 +15%，常驻"],
-    ["工位焊死", "白", "离岗过远时失效"],
-    ["空位", "无", "没有获得词条"],
-  ];
-  return (
-    grid(
-      list
-        .map(([name, grade, desc], i) =>
-          btn(
-            name,
-            update(() => (v.focusTrait = i)),
-            i === 3 ? "" : "star",
-            grade + " · " + desc,
-            v.focusTrait === i ? "active" : "",
-          ),
-        )
-        .join(""),
-    ) + group(btn("看组合", "F04"), btn("对比", "G08"))
-  );
-}
+const traitEffects = {
+  先天牛马圣体: {
+    grade: "金",
+    work: 30,
+    threshold: 60,
+    effect: "工作 +30% · 耗粮 +20%",
+  },
+  天生战狂: { grade: "金", attack: 45, effect: "攻击 +45% · 战备消耗 +20%" },
+  手脚麻利: { grade: "白", effect: "移速 +15%" },
+  永动机: { grade: "金", effect: "耗粮 -30% · 可上夜班" },
+  大力士: { grade: "蓝", carry: 25, effect: "载量 +25%" },
+  节俭: { grade: "绿", effect: "耗粮 -12%" },
+  大胃王: { grade: "白", work: 15, effect: "工作 +15% · 耗粮 +40%" },
+};
 function abilities() {
-  const fighting = p.main === "护卫";
-  const parts = fighting
-    ? [
-        ["基础攻击", 24],
-        ["等级", 24 * (p.level - 1) * 0.01],
-        ["训练", 24 * p.training * 0.04],
-      ]
-    : [
-        ["基础", 100],
-        ["等级", 2 * (p.level - 1)],
-        ["训练", 3 * p.training],
-        ["工具", p.tool === "工匠齿轮" ? 8 : 0],
-        ["铭印", [0, 15, 30, 45][p.mark] || 0],
-      ];
-  const total = parts.reduce((a, x) => a + x[1], 0);
-  const value = (n) => Number(n.toFixed(2)) + (fighting ? "" : "%");
-  const breakdown = parts.map(([k, n]) => k + " " + value(n)).join(" + ");
-  return (
-    row(
-      (fighting ? "基础攻击 " : "基础作业速度 ") + value(total),
-      update(() => (v.sources = !v.sources)),
-      breakdown,
-      icons[p.main] || "paw",
-      v.sources,
-    ) +
-    (v.sources
-      ? note("按装备与培养计算，尚未计入环境、觉醒、状态和岗位上限。")
-      : "") +
-    pair("主职 / 最高熟练", p.main + " III") +
-    pair("永久训练", p.training + " / 4") +
-    group(
-      btn(
+  const combat = isGuard(p);
+  const hauling = !combat && p.main === "搬运";
+  const metricName = combat ? "攻击" : hauling ? "搬运载量" : "作业效率";
+  const traitStat = combat ? "attack" : hauling ? "carry" : "work";
+  const base = combat
+    ? { hound: 24, beefalo: 12, firehound: 18, bee: 3 }[p.art] || 12
+    : hauling
+      ? 40
+      : 100;
+  const sources = [
+    [
+      "等级",
+      combat
+        ? p.level - 1
+        : hauling
+          ? p.level >= 7
+            ? 25
+            : 0
+          : 2 * (p.level - 1),
+    ],
+    ["训练", p.training * (combat ? 4 : hauling ? 5 : 3)],
+    ["工具", !combat && !hauling && p.tool === "工匠齿轮" ? 8 : 0],
+    [
+      "铭印",
+      (combat ? [0, 50, 75, 100] : hauling ? [0, 10, 20, 30] : [0, 15, 30, 45])[
+        p.mark
+      ] || 0,
+    ],
+  ];
+  const traits = (p.traits || [])
+    .map((name) => {
+      const trait = traitEffects[name];
+      if (!trait) return "";
+      const inactive = p.hunger < trait.threshold;
+      if (!inactive && trait[traitStat]) sources.push([name, trait[traitStat]]);
+      const detail = inactive
+        ? "工作 +30% 需饱食 60 · 耗粮 +20%"
+        : trait.effect;
+      return abilityRow(
         "先天词条",
-        update(() => (v.showTraits = true)),
-        "star",
-      ),
-      btn("对比", "G08"),
-    )
-  );
+        name,
+        detail,
+        trait.grade +
+          " · " +
+          (inactive ? "待激活" : trait.threshold ? "已激活" : "常驻"),
+        inactive ? "muted" : "",
+      );
+    })
+    .join("");
+  const skill = p.stage && p.skill;
+  const skillName = skill && skill.split(" · ").find((k) => skillInfo[k]);
+  const skillBonus =
+    (skillName &&
+      (combat
+        ? { 利爪: 12 }
+        : hauling
+          ? { 强力运输: 30 }
+          : { 熟能生巧: 10, 天生工匠: 40, 掌火: 15 })[skillName]) ||
+    0;
+  const add = sources
+    .filter(([key]) => !combat || key === "等级" || key === "训练")
+    .reduce((sum, [, n]) => sum + n, 0);
+  const gear = combat
+    ? sources[3][1] +
+      (S.mode === "休整"
+        ? 0
+        : S.mode === "加强"
+          ? 20
+          : S.mode === "全面动员"
+            ? 35
+            : 10)
+    : 0;
+  const raw =
+    base * (1 + add / 100) * (1 + gear / 100) * (1 + skillBonus / 100);
+  const total = hauling ? Math.ceil(raw) : Number(raw.toFixed(2));
+  const unit = combat ? "" : hauling ? " 件" : "%";
+  const breakdown = sources
+    .filter(([, n]) => n)
+    .map(([name, n]) => name + " +" + n + "%");
+  if (combat && gear > sources[3][1])
+    breakdown.push("战备 +" + (gear - sources[3][1]) + "%");
+  if (skillBonus) breakdown.push("觉醒 +" + skillBonus + "%");
+  const role = combat
+    ? p.career
+    : p.main +
+      (p.stage ? " III" : " I") +
+      (p.extra ? " / " + p.extra + " I" : "");
+  return `<div class="ability-sheet">
+    <div class="ability-head">${art(icons[p.main] || "paw")}
+      <div><small>${metricName} · 常态试算</small><strong>${total}${unit}</strong>
+      <b>+${Number((total - base).toFixed(2))}${unit}</b></div>
+      <button class="explain" ${attr(update(() => (v.sources = !v.sources)))}>${v.sources ? "收起" : "明细"}</button>
+    </div>
+    ${v.sources ? note("基础 " + base + unit + " · " + breakdown.join(" · ") + "。临时效果不计入，数值仅供预览。") : ""}
+    ${abilityRow("职业技能", role, p.special ? "专长 · " + p.special : "", "训练 " + p.training + "/4")}
+    ${traits}
+    ${skill ? abilityRow("觉醒技能", skill, skillDetail(skill)[0], p.rank + " 阶 ›", "skill", "G09") : abilityRow("觉醒技能", "成年后解锁", "", "", "muted")}
+    ${group(btn("对比", "G08", "compare"), skill ? btn("培养技能", "G05", "star") : btn("查看成长", "G01", "star"), btn("看组合", "F04", "book"))}
+  </div>`;
 }
+function abilityRow(
+  type,
+  title,
+  description,
+  badge,
+  style = "",
+  action = null,
+) {
+  const tag = action ? "button" : "div";
+  return `<${tag} class="ability-line ${style}" ${action ? attr(action) : ""}><small>${type}</small>
+ <div><strong>${html(title)}</strong><span>${html(description)}</span></div><b>${badge}</b></${tag}>`;
+}
+
 function equipment() {
   v.slot ??= "工具";
   const key = v.slot === "护符" ? "charm" : "tool";
@@ -270,16 +333,11 @@ function showProfile(defaultTab) {
   const tab = v.pageTab || defaultTab;
   const switchPet = (delta) => {
     delete v.change;
-    delete v.focusTrait;
+    delete v.sources;
     delete v.pose;
     pickPet(p.id + delta);
   };
   v.onArrow = switchPet;
-  if (tab === "能力" && v.showTraits)
-    v.onBack = () => {
-      v.showTraits = false;
-      render();
-    };
   const pose = v.pose || "待机";
   const portrait =
     p.id < 8 && pose !== "待机"
@@ -287,7 +345,7 @@ function showProfile(defaultTab) {
       : p.art;
   const groupTabs = tabs(profileTabs, tab, (t) => {
     v.pageTab = t;
-    v.showTraits = false;
+    delete v.sources;
     render();
   });
   const card = `<section class="folio"><div class="folio-top">
@@ -317,24 +375,7 @@ function showProfile(defaultTab) {
         btn("伙伴指令", "A03"),
       );
   } else if (tab === "能力") {
-    body = v.showTraits
-      ? btn(
-          "‹ 返回能力",
-          update(() => (v.showTraits = false)),
-        ) + traitCards()
-      : abilities();
-  } else if (tab === "技能") {
-    body =
-      (p.stage
-        ? row(
-            p.skill + " · " + p.rank + " 阶",
-            "G09",
-            skillDetail(p.skill)[0],
-            "star",
-          )
-        : note("成年后可免费觉醒一次。")) +
-      pair("职业技能", p.main + (p.extra ? " / " + p.extra : "")) +
-      group(btn("培养技能", "G05"), btn("看组合", "F04"));
+    body = abilities();
   } else if (tab === "装备") body = equipment();
   else
     body =
@@ -395,7 +436,7 @@ Object.assign(pages, {
       v.caught
         ? pane(
             "首次捕获",
-            lines(p.main + " I", "手脚麻利 · 移速提升") +
+            lines(p.main + " I", p.traits.join("、")) +
               group(
                 big("查看伙伴", "C03"),
                 btn("放出", "C02"),

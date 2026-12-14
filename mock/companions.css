@@ -47,7 +47,7 @@
 }
 .folio-tabs .group {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
 }
 .folio-content {
@@ -64,6 +64,73 @@
 .folio-content .grid .btn {
   text-align: left;
   justify-content: flex-start;
+}
+.ability-sheet {
+  display: grid;
+  gap: 5px;
+}
+.ability-head,
+.ability-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 8px 14px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.ability-head {
+  background: linear-gradient(95deg, #384944, #1d3033);
+  border: 1px solid #54766d;
+  border-radius: 5px;
+}
+.ability-head img {
+  width: 38px;
+}
+.ability-head strong {
+  font:
+    700 26px Georgia,
+    serif;
+  margin: 0 12px;
+  color: var(--cream);
+}
+.ability-head b,
+.ability-line b {
+  color: var(--aqua);
+}
+.ability-head .explain {
+  margin-left: auto;
+  color: var(--gold);
+  font-size: 14px;
+  border-bottom: 1px dotted;
+}
+.ability-line small {
+  flex: none;
+  color: var(--gold);
+}
+.ability-line div {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ability-line span {
+  color: #d0d4c9;
+  font-size: 14px;
+}
+.ability-line b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ability-line.skill:hover {
+  background: #313942;
+}
+.ability-line.muted b {
+  color: var(--gold);
+}
+.ability-sheet .group {
+  justify-content: flex-end;
 }
 .skill-compare {
   display: grid;
@@ -123,6 +190,45 @@
   }
 }
 @media (max-width: 720px) {
+  .ability-head,
+  .ability-line {
+    gap: 9px;
+    padding: 6px 4px;
+  }
+  .ability-head img {
+    width: 28px;
+  }
+  .ability-head strong {
+    font-size: 20px;
+    margin: 0 7px 0 0;
+  }
+  .ability-head small {
+    display: block;
+  }
+  .ability-line div {
+    display: grid;
+    gap: 2px;
+    line-height: 1.4;
+  }
+  .ability-line span {
+    font-size: 12px;
+  }
+  .ability-line b,
+  .ability-line small {
+    font-size: 12px;
+  }
+  .ability-sheet .group {
+    justify-content: space-between;
+    gap: 4px;
+    margin: 4px 0;
+  }
+  .ability-sheet .btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+  .ability-sheet .btn img {
+    display: none;
+  }
   .skill-compare .pane {
     padding: 9px;
     font-size: 13px;

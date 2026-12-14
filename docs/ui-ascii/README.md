@@ -72,7 +72,7 @@
 - [C01 制作后投掷、捕获和失败](03-companions.md#c01)
 - [C02 九格球袋、悬停和放出](03-companions.md#c02)
 - [C03 动态档案和手册导航](03-companions.md#c03)
-- [C04 主职、熟练度和词条](03-companions.md#c04)
+- [C04 能力、实有词条与技能加成](03-companions.md#c04)
 - [C05 工具、护符和维护](03-companions.md#c05)
 - [C06 召回、卸货和遗失补绑](03-companions.md#c06)
 - [C07 伙伴驮包与工作货物](03-companions.md#c07)

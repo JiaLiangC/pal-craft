@@ -592,7 +592,18 @@ function weeklyDetail() {
     pane(
       week === "上周" ? "与本周的变化" : "主要原因",
       note(summary.cause, summary.icon) +
-        (topic === 1 ? forestPath() : "") +
+        (topic === 1
+          ? forestPath()
+          : topic === 0
+            ? note(
+                "本期肉丸 " +
+                  (S.cooking?.made || 0) +
+                  " 份，用肉 " +
+                  (S.cooking?.used || 0) +
+                  " 份",
+                "ration",
+              )
+            : "") +
         group(
           ...summary.links.map(([t, fn], i) => (i ? btn(t, fn) : big(t, fn))),
         ),
@@ -648,10 +659,135 @@ function contribution(a) {
   );
 }
 
+function openKitchen() {
+  S.job = S.products.findIndex((item) => item.name === "肉丸");
+  go("D04");
+}
+
+function openRelay() {
+  S.area = 0;
+  go("B10");
+}
+
+function currentResults() {
+  const wood = S.zones[0].delivered || 0,
+    made = S.cooking?.made || 0,
+    used = S.cooking?.used || 0;
+  return (
+    '<div class="todayStats">' +
+    row("木头送达 " + wood + " 根", openForest, forestStatus(), "haul") +
+    row(
+      "肉丸出锅 " + made + " 份",
+      openKitchen,
+      made
+        ? html(S.cooking.chef) + " · 用肉 " + used + " 份"
+        : "先选肉丸库存目标",
+      "ration",
+    ) +
+    row(
+      S.firstRelay ? "黄金伐木队" : "搭档线索",
+      () => go("F04", { kind: "搭档" }),
+      S.firstRelay ? "已收录 · 查看首次交接" : "试着让两只伙伴合作送木头",
+      S.firstRelay ? "star" : "book",
+    ) +
+    "</div>"
+  );
+}
+
+function teamMemory() {
+  const memory = S.firstRelay;
+  if (!memory)
+    return pane(
+      "未发现 · 搭档线索",
+      note(
+        "让一只伙伴在林场把木头存进附近的箱子，再由另一只伙伴从箱子取货，送到基地。自己送回不算交接。",
+      ) +
+        forestPath() +
+        group(big("设置木箱交接", openRelay), btn("查看运输路线", openForest)),
+    );
+  memory.seen = true;
+  return pane(
+    "黄金伐木队 · 首次交接",
+    '<div class="honorMark">' +
+      art("star") +
+      "<div>第 " +
+      memory.day +
+      " 天 · " +
+      html(memory.area) +
+      "<br>" +
+      html(memory.collector) +
+      " 把木头交给 " +
+      html(memory.carrier) +
+      "，第一次合作送回 " +
+      memory.amount +
+      " 根。</div></div>" +
+      group(
+        ...[memory.collector, memory.carrier].map((name) => {
+          const partner = S.pets.find((a) => a.name === name);
+          return partner
+            ? btn(html(name) + "的回忆", petGo(partner.id, "E07"))
+            : "";
+        }),
+        btn("调整运输", openRelay),
+      ),
+  );
+}
+
+const medals = ["生产冠军", "运输冠军", "战斗冠军", "最佳新人"];
+function awards() {
+  return grid(
+    [0, 1, 5, 7]
+      .map((id, i) =>
+        row(
+          html(S.pets[id].name),
+          petGo(id, "F02", {
+            mode: id === 5 ? "战斗" : "工作",
+            award: medals[i],
+          }),
+          medals[i],
+          S.pets[id].art,
+        ),
+      )
+      .join(""),
+  );
+}
+
+function currentMilestones() {
+  const made = S.cooking?.made || 0,
+    wood = S.zones[0].delivered || 0;
+  return pane(
+    "本期里程碑",
+    row(
+      made ? "炉火初旺" : "第一锅肉丸",
+      openKitchen,
+      made
+        ? html(S.cooking.chef) + " · 累计 " + made + " 份"
+        : "完成一次烹饪后点亮",
+      made ? "star" : "smelt",
+    ) +
+      row(
+        wood ? "运木初成" : "第一批木头",
+        openForest,
+        wood ? "北林送达 " + wood + " 根" : "让第一批木头进仓",
+        wood ? "star" : "chop",
+      ) +
+      row(
+        S.firstRelay ? "黄金伐木队" : "搭档线索",
+        () => {
+          v.kind = "搭档";
+          render();
+        },
+        S.firstRelay ? "首次交接已收录" : "试试两只伙伴接力",
+        S.firstRelay ? "star" : "haul",
+      ),
+  );
+}
+
 Object.assign(pages, {
   F01: () =>
+    pane("本期实绩 · 进行中", currentResults()) +
     pane(
-      "灰松营地 · 第 35 天　　本周 A / 历史最高 S",
+      "灰松营地 · 第 35 天封账　评级 A / 历史最高 S",
       grid(
         reportMetrics()
           .map(({ label, icon, values }) =>
@@ -664,173 +800,214 @@ Object.assign(pages, {
           )
           .join(""),
         3,
-      ) +
-        row(
-          forestStatus(),
-          openForest,
-          "物流等待时间最长 · 检查收货箱",
-          "cargo",
-        ),
-    ) +
-    pane(
-      "本周荣誉",
-      grid(
-        [0, 1, 5, 7]
-          .map((i, j) =>
-            row(
-              html(S.pets[i].name),
-              petGo(i, "F02", { mode: i === 5 ? "战斗" : "工作" }),
-              ["生产冠军", "运输冠军", "战斗冠军", "最佳新人"][j],
-              S.pets[i].art,
-            ),
-          )
-          .join(""),
       ),
     ) +
     group(
-      btn("新纪录与组合", "F04"),
+      btn("新纪录与组合", "F04", "book"),
+      btn("上期荣誉", () => go("F04", { kind: "称号" }), "star"),
       btn("与上周对比", "F06"),
       btn("七天账本", "F03"),
       btn("经营事件", "F05"),
     ),
-  F02: () =>
-    split(
+  F02: () => {
+    const memory = S.firstRelay;
+    const participant =
+      memory && [memory.carrier, memory.collector].includes(p.name);
+    const chef = S.cooking?.chef === p.name && S.cooking.made;
+    return split(
       who() +
         group(
           btn("工具收益", "C05"),
           btn("词条状态", "C04"),
           btn("看合作", "F04"),
         ),
-      pane(
-        html(p.name) + "的贡献",
-        pick(v, "mode", ["工作", "战斗", "换装前后"]) + contribution(p),
-      ) +
+      (participant
+        ? row(
+            "首次交接 · 黄金伐木队",
+            () => go("F04", { kind: "搭档" }),
+            html(memory.area) + " · " + memory.amount + " 根",
+            "star",
+          )
+        : "") +
+        (chef
+          ? row(
+              "本期厨房成绩",
+              openKitchen,
+              "累计烹饪 " +
+                S.cooking.made +
+                " 份 · 消耗肉 " +
+                S.cooking.used +
+                " 份",
+              "ration",
+            )
+          : "") +
+        pane(
+          "第 35 天封账 · " + (v.award || html(p.name) + "的贡献"),
+          pick(v, "mode", ["工作", "战斗", "换装前后"]) + contribution(p),
+        ) +
         (p.id === 5
           ? group(btn("战况", "E08"), btn("战备", "E02"))
-          : group(
-              btn("安排运输", () => {
-                S.area = p.zone < 0 ? 0 : p.zone;
-                go("B10");
-              }),
-              btn("查堵点", openForest),
+          : group(btn("安排运输", openRelay), btn("查堵点", openForest))) +
+        btn("回周报", returnToReport),
+    );
+  },
+  F03: () => {
+    const archive = v.archive;
+    const totals = [
+      [426, 310],
+      [218, 150],
+      [86, 72],
+      [24, 19],
+    ];
+    const day = v.day || 35;
+    const share = (n) => Math.floor(n / 7) + (day - 29 < n % 7 ? 1 : 0);
+    function entry(name, inc, out, icon, target) {
+      const value =
+        v.kind === "支出" ? out : v.kind === "净变化" ? inc - out : inc;
+      return row(
+        name + "　" + value,
+        target,
+        "收入 " + inc + "　支出 " + out,
+        icon,
+      );
+    }
+    return pane(
+      "七天账本",
+      tabs(["本期进行中", "第 35 天封账"], archive ? 1 : 0, (_, i) => {
+        v.archive = i === 1;
+        render();
+      }) +
+        (archive
+          ? group(
+              btn(
+                "前一天",
+                update(() => {
+                  v.day = Math.max(29, day - 1);
+                  v.total = false;
+                }),
+              ),
+              v.total ? "第 29 至 35 天" : "第 " + day + " 天",
+              btn(
+                "后一天",
+                update(() => {
+                  v.day = Math.min(35, day + 1);
+                  v.total = false;
+                }),
+              ),
+              btn(
+                "七天合计",
+                update(() => (v.total = true)),
+              ),
+            )
+          : note(
+              "本期只统计实际送达、出锅与烹饪用肉。中转箱存货不计入基地。",
             )) +
-        btn("查看周报", returnToReport),
-    ),
-  F03: () =>
-    pane(
-      "七天账本 · " + (v.total ? "合计" : "第 " + (v.day || S.day) + " 天"),
-      group(
-        btn(
-          "前一天",
-          update(() => (v.day = Math.max(S.day - 6, (v.day || S.day) - 1))),
-        ),
-        btn(
-          "后一天",
-          update(() => (v.day = Math.min(S.day, (v.day || S.day) + 1))),
-        ),
-        btn(
-          "七天合计",
-          update(() => (v.total = !v.total)),
-        ),
-      ) +
         pick(v, "kind", ["收入", "支出", "净变化"]) +
-        ["木头", "石头", "食物", "战备"]
-          .map((a, i) => {
-            const n = (v.day || S.day) - 29;
-            const inc = v.total
-                ? [426, 218, 86, 24][i]
-                : [50 + n, 18 + n, 8 + n, 2 + n][i],
-              out = v.total
-                ? [310, 150, 72, 19][i]
-                : [38 + n, 14 + n, 6 + n, n][i];
-            return row(
-              a +
-                "　" +
-                (v.kind === "支出"
-                  ? out
-                  : v.kind === "净变化"
-                    ? inc - out
-                    : inc),
-              i === 3 ? "E02" : "D01",
-              "核查来源与库存",
-              ["chop", "mine", "ration", "guard"][i],
-            );
-          })
-          .join(""),
-    ),
-  F04: () => {
-    const set = [
-        "物种",
-        "形态",
-        "词条",
-        "觉醒",
-        "搭档",
-        "布局",
-        "料理",
-        "称号",
-      ],
-      labels = [
-        "猪人",
-        "林场领班",
-        "手脚麻利",
-        "熟练伐木",
-        "黄金伐木队",
-        "恒温休养区",
-        "火龙果派",
-        "金牌运输员",
-      ];
-    const i = Math.max(0, set.indexOf(v.kind));
-    return (
-      pick(v, "kind", set) +
-      split(
-        hero(
-          labels[i],
-          [
-            "pigman",
-            "workpost",
-            "star",
-            "chop",
-            "haul",
-            "spa",
-            "ration",
-            "star",
-          ][i],
-          i === 7 ? "大壮 · 第 35 天运输冠军" : "已收录 · " + set[i],
+        (archive
+          ? ["木头", "石头", "食物", "战备"]
+              .map((name, i) => {
+                const [inc, out] = totals[i].map((n) =>
+                  v.total ? n : share(n),
+                );
+                return entry(
+                  name,
+                  inc,
+                  out,
+                  ["chop", "mine", "ration", "guard"][i],
+                  i === 3 ? "E02" : "D01",
+                );
+              })
+              .join("")
+          : entry("木头", S.zones[0].delivered || 0, 0, "chop", openForest) +
+            entry("肉丸", S.cooking?.made || 0, 0, "ration", openKitchen) +
+            entry("肉", 0, S.cooking?.used || 0, "supply", openKitchen)) +
+        group(
+          btn("查看运输路线", openForest),
+          btn(
+            "查看厨师",
+            petGo(
+              S.pets.find((a) => a.name === S.cooking?.chef)?.id ?? 3,
+              "F02",
+            ),
+          ),
+          btn("回周报", returnToReport),
         ),
-        pane(
-          "隐藏组合 " + (S.discovered ? 8 : 7) + " / 60",
-          row(
-            S.discovered ? "夜班之王 · 夜猫子与永动机" : "#027  未知组合 1/2",
-            () => {
-              const first = !S.discovered;
-              S.discovered = true;
-              render();
-              popup(
-                first ? "发现组合 · 夜班之王" : "夜班之王",
-                art("star", first ? "illustration discovery" : "illustration") +
-                  note("夜猫子与永动机搭配，夜班时效率提高。白班仍有惩罚。") +
+    );
+  },
+  F04: () => {
+    const options = [
+      "搭档",
+      "料理",
+      "称号",
+      "物种",
+      "形态",
+      "词条",
+      "觉醒",
+      "布局",
+    ];
+    const tab = v.kind || "搭档";
+    const index = options.indexOf(tab);
+    const recipes = S.cooking?.made;
+    const extras = [
+      [html(p.species), p.art, "C03"],
+      [["幼年", "成年", "特殊进化"][p.stage], p.art, "G01"],
+      ["先天词条", "star", "C04"],
+      [html(p.skill), "chop", "G05"],
+      ["恒温休养区", "spa", "D05"],
+    ][index - 3];
+    const body =
+      tab === "称号"
+        ? split(pane("第 35 天 · 上期荣誉", awards()), currentMilestones())
+        : tab === "搭档"
+          ? split(
+              teamMemory(),
+              pane(
+                "隐藏组合 " + (S.firstRelay ? 8 : 7) + " / 60",
+                note(
+                  S.traded
+                    ? "商人线索：夜班伙伴需要夜猫子和永动机两项天赋。"
+                    : "#027  未知组合 · 一位不知疲倦的工人，似乎特别喜欢黑夜。",
+                  "book",
+                ) +
                   group(
                     btn("去排班", "I02"),
-                    btn("收起", () => dlg.close()),
+                    btn("调整搭档", "B09"),
+                    btn("已知风险", "I06"),
                   ),
-              );
-            },
-            S.discovered
-              ? "已收录 · 查看生效条件"
-              : "一位不知疲倦的工人，似乎特别喜欢黑夜。",
-            "star",
-          ) +
-            group(
-              btn(
-                "查看详情",
-                ["C03", "G03", "C04", "G05", "E07", "D05", "A04", "F02"][i],
               ),
-              btn("调整搭档", "B09"),
-              btn("去排班", "I02"),
-              btn("已知风险", "I06"),
-            ),
-        ),
-      )
+            )
+          : tab === "料理"
+            ? split(
+                hero(
+                  recipes ? "已收录 · 肉丸" : "未收录 · 料理",
+                  "ration",
+                  recipes
+                    ? html(S.cooking.chef) + " 已做 " + recipes + " 份肉丸"
+                    : "让厨师完成第一锅肉丸",
+                ),
+                currentMilestones(),
+              )
+            : pane(
+                tab + " · " + html(p.name),
+                row(extras[0], extras[2], "查看详情", extras[1]),
+              );
+    return (
+      tabs(
+        ["搭档", "料理", "称号", "更多分类"],
+        index > 2 ? 3 : index,
+        (name, i) => {
+          if (i === 3) {
+            v.more = !v.more;
+          } else {
+            v.kind = name;
+            v.more = false;
+          }
+          render();
+        },
+      ) +
+      (v.more ? pick(v, "kind", options.slice(3)) : "") +
+      body +
+      btn("回周报", returnToReport)
     );
   },
   F05: () =>
@@ -946,11 +1123,14 @@ Object.assign(pages, {
           S.rooms
             .map((a, i) =>
               row(
-                ["北窝", "东窝", "西窝"][i] +
+                (i < 3
+                  ? ["北窝", "东窝", "西窝"][i]
+                  : S.bedSites[i - 3][0] + "新窝 #" + (i - 2)) +
                   " · " +
                   (a === -1 ? "空闲" : html(S.pets[a].name)),
                 () => assignRoom(i),
-                a === p.id ? "已入住" : "选择此住所",
+                (a === p.id ? "已入住" : "选择此住所") +
+                  (i < 3 ? "" : " · " + S.bedSites[i - 3][1]),
                 "bed",
                 a === p.id,
                 a !== p.id && a !== -1 ? "已被占用" : "",
