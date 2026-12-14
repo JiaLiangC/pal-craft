@@ -41,7 +41,9 @@ local function installPrefabEnvironment(master)
     MakeSmallFreezableCharacter = function() end
     MakeSmallBurnable = function(inst) inst:AddComponent("burnable") end
     MakeSmallPropagator = function() end
-    MakePlacer = function(name) return { name = name } end
+    MakePlacer = function(name, bank, build, anim, ground, snap, metersnap, scale)
+        return { name = name, anim = anim, scale = scale }
+    end
     DefaultBurntFn = function(inst) inst:Remove() end
     FOODTYPE = { GOODIES = "GOODIES" }
     ACTIONS = { HAMMER = { id = "HAMMER" }, MINE = { id = "MINE" } }
@@ -61,7 +63,7 @@ local function installPrefabEnvironment(master)
         inst.DynamicShadow = { SetSize = function() end }
         inst.Transform.SetFourFaced = function() end
         inst.Transform.SetSixFaced = function() end
-        inst.Transform.SetScale = function() end
+        inst.Transform.SetScale = function(_, x, y, z) inst.scale = x == y and y == z and x end
         inst.AnimState.SetBank = function(_, bank) inst.bank = bank end
         inst.AnimState.SetBuild = function(_, build) inst.build = build end
         inst.AnimState.SetMultColour = function() end
@@ -107,6 +109,23 @@ H.test("client prefab constructors stop before server-only components", function
             end
         end
     end
+end)
+
+H.test("all building previews match the placed building scale and initial pose", function()
+    installPrefabEnvironment(false)
+    local seen = 0
+    for _, file in ipairs({ "pc_structures", "pc_pal_archive", "pc_pal_vein" }) do
+        local list = { dofile("scripts/prefabs/" .. file .. ".lua") }
+        for i = 1, #list, 2 do
+            local inst, placer = list[i].fn(), list[i + 1]
+            H.equal(placer.name, list[i].name .. "_placer")
+            H.equal(placer.anim, inst.animation)
+            H.equal(placer.scale, inst.scale)
+            H.equal(inst.scale > 1, true)
+            seen = seen + 1
+        end
+    end
+    H.equal(seen, 12)
 end)
 
 H.test("native container replicas resolve their own layout and saved slot numbers", function()

@@ -1,3 +1,4 @@
+local scale = 1.45
 local function build()
     local inst = CreateEntity()
     inst.entity:AddTransform()
@@ -5,6 +6,7 @@ local function build()
     inst.entity:AddSoundEmitter()
     inst.entity:AddNetwork()
     MakeObstaclePhysics(inst, .65)
+    inst.Transform:SetScale(scale, scale, scale)
     inst.AnimState:SetBank("pc_archive")
     inst.AnimState:SetBuild("pc_archive")
     inst.AnimState:PlayAnimation("closed", true)
@@ -38,4 +40,4 @@ end
 
 return Prefab("pc_pal_archive", build, { Asset("ANIM", "anim/pc_archive.zip") },
     { "boards", "pc_pal_sphere", "pc_ancient_sphere" }),
-    MakePlacer("pc_pal_archive_placer", "pc_archive", "pc_archive", "idle")
+    MakePlacer("pc_pal_archive_placer", "pc_archive", "pc_archive", "closed", nil, nil, nil, scale)

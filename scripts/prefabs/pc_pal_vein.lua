@@ -1,10 +1,12 @@
 local assets = { Asset("ANIM", "anim/pc_pal_vein.zip") }
+local scale = 1.5
 local function fn()
     local inst = CreateEntity()
     inst.entity:AddTransform()
     inst.entity:AddAnimState()
     inst.entity:AddNetwork()
     MakeObstaclePhysics(inst, 0.6)
+    inst.Transform:SetScale(scale, scale, scale)
     inst.AnimState:SetBank("pc_pal_vein")
     inst.AnimState:SetBuild("pc_pal_vein")
     inst.AnimState:PlayAnimation("idle", true)
@@ -38,4 +40,4 @@ local function fn()
     return inst
 end
 return Prefab("pc_pal_vein", fn, assets, { "rocks", "flint" }),
-    MakePlacer("pc_pal_vein_placer", "pc_pal_vein", "pc_pal_vein", "idle")
+    MakePlacer("pc_pal_vein_placer", "pc_pal_vein", "pc_pal_vein", "idle", nil, nil, nil, scale)

@@ -51,16 +51,16 @@ local function close_container(item)
     if item._pal_panel_task ~= nil then item._pal_panel_task:Cancel() item._pal_panel_task = nil end
 end
 local definitions = {
-    pc_dark_terminal = { component = "pal_base_terminal" },
-    pc_pal_feeder = { component = "pal_feeder", supply = true, container = true },
-    pc_pal_bed = { component = "pal_rest", workplace = "home", scale = 0.8 },
-    pc_shadow_spa = { component = "pal_rest", spa = true, scale = 1.3 },
-    pc_flesh_nursery = { component = "pal_nursery", container = true },
-    pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true },
-    pc_pal_storage = { container = true },
-    pc_pal_workpost = { workplace = "area", configurable = true, scale = 0.7 },
-    pc_pal_supply_crate = { supply = true, container = true },
-    pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true },
+    pc_dark_terminal = { component = "pal_base_terminal", scale = 1.85 },
+    pc_pal_feeder = { component = "pal_feeder", supply = true, container = true, scale = 1.45 },
+    pc_pal_bed = { component = "pal_rest", workplace = "home", scale = 1.6 },
+    pc_shadow_spa = { component = "pal_rest", spa = true, scale = 1.95 },
+    pc_flesh_nursery = { component = "pal_nursery", container = true, scale = 1.65 },
+    pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true, scale = 1.65 },
+    pc_pal_storage = { container = true, scale = 1.35 },
+    pc_pal_workpost = { workplace = "area", configurable = true, scale = 1.3 },
+    pc_pal_supply_crate = { supply = true, container = true, scale = 1.35 },
+    pc_pal_workshop = { component = "pal_autosupply", feeder = true, supply = true, container = true, scale = 1.7 },
 }
 
 local function make(name, definition)
