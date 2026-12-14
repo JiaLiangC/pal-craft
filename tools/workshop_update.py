@@ -40,12 +40,16 @@ try:
     update = fn("ISteamUGC_StartItemUpdate", ul, ptr, ui, ul)(ugc, 322330, item)
     assert update and update != 2**64 - 1
     assert fn("ISteamUGC_SetItemContent", boolean, ptr, ul, chars)(ugc, update, os.fsencode(content))
+    if "--title" in sys.argv[2:]:
+        title = re.search(r'^name\s*=\s*"([^"]+)"', metadata, re.M).group(1).encode()
+        assert 0 < len(title) < 129
+        assert fn("ISteamUGC_SetItemTitle", boolean, ptr, ul, chars)(ugc, update, title)
     if "--description" in sys.argv[2:]:
         description = (Path(__file__).resolve().parents[1] / "workshop/description.txt").read_bytes().strip()
         assert 1000 < len(description) < 8000 and description.decode().startswith("暗影工坊")
         assert fn("ISteamUGC_SetItemDescription", boolean, ptr, ul, chars)(ugc, update, description)
-    note = (f"{version} 伙伴球保留名字和头像，新增球袋。监工台逐步派工，猪人会扛木头。右上角日志记录遇袭、缺粮和死因。\n"
-            "Named spheres, a sphere pouch, step-by-step jobs and visible cargo. Check the companion log for attacks, shortages and deaths.")
+    note = (f"{version} 模组更名为「暗影工坊 Pal-Craft」，更新中英文简介。玩法和存档不变。\n"
+            "Renamed the mod to Shadow Workshop (Pal-Craft) and updated the description. Gameplay and saves are unchanged.")
     call = fn("ISteamUGC_SubmitItemUpdate", ul, ptr, ul, chars)(ugc, update, note.encode())
     assert call
     failed, result = boolean(), Submitted()

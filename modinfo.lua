@@ -1,5 +1,5 @@
-name = "Pal-Craft: Eternal Realms"
-description = "暗影工坊 · 捕捉伙伴、经营基地、带着补给探索。动态伙伴档案、岗位矩阵、专属驮包与孵化界面。开发预览版。"
+name = "暗影工坊 Pal-Craft | 宝可梦式捕捉 · 幻兽帕鲁式建家"
+description = "用暗影球收服饥荒生物。让猪人去砍树，皮弗娄牛把木头运回家，或带上火猎犬过冬。玩法灵感来自《宝可梦》和《幻兽帕鲁》。开发预览版。"
 author = "Pal-Craft Project"
 version = "0.7.0"
 api_version = 10
