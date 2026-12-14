@@ -111,16 +111,279 @@ function manageBag() {
     )
   );
 }
-const profileMenu = [
-  ["能力", "C04"],
-  ["词条", "C04"],
-  ["装备", "C05"],
-  ["维护", "C05"],
-  ["关系", "E07"],
-  ["履历", "E07"],
-  ["成长", "G01"],
-  ["铭印", "G04"],
-];
+const profileTabs = ["概况", "能力", "技能", "装备", "经历"];
+const gearInfo = {
+  工匠齿轮: ["work_gear", "工作 +8%"],
+  行旅绑带: ["travel_gear", "移动 +10%"],
+  黄铜铃铛: ["copper_bell", "额外信赖 +2"],
+  暗影勋章: ["shadow_medal", "理智损耗 -15%"],
+};
+const skillInfo = {
+  利爪: ["攻击 +12%，持续生效", "持续作战"],
+  好战: ["攻击速度 +8%", "长时间接战"],
+  连击: ["每 4 次普攻追加一次半额伤害", "持续输出"],
+  狂暴: ["周期性提高攻击，爆发后短暂疲劳", "短时间爆发"],
+  致命一击: ["20% 概率造成双倍伤害", "爆发输出"],
+  狩猎之王: ["连续攻击同一目标，最高增伤 50%", "长时间对抗强敌"],
+  熟能生巧: ["工作速度提高 10%", "通用作业"],
+  精打细算: ["维护消耗减少 20%", "节省补给"],
+  连续作业: ["连续工作时逐渐提高效率", "长时作业"],
+  丰收体质: ["额外获得普通产物，有每日上限", "生产收获"],
+  天生工匠: ["主业效率提高 40%，工具损耗降低 20%", "高强度生产"],
+  生命绽放: [
+    "先恢复 60 生命，再每秒恢复 5 点，持续 8 秒",
+    "群体治疗，冷却 35 秒",
+  ],
+  战吼: ["附近友方攻击提高 15%，持续 10 秒", "协作增益"],
+  减速: ["移动速度暂时降低", "异常状态"],
+  扑击: ["扑向正在攻击主人的敌人", "护卫反击"],
+};
+function skillDetail(skill, rank = p.rank) {
+  const key = skill.split(" · ").find((k) => skillInfo[k]);
+  if (key === "狩猎之王")
+    return [
+      "连续攻击同一目标，最高增伤 " + [25, 30, 35, 42, 50][rank - 1] + "%",
+      skillInfo[key][1],
+    ];
+  return skillInfo[key] || [p.main + "作业时提高本职效率", "适用于" + p.main];
+}
+function traitCards() {
+  const current = p.hunger >= 60;
+  const list = [
+    p.main === "护卫"
+      ? ["天生战狂", "金", "攻击提高 45%，战备消耗增加 20%。"]
+      : [
+          "先天牛马圣体",
+          "金",
+          current ? "工作 +30%，耗粮 +20%" : "未激活，饱食低于 60",
+        ],
+    ["手脚麻利", "白", "移速 +15%，常驻"],
+    ["工位焊死", "白", "离岗过远时失效"],
+    ["空位", "无", "没有获得词条"],
+  ];
+  return (
+    grid(
+      list
+        .map(([name, grade, desc], i) =>
+          btn(
+            name,
+            update(() => (v.focusTrait = i)),
+            i === 3 ? "" : "star",
+            grade + " · " + desc,
+            v.focusTrait === i ? "active" : "",
+          ),
+        )
+        .join(""),
+    ) + group(btn("看组合", "F04"), btn("对比", "G08"))
+  );
+}
+function abilities() {
+  const fighting = p.main === "护卫";
+  const parts = fighting
+    ? [
+        ["基础攻击", 24],
+        ["等级", 24 * (p.level - 1) * 0.01],
+        ["训练", 24 * p.training * 0.04],
+      ]
+    : [
+        ["基础", 100],
+        ["等级", 2 * (p.level - 1)],
+        ["训练", 3 * p.training],
+        ["工具", p.tool === "工匠齿轮" ? 8 : 0],
+        ["铭印", [0, 15, 30, 45][p.mark] || 0],
+      ];
+  const total = parts.reduce((a, x) => a + x[1], 0);
+  const value = (n) => Number(n.toFixed(2)) + (fighting ? "" : "%");
+  const breakdown = parts.map(([k, n]) => k + " " + value(n)).join(" + ");
+  return (
+    row(
+      (fighting ? "基础攻击 " : "基础作业速度 ") + value(total),
+      update(() => (v.sources = !v.sources)),
+      breakdown,
+      icons[p.main] || "paw",
+      v.sources,
+    ) +
+    (v.sources
+      ? note("按装备与培养计算，尚未计入环境、觉醒、状态和岗位上限。")
+      : "") +
+    pair("主职 / 最高熟练", p.main + " III") +
+    pair("永久训练", p.training + " / 4") +
+    group(
+      btn(
+        "先天词条",
+        update(() => (v.showTraits = true)),
+        "star",
+      ),
+      btn("对比", "G08"),
+    )
+  );
+}
+function equipment() {
+  v.slot ??= "工具";
+  const key = v.slot === "护符" ? "charm" : "tool";
+  const items =
+    key === "tool" ? ["工匠齿轮", "行旅绑带"] : ["黄铜铃铛", "暗影勋章"];
+  function swap(next) {
+    const old = p[key];
+    const desc = (name) => (name ? name + " · " + gearInfo[name][1] : "空位");
+    confirmDo(
+      next ? "更换装备" : "卸下装备",
+      pair("当前", desc(old)) +
+        pair("更换后", desc(next)) +
+        note("原装备归还背包。"),
+      () => {
+        if (old) S.inventory.push(old);
+        const i = S.inventory.indexOf(next);
+        if (i >= 0) S.inventory.splice(i, 1);
+        p[key] = next;
+        v.change = desc(old) + " → " + desc(next);
+        done(next ? "已装备" : "已卸下");
+      },
+    );
+  }
+  return (
+    pick(v, "slot", ["工具", "护符", "维护"]) +
+    (v.slot === "维护"
+      ? note("需木头 2、石头 1、燧石 1。缺料时仍保留基础能力。") +
+        btn("查补给箱", "D01")
+      : items
+          .map((item) =>
+            row(
+              item,
+              () => swap(item),
+              gearInfo[item][1],
+              gearInfo[item][0],
+              p[key] === item,
+              p[key] === item ? "已装备 · " + gearInfo[item][1] : "",
+            ),
+          )
+          .join("") +
+        group(
+          p[key] ? btn("卸下", () => swap(null)) : "",
+          btn("制作装备", "J04"),
+          btn("铭印", () => go("G04", { tab: "铭印" })),
+        )) +
+    (v.change ? note(v.change) : "")
+  );
+}
+function showProfile(defaultTab) {
+  const tab = v.pageTab || defaultTab;
+  const switchPet = (delta) => {
+    delete v.change;
+    delete v.focusTrait;
+    delete v.pose;
+    pickPet(p.id + delta);
+  };
+  v.onArrow = switchPet;
+  if (tab === "能力" && v.showTraits)
+    v.onBack = () => {
+      v.showTraits = false;
+      render();
+    };
+  const pose = v.pose || "待机";
+  const portrait =
+    p.id < 8 && pose !== "待机"
+      ? p.art + (pose === "休息" ? "-sleep" : "-effort")
+      : p.art;
+  const groupTabs = tabs(profileTabs, tab, (t) => {
+    v.pageTab = t;
+    v.showTraits = false;
+    render();
+  });
+  const card = `<section class="folio"><div class="folio-top">
+ ${btn("‹ 上一只", () => switchPet(-1))}
+ <div><h2>${html(p.name)}　<small>Lv.${p.level}</small></h2>${p.species} · ${["安静", "独立", "谨慎", "活泼"][p.id % 4]} · ${["beefalo", "bunnyman", "otter"].includes(p.art) ? "稀有" : "普通"}</div>
+ ${btn("下一只 ›", () => switchPet(1))}</div>
+ <div class="folio-identity">
+ <button class="folio-art" title="点击切换姿势" ${attr(
+   update(() => {
+     v.pose = { 待机: "工作", 工作: "休息", 休息: "待机" }[pose];
+   }),
+ )}>${art(portrait)}</button>
+ <div>${metric("生命", p.hp, p.max, "#df7760") + metric("饱食", p.hunger, 100, "#daa857") + metric("理智", p.sanity, 100) + metric("信赖", p.trust, 100)}</div></div>
+ <div class="folio-tabs">${groupTabs}</div>`;
+  let body;
+  if (tab === "概况") {
+    body =
+      note(p.status + " · " + place(p), icons[p.duty] || "paw") +
+      pair("职业", p.career) +
+      metric("经验", p.level >= 10 ? 100 : 60, 100) +
+      `<small>${nextBenefit()}</small>` +
+      group(
+        big("成长", "G01", "star"),
+        btn("喂食", "A04"),
+        btn("互动", "E06"),
+        btn("改名", () => go("D02", { type: "pet" })),
+        btn("伙伴指令", "A03"),
+      );
+  } else if (tab === "能力") {
+    body = v.showTraits
+      ? btn(
+          "‹ 返回能力",
+          update(() => (v.showTraits = false)),
+        ) + traitCards()
+      : abilities();
+  } else if (tab === "技能") {
+    body =
+      (p.stage
+        ? row(
+            p.skill + " · " + p.rank + " 阶",
+            "G09",
+            skillDetail(p.skill)[0],
+            "star",
+          )
+        : note("成年后可免费觉醒一次。")) +
+      pair("职业技能", p.main + (p.extra ? " / " + p.extra : "")) +
+      group(btn("培养技能", "G05"), btn("看组合", "F04"));
+  } else if (tab === "装备") body = equipment();
+  else
+    body =
+      lines(...p.notes.slice(0, 4).map(html)) +
+      group(btn("关系与履历", "E07"), btn("今日贡献", "F02"));
+  return card + `<div class="folio-content">${body}</div></section>`;
+}
+function nextBenefit() {
+  if (p.level >= 10) return "已达满级，可选择专长";
+  return (
+    "再获 40 经验升至 " +
+    (p.level + 1) +
+    " 级 · " +
+    ({
+      2: "开放成年与选职",
+      3: "解锁二级铭印",
+      4: "解锁技能强化",
+      6: "开放特殊进化与重铸",
+      9: "可选择满级专长",
+    }[p.level] || (p.main === "护卫" ? "基础攻击成长 +1%" : "工作效率 +2%"))
+  );
+}
+function resultCard(title, desc, more = "G01") {
+  popup(
+    title,
+    `<div class="growth-result">${art(p.art, "illustration")}${desc}</div>` +
+      group(
+        big("查看成长", () => go(more)),
+        btn("稍后", () => dlg.close()),
+      ),
+  );
+}
+function advanceLevel() {
+  if (p.level === 10) return toast("已满级");
+  const old = p.level++;
+  render();
+  resultCard(
+    html(p.name) + " 升级了",
+    pair("等级", old + " → " + p.level) +
+      note(
+        p.level === 7
+          ? "可以进行特殊进化了"
+          : p.main === "护卫"
+            ? "基础攻击成长 +1%"
+            : "工作效率 +2%",
+      ),
+    p.level === 7 ? "G03" : "G01",
+  );
+}
 Object.assign(pages, {
   C01: () =>
     split(
@@ -154,7 +417,7 @@ Object.assign(pages, {
             ) +
               group(
                 big("投掷暗影球", capture, "sphere"),
-                btn(
+                debugBtn(
                   "模拟未命中",
                   update(() => (v.miss = true)),
                 ),
@@ -223,123 +486,15 @@ Object.assign(pages, {
           btn("收藏箱", "H06"),
         ) +
         (p.cooldown
-          ? btn(
+          ? debugBtn(
               "快进冷却",
               update(() => (p.cooldown = 0)),
             )
           : ""),
     ),
-  C03: () =>
-    split(
-      group(
-        btn("‹ 上一只", () => pickPet(p.id - 1)),
-        btn("下一只 ›", () => pickPet(p.id + 1)),
-      ) +
-        who() +
-        tabs(["待机", "工作", "进食", "战斗"], v.show || "待机", (val, i) => {
-          v.show = val;
-          v.pose = [null, "effort", "sleep", "effort"][i];
-          render();
-        }) +
-        metric("信赖", p.trust, 100) +
-        group(
-          btn("喂食", "A04"),
-          btn("互动", "E06"),
-          btn("改名", () => go("D02", { type: "pet" })),
-        ),
-      pane(
-        "伙伴手册",
-        grid(
-          profileMenu
-            .map(([t, id]) => btn(t, () => go(id, { tab: t, slot: t })))
-            .join(""),
-          3,
-        ) +
-          pair("性格", ["安静", "独立", "谨慎", "活泼"][p.id % 4]) +
-          pair("主职", p.main + " III") +
-          pair("当前", p.status),
-      ) +
-        group(
-          btn("随行与驻守", "J03"),
-          big("安排工作", beginWork()),
-          btn("驮包", "C07"),
-          btn("收纳", "C06"),
-        ),
-    ),
-  C04: () =>
-    split(
-      who() + pair("最高熟练", p.main + " · 3天"),
-      pane(
-        "四个先天词条位",
-        grid(
-          [
-            [
-              "先天牛马圣体",
-              "金",
-              p.hunger >= 60 ? "饱食充足，工作加速" : "未激活，饱食低于 60",
-            ],
-            ["手脚麻利", "白", "移动更快，常驻"],
-            ["工位焊死", "白", "离岗过远时失效"],
-            ["空位", "无", "没有获得词条"],
-          ]
-            .map(([n, t, d], i) =>
-              btn(
-                n,
-                update(() => (v.trait = d)),
-                "star",
-                t,
-              ),
-            )
-            .join(""),
-        ) + note(v.trait || "点选词条查看条件与实际收益"),
-      ) + group(btn("看觉醒", "G05"), btn("看组合", "F04"), btn("对比", "G08")),
-    ),
-  C05: () => {
-    const key = v.slot === "护符" ? "charm" : "tool",
-      options =
-        key === "tool" ? ["工匠齿轮", "行旅绑带"] : ["黄铜铃铛", "暗影勋章"];
-    return split(
-      who() + pair("工具", p.tool || "空") + pair("护符", p.charm || "空"),
-      pane(
-        "替换或卸下",
-        pick(v, "slot", ["工具", "护符", "维护"]) +
-          (v.slot === "维护"
-            ? note(
-                "需要木头 2、石头 1、燧石 1。维护材料不足时仍保留基础能力。",
-              ) + btn("查补给箱", "D01")
-            : options
-                .map((o, i) =>
-                  row(
-                    o,
-                    () =>
-                      confirmDo(
-                        "更换装备",
-                        "原装备退回背包。新装备 " + o,
-                        () => {
-                          p[key] = o;
-                          done("已装备", "C05");
-                        },
-                      ),
-                    {
-                      工匠齿轮: "工作 +8%",
-                      行旅绑带: "移动 +10%",
-                      黄铜铃铛: "额外信赖 +2",
-                      暗影勋章: "理智损耗 -15%",
-                    }[o],
-                    key === "tool"
-                      ? ["work_gear", "travel_gear"][i]
-                      : ["copper_bell", "shadow_medal"][i],
-                    p[key] === o,
-                  ),
-                )
-                .join("") +
-              btn(
-                "卸下",
-                update(() => (p[key] = null)),
-              )),
-      ) + group(btn("制作装备", "J04"), btn("看维护费", "G04")),
-    );
-  },
+  C03: () => showProfile("概况"),
+  C04: () => showProfile("能力"),
+  C05: () => showProfile("装备"),
   C06: () =>
     split(
       who() +
@@ -382,7 +537,7 @@ Object.assign(pages, {
             p.inBall ? "已经在球内" : p.bag.length || p.cargo ? "还有货物" : "",
           ),
           p.cooldown
-            ? btn(
+            ? debugBtn(
                 "快进 " + p.cooldown + " 秒",
                 update(() => (p.cooldown = 0)),
               )
@@ -434,10 +589,30 @@ Object.assign(pages, {
     ),
 });
 function grow(action, cost, fn) {
+  const before = p.career,
+    stage = p.stage,
+    rank = p.rank,
+    mark = p.mark,
+    training = p.training;
   confirmDo(action, costs(cost), () =>
     spending(cost, () => {
       fn();
+      const gain =
+        action === "成长"
+          ? pair("形态与职业", before + " → " + p.career) +
+            (stage < 2 && p.stage === 2 && p.art === "pigman"
+              ? note("解锁补栽记录 · 背包 4 → 6 格 · 开放永久训练")
+              : note("已解锁当前路线的职业能力。"))
+          : action === "强化"
+            ? pair("觉醒技能", rank + " 阶 → " + p.rank + " 阶")
+            : action === "提升铭印"
+              ? pair("铭印", mark + " 阶 → " + p.mark + " 阶")
+              : action === "重训"
+                ? pair("新专长", p.special)
+                : pair("永久训练", training + " → " + p.training) +
+                  note(p.main === "护卫" ? "攻击成长 +4%" : "主职效率 +3%");
       done(action + "成功", "G01");
+      resultCard(html(p.name) + " · " + action + "成功", gain);
     }),
   );
 }
@@ -451,7 +626,7 @@ const rolls = [
   ["定向", 6, { 彩虹宝石: 1, 紫宝石: 2, 噩梦燃料: 8 }, [0, 0, 55, 35, 10], 8],
 ];
 function roll() {
-  if (p.level < 7 && !p.candidates) return toast("需要 7 级，成长页可演示升级");
+  if (p.level < 7 && !p.candidates) return toast("需要 7 级才能重铸。");
   if (S.roll === 2 && p.level < 10 && !p.candidates)
     return toast("定向重铸需 10 级");
   const [name, progress, cost, weights, rate] = rolls[S.roll || 0];
@@ -503,11 +678,8 @@ Object.assign(pages, {
     split(
       progression() +
         group(
-          btn(
-            "演示升级",
-            update(() => (p.level = Math.min(10, p.level + 1))),
-          ),
-          btn("旧档选职", "G02"),
+          debugBtn("演示升级", advanceLevel),
+          debugBtn("旧档选职", () => go("G02")),
         ),
       pane(
         "成长路线",
@@ -536,7 +708,7 @@ Object.assign(pages, {
       bee: ["采蜜", "支援"],
     }[p.art] || [p.main];
     return split(
-      progression() + btn("试试大壮的双路线", petGo(1, "G02")),
+      progression() + debugBtn("试试大壮的双路线", petGo(1, "G02")),
       pane(
         "成年与转职",
         list
@@ -579,12 +751,17 @@ Object.assign(pages, {
       progression(),
       pane(
         "下一阶段 · " + next,
-        costs(cost) + note("演示配方 · 进化会解锁新动作与专属能力。"),
+        costs(cost) +
+          note(
+            p.stage === 1 && p.art === "pigman"
+              ? "林场领班 · 记录缺种位置，背包 4 → 6 格，开放永久训练"
+              : "进化解锁新动作与专属能力。",
+          ),
       ) +
         group(
           btn("取消", back),
           btn("材料来源", "D01"),
-          btn(
+          debugBtn(
             "模拟补齐材料",
             update(() => {
               for (const k in cost) S.stock[k] += cost[k];
@@ -668,7 +845,7 @@ Object.assign(pages, {
         "随机觉醒槽 1/1",
         row(p.skill + " · " + p.rank + " 阶", "G09", "看家族与效果", "star") +
           group(
-            btn(
+            debugBtn(
               "演示初次觉醒",
               update(() => {
                 p.skill =
@@ -703,7 +880,7 @@ Object.assign(pages, {
     const idx = S.roll || 0;
     return split(
       progression() +
-        btn("用满级黑牙试验", petGo(5, "G06")) +
+        debugBtn("用满级黑牙试验", petGo(5, "G06")) +
         pair("保底进度", p.pity + "/30"),
       pane(
         "原技能 · " + p.skill,
@@ -735,34 +912,44 @@ Object.assign(pages, {
       (p.main === "护卫"
         ? ["蓝 · 连击", "金 · 狩猎之王", "紫 · 致命一击"]
         : ["蓝 · 连续作业", "金 · 天生工匠", "紫 · 丰收体质"]);
-    return split(
-      progression() + note("当前 " + p.skill + " · 强化进度保留"),
-      pane(
-        p.candidates ? "本次重铸结果" : "预览候选示例",
-        options
-          .map((a) =>
-            row(
-              a,
-              update(() => (v.selected = a)),
-              "选择后查看对比",
-              "star",
-              a === v.selected,
-            ),
-          )
-          .join("") + pair("保底", p.pity + "/30"),
-      ) +
-        group(
-          btn("保留原技能", () => chooseSkill()),
-          btn("对比", () => go("G09", { skill: v.selected })),
-          big(
-            "确认替换",
-            () => chooseSkill(v.selected),
-            "",
-            "",
-            "",
-            v.selected ? "" : "先选一个候选",
-          ),
+    const selected = options.includes(v.selected) ? v.selected : options[0];
+    const compare = (label, name) =>
+      pane(label, `<h2>${name}</h2>` + lines(...skillDetail(name)));
+    return (
+      group(
+        `<h2>${html(p.name)} · ${p.candidates ? "重铸完成" : "预览候选"}</h2>`,
+        btn(
+          S.quickReveal ? "快速模式 · 开" : "跳过动画",
+          set("quickReveal", !S.quickReveal),
         ),
+      ) +
+      `<div class="roll-cards ${S.quickReveal || v.selected ? "" : "roll-reveal"}">${options
+        .map((a) =>
+          btn(
+            a,
+            update(() => (v.selected = a)),
+            "star",
+            skillDetail(a)[1],
+            "roll-card grade-" + a[0] + (a === selected ? " active" : ""),
+          ),
+        )
+        .join("")}</div>` +
+      '<div class="skill-compare">' +
+      compare("当前技能 · " + p.rank + " 阶", p.skill) +
+      compare("候选技能 · " + p.rank + " 阶", selected) +
+      "</div>" +
+      group(
+        btn("保留原技能", () => chooseSkill()),
+        btn("查看详情", () => go("G09", { skill: selected })),
+        big(
+          "确认替换",
+          () => chooseSkill(selected),
+          "",
+          "",
+          p.candidates ? "" : "请先付费重铸",
+        ),
+        `<small>保底 ${p.pity}/30 · 保留强化等级</small>`,
+      )
     );
   },
   G08: () => {
@@ -793,25 +980,35 @@ Object.assign(pages, {
       ) + grid(compare(a) + compare(b))
     );
   },
-  G09: () =>
-    pane(
-      v.skill || p.skill,
-      pick(v, "tab", ["单体演变", "群体", "光环", "变异方向"]) +
-        note(
-          {
-            单体演变: "蜂蜜治疗 · 恢复 30 / 45",
-            群体: "最多三名，各恢复 35",
-            光环: "5 格内至少两名生命不足 60%，先治疗 60，持续 8 秒",
-            变异方向: "复苏花粉 · 牺牲部分治疗，增加净化",
-          }[v.tab] || "示例 · 生命绽放，冷却 35 秒。选择标签查看效果。",
-        ) +
+  G09: () => {
+    const key = v.skill || p.skill,
+      detail = skillDetail(key);
+    const skillRow = key.includes("生命绽放")
+      ? lines(
+          "半径 5 格 · 最多 5 名友方 · 消耗蜂蜜 2",
+          "至少两名友方的生命低于 60% 时自动释放",
+        )
+      : key.includes("狂暴")
+        ? lines("作用对象：自身", "自动触发 · 战斗中周期性生效")
+        : lines("适用职业 · " + p.career);
+    return split(
+      who(),
+      pane(
+        key,
+        lines(...detail) +
+          skillRow +
+          pair("强化", p.rank + " / 5") +
+          (key.includes("变异")
+            ? note("技能已变异，替换原版本，仅占一个觉醒槽。")
+            : ""),
+      ) +
         group(
-          btn("显示作用范围", "B11"),
           btn("查看来源", "C04"),
-          btn("手动指定目标", () => go("A02", { target: true })),
           btn("查看概率", "G10"),
+          btn("培养技能", "G05"),
         ),
-    ),
+    );
+  },
   G10: () =>
     pane(
       "觉醒概率与保底",
@@ -836,7 +1033,7 @@ Object.assign(pages, {
         ) +
         group(
           btn("看技能", "G09"),
-          btn(
+          debugBtn(
             "演示保底",
             update(() => (p.pity = 30)),
           ),

@@ -1,0 +1,109 @@
+.party-window {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(245px, 29%);
+  align-items: start;
+  gap: 22px;
+}
+.party-team {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.party-team .petCard {
+  padding: 10px;
+  gap: 7px;
+}
+.party-team .petCard > img {
+  width: 24%;
+  height: auto;
+}
+.party-team .chosen {
+  border-color: var(--gold);
+  background:
+    radial-gradient(ellipse at 15% 55%, #79603580, transparent 85%), #313332;
+  box-shadow:
+    0 0 0 2px #121b1f,
+    inset 0 0 0 3px #201c15,
+    inset 0 0 0 4px #ce995b88;
+}
+.party-commands {
+  background: linear-gradient(145deg, #26323a, #141b20);
+  padding: 16px;
+  border: 1px solid #b99560;
+  box-shadow:
+    0 4px 20px #0d111588,
+    inset 0 0 0 3px #161d23;
+  border-radius: 6px;
+}
+.party-commands h3 {
+  margin-bottom: 2px;
+}
+.party-commands .commands {
+  margin: 10px 0;
+  display: grid;
+  gap: 4px;
+}
+.party-commands .commands button {
+  justify-content: start;
+  border: 1px solid transparent;
+  box-shadow: none;
+  background: none;
+  padding: 5px 8px;
+}
+.party-commands .commands button:is(:focus-visible, :hover) {
+  background: #5a483555;
+  border-color: #c69d63;
+}
+.party-commands .commands button:is(:focus-visible, :hover)::after {
+  content: "›";
+  margin-left: auto;
+}
+.party-commands > .btn {
+  width: 100%;
+}
+@media (max-width: 980px) {
+  .party-team {
+    grid-template-columns: 1fr;
+    max-height: 435px;
+    overflow: auto;
+    padding: 3px;
+  }
+  .party-team .petCard > img {
+    width: 60px;
+  }
+}
+@media (max-width: 720px) {
+  .party-window {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .party-team {
+    min-width: 0;
+    display: flex;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+  }
+  .party-team .petCard {
+    flex: 0 0 88%;
+    scroll-snap-align: start;
+    min-width: 0;
+  }
+  .party-team .chosen {
+    order: -1;
+  }
+  .party-team .petCard > img {
+    width: 18%;
+  }
+  .party-commands {
+    padding: 12px;
+  }
+  .party-commands .commands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .party-commands .commands button {
+    background: #222d37;
+    border-color: #79634466;
+    gap: 6px;
+  }
+}

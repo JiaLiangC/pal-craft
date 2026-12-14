@@ -10,14 +10,7 @@ function alertCard() {
     ? `<div class="alert">${art(a.art)}<div><strong>${html(a.name)}饿了</strong><small>北边食槽里没有合适的食物</small></div>${big("立即处理", petGo(a.id, "A04"))}</div>`
     : note("营地伙伴都吃饱了。", "heart");
 }
-function feed(i) {
-  const q = [30, 12.5, 15][i];
-  S.food[i]--;
-  p.hunger = Math.min(100, p.hunger + q);
-  p.trust = Math.min(100, p.trust + (i === 0 ? 3 : 1));
-  if (p.hunger >= 30 && p.status === "饥饿待工") p.status = "正在" + p.duty;
-  done("已投喂 " + ["肉丸", "伙伴饲料", "浆果"][i]);
-}
+
 function crew() {
   return S.pets.filter((a) => !a.inBall && !a.dead);
 }
@@ -47,8 +40,159 @@ function changeMode(msg) {
 function beginWork(a = p) {
   return () => {
     S.me = a.id;
-    go(a.main === "护卫" ? "E01" : "B01");
+    go(isGuard(a) ? "E01" : "B01");
   };
+}
+function isGuard(a) {
+  return (
+    a.main === "护卫" || ["强攻", "支援", "守护", "牵制"].includes(a.career)
+  );
+}
+function canTask(a, role) {
+  return !isGuard(a) && [a.main, a.extra].includes(role);
+}
+function partyList(view) {
+  return S.pets.filter((a) => {
+    if (view.target && (a.inBall || a.dead)) return false;
+    if (view.jobPick && (a.inBall || a.dead)) return false;
+    if (view.filter === "工作中") return workingPet(a);
+    if (view.filter === "需要帮助")
+      return a.hunger < 30 || a.dead || a.hp < a.max * 0.5;
+    return true;
+  });
+}
+function openPartyCard(a) {
+  if (v.target) {
+    log("技能命中 " + a.name);
+    back();
+    toast("已选择 " + a.name);
+  } else if (a.dead) petGo(a.id, "E05")();
+  else if (a.inBall) petGo(a.id, "C02")();
+  else if (v.jobPick) beginWork(a)();
+  else petGo(a.id, "A03", { filter: v.filter, start: v.start })();
+}
+function partyCard(a, click, selected = false) {
+  const status = a.dead
+    ? "等待复活"
+    : a.inBall
+      ? "球内"
+      : a.status + " · " + a.duty + " / " + place(a);
+  return `<button class="petCard${selected ? " chosen" : ""}" ${attr(click)}>${art(a.art)}<span><strong>${html(a.name)}　<small>${a.species} Lv.${a.level}</small></strong>${metric("生命", a.hp, a.max, "#db795c")}<small class="${a.hunger < 30 ? "red" : ""}">${status}</small></span></button>`;
+}
+function partyActions() {
+  const list = partyList(v);
+  const start = v.start ?? Math.floor(p.id / 6) * 6;
+  const cards = list.slice(start, start + 6);
+  if (!cards.includes(p)) cards.unshift(p);
+  const submenu = (key) => () => {
+    v.sub = key;
+    render();
+  };
+  const root = submenu(null);
+  v.onBack = v.sub ? root : null;
+  const choose = (a) => {
+    if (a.dead || a.inBall) return openPartyCard(a);
+    S.me = v.me = a.id;
+    root();
+  };
+  const waiting = /待命|临时|休息|休养/.test(p.status);
+  let choices;
+  if (p.dead || p.inBall) {
+    choices = p.dead
+      ? [["复活记录", "E05", "heart"]]
+      : [["打开球袋", "C02", "sphere"]];
+  } else if (v.sub === "action") {
+    choices = [
+      [
+        p.follow ? "停止跟随" : "跟随我",
+        () => {
+          p.follow = !p.follow;
+          changeMode(p.follow ? "随主人探索" : "原地待命");
+        },
+        "paw",
+      ],
+      [
+        waiting ? "恢复行动" : "原地待命",
+        () => {
+          p.follow = false;
+          changeMode(
+            waiting
+              ? p.hunger < 30
+                ? "饥饿待工"
+                : "正在" + p.duty
+              : "原地待命",
+          );
+        },
+        "lock",
+      ],
+      [
+        "回家休息",
+        () => {
+          p.follow = false;
+          changeMode("回家休息");
+        },
+        "bed",
+      ],
+      ...(canTask(p, "伐木") || canTask(p, "搬运")
+        ? [["临时任务", "B07", "chop"]]
+        : []),
+      ["查看位置", "E04", "search"],
+      ["基地与随行", "J03", "terminal"],
+    ];
+  } else if (v.sub === "care") {
+    choices = [
+      ["喂食", "A04", "ration"],
+      ["摸摸它", () => interact("摸摸它"), "paw"],
+      ["夸奖", () => interact("夸奖"), "star"],
+      ["安抚", () => interact("安抚"), "heart"],
+      ["检查伤势", () => toast("生命 " + p.hp + " / " + p.max), "heart"],
+      ["更多互动", "E06", "book"],
+    ];
+  } else {
+    choices = [
+      [
+        isGuard(p) ? "战斗指令" : "安排工作",
+        beginWork(),
+        isGuard(p) ? "guard" : "workpost",
+      ],
+      ["行动指令", submenu("action"), "arrow"],
+      ["喂食互动", submenu("care"), "ration"],
+      ["查看状态", "C03", "book"],
+      ...(Array.isArray(p.bag) ? [["打开背包", "C07", "cargo"]] : []),
+      ["收回球内", "C06", "sphere"],
+    ];
+  }
+  const title =
+    v.sub === "care"
+      ? "喂食互动"
+      : v.sub === "action"
+        ? "行动指令"
+        : "选择操作";
+  return (
+    '<div class="party-window"><div class="party-team">' +
+    cards.map((a) => partyCard(a, () => choose(a), a === p)).join("") +
+    '</div><section class="party-commands">' +
+    "<h3>" +
+    html(p.name) +
+    " · " +
+    title +
+    "</h3>" +
+    "<small>" +
+    p.status +
+    " · 饱食 " +
+    p.hunger +
+    " / 理智 " +
+    p.sanity +
+    "</small>" +
+    '<div class="commands">' +
+    choices.map((x) => btn(...x)).join("") +
+    "</div>" +
+    btn(
+      v.sub ? "上一步" : "返回队伍",
+      v.sub ? root : stack.length ? back : () => go("A02"),
+    ) +
+    "</section></div>"
+  );
 }
 Object.assign(pages, {
   A01: () =>
@@ -68,41 +212,21 @@ Object.assign(pages, {
       ],
     )}</div></div>${alertCard()}`,
   A02: () => {
-    const list = S.pets.filter(
-      (a) =>
-        !v.filter ||
-        v.filter === "全部" ||
-        (v.filter === "工作中"
-          ? workingPet(a)
-          : a.hunger < 30 || a.dead || a.hp < a.max * 0.5),
-    );
+    const list = partyList(v);
     const start = v.start || 0;
     return (
       group(
         tabs(["全部", "工作中", "需要帮助"], v.filter || "全部", updateTab),
-        btn(v.jobPick ? "选一只安排工作" : "营地总览", "A06", "terminal"),
+        v.target
+          ? note("请选择目标")
+          : v.jobPick
+            ? note("选择一位伙伴派工")
+            : btn("营地总览", "A06", "terminal"),
       ) +
       grid(
         list
           .slice(start, start + 6)
-          .map(
-            (a) =>
-              `<button class="petCard" ${attr(
-                v.target
-                  ? () => {
-                      log("技能命中 " + a.name);
-                      back();
-                      toast("已选择 " + a.name);
-                    }
-                  : a.dead
-                    ? petGo(a.id, "E05")
-                    : a.inBall
-                      ? petGo(a.id, "C02")
-                      : v.jobPick
-                        ? beginWork(a)
-                        : petGo(a.id, "A03"),
-              )}>${art(a.art)}<span><strong>${html(a.name)}　<small>${a.species} Lv.${a.level}</small></strong>${metric("生命", a.hp, a.max, "#db795c")}<small class="${a.hunger < 30 ? "red" : ""}">${a.status} · ${a.duty} / ${place(a)}</small></span></button>`,
-          )
+          .map((a) => partyCard(a, () => openPartyCard(a)))
           .join("") || note("没有符合条件的伙伴"),
       ) +
       group(
@@ -114,7 +238,11 @@ Object.assign(pages, {
           "",
           !start ? "已到首页" : "",
         ),
-        `<b>${1 + start / 6} / ${Math.ceil(list.length / 6) || 1}</b>`,
+        "<b>" +
+          (1 + start / 6) +
+          " / " +
+          (Math.ceil(list.length / 6) || 1) +
+          "</b>",
         btn(
           "下一页",
           update(() => (v.start = start + 6)),
@@ -131,80 +259,8 @@ Object.assign(pages, {
       render();
     }
   },
-  A03: () =>
-    split(
-      who(),
-      grid(
-        [
-          [
-            p.main === "护卫" ? "战斗指令" : "安排工作",
-            beginWork(),
-            "workpost",
-          ],
-          [
-            "跟随我",
-            () => {
-              p.follow = true;
-              changeMode("随主人探索");
-            },
-            "paw",
-          ],
-          [
-            p.status === "原地待命" ? "恢复原安排" : "原地待命",
-            () =>
-              changeMode(
-                p.status === "原地待命" ? "正在" + p.duty : "原地待命",
-              ),
-            "lock",
-          ],
-          ["回家休息", () => changeMode("回家休息"), "bed"],
-          ["喂食", "A04", "ration"],
-          ["更换装备", "C05", "gear"],
-          ["查看位置", "E04", "search"],
-          ["查看详情", "C03", "book"],
-          ["收回球内", "C06", "sphere"],
-          ["打开背包", "C07", "cargo"],
-          ["互动", "E06", "heart"],
-          ["临时任务", "B07", "chop"],
-          ["基地与随行", "J03", "terminal"],
-          ["恢复原安排", () => changeMode("正在" + p.duty), "arrow"],
-        ]
-          .map((a) => btn(...a))
-          .join(""),
-      ),
-    ),
-  A04: () =>
-    split(
-      who(),
-      pane(
-        "给" + html(p.name) + "吃什么？",
-        ["肉丸", "伙伴饲料", "浆果"]
-          .map((name, i) =>
-            row(
-              name + " ×" + S.food[i],
-              () => feed(i),
-              ["喜欢 · 饱食 +30，信赖 +3", "饱食 +12.5", "饱食 +15"][i],
-              ["ration", "toolkit", "plant"][i],
-              false,
-              !S.food[i]
-                ? "背包里没有了"
-                : p.hunger >= 100
-                  ? "已经吃饱了"
-                  : i === 0 &&
-                      ["bunnyman", "beefalo", "grassgekko", "bee"].includes(
-                        p.art,
-                      )
-                    ? "不适合草食伙伴"
-                    : "",
-            ),
-          )
-          .join(""),
-      ) +
-        group(
-          btn("查看食槽", () => go("H01", { container: "食槽" })),
-          btn("饲料生产", "H03"),
-        ),
-    ),
+  A03: partyActions,
+
   A05: () =>
     menu([
       ["workpost", "工作区域", "木牌与运输", "B06"],
@@ -233,19 +289,85 @@ Object.assign(pages, {
               btn("成员档案", "I03"),
           ),
       ) +
-        btn(
+        debugBtn(
           "演示空营地",
           update(() => (v.empty = !v.empty)),
         ) +
         (v.empty ? note("暂无驻守伙伴。请在监工台附近放出一只伙伴。") : ""),
     ),
 });
-function dispatch(zone, role, dest, shared = false) {
+function stockType(role) {
+  return {
+    伐木: "木材",
+    收割: "食物",
+    采蜜: "食物",
+    采集: "食物",
+    烹饪: "食物",
+  }[role];
+}
+function deliveryProblem(index, role) {
+  if (index === -1)
+    return suggestedBox(role) < 0 ? "没有兼容且有空位的仓库" : "";
+  const b = S.boxes[index];
+  if (!b || b.field != null) return "收货箱已失效";
+  if (!b.free) return "仓库已满";
+  if (b.filter === "关闭") return "已停止收货";
+  const type = stockType(role);
+  if (type === "木材") {
+    if (!woodRoom(b))
+      return b.limit && b.wood >= b.limit ? "已达木材上限" : "不收木材";
+  } else if (type && !boxAccepts(b, type, "肉丸")) return "不收" + type;
+  return "";
+}
+function suggestedBox(role) {
+  const first = S.boxes.findIndex(
+    (b, i) => b.filter === stockType(role) && !deliveryProblem(i, role),
+  );
+  return first >= 0
+    ? first
+    : S.boxes.findIndex((b, i) => !deliveryProblem(i, role));
+}
+function activeStore(area, role) {
+  const b = S.boxes[area?.store];
+  return (
+    role !== "搬运" &&
+    b &&
+    b.free > 0 &&
+    b.filter !== "关闭" &&
+    (stockType(role) !== "木材" || woodRoom(b) > 0)
+  );
+}
+function woodCount(area) {
+  if (!area) return "18 棵可砍";
+  if (area.protected) return "禁伐区";
+  const n = { "0421": 43, "0317": 0, "0573": 11 }[area.tag];
+  return n == null ? "未扫描" : n === 0 ? "0 棵 · 等待成熟" : n + " 棵可砍";
+}
+function dispatch(zone, role, dest, shared = false, leave = false) {
   const area = S.zones[zone];
   if (zone >= 0 && !area?.bound)
     return go("J02", { reason: "木牌已失效，请重新选区。" });
   if (shared && !S.owner) return toast("只有主人可以改共用收货箱");
+  if (
+    p.inBall ||
+    p.dead ||
+    isGuard(p) ||
+    (role !== "自动工作" && !canTask(p, role))
+  )
+    return toast("请先选择能承担该工种的伙伴");
+  const choice = shared ? dest : (area?.dest ?? -1);
+  const issue = deliveryProblem(choice, role);
+  const staged = activeStore(area, role);
+  if (!leave && issue && !staged) {
+    if (zone < 0) return go("J02", { reason: issue });
+    S.area = zone;
+    if (v.id !== "B03") go("B03", { role });
+    return toast(issue + "，请换箱后派工");
+  }
+  if (zone >= 0) S.area = zone;
   if (shared) area.dest = dest;
+  p.leaveGround = leave;
+  p.lastWork = { zone, role, leave };
   p.zone = zone;
   p.duty = role;
   p.follow = false;
@@ -256,7 +378,11 @@ function dispatch(zone, role, dest, shared = false) {
         ? "正在休息"
         : role === "伐木" && area?.protected
           ? "禁伐区待命"
-          : "前往" + place(p);
+          : role === "伐木" && area?.tag === "0317"
+            ? "等待树木成熟"
+            : !leave && role !== "搬运" && area?.store != null && !staged
+              ? "等待中转箱空位"
+              : "前往" + place(p);
   log("已安排" + role);
   go("B05");
 }
@@ -267,7 +393,15 @@ function zones(onSelect, all = false) {
       row(
         zoneName(a),
         () => onSelect(a, i),
-        a.pos + " · 半径 " + a.radius + " 格" + (a.protected ? " · 禁伐" : ""),
+        a.pos +
+          " · 半径 " +
+          a.radius +
+          " 格" +
+          (!all && (v.role || p.duty) === "伐木"
+            ? " · " + woodCount(a)
+            : a.protected
+              ? " · 禁伐"
+              : ""),
         "workpost",
         all ? S.area === i : p.zone === i,
         !all && !a.bound ? "未绑定，请先管理木牌" : "",
@@ -383,8 +517,45 @@ const jobBtn = (role) =>
     p.duty === role,
   );
 Object.assign(pages, {
-  B01: () =>
-    split(
+  B01: () => {
+    if (isGuard(p)) return pane("战斗伙伴", btn("战斗指令", "E01"));
+    const last = p.lastWork;
+    if (last && !v.changeRole) {
+      const area = S.zones[last.zone];
+      return split(
+        who(),
+        pane(
+          "上次的安排",
+          lines(
+            last.role + " · " + (area ? zoneName(area) : "基地附近"),
+            last.leave
+              ? "留在原地"
+              : transport(area) + " → " + destination(area),
+          ) +
+            big(
+              "继续上次工作",
+              () =>
+                dispatch(last.zone, last.role, undefined, false, last.leave),
+              "arrow",
+            ) +
+            group(
+              btn(
+                "更换工种",
+                update(() => (v.changeRole = true)),
+              ),
+              btn("更换工作区域", () => go("B02", { role: last.role })),
+              area
+                ? btn("调整运输", () => {
+                    S.area = last.zone;
+                    go("B03", { role: last.role });
+                  })
+                : "",
+              btn("高级分工", "B08"),
+            ),
+        ),
+      );
+    }
+    return split(
       who() + btn("伙伴详情", "C03"),
       pane(
         "让" + html(p.name) + "做什么？",
@@ -400,11 +571,17 @@ Object.assign(pages, {
               ),
       ) +
         group(
-          btn("继续上次工作", () => dispatch(p.zone, p.duty)),
+          last
+            ? btn(
+                "返回原计划",
+                update(() => (v.changeRole = false)),
+              )
+            : btn("继续上次工作", () => dispatch(p.zone, p.duty)),
           btn("只改工作范围", () => go("B02", { range: true })),
           btn("高级分工", "B08"),
         ),
-    ),
+    );
+  },
   B02: () =>
     split(
       who() + note("已选 · " + (v.role || p.duty)),
@@ -413,7 +590,10 @@ Object.assign(pages, {
         row(
           "基地附近",
           () => dispatch(-1, v.role || p.duty),
-          "半径 " + S.config[3] + " 格 · 自动入库",
+          "半径 " +
+            S.config[3] +
+            " 格 · 自动入库" +
+            ((v.role || p.duty) === "伐木" ? " · " + woodCount() : ""),
           "terminal",
           p.zone < 0,
         ) +
@@ -430,26 +610,57 @@ Object.assign(pages, {
           btn("显示位置", "B11"),
         ),
     ),
-  B03: () =>
-    split(
+  B03: () => {
+    const role = v.role || p.duty;
+    const disabled = deliveryProblem(z.dest, role);
+    const first = suggestedBox(role);
+    const staged = activeStore(z, role);
+    const current = z.dest === -1 ? "自动入库" : destination(z);
+    const recommended =
+      disabled && first !== -1
+        ? "推荐改送" + boxTitle(S.boxes[first])
+        : staged
+          ? "先存进野外木箱"
+          : "采集伙伴自己送";
+    const keepBlocked = disabled && !staged ? disabled : "";
+    return split(
       pane(
         zoneName(z),
         art("building-storage", "illustration") +
-          note("同一块木牌共用收货箱") +
-          big(
-            "沿用并派工",
-            () => (v.manage ? back() : dispatch(S.area, v.role || p.duty)),
-            "cargo",
-            destination(z),
-          ),
+          note(current + " · " + transport(z), "storage") +
+          (v.manage
+            ? btn("保留当前设置", back)
+            : big(
+                staged && disabled ? "先暂存并派工" : "沿用并派工",
+                () => dispatch(S.area, role),
+                "cargo",
+                staged && disabled ? "等待基地腾出空间" : current,
+                keepBlocked,
+              )) +
+          (disabled
+            ? note(
+                disabled +
+                  " · " +
+                  (first !== -1 ? recommended : "暂无可用仓库"),
+                "alert",
+              )
+            : ""),
       ),
       pane(
-        "送回基地的哪个箱子？",
+        "货物送到哪里？",
         row(
-          "自动选择仓库",
+          "自动安排（推荐）",
           () => changeDest(-1),
-          "遵守库存上限与过滤规则",
+          first >= 0
+            ? "选用有余量的兼容仓库 · " + (staged ? "先交接" : "直接入库")
+            : "暂无可用仓库",
           "terminal",
+          z.dest === -1,
+          first < 0
+            ? "没有可用的基地箱"
+            : !S.owner && z.dest !== -1
+              ? "请基地主人调整"
+              : "",
         ) +
           S.boxes
             .map((b, i) =>
@@ -458,30 +669,50 @@ Object.assign(pages, {
                 : row(
                     boxTitle(b),
                     () => changeDest(i),
-                    b.pos + " · " + b.filter + " · 剩余 " + b.free + " 格",
+                    b.pos +
+                      " · " +
+                      b.filter +
+                      " · 剩余 " +
+                      b.free +
+                      " 格" +
+                      (i === first && disabled ? " · 推荐" : ""),
                     "storage",
                     i === z.dest,
-                    !b.free
-                      ? "仓库已满"
-                      : !["全部", "木材"].includes(b.filter) &&
-                          (v.role || p.duty) === "伐木"
-                        ? "不收木头"
-                        : "",
+                    deliveryProblem(i, role) ||
+                      (!S.owner && i !== z.dest ? "请基地主人调整" : ""),
                   ),
             )
             .join("") +
-          row(
-            "运送方式",
-            "B10",
-            transport(z),
-            "supply",
-            false,
-            !z.remote ? "营地内直接入库" : "",
-          ),
-      ) + group(btn("仓储与改名", "D01")),
-    ),
+          (z.remote
+            ? row(
+                "运送方式",
+                "B10",
+                transport(z) +
+                  (staged && areaCarrier()
+                    ? " · " + html(areaCarrier().name)
+                    : ""),
+                "supply",
+              )
+            : ""),
+      ) +
+        group(
+          btn("仓储与改名", "D01"),
+          btn("建新箱", () => go("D05", { building: 4 })),
+          !v.manage && role === "伐木"
+            ? btn("留在原地", () =>
+                confirmDo(
+                  "木头留在林场？",
+                  "本次只伐木，木头留在地面。不会自动送进箱子。",
+                  () => dispatch(S.area, role, undefined, false, true),
+                ),
+              )
+            : "",
+        ),
+    );
+  },
   B04: () => {
     const dest = v.dest ?? 1;
+    const role = v.role || p.duty;
     return pane(
       "更换收货箱 · " + zoneName(z),
       lines(
@@ -500,53 +731,62 @@ Object.assign(pages, {
             () => {
               if (!S.owner) return toast("仅主人可以操作");
               if (v.old !== undefined && z.dest !== v.old) return go("J02");
+              const reason = deliveryProblem(dest, role);
+              if (reason) return toast(reason);
               if (v.manage) {
                 z.dest = dest;
                 done("已改送，等待交货", "D08");
-              } else dispatch(S.area, v.role || p.duty, dest, true);
+              } else dispatch(S.area, role, dest, true);
             },
             "",
             "",
-            "",
-            !S.owner ? "只有主人可修改" : "",
+            !S.owner ? "只有主人可修改" : deliveryProblem(dest, role),
           ),
         ),
     );
   },
-  B05: () =>
-    split(
+  B05: () => {
+    const area = S.zones[p.zone];
+    const route = p.leaveGround
+      ? "留在原地"
+      : transport(area) + " → " + destination(area);
+    const issue = p.leaveGround
+      ? ""
+      : deliveryProblem(area?.dest ?? -1, p.duty);
+    const waiting = p.hunger < 30 || /休息|待命|等待/.test(p.status);
+    return split(
       who(),
       pane(
-        "已安排" + html(p.name) + p.duty,
-        note(
-          place(p) +
-            " · " +
-            transport(S.zones[p.zone]) +
-            " → " +
-            destination(S.zones[p.zone]),
-          "workpost",
-        ) +
+        (waiting ? "已安排，等待执行 · " : "已安排 · ") +
+          html(p.name) +
+          " " +
+          p.duty,
+        note(place(p) + " · " + route, "workpost") +
           lines(
             "当前 " + p.status,
-            p.status === "饥饿待工"
+            p.hunger < 30
               ? "请先补充食物"
-              : p.status === "正在休息"
+              : p.status.includes("休息")
                 ? "天亮上工"
-                : "任务已同步到伙伴卡片",
+                : p.status.includes("等待")
+                  ? "等待生产条件恢复"
+                  : "任务已同步到伙伴卡片",
           ) +
+          (issue
+            ? note(issue + "，先暂存在野外箱，等待重新交货。", "alert")
+            : "") +
           group(
+            p.hunger < 30 ? btn("喂食", "A04") : "",
+            p.status.includes("休息") ? btn("查看住所", "I02") : "",
+            issue ? btn("检查收货箱", "D01") : "",
             btn("查看位置", "E04"),
             btn("继续安排", () => go("A02", { jobPick: true })),
             big("完成", home),
+            debugBtn("模拟箱子失效", "J02"),
           ),
-      ) +
-        group(
-          btn("喂食", "A04"),
-          btn("查看住所", "I02"),
-          btn("调整目标", "D04"),
-          btn("模拟箱子失效", "J02"),
-        ),
-    ),
+      ),
+    );
+  },
   B06: () =>
     split(
       pane(
@@ -607,18 +847,48 @@ Object.assign(pages, {
             : note("绑定后可设置范围、派人和送货。")),
       ),
     ),
-  B07: () =>
-    split(
+  B07: () => {
+    const chop = canTask(p, "伐木"),
+      haul = canTask(p, "搬运");
+    if ((!chop && !haul) || p.inBall || p.dead) {
+      return pane(
+        "暂无临时任务",
+        note("选择已放出、会伐木或搬运的伙伴。") + btn("返回队伍", "A02"),
+      );
+    }
+    const choices = [
+      ...(chop ? ["指定林区"] : []),
+      ...(haul ? ["指定拾取区"] : []),
+    ];
+    const task = choices.includes(v.task) ? v.task : choices[0];
+    const temporary = (kind) => {
+      if (
+        !canTask(
+          p,
+          kind.includes("林区") || kind.includes("砍") ? "伐木" : "搬运",
+        )
+      )
+        return toast("缺少所需技能");
+      p.temporary = true;
+      changeMode(kind);
+    };
+    return split(
       who() +
         group(
-          btn("砍一棵树", () => changeMode("临时砍一棵树")),
-          btn("把木材捡来", () => changeMode("临时拾取")),
-          btn("恢复原安排", () => changeMode("正在" + p.duty)),
+          chop ? btn("砍一棵树", () => temporary("临时砍一棵树")) : "",
+          haul ? btn("把木材捡来", () => temporary("临时拾取")) : "",
+          btn("恢复原安排", () => {
+            p.temporary = false;
+            changeMode(p.hunger < 30 ? "饥饿待工" : "正在" + p.duty);
+          }),
         ),
       pane(
         "点地图选中心 · 滚轮调范围",
         mapView(true) +
-          pick(v, "task", ["指定林区", "指定拾取区"]) +
+          tabs(choices, task, (kind) => {
+            v.task = kind;
+            render();
+          }) +
           tabs([2, 4, 6, 8], [2, 4, 6, 8].indexOf(v.radius || 4), (_, i) => {
             v.radius = 2 * i + 2;
             render();
@@ -626,13 +896,12 @@ Object.assign(pages, {
           group(
             btn("取消", back),
             big("确认选点", () =>
-              changeMode(
-                (v.task || "指定林区") + " · " + (v.radius || 4) + " 格",
-              ),
+              temporary("临时" + task + " · " + (v.radius || 4) + " 格"),
             ),
           ),
       ),
-    ),
+    );
+  },
   B08: () =>
     pane(
       "高级分工 · " + html(p.name),
@@ -727,7 +996,7 @@ Object.assign(pages, {
           ) +
           group(
             btn("谁来搬", pickCarrier, "haul"),
-            btn("模拟交货", "D08"),
+            btn("查看来货", "D08"),
             btn("仓库管理", "D01"),
           ),
       ),

@@ -422,9 +422,30 @@ function petGo(i, id, props = {}) {
     go(id, props);
   };
 }
+// Restore the originating control after a sheet, target picker or detail page.
+function currentFocus() {
+  const root = $("screen"),
+    active = document.activeElement;
+  if (!root.contains(active)) return;
+  return {
+    index: [...root.querySelectorAll("button,input")].indexOf(active),
+    text: active.textContent,
+  };
+}
+function restoreFocus(saved) {
+  if (!saved) return;
+  const controls = [...$("screen").querySelectorAll("button,input")];
+  const button =
+    controls.find((b) => b.textContent === saved.text) || controls[saved.index];
+  button?.focus({ preventScroll: true });
+}
 function go(id, opts = {}) {
   if (!pages[id]) throw Error("Unknown page " + id);
-  if (v.id) stack.push(v);
+  if (v.id) {
+    v.savedFocus = currentFocus();
+    v.scroll = window.scrollY;
+    stack.push(v);
+  }
   if (id === "D08" && opts.fromReport) S.area = 0;
   v = { id, ...opts, me: S.me, area: S.area, box: S.box, job: S.job };
   render(true);
@@ -434,10 +455,16 @@ function back() {
     dlg.close();
     return;
   }
+  if (v.onBack) {
+    v.onBack();
+    return;
+  }
   if (!stack.length) return home();
   v = stack.pop();
   for (const key of ["me", "area", "box", "job"]) S[key] = v[key];
   render(true);
+  restoreFocus(v.savedFocus);
+  window.scrollTo(0, v.scroll || 0);
 }
 function home() {
   stack = [];
@@ -445,6 +472,7 @@ function home() {
   go("A01");
 }
 function render(moved = false) {
+  const focus = moved ? null : currentFocus();
   if (dlg.open) dlg.close();
   if (moved) $("toast").classList.remove("visible");
   p = S.pets[S.me];
@@ -452,14 +480,99 @@ function render(moved = false) {
   box = S.boxes[S.box];
   product = S.products[S.job];
   actions = [];
+  debugActions = [];
+  v.onBack = null;
+  v.onArrow = null;
   const { id } = v,
     item = prototypes[id],
     idx = ids.indexOf(id);
   if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
   $("frame").className = id === "A01" ? "landing" : "";
-  $("top").innerHTML =
-    `${id === "A01" ? art("terminal", "crest") : btn("‹ 返回", back)}<div class="heading"><small>${id === "A01" ? "GREYPINE   /   CAMP 0" + S.level : item.group}</small><h1>${id === "A01" ? "暗影监工台" : item.title}</h1></div>${group(btn("第 " + S.day + " 天", "F01", "star", "", "day"), btn("日志", "E03", "book"))}`;
   $("screen").innerHTML = pages[id]();
+  const names = {
+    A01: "暗影监工台",
+    A02: v.jobPick ? "谁去工作？" : "我的伙伴",
+    A03: html(p.name) + "的指令",
+    A04: v.fromItem ? "随身物品" : "喂食",
+    A05: "更多管理",
+    A06: "营地概况",
+    B01: "让谁做什么？",
+    B02: "选择工作范围",
+    B03: "选择收货箱",
+    B04: "确认改派",
+    B05: "工作安排",
+    B06: "工作区域",
+    B07: "临时任务",
+    B08: "高级分工",
+    B09: "选择伙伴",
+    B10: "谁来搬？",
+    B11: "查看范围",
+    C01: "野外捕捉",
+    C02: "伙伴球袋",
+    C03: html(p.name) + "的档案",
+    C04: "能力与词条",
+    C05: "更换装备",
+    C06: "收回球内",
+    C07: "伙伴驮包",
+    C08: "补绑专属球",
+    C09: "放出伙伴",
+    D01: "仓库物资",
+    D02: "改名",
+    D03: "生产计划",
+    D04: "储备目标",
+    D05: "基地建设",
+    D06: "生产安排",
+    D07: "拾取规则",
+    D08: "查看来货",
+    D09: "生产进度",
+    E01: "战斗指令",
+    E02: "战备",
+    E03: "伙伴日志",
+    E04: "定位伙伴",
+    E05: "伙伴复活",
+    E06: "互动与提醒",
+    E07: "共同经历",
+    E08: "战斗状态",
+    E09: "营地偶遇",
+    F01: "营地周报",
+    F02: "伙伴贡献",
+    F03: "七天账本",
+    F04: "发现图鉴",
+    F05: "经营事件",
+    F06: v.topic || "本周表现",
+    G01: "成长",
+    G02: "选择职业",
+    G03: "成长预览",
+    G04: "本职训练",
+    G05: "觉醒技能",
+    G06: "技能重铸",
+    G07: "重铸结果",
+    G08: "伙伴对比",
+    G09: "技能详情",
+    G10: "重铸概率",
+    H01: "查看物资",
+    H02: "伙伴熔炉",
+    H03: "自动补给台",
+    H04: "挑选亲代",
+    H05: "孵化巢",
+    H06: "伙伴收藏箱",
+    H07: "选择遗传词条",
+    I01: "升级基地",
+    I02: "排班与住所",
+    I03: "成员与权限",
+    I04: "生活保障",
+    I05: "批量安排",
+    I06: "邻里相性",
+    J01: "确认操作",
+    J02: "遇到问题",
+    J03: "行动指令",
+    J04: "制作",
+    J05: "世界设置",
+    J06: "设施管理",
+  };
+  $("top").innerHTML =
+    `${id === "A01" ? art("terminal", "crest") : btn("‹ 返回", back)}<div class="heading"><small>${id === "A01" ? "GREYPINE   /   CAMP 0" + S.level : item.group.split("与")[0]}</small><h1>${names[id] || item.title}</h1></div>${group(btn("第 " + S.day + " 天", "F01", "star", "", "day"), btn("日志", "E03", "book"))}`;
+  $("debug").classList.toggle("available", debugActions.length > 0);
   $("foot").innerHTML =
     `<button id="pageid" onclick="catalog()"><b>${id}</b>　${item.title}</button>`;
   $("pager").innerHTML = group(
@@ -468,6 +581,7 @@ function render(moved = false) {
     btn("›", () => jump(ids[(idx + 1) % ids.length])),
   );
   if (moved) window.scrollTo(0, 0);
+  restoreFocus(focus);
 }
 function jump(id) {
   if (dlg.open) dlg.close();

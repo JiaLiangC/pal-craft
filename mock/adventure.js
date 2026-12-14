@@ -1,3 +1,14 @@
+function simulateDeath() {
+  const a = S.pets[2];
+  if (a.dead || a.inBall) return toast("这只伙伴当前不在场上。");
+  a.dead = true;
+  a.hp = 0;
+  a.status = "倒下";
+  a.follow = false;
+  S.revive = 0;
+  log("死因 · 饿死", "E05", a.id);
+  render();
+}
 function journal() {
   const start = v.page || 0;
   return (
@@ -13,7 +24,7 @@ function journal() {
           if (start + 4 < S.logs.length) v.page = start + 4;
         }),
       ),
-      btn("免打扰 · " + S.dnd, "E06", "gear"),
+      btn("免打扰 · " + S.dnd, () => go("E06", { mode: "免打扰" }), "gear"),
       btn("收起", back),
     ) +
     pane(
@@ -31,19 +42,8 @@ function journal() {
         .join(""),
     ) +
     group(
-      btn("模拟遇袭", () => {
-        S.me = 5;
-        go("E08");
-      }),
-      btn("模拟死亡", () => {
-        S.me = 2;
-        S.pets[2].dead = true;
-        S.pets[2].hp = 0;
-        S.pets[2].status = "倒下";
-        S.revive = 0;
-        log("死因 · 饿死", "E05");
-        render();
-      }),
+      debugBtn("模拟遇袭", petGo(5, "E08")),
+      debugBtn("模拟死亡", simulateDeath),
       btn("复活记录", "E05"),
     )
   );
@@ -58,21 +58,37 @@ function interact(action) {
 }
 const traits = ["安静", "活泼", "谨慎", "独立"];
 function lost() {
-  const a = S.pets[2],
-    cost = { 木头: 12, 石头: 9, 绳子: 2, 噩梦燃料: 1, 草: 4 };
+  const a = S.pets.find((pet) => pet.dead);
+  if (!a)
+    return pane(
+      "伙伴复活",
+      note("没有等待复活的伙伴。历史记录仅供查找掉落物。", "heart") +
+        row(
+          "历史 · " + html(S.pets[2].name),
+          petGo(2, "E04", { event: "历史死亡地点" }),
+          "追踪上次死亡地点，不追踪当前伙伴",
+          "search",
+        ) +
+        group(
+          btn("查看离队记录", "I03"),
+          btn("返回伙伴名单", "A02"),
+          debugBtn("模拟死亡", simulateDeath),
+        ),
+    );
+  const cost = { 木头: 12, 石头: 9, 绳子: 2, 噩梦燃料: 1, 草: 4 };
   return split(
     hero(
-      html(a.name) + " · 兔人",
+      html(a.name) + " · " + a.species,
       a.art,
       "第 35 天 · 饿死 · 货物与装备落在原地",
-    ) + btn("追踪死亡地点", petGo(2, "E04", { event: "死亡地点" })),
+    ) + btn("追踪死亡地点", petGo(a.id, "E04", { event: "死亡地点" })),
     pane(
       "复活档案",
       S.revive === 2
-        ? big("查看球袋", petGo(2, "C02"))
+        ? big("查看球袋", petGo(a.id, "C02"))
         : S.revive === 1
           ? note("已付款，剩余 0.4 天。离开后进度保留。") +
-            group(big("快进到可领取", set("revive", 3)), btn("离开", home))
+            group(debugBtn("快进到可领取", set("revive", 3)), btn("离开", home))
           : S.revive === 3
             ? big("领回专属球", () => {
                 a.dead = false;
@@ -82,7 +98,7 @@ function lost() {
                 a.zone = -1;
                 a.cargo = 0;
                 S.revive = 2;
-                S.me = 2;
+                S.me = a.id;
                 done("领回成功", "C02");
               })
             : costs(cost) +
@@ -91,6 +107,7 @@ function lost() {
                   confirmDo("确认支付", costs(cost), () =>
                     spending(cost, () => {
                       S.revive = 1;
+                      S.me = a.id;
                       done("复活中", "E05");
                     }),
                   ),
@@ -102,11 +119,11 @@ function lost() {
 }
 Object.assign(pages, {
   E01: () => {
-    const a = S.pets[5];
+    const a = isGuard(p) ? p : S.pets[5];
     return split(
       who(a) + btn("查看战备", "E02", "guard"),
       pane(
-        "黑牙 · 战斗指令",
+        html(a.name) + " · 战斗指令",
         grid(
           ["护主", "守点", "护送", "集火", "全员撤退"]
             .map((k) =>
@@ -138,7 +155,7 @@ Object.assign(pages, {
             group(
               big("确认指令", () => {
                 a.status = (v.action || "护主") + " · " + (v.aim || "主人");
-                S.me = 5;
+                S.me = a.id;
                 done(a.status, "E08");
               }),
               btn(
@@ -244,45 +261,57 @@ Object.assign(pages, {
       ),
     ),
   E05: lost,
-  E06: () =>
-    split(
-      who() +
-        group(
-          ...[
-            "摸摸",
-            "安抚",
-            "夸奖",
-            "检查伤势",
-            "一起休息",
-            "呼唤",
-            "拍肩",
-          ].map((a) => btn(a, () => interact(a))),
-        ),
-      pane(
-        "免打扰 · " + S.dnd,
-        pick(S, "dnd", ["正常", "仅紧急", "全部静默"]) +
-          pick(S, "period", ["到天亮", "一个游戏日", "手动关闭"]) +
-          pick(S, "habit", ["安静", "自然", "活跃"]) +
-          note(
-            S.dnd === "全部静默"
-              ? "危险也只记日志，仍会自动救援。"
-              : "忽略邀请不扣信赖，关闭后不补发。",
-          ) +
-          group(
-            btn(
-              p.quiet ? "取消单只静默" : "仅本只免打扰",
-              update(() => (p.quiet = !p.quiet)),
+  E06: () => {
+    const mode = v.mode || "互动";
+    return split(
+      who() + pick(v, "mode", ["互动", "免打扰", "邀请频率"]),
+      mode === "互动"
+        ? pane(
+            "陪伴" + html(p.name),
+            grid(
+              ["摸摸", "夸奖", "安抚", "检查伤势", "一起休息", "呼唤"]
+                .map((a) => btn(a, () => interact(a)))
+                .join(""),
+            ) + group(btn("主动邀约", "E09"), btn("关系与回忆", "E07")),
+          )
+        : mode === "免打扰"
+          ? pane(
+              "全局设置",
+              pick(S, "dnd", ["正常", "仅紧急", "全部静默"]) +
+                pick(S, "period", ["到天亮", "一个游戏日", "手动关闭"]) +
+                note(
+                  S.dnd === "全部静默"
+                    ? "危险也只记日志，仍会自动救援。"
+                    : "忽略邀请不扣信赖，关闭后不补发。",
+                ) +
+                group(
+                  btn(
+                    p.quiet ? "取消单只静默" : "仅本只免打扰",
+                    update(() => (p.quiet = !p.quiet)),
+                  ),
+                  btn(
+                    "恢复默认",
+                    update(() => {
+                      S.dnd = "正常";
+                      S.period = "手动关闭";
+                      S.habit = "自然";
+                    }),
+                  ),
+                ),
+            )
+          : pane(
+              "全部伙伴共用邀请次数",
+              pick(S, "habit", ["安静", "自然", "活跃"]) +
+                note(
+                  {
+                    安静: "停止主动邀约",
+                    自然: "每个游戏日最多一次",
+                    活跃: "每天最多两次，至少间隔半天",
+                  }[S.habit],
+                ),
             ),
-            btn(
-              "恢复默认",
-              update(() => {
-                S.dnd = "正常";
-                S.habit = "自然";
-              }),
-            ),
-          ),
-      ) + group(btn("主动邀约", "E09"), btn("关系与回忆", "E07")),
-    ),
+    );
+  },
   E07: () =>
     split(
       who() +
@@ -316,14 +345,14 @@ Object.assign(pages, {
         ),
     ),
   E08: () => {
-    const pet = S.pets[5];
+    const pet = isGuard(p) ? p : S.pets[5];
     return split(
       who(pet) +
         group(
-          btn("模拟受击", () => {
+          debugBtn("模拟受击", () => {
             pet.hp = Math.max(5, pet.hp - 36);
             pet.status = pet.hp < 53 ? "正在撤退" : "交战中";
-            log("遭到猎犬攻击，生命 " + pet.hp, "E04", 5);
+            log("遭到猎犬攻击，生命 " + pet.hp, "E04", pet.id);
             render();
           }),
           btn(
@@ -335,13 +364,13 @@ Object.assign(pages, {
           ),
         ),
       pane(
-        "黑牙 · 交战反馈",
+        html(pet.name) + " · 交战反馈",
         note(
           "生命不足 35% 主动撤退。回到安全位置且生命达到 65% 才可重新接战。",
         ) +
           group(
-            btn("战吼 6秒", "G09"),
-            btn("减速 3秒", "G09"),
+            btn("战吼 6秒", petGo(pet.id, "G09", { skill: "战吼" })),
+            btn("减速 3秒", petGo(pet.id, "G09", { skill: "减速" })),
             btn("查看补给", "D01"),
             btn(
               "立即撤回",
@@ -351,7 +380,7 @@ Object.assign(pages, {
               "回家休养",
               update(() => (pet.status = "回家休息")),
             ),
-            btn("查看战况", petGo(5, "F02", { mode: "战斗" })),
+            btn("查看战况", petGo(pet.id, "F02", { mode: "战斗" })),
             btn("日志", "E03"),
           ),
       ),
@@ -397,40 +426,266 @@ Object.assign(pages, {
 function statsPanel(rows) {
   return rows.map(([t, n]) => pair(t, n)).join("");
 }
+function returnToReport() {
+  const i = stack.findLastIndex(
+    (page) => page.id === "F06" || page.id === "F01",
+  );
+  if (i < 0) return go("F01");
+  stack.length = i + 1;
+  v.onBack = null;
+  back();
+}
+
+function openForest() {
+  go("D08", { fromReport: true });
+}
+
+function forestStatus() {
+  const area = S.zones[0],
+    dest = S.boxes[area.dest];
+  if (!area.bound) return "北林木牌已解绑";
+  if (dest && !acceptsWood(dest)) return "北林收货箱已满或拒收";
+  if (area.delivered) return "北林已恢复交货 · 实收 " + area.delivered + " 根";
+  return "已调整路线 · 等待下一批交货";
+}
+
+function reportMetrics() {
+  return [
+    {
+      label: "生产 S",
+      icon: "chop",
+      values: [
+        ["木材产量", "362 根", "426 根"],
+        ["矿石产量", "201 件", "218 件"],
+        ["料理产量", "73 份", "86 份"],
+      ],
+      cause: "木材产量上升，运输未跟上。调整派工前先确认仓库有空位。",
+      links: [
+        ["查看生产计划", "D03"],
+        ["调整工种", () => go("A02", { jobPick: true })],
+      ],
+    },
+    {
+      label: "物流 B",
+      icon: "haul",
+      values: [
+        ["运输等待", "100 分", "132 分"],
+        ["木材入库", "338 根", "366 根"],
+        ["满仓天数", "1 天", "2 天"],
+      ],
+      cause: "北林连续两天满仓，等待时间增加 32%。清出空间或改送木材专用箱。",
+      links: [
+        ["检查收货箱", openForest],
+        ["新建木箱", () => go("D05", { building: 4 })],
+        [
+          "调整运输",
+          () => {
+            S.area = 0;
+            go("B10");
+          },
+        ],
+      ],
+    },
+    {
+      label: "满意度 A",
+      icon: "heart",
+      values: [
+        ["平均满意度", "77", "83"],
+        ["缺餐次数", "8 次", "3 次"],
+        ["相邻冲突", "0 次", "1 次"],
+      ],
+      cause: "东窝和西窝过近，两位住户休息时互相干扰。",
+      links: [
+        ["调整住处", "I06"],
+        ["查看生活保障", "I04"],
+      ],
+    },
+    {
+      label: "防御 B",
+      icon: "guard",
+      values: [
+        ["击退袭击", "3 次", "4 次"],
+        ["战备消耗", "15 份", "19 份"],
+        ["受伤次数", "6 次", "9 次"],
+      ],
+      cause: "两次接战时缺少战备，检查补给仓取用权限。",
+      links: [
+        ["调整战备", "E02"],
+        ["查看守卫", petGo(5, "F02", { mode: "战斗" })],
+      ],
+    },
+    {
+      label: "储备 S",
+      icon: "storage",
+      values: [
+        ["木材净增", "40 根", "56 根"],
+        ["食物净增", "6 份", "14 份"],
+        ["战备结余", "2 份", "5 份"],
+      ],
+      cause: "仓储余量充足，检查各仓库保留量，避免误用过冬食物。",
+      links: [
+        ["检查仓库", "D01"],
+        ["查看账本", "F03"],
+      ],
+    },
+    {
+      label: "育种 C",
+      icon: "egg",
+      values: [
+        ["成功孵化", "1 只", "1 只"],
+        ["新增词条", "2 个", "1 个"],
+        ["新物种", "1 种", "0 种"],
+      ],
+      cause: "本周的后代没有新增物种。先比较亲代词条，再挑选下一对。",
+      links: [
+        ["对比亲代", "H06"],
+        ["打开孵化巢", "H04"],
+      ],
+    },
+  ];
+}
+
+function forestPath() {
+  const area = S.zones[0],
+    field = S.boxes[area.store],
+    carrier = S.pets.find(
+      (a) => a.zone === 0 && a.duty === "搬运" && !a.dead && !a.inBall,
+    );
+  const steps = [["workpost", zoneName(area)]];
+  if (field)
+    steps.push(
+      ["storage", boxTitle(field)],
+      ["haul", carrier ? html(carrier.name) : "未派搬运"],
+    );
+  else steps.push(["pigman", "采集者自送"]);
+  steps.push(["terminal", destination(area)]);
+  return (
+    '<div class="forestPath">' +
+    steps
+      .map(([icon, label]) => "<span>" + art(icon) + label + "</span>")
+      .join("<i>→</i>") +
+    "</div>" +
+    note(forestStatus(), "cargo")
+  );
+}
+
+function weeklyDetail() {
+  const metrics = reportMetrics();
+  const summary = metrics.find((m) => m.label === v.topic) || metrics[1];
+  const topic = metrics.indexOf(summary);
+  const week = v.week || "前后对比";
+  const content = summary.values
+    .map(([name, last, now]) =>
+      pair(
+        name,
+        week === "上周" ? last : week === "本周" ? now : last + " → " + now,
+      ),
+    )
+    .join("");
+  return split(
+    pane(
+      summary.label,
+      pick(v, "week", ["上周", "本周", "前后对比"]) +
+        content +
+        note("第 35 天结算 · 保留当时的记录", "book"),
+    ),
+    pane(
+      week === "上周" ? "与本周的变化" : "主要原因",
+      note(summary.cause, summary.icon) +
+        (topic === 1 ? forestPath() : "") +
+        group(
+          ...summary.links.map(([t, fn], i) => (i ? btn(t, fn) : big(t, fn))),
+        ),
+    ) +
+      group(
+        btn("查看其它分项", () => go("F01")),
+        btn("回周报", returnToReport),
+      ),
+  );
+}
+function contribution(a) {
+  const past = [
+    ["木材", "根", 62, 74, 12],
+    ["运输", "件", 86, 132, 0],
+    ["收获", "份", 24, 31, 4],
+    ["烹饪", "锅", 7, 11, 2],
+    ["采蜜", "份", 22, 29, 2],
+    ["巡逻", "次", 6, 9, 0],
+    ["播种", "格", 26, 28, 4],
+    ["采集", "份", 12, 17, 3],
+  ][a.id];
+  if (!past) return note("新成员，等待三个有效工作日后对比。");
+  const [name, unit, before, after, bonus] = past;
+  const rows =
+    v.mode === "战斗"
+      ? a.id === 5
+        ? [
+            ["有效伤害", "3860"],
+            ["承伤", "620"],
+            ["保护主人", "3 次"],
+            ["技能触发", "8 次"],
+            ["战备消耗", "1.2 份"],
+          ]
+        : null
+      : v.mode === "换装前后"
+        ? [
+            [name, before + unit + " → " + after + unit],
+            ["变化", "+" + (after - before) + unit],
+            ["对比时间", "前后各 3 个有效日"],
+          ]
+        : [
+            [name, after + unit],
+            ["含额外收益", bonus + unit],
+            ["作业时间", 240 + a.id * 8 + " 秒"],
+            ["赶路", 120 + a.id * 4 + " 秒"],
+          ];
+  if (!rows) return note("本期没有参战记录。");
+  return (
+    statsPanel(rows) +
+    (v.mode === "换装前后"
+      ? note("同期路线与装备均有变化，无法单独归因。")
+      : "")
+  );
+}
+
 Object.assign(pages, {
   F01: () =>
     pane(
-      "灰松营地 · 第 " + S.day + " 天　　本周 A / 历史最高 S",
+      "灰松营地 · 第 35 天　　本周 A / 历史最高 S",
       grid(
-        ["生产 S", "物流 B", "满意度 A", "防御 B", "储备 S", "育种 C"]
-          .map((x, i) =>
+        reportMetrics()
+          .map(({ label, icon, values }) =>
             btn(
-              x,
-              () => go("F06", { topic: x }),
-              ["chop", "haul", "heart", "guard", "cargo", "egg"][i],
+              label,
+              () => go("F06", { topic: label }),
+              icon,
+              values[0][0] + " " + values[0][2],
             ),
           )
           .join(""),
         3,
       ) +
         row(
-          S.delivered ? "北林已恢复交货" : "北林连续两天满仓",
-          () => go("D08", { fromReport: true }),
+          forestStatus(),
+          openForest,
           "物流等待时间最长 · 检查收货箱",
-          "alert",
+          "cargo",
         ),
     ) +
-    grid(
-      [0, 1, 5, 7]
-        .map((i, j) =>
-          row(
-            html(S.pets[i].name),
-            petGo(i, "F02"),
-            ["生产冠军", "运输冠军", "战斗冠军", "最佳新人"][j],
-            S.pets[i].art,
-          ),
-        )
-        .join(""),
+    pane(
+      "本周荣誉",
+      grid(
+        [0, 1, 5, 7]
+          .map((i, j) =>
+            row(
+              html(S.pets[i].name),
+              petGo(i, "F02", { mode: i === 5 ? "战斗" : "工作" }),
+              ["生产冠军", "运输冠军", "战斗冠军", "最佳新人"][j],
+              S.pets[i].art,
+            ),
+          )
+          .join(""),
+      ),
     ) +
     group(
       btn("新纪录与组合", "F04"),
@@ -440,35 +695,26 @@ Object.assign(pages, {
     ),
   F02: () =>
     split(
-      who(),
+      who() +
+        group(
+          btn("工具收益", "C05"),
+          btn("词条状态", "C04"),
+          btn("看合作", "F04"),
+        ),
       pane(
-        "历史最高 S · 当前 A",
-        pick(v, "mode", ["工作", "战斗"]) +
-          statsPanel(
-            v.mode === "战斗"
-              ? [
-                  ["有效伤害", "3860"],
-                  ["承伤", "620"],
-                  ["保护主人", "3 次"],
-                  ["技能触发", "8 次"],
-                ]
-              : [
-                  ["采集", "86 根，含额外 12"],
-                  ["实际入库", "74 根"],
-                  ["剩余", "12 根"],
-                  ["赶路", "2 分钟"],
-                ],
-          ) +
-          group(
-            btn("换装前后", "F06"),
-            btn("工具收益", "C05"),
-            btn("词条状态", "C04"),
-            btn("看合作", "F04"),
-            btn("安排运输", "B09"),
-            btn("查堵点", "D08"),
-            btn("战况", "E08"),
-          ),
-      ),
+        html(p.name) + "的贡献",
+        pick(v, "mode", ["工作", "战斗", "换装前后"]) + contribution(p),
+      ) +
+        (p.id === 5
+          ? group(btn("战况", "E08"), btn("战备", "E02"))
+          : group(
+              btn("安排运输", () => {
+                S.area = p.zone < 0 ? 0 : p.zone;
+                go("B10");
+              }),
+              btn("查堵点", openForest),
+            )) +
+        btn("查看周报", returnToReport),
     ),
   F03: () =>
     pane(
@@ -549,14 +795,29 @@ Object.assign(pages, {
             "ration",
             "star",
           ][i],
-          "已收录 · " + set[i],
+          i === 7 ? "大壮 · 第 35 天运输冠军" : "已收录 · " + set[i],
         ),
         pane(
-          "隐藏组合 7 / 60",
+          "隐藏组合 " + (S.discovered ? 8 : 7) + " / 60",
           row(
-            v.clue ? "夜班之王 · 夜猫子与永动机" : "#027  未知组合 1/2",
-            update(() => (v.clue = !v.clue)),
-            "一位不知疲倦的工人，似乎特别喜欢黑夜。",
+            S.discovered ? "夜班之王 · 夜猫子与永动机" : "#027  未知组合 1/2",
+            () => {
+              const first = !S.discovered;
+              S.discovered = true;
+              render();
+              popup(
+                first ? "发现组合 · 夜班之王" : "夜班之王",
+                art("star", first ? "illustration discovery" : "illustration") +
+                  note("夜猫子与永动机搭配，夜班时效率提高。白班仍有惩罚。") +
+                  group(
+                    btn("去排班", "I02"),
+                    btn("收起", () => dlg.close()),
+                  ),
+              );
+            },
+            S.discovered
+              ? "已收录 · 查看生效条件"
+              : "一位不知疲倦的工人，似乎特别喜欢黑夜。",
             "star",
           ) +
             group(
@@ -609,38 +870,7 @@ Object.assign(pages, {
           btn("忽略本次", home),
         ),
     ),
-  F06: () =>
-    pane(
-      (v.topic || "物流 B") + " · 对照记录",
-      pick(v, "week", ["上周", "本周", "换装前后 3 日"]) +
-        statsPanel(
-          v.week === "上周"
-            ? [
-                ["实际入库", "62"],
-                ["平均等待", "2 分"],
-                ["队伍耗粮", "30"],
-              ]
-            : v.week === "本周"
-              ? [
-                  ["实际入库", "74"],
-                  ["平均等待", "1 分"],
-                  ["队伍耗粮", "36"],
-                ]
-              : [
-                  ["实际入库", "62 → 74"],
-                  ["平均等待", "2 分 → 1 分"],
-                  ["队伍耗粮", "30 → 36"],
-                ],
-        ) +
-        note("本周换过工具，运输路线也有变化。") +
-        group(
-          btn("查影响来源", "F02"),
-          btn("查看队员", "A02"),
-          btn("查看堵点", "D08"),
-          btn("恢复原安排", "B01"),
-          btn("回周报", "F01"),
-        ),
-    ),
+  F06: weeklyDetail,
 });
 const policies = [
   ["养生摸鱼", "标准劳作", "极限 996"],
@@ -751,7 +981,7 @@ Object.assign(pages, {
   I03: () =>
     pane(
       "基地成员 · " + (S.owner ? "我是基地主人" : "成员视角"),
-      btn("切换预览身份", set("owner", !S.owner)) +
+      debugBtn("切换预览身份", set("owner", !S.owner)) +
         S.members
           .map((x, i) =>
             row(
@@ -775,8 +1005,12 @@ Object.assign(pages, {
     ) +
     pane(
       "我的离队记录",
-      row("小白 · 饿死", "E05", "查看复活与死亡地点", "heart") +
-        row("小灰 · 已叛逃", "C01", "使用空球重新捕捉", "sphere"),
+      row(
+        html(S.pets[2].name) + " · " + (S.pets[2].dead ? "饿死" : "历史记录"),
+        "E05",
+        "查看死亡地点",
+        "heart",
+      ) + row("山猫 · 叛逃记录", "C01", "使用空球重新捕捉", "sphere"),
     ),
   I04: () =>
     pane(
@@ -908,7 +1142,7 @@ function craft() {
         costs(cost) +
         group(
           btn("查看来源", "D01"),
-          btn(
+          debugBtn(
             "模拟采集",
             update(() => {
               for (const k in cost) S.stock[k] = (S.stock[k] || 0) + cost[k];
@@ -1046,7 +1280,7 @@ Object.assign(pages, {
             btn("改名", () => go("D02", { type: "zone" })),
             btn("去监工台", "B06"),
             btn("显示范围", "B11"),
-            btn(
+            debugBtn(
               "模拟损毁",
               update(() => (z.bound = false), "原任务需要重新选区"),
             ),

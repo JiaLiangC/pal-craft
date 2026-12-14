@@ -930,6 +930,46 @@ dialog p {
     letter-spacing: 0;
   }
 }
+#debug.available::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--aqua);
+}
+#debug.available {
+  gap: 4px;
+}
+.discovery {
+  animation: discovery 0.5s ease-out both;
+}
+@keyframes discovery {
+  0% {
+    transform: scale(0.5) rotate(-12deg);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 20px var(--gold));
+  }
+}
+@media (max-width: 720px) {
+  main {
+    margin-top: 5px;
+  }
+  #top .heading small {
+    display: none;
+  }
+  #top .heading h1 {
+    font-size: 19px;
+  }
+  #top .btn {
+    min-height: 38px;
+  }
+  #debug.available {
+    gap: 2px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

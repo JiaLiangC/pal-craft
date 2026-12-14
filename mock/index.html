@@ -7,6 +7,9 @@
     <title>暗影监工台 · Pal-Craft</title>
     <link rel="icon" href="art/sphere.webp" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="camp.css" />
+    <link rel="stylesheet" href="companions.css" />
+    <link rel="stylesheet" href="adventure.css" />
   </head>
   <body>
     <header>
@@ -15,9 +18,10 @@
       </button>
       <div class="trace">交互演示</div>
       <nav>
+        <button id="items">物品</button>
         <button id="catalog">☰　原型目录</button>
         <button id="source">原图对照</button>
-        <button id="reset" title="重置演示数据">↻　重置</button>
+        <button id="debug" title="场景模拟和重置">调试</button>
       </nav>
     </header>
     <main>
@@ -39,6 +43,7 @@
     <script src="companions.js"></script>
     <script src="operations.js"></script>
     <script src="adventure.js"></script>
+    <script src="items.js"></script>
     <script src="start.js"></script>
   </body>
 </html>

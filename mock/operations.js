@@ -41,9 +41,291 @@ const uses = [
   "H06",
 ];
 function selectBox(i) {
-  S.box = i;
-  v.box = i;
+  S.box = v.box = i;
+  v.detail = "menu";
   render();
+}
+function acceptsWood(b) {
+  return woodRoom(b) > 0;
+}
+function boxAccepts(b, kind, item) {
+  return (
+    b &&
+    (b.filter === "全部" ||
+      b.filter === kind ||
+      (b.filter === "自定义" && b.custom?.includes(item)))
+  );
+}
+function storageMenu() {
+  const setDetail = (key) => {
+    v.detail = key;
+    render();
+  };
+  if (!v.detail) {
+    v.onBack = null;
+    return (
+      pane(
+        v.unload ? "选择卸货仓库" : "选择仓库",
+        grid(
+          S.boxes
+            .map((b, i) =>
+              row(
+                boxTitle(b),
+                () => selectBox(i),
+                (b.field != null ? "野外 · " : "") +
+                  b.pos +
+                  " · " +
+                  b.filter +
+                  " · " +
+                  (b.slots - b.free) +
+                  "/" +
+                  b.slots +
+                  (b.free ? "" : " 已满"),
+                b.field != null ? "workpost" : "storage",
+                false,
+                v.unload && !b.free ? "已满，请另选" : "",
+              ),
+            )
+            .join(""),
+        ),
+      ) +
+      group(
+        btn("新建仓库", () => go("D05", { building: 4 })),
+        btn("查看七天账本", "F03"),
+      )
+    );
+  }
+  const up = {
+    menu: null,
+    stock: "menu",
+    location: "menu",
+    filters: "menu",
+    custom: "filters",
+    access: "menu",
+    limits: "filters",
+    routes: "menu",
+  };
+  v.onBack = () => setDetail(up[v.detail]);
+  const noOwner = S.owner ? "" : "请让仓库主人操作";
+  const option = (title, key, icon, sub) =>
+    row(title, () => setDetail(key), sub, icon);
+  const detail = () => {
+    switch (v.detail) {
+      case "stock":
+        return pane(
+          "库存与操作",
+          pair("木头", box.wood + " 根") +
+            pair("空仓位", box.free + " 格") +
+            group(
+              btn("打开箱子", () =>
+                go("H01", {
+                  container: box.auto
+                    ? "补给仓"
+                    : box.name.includes("龙鳞")
+                      ? "龙鳞箱"
+                      : "木箱",
+                }),
+              ),
+              btn("照样品捡", "D07"),
+              btn("显示位置", () => setDetail("location")),
+            ),
+        );
+      case "limits":
+        return pane(
+          "每种物品分别计算",
+          counter("保留数量", box.reserve, (n) => (box.reserve = n), 4) +
+            counter("入库上限", box.limit, (n) => (box.limit = n), 4) +
+            note(
+              box.limit && box.reserve >= box.limit
+                ? "保留量已达上限，伙伴将无货可取。"
+                : "保留量以内不供自动消耗。上限为 0 时不限。",
+            ),
+        );
+      case "access":
+        return pane(
+          "取用权限",
+          box.field != null
+            ? row(
+                "设置野外交接",
+                () => {
+                  S.area = box.field;
+                  go("B10");
+                },
+                "仅限同区专职搬运取货，基地旁不用木牌",
+                "workpost",
+              )
+            : row(
+                box.auto ? "禁止自动取用" : "允许自动取用",
+                () =>
+                  confirmDo(
+                    "调整取用权限",
+                    "生产和战备只消耗超过保留量的物品。",
+                    () => {
+                      if (!S.owner) return toast(noOwner);
+                      box.auto = !box.auto;
+                      done("权限已保存");
+                    },
+                  ),
+                box.auto ? "当前允许自动取用" : "当前仅收货",
+                "supply",
+                box.auto,
+                noOwner,
+              ),
+        );
+      case "filters":
+        return pane(
+          "允许送入哪些物资？",
+          grid(
+            [
+              "全部",
+              "木材",
+              "种子",
+              "矿石",
+              "食物",
+              "补给",
+              "其他",
+              "自定义",
+              "关闭",
+            ]
+              .map((k) =>
+                btn(
+                  k === "关闭" ? "禁止送入" : k,
+                  () => {
+                    if (k === "自定义") {
+                      v.custom = [...(box.custom || [])];
+                      setDetail("custom");
+                    } else {
+                      box.filter = k;
+                      setDetail("menu");
+                      toast("已保存收货规则");
+                    }
+                  },
+                  "",
+                  "",
+                  k === box.filter ? "active" : "",
+                  noOwner,
+                ),
+              )
+              .join(""),
+            3,
+          ) +
+            group(
+              btn(
+                "数量限制",
+                () => setDetail("limits"),
+                "gear",
+                "",
+                "",
+                noOwner,
+              ),
+            ),
+        );
+      case "custom":
+        return pane(
+          "勾选可送入的物品",
+          grid(
+            Object.keys(S.stock)
+              .map((k) =>
+                btn(
+                  k,
+                  update(() => {
+                    v.custom = v.custom.includes(k)
+                      ? v.custom.filter((n) => n !== k)
+                      : [...v.custom, k];
+                  }),
+                  "",
+                  "",
+                  v.custom.includes(k) ? "active" : "",
+                ),
+              )
+              .join(""),
+            3,
+          ) +
+            group(
+              big(
+                "保存清单",
+                () => {
+                  box.custom = v.custom;
+                  box.filter = "自定义";
+                  setDetail("menu");
+                },
+                "",
+                "",
+                !v.custom.length ? "请至少勾选一样物品" : noOwner,
+              ),
+            ),
+        );
+      case "location":
+        return pane(
+          "仓库位置",
+          mapView(false) +
+            note(boxTitle(box) + " · " + box.pos + "，按地皮格计。"),
+        );
+      case "routes": {
+        const paths = S.zones
+          .map((a, i) =>
+            a.bound && (a.dest === S.box || a.store === S.box)
+              ? row(
+                  zoneName(a),
+                  () => {
+                    S.area = i;
+                    go("D08");
+                  },
+                  transport(a) + " → " + destination(a),
+                  "haul",
+                )
+              : "",
+          )
+          .join("");
+        return pane(
+          "关联路线",
+          (paths || note("暂无指定路线，可在工作区域设置收货箱。")) +
+            btn("管理工作区域", "B06"),
+        );
+      }
+      default:
+        return pane(
+          "想做什么？",
+          grid(
+            option("查看物资", "stock", "cargo", "库存、转移与样品拾取") +
+              option("设置收货", "filters", "storage", "类别与数量限制") +
+              option(
+                "设置取用",
+                "access",
+                "supply",
+                box.field != null ? "野外授权" : box.auto ? "已授权" : "仅收货",
+              ) +
+              option("查看运输路线", "routes", "haul", "查看来货与堵点") +
+              row("改名", "D02", "保留绑定", "gear", false, noOwner) +
+              row("显示位置", () => setDetail("location"), box.pos, "search"),
+          ) +
+            (v.unload
+              ? big(
+                  "交货",
+                  () => {
+                    p.cargo = 0;
+                    p.bag = [];
+                    done("已交货", "C06");
+                  },
+                  "cargo",
+                  "",
+                  !box.free ? "仓库已满" : "",
+                )
+              : ""),
+        );
+    }
+  };
+  return split(
+    pane(
+      boxTitle(box),
+      art("building-storage", "illustration") +
+        pair("剩余", box.free + " / " + box.slots + " 格") +
+        pair("收货", box.filter) +
+        note(box.field != null ? "野外 · " + box.pos : box.pos) +
+        group(btn(v.detail === "menu" ? "所有仓库" : "上一步", v.onBack)),
+    ),
+    detail(),
+  );
 }
 function nameTarget() {
   if (v.type === "pet") return p;
@@ -52,6 +334,7 @@ function nameTarget() {
 }
 function setPlan(i) {
   S.job = i;
+  v.job = i;
   go("D04");
 }
 function preset(k) {
@@ -59,14 +342,12 @@ function preset(k) {
   confirmDo(
     "应用" + ["开荒", "过冬", "出征"][k] + "预设",
     S.products
-      .map((a, i) =>
-        pair(a.name, [10, 10, 80, 16, 40, 8][i] * multiplier + " 份"),
-      )
+      .map((a) => pair(a.name, a.defaults.high * multiplier + " 份"))
       .join(""),
     () => {
-      S.products.forEach((a, i) => {
-        a.low = [4, 4, 40, 8, 20, 3][i] * multiplier;
-        a.high = [10, 10, 80, 16, 40, 8][i] * multiplier;
+      S.products.forEach((a) => {
+        a.low = a.defaults.low * multiplier;
+        a.high = a.defaults.high * multiplier;
       });
       done("已启用预设", "D03");
     },
@@ -105,7 +386,7 @@ function makeStructure(i) {
   done("已建好" + buildings[i], uses[i]);
 }
 function woodRoom(b) {
-  if (!b || b.free <= 0 || !["全部", "木材"].includes(b.filter)) return 0;
+  if (!b || b.free <= 0 || !boxAccepts(b, "木材", "木头")) return 0;
   return b.limit ? Math.max(0, b.limit - b.wood) : Infinity;
 }
 function stageWood() {
@@ -145,90 +426,426 @@ function runDelivery() {
   worker.status = "返回林场";
   done(worker.name + "送回 " + amount + " 根木头");
 }
-Object.assign(pages, {
-  D01: () =>
-    split(
-      pane(
-        "全部仓库",
-        S.boxes
-          .map((b, i) =>
-            row(
-              boxTitle(b),
-              () => selectBox(i),
-              (b.field != null ? "野外 · " : "") +
-                b.pos +
+const productionTypes = {
+  食物: ["肉丸", "鱼", "炸鱼条", "蔬菜杂烩", "蔬菜"],
+  建筑材料: ["木头", "石头", "石砖"],
+  伙伴饲料: ["饲料", "灵性补给"],
+  装备耗材: ["维护包"],
+  战备物资: ["战备"],
+};
+const productSpecs = {
+  肉丸: [
+    "烹饪",
+    "小焰",
+    ["东边的锅", "北锅"],
+    "厨房补给箱",
+    "一号冰箱",
+    "肉",
+    6,
+  ],
+  炸鱼条: ["烹饪", "小焰", ["东边的锅", "北锅"], "鱼篓", "一号冰箱", "鱼", 4],
+  蔬菜杂烩: [
+    "烹饪",
+    "小焰",
+    ["东边的锅", "北锅"],
+    "田边菜篮",
+    "一号冰箱",
+    "蔬菜",
+    10,
+  ],
+  蔬菜: ["农田", "豆苗", ["东田", "西田"], "种子仓", "菜篮子", "种子", 7],
+  鱼: ["钓鱼", "阿河", ["西池塘", "东池塘"], "渔具箱", "一号冰箱", "鱼饵", 8],
+  木头: [
+    "伐木",
+    "阿福",
+    ["北部林场", "基地附近"],
+    "林场工具箱",
+    "木材专用箱",
+    "工具耐久",
+    80,
+  ],
+  石头: [
+    "采矿",
+    "石虾",
+    ["矿点一", "矿点二"],
+    "矿区工具箱",
+    "矿料仓",
+    "工具耐久",
+    30,
+  ],
+  石砖: ["冶炼", "炉工", ["东炉", "北炉"], "矿料仓", "石料仓", "木炭", 3],
+  饲料: [
+    "制作饲料",
+    "自动补给台",
+    ["北营补给台", "东营补给台"],
+    "食材箱",
+    "北营补给仓",
+    "浆果",
+    8,
+  ],
+  灵性补给: [
+    "制作补给",
+    "自动补给台",
+    ["北营补给台", "东营补给台"],
+    "原料箱",
+    "北营补给仓",
+    "花瓣",
+    4,
+  ],
+  维护包: [
+    "制作耗材",
+    "自动补给台",
+    ["北营补给台", "东营补给台"],
+    "矿料仓",
+    "北营补给仓",
+    "燧石",
+    2,
+  ],
+  战备: [
+    "制作战备",
+    "自动补给台",
+    ["北营补给台", "东营补给台"],
+    "木材仓",
+    "战备仓",
+    "石头",
+    6,
+  ],
+};
+function ensureProducts() {
+  for (const k of Object.keys(productSpecs)) {
+    if (!S.products.some((a) => a.name === k))
+      S.products.push({
+        name: k,
+        amount: 0,
+        low: 4,
+        high: 10,
+        icon: "workshop",
+      });
+  }
+  for (const a of S.products) a.defaults ??= { low: a.low, high: a.high };
+}
+function productionMenu() {
+  ensureProducts();
+  v.onBack = null;
+  if (v.category) {
+    v.onBack = update(() => (v.category = null));
+    return pane(
+      v.category + " / 选择成品",
+      grid(
+        productionTypes[v.category]
+          .map((k) => {
+            const index = S.products.findIndex((a) => a.name === k),
+              a = S.products[index];
+            return row(
+              k,
+              () => setPlan(index),
+              "库存 " +
+                a.amount +
+                " / " +
+                (a.high || "不限") +
                 " · " +
-                (b.free ? "余 " + b.free + " 格" : "已满"),
-              "storage",
-              S.box === i,
-            ),
-          )
-          .join("") + btn("建新箱", () => go("D05", { building: 4 })),
-      ),
-      pane(
-        boxTitle(box),
-        group(btn("定位", "E04"), btn("改名", "D02"), btn("查看库存", "H01")) +
-          `<h3>收货类别</h3>` +
-          pick(box, "filter", [
-            "全部",
-            "木材",
-            "种子",
-            "矿石",
-            "食物",
-            "补给",
-            "其他",
-            "关闭",
-          ]) +
-          counter("每种保留", box.reserve, (x) => (box.reserve = x), 4) +
-          counter("入库上限", box.limit, (x) => (box.limit = x), 4) +
-          pair("木头", box.wood + " 根") +
-          (box.field != null
-            ? row(
-                "设置野外交接",
-                () => {
-                  S.area = box.field;
-                  go("B10");
-                },
-                "仅限本区搬运伙伴取货",
-                "workpost",
-              )
-            : row(
-                box.auto ? "禁止自动取用" : "允许自动取用",
-                () =>
-                  confirmDo(
-                    "调整取用权限",
-                    "生产和战备只消耗保留量以外的物品。",
-                    () => {
-                      box.auto = !box.auto;
-                      done("已保存", "D01");
-                    },
-                  ),
-                box.auto ? "已授权 · 点击关闭" : "仅收货 · 点击授权",
-                "supply",
-                box.auto,
-                !S.owner ? "请让仓库主人操作" : "",
-              )),
+                (a.paused
+                  ? "已暂停"
+                  : a.high && a.amount >= a.high
+                    ? "已达标"
+                    : a.amount < a.low
+                      ? "待补货"
+                      : "等待消耗"),
+              a.icon,
+            );
+          })
+          .join(""),
       ) +
         group(
-          btn("换收货箱", () => go("B03", { manage: true })),
-          btn("查看来货", "D08"),
-          btn("照样品捡", "D07"),
-          v.unload
-            ? big(
-                "交货",
-                () => {
-                  p.cargo = 0;
-                  p.bag = [];
-                  done("已交货", "C06");
-                },
-                "",
-                "",
-                "",
-                !box.free ? "仓库已满" : "",
+          btn("上一步", v.onBack),
+          btn(
+            "查看全部预设",
+            update(() => {
+              v.category = null;
+              v.presets = true;
+            }),
+          ),
+        ),
+    );
+  }
+  if (v.presets) {
+    v.onBack = update(() => (v.presets = false));
+    return pane(
+      "整套预设",
+      group(
+        ...["开荒", "过冬", "出征"].map((a, i) =>
+          btn(a + "预设", () => preset(i)),
+        ),
+        btn("上一步", v.onBack),
+      ),
+    );
+  }
+  return (
+    pane(
+      "你想生产什么？",
+      grid(
+        Object.keys(productionTypes)
+          .map((k, i) =>
+            row(
+              k,
+              update(() => (v.category = k)),
+              productionTypes[k].join(" · "),
+              ["ration", "storage", "feeder", "toolkit", "guard"][i],
+            ),
+          )
+          .join(""),
+      ),
+    ) +
+    group(
+      btn(
+        "整套预设",
+        update(() => (v.presets = true)),
+      ),
+      btn("补给台", "H03"),
+      btn("七天账本", "F03"),
+    )
+  );
+}
+function targetMenu() {
+  ensureProducts();
+  const { name, defaults } = product;
+  const choose = (low, high) => go("D06", { low, high });
+  const tree = name === "木头";
+  v.onBack = v.custom ? update(() => (v.custom = false)) : null;
+  return (
+    split(
+      pane(
+        name + " · 储备目标",
+        art(product.icon, "illustration") +
+          pair("当前库存", product.amount) +
+          pair(
+            "当前计划",
+            product.high
+              ? "低于 " + product.low + " 时补至 " + product.high
+              : "不限量",
+          ) +
+          group(
+            btn("任务详情", "D09"),
+            btn(
+              product.paused ? "恢复" : "暂停",
+              update(() => (product.paused = !product.paused)),
+            ),
+          ),
+      ),
+      pane(
+        "希望保持多少库存？",
+        v.custom
+          ? counter("低于", v.low, (n) => (v.low = n), 1, 0, 479) +
+              counter("补至", v.high, (n) => (v.high = n), 1, 1, 480) +
+              group(
+                btn("返回预设", v.onBack),
+                big(
+                  "选人和设施",
+                  () => choose(v.low, v.high),
+                  "",
+                  "",
+                  v.low >= v.high ? "最低储量需要小于目标" : "",
+                ),
               )
-            : "",
+          : ["少量", "推荐", "大量"]
+              .map((label, i) => {
+                const factor = [0.5, 1, 2][i],
+                  high = Math.round(defaults.high * factor),
+                  low = Math.round(defaults.low * factor);
+                return row(
+                  label + " · " + high + " 份",
+                  () => choose(low, high),
+                  "低于 " + low + " 份自动补货",
+                  "workshop",
+                  i === 1,
+                );
+              })
+              .join("") +
+              group(
+                btn(
+                  "自定义",
+                  update(() => {
+                    v.custom = true;
+                    v.low = product.low;
+                    v.high = product.high || defaults.high;
+                  }),
+                ),
+                btn("选人和设施", () => choose(product.low, product.high)),
+              ),
+      ),
+    ) +
+    (tree
+      ? group(
+          btn("取消上限", () => choose(0, 0)),
+          btn(
+            S.replant ? "自动补种 · 开" : "自动补种 · 关",
+            set("replant", !S.replant),
+          ),
+        )
+      : "")
+  );
+}
+function jobConditions() {
+  v.onBack = null;
+  const [task, worker, sites, from, to, mat, qty] = productSpecs[product.name];
+  const skilled = crew()
+    .filter((a) => [a.main, a.extra].includes(task))
+    .map((a) => html(a.name));
+  const workers = skilled.length ? skilled : [worker];
+  const opts = {
+    worker: ["执行伙伴", workers],
+    site: ["作业地点", sites],
+    source: [
+      "物资来源",
+      [from, ...S.boxes.filter((b) => b.field == null && b.auto).map(boxTitle)],
+    ],
+    dest: [
+      "成品去向",
+      [
+        to,
+        ...S.boxes
+          .filter(
+            (b) =>
+              b.field == null &&
+              b.free &&
+              boxAccepts(
+                b,
+                {
+                  食物: "食物",
+                  建筑材料: product.name === "木头" ? "木材" : "矿石",
+                }[
+                  Object.keys(productionTypes).find((k) =>
+                    productionTypes[k].includes(product.name),
+                  )
+                ] || "补给",
+                product.name,
+              ),
+          )
+          .map(boxTitle),
+      ],
+    ],
+  };
+  const high = v.high ?? product.high,
+    low = v.low ?? product.low;
+  const plan = { task, high, low };
+  for (const [key, [, values]] of Object.entries(opts)) {
+    const last = v[key] ?? product[key];
+    plan[key] = values.includes(last) ? last : values[0];
+  }
+  if (v.change) {
+    v.onBack = update(() => (v.change = null));
+    const [label, items] = opts[v.change];
+    return pane(
+      product.name + " / " + label,
+      items
+        .map((item) =>
+          row(
+            item,
+            update(() => {
+              v[v.change] = item;
+              v.change = null;
+            }),
+            plan[v.change] === item ? "当前选择" : "改用此项",
+            "gear",
+            plan[v.change] === item,
+          ),
+        )
+        .join("") + btn("取消", v.onBack),
+    );
+  }
+  const gap = Math.max(0, high - product.amount),
+    count = high ? Math.min(gap, qty) : qty,
+    short = high ? gap - count : 0;
+  return split(
+    pane(
+      product.name + " · " + task,
+      lines(
+        "现存 " + product.amount,
+        "储备目标 " + (high || "不限"),
+        "当前可制作 " + count + " 份",
+      ) +
+        note(
+          short ? "距目标还缺 " + short + " 份" + mat : "已备齐本批所需物资",
+        ) +
+        group(btn("查看用料", "D01"), btn("返回修改数量", back)),
+    ),
+    pane(
+      "推荐安排",
+      Object.entries(opts)
+        .map(([key, [label]]) =>
+          row(
+            label + " · " + plan[key],
+            update(() => (v.change = key)),
+            "点击调整",
+            "gear",
+          ),
+        )
+        .join("") +
+        group(
+          big(
+            "开始生产",
+            () => {
+              Object.assign(product, plan, { paused: false, available: count });
+              done("已创建" + product.name + "计划", "D09");
+            },
+            "workshop",
+          ),
+          btn(
+            "调整安排",
+            update(() => (v.change = "site")),
+          ),
         ),
     ),
+  );
+}
+function taskDetails() {
+  const [task] = productSpecs[product.name];
+  const ready = product.task && !product.paused,
+    over = product.high > 0 && product.amount >= product.high;
+  const status = product.paused
+    ? "已暂停"
+    : !product.task
+      ? "待确认安排"
+      : over
+        ? "库存已达标"
+        : product.available
+          ? "执行中"
+          : "等待下一批材料";
+  return pane(
+    product.name + " · " + task + " · " + status,
+    pair("库存", product.amount + " / " + (product.high || "不限")) +
+      (product.task
+        ? pair("执行者", product.worker + " · " + product.site) +
+          pair("流向", product.source + " → " + product.dest)
+        : "") +
+      group(
+        btn("查看保留量", "D01"),
+        btn(product.task ? "调整安排" : "选人和设施", "D06"),
+        btn(
+          product.paused ? "继续生产" : "暂停本单",
+          update(() => (product.paused = !product.paused)),
+        ),
+        btn("撤销未开工部分", () =>
+          confirmDo("撤销计划", "已进锅的材料留在原锅。", () => {
+            product.paused = true;
+            done("已取消", "D03");
+          }),
+        ),
+        btn("返回计划", "D03"),
+      ) +
+      debugBtn(
+        "模拟生产",
+        update(() => {
+          if (!ready || over || !product.available) return;
+          const n = Math.min(product.available, 4);
+          product.amount += n;
+          product.available -= n;
+        }),
+      ),
+  );
+}
+Object.assign(pages, {
+  D01: storageMenu,
   D02: () => {
     const target = nameTarget();
     return pane(
@@ -237,109 +854,8 @@ Object.assign(pages, {
         `<form id="rename"><input maxlength="12" aria-label="新名称" value="${html(target.name)}"><div class="group"><button type="button" class="btn" ${attr(back)}>取消</button><button class="btn primary">保存</button></div></form>`,
     );
   },
-  D03: () =>
-    group(
-      ...["开荒", "过冬", "出征"].map((a, i) =>
-        btn(a + "预设", () => preset(i)),
-      ),
-      btn("自定义", "D04"),
-      btn("补给台", "H03"),
-      btn("七天账本", "F03"),
-    ) +
-    grid(
-      S.products
-        .map((a, i) =>
-          row(
-            a.name + "　" + a.amount + " / " + a.high,
-            () => setPlan(i),
-            "低于 " +
-              a.low +
-              " 份开始 · " +
-              (a.paused
-                ? "已暂停"
-                : a.amount >= a.high
-                  ? "已达标"
-                  : a.amount < a.low
-                    ? "等待生产"
-                    : "等待消耗"),
-            a.icon,
-          ),
-        )
-        .join(""),
-    ),
-  D04: () =>
-    split(
-      pane(
-        product.name + " · 库存",
-        art(product.icon, "illustration") +
-          metric("库存", product.amount, product.high || 1) +
-          note(
-            "缺口 " +
-              Math.max(0, product.high - product.amount) +
-              " · 保留量不参与生产",
-          ),
-      ),
-      pane(
-        "调整储备目标",
-        counter("低于", v.low ?? product.low, (x) => (v.low = x)) +
-          counter(
-            "补至",
-            v.high ?? product.high,
-            (x) => (v.high = x),
-            1,
-            1,
-            480,
-          ) +
-          group(
-            btn(
-              "使用推荐",
-              update(() => {
-                v.low = [4, 4, 40, 8, 20, 3][S.job];
-                v.high = [10, 10, 80, 16, 40, 8][S.job];
-              }),
-            ),
-            btn("查材料", "D01"),
-            btn("选人和设施", "D06"),
-            btn("任务详情", "D09"),
-          ) +
-          group(
-            btn(
-              product.paused ? "恢复" : "暂停",
-              update(() => (product.paused = !product.paused)),
-            ),
-            big(
-              "启用计划",
-              () => {
-                product.low = v.low ?? product.low;
-                product.high = v.high ?? product.high;
-                product.paused = false;
-                done("生产计划已启用", "D03");
-              },
-              "",
-              "",
-              "",
-              (v.low ?? product.low) >= (v.high ?? product.high)
-                ? "目标必须高于最低储量"
-                : "",
-            ),
-          ),
-      ) +
-        pane(
-          "林业目标",
-          tabs(
-            ["40", "80", "160", "不限"],
-            String(S.products[2].high || "不限"),
-            (n) => {
-              S.products[2].high = +n || 0;
-              render();
-            },
-          ) +
-            btn(
-              S.replant ? "自动补种 · 开" : "自动补种 · 关",
-              set("replant", !S.replant),
-            ),
-        ),
-    ),
+  D03: productionMenu,
+  D04: targetMenu,
   D05: () => {
     const i = v.building || 0;
     return split(
@@ -387,56 +903,7 @@ Object.assign(pages, {
         group(btn("升级基地", "I01"), btn("查配方", "J04"), btn("拆除", "J06")),
     );
   },
-  D06: () => {
-    const task = v.task || "钓鱼",
-      i = ["钓鱼", "烹饪", "农田", "采矿"].indexOf(task);
-    return split(
-      pane(
-        "选择工序",
-        pick(v, "task", ["钓鱼", "烹饪", "农田", "采矿"]) +
-          row(
-            ["阿河 · 渔夫", "小焰 · 炉工", "豆苗 · 播种工", "石虾 · 矿工"][i],
-            update(() => (v.worker = true)),
-            "选择合适的伙伴",
-            ["otter", "firehound", "grassgekko", "rocky"][i],
-            v.worker,
-          ) +
-          btn("更换工作区域", "B06"),
-      ),
-      pane(
-        task + "计划",
-        pick(
-          v,
-          "site",
-          [
-            ["西池塘", "东池塘"],
-            ["北锅", "东锅"],
-            ["播种", "浇水", "照料", "收获"],
-            ["矿点一", "矿点二"],
-          ][i],
-        ) +
-          (i === 1
-            ? pick(v, "recipe", ["肉丸", "炸鱼条", "蔬菜杂烩"])
-            : note(
-                [
-                  "钓具耐久 85%",
-                  "等候锅空闲",
-                  "仅用保留以外的种子",
-                  "只选可开采的矿石",
-                ][i],
-              )) +
-          counter("目标数量", v.amount || 10, (x) => (v.amount = x), 1, 1) +
-          group(
-            btn("选收货箱", "B03"),
-            big("确认安排", () => {
-              product.task = task;
-              product.high = v.amount || 10;
-              done(task + "已安排", "D09");
-            }),
-          ),
-      ),
-    );
-  },
+  D06: jobConditions,
   D07: () =>
     pane(
       "照样品捡 · " + boxTitle(box),
@@ -467,83 +934,86 @@ Object.assign(pages, {
           ),
         ),
     ),
-  D08: () =>
-    split(
+  D08: () => {
+    const target =
+      z.dest < 0
+        ? S.boxes.find((b) => b.field == null && acceptsWood(b))
+        : S.boxes[z.dest];
+    const field = S.boxes[z.store],
+      carrier = crew().find(
+        (a) => a.zone === S.area && a.duty === (field ? "搬运" : "伐木"),
+      );
+    const blocked = !target
+      ? "无可用仓库"
+      : !target.free
+        ? "仓库已满"
+        : !acceptsWood(target)
+          ? "过滤拒收或已达上限"
+          : !carrier
+            ? "缺少" + (field ? "搬运伙伴" : "伐木伙伴")
+            : field && field.wood <= field.reserve
+              ? "等待采集入箱"
+              : "";
+    function viewBox() {
+      if (!target) return go("D01");
+      S.box = S.boxes.indexOf(target);
+      go("D01", { detail: "menu" });
+    }
+    const alternative = S.boxes.findIndex(
+      (b) => b.field == null && b !== target && acceptsWood(b),
+    );
+    return split(
       hero(
         transport(z),
-        z.store != null ? "beefalo" : "lumber",
-        zoneName(z) + " → " + destination(z),
+        field ? "beefalo" : "lumber",
+        zoneName(z) +
+          " → " +
+          (field ? boxTitle(field) + " → " : "") +
+          (target ? boxTitle(target) : destination(z)),
       ),
       pane(
-        "来货详情",
+        "运输进度",
         lines(
-          "本区已送回 " + (z.delivered || 0) + " 根木头",
-          z.store != null
-            ? "中转箱现存 " +
-                S.boxes[z.store].wood +
-                " 根，保留 " +
-                S.boxes[z.store].reserve +
-                " 根"
-            : "采集后直接送往营地",
-          "当前 " +
-            (S.boxes[z.dest]?.free === 0
-              ? "满仓等待"
-              : z.delivered
-                ? "已恢复"
-                : "等待送达"),
+          "已送回 " + (z.delivered || 0) + " 根木头",
+          field
+            ? "中转箱 " + field.wood + " 根，保留 " + field.reserve + " 根"
+            : "采集后自己送回",
+          carrier ? "负责人 " + html(carrier.name) : "待选人",
         ) +
+          note(
+            blocked || (z.delivered ? "已恢复入库" : "等待下一批交货"),
+            blocked ? "alert" : "haul",
+          ) +
+          (!acceptsWood(target) && alternative >= 0
+            ? row(
+                "建议改送 " + boxTitle(S.boxes[alternative]),
+                () =>
+                  go("B04", { manage: true, dest: alternative, old: z.dest }),
+                "可收木材，剩余 " + S.boxes[alternative].free + " 格",
+                "storage",
+                false,
+                S.owner ? "" : "请基地主人调整",
+              )
+            : "") +
           group(
             btn("换收货箱", () => go("B03", { manage: true })),
-            btn("查过滤", "D01"),
-            btn(
-              "清出空间",
-              update(() => {
-                if (S.boxes[z.dest]) S.boxes[z.dest].free += 1;
-              }, "已清出一格"),
-            ),
+            btn("查过滤", viewBox),
+            btn("新建木箱", () => go("D05", { building: 4 })),
             btn("运送方式", "B10"),
-            z.store != null ? btn("模拟采集入箱", stageWood) : "",
-            big("模拟交货", runDelivery),
-            btn("回到周报", "F01"),
-          ),
+            btn("回到周报", () => returnToReport()),
+          ) +
+          debugBtn(
+            "清出空间",
+            update(() => {
+              if (target) target.free = Math.min(target.slots, target.free + 1);
+            }, "已清出一格"),
+          ) +
+          (field ? debugBtn("模拟采集入箱", stageWood) : "") +
+          debugBtn("模拟交货", runDelivery),
       ),
-    ),
-  D09: () =>
-    pane(
-      (product.task || product.name) + " · 任务详情",
-      lines(
-        "备料　完成",
-        "制作　" + (product.paused ? "暂停" : "准备就绪"),
-        "入库　" + product.amount + " / " + product.high,
-      ) +
-        group(
-          btn("查看保留量", "D01"),
-          btn("重新选设施", "D06"),
-          btn("更换负责伙伴", "B09"),
-          btn(
-            product.paused ? "继续生产" : "暂停本单",
-            update(() => (product.paused = !product.paused)),
-          ),
-          btn(
-            "模拟生产",
-            update(
-              () =>
-                (product.amount = Math.min(product.high, product.amount + 4)),
-            ),
-            "",
-            "",
-            "",
-            product.paused ? "本单已暂停" : "",
-          ),
-          btn("撤销未开工部分", () =>
-            confirmDo("撤销计划", "已进锅的材料留在原锅。", () => {
-              product.paused = true;
-              done("已取消", "D03");
-            }),
-          ),
-          btn("返回计划", "D03"),
-        ),
-    ),
+    );
+  },
+  D09: taskDetails,
 });
 document.addEventListener("submit", (e) => {
   if (e.target.id !== "rename") return;
@@ -770,7 +1240,7 @@ function incubate() {
         costs(cost) +
         group(
           S.incubating
-            ? big("快进并领取幼崽", () => {
+            ? debugBtn("快进并领取幼崽", () => {
                 const id = S.pets.length,
                   base = S.pets[3];
                 S.pets.push({
@@ -818,7 +1288,7 @@ Object.assign(pages, {
           pair("木炭", S.stock.木炭 ?? 3) +
           group(
             btn("选冶炼工", () => go("B09", { fixed: true })),
-            btn("模拟冶炼", () => {
+            debugBtn("模拟冶炼", () => {
               S.stock.木炭 ??= 3;
               spending({ 石头: 3, 木炭: 1 }, () => {
                 S.stock.石砖 = (S.stock.石砖 || 0) + 1;
@@ -844,7 +1314,7 @@ Object.assign(pages, {
               "",
               S.spent ? "等待再生" : "",
             ),
-            btn("快进再生", set("spent", false)),
+            debugBtn("快进再生", set("spent", false)),
             btn("工作范围", "B06"),
           ),
         ),
