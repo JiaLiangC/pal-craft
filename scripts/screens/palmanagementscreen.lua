@@ -163,6 +163,7 @@ end
 
 function ManagementScreen:Navigate(page, pal)
     self.pick_sign = nil
+    self.carrier_area, self.awaiting_source = nil, nil
     self.work_plan = page == "jobs" and pal and { id = pal.id } or nil
     self.page, self.pending = page, nil
     self.facility_jobs, self.area_action, self.rename_box = false, nil, nil
@@ -177,9 +178,21 @@ function ManagementScreen:Navigate(page, pal)
     self:Render()
 end
 
+function ManagementScreen:PickCarrier(id)
+    self.carrier_area, self.carrier_page, self.pending = id, 1, nil
+    self:Render()
+end
+
 function ManagementScreen:Send(operation, palid, stationid)
     if network.Send then
         if operation == "work_plan" then self.work_plan = nil end
+        if operation == "route_source" then
+            if self.work_plan then self.work_plan.transport = nil end
+            self.area_action = nil
+            self.awaiting_source = palid ~= "" and { id = stationid, box = palid } or nil
+        elseif operation == "route_assign" or operation == "route_unassign" then
+            self.carrier_area = nil
+        end
         if operation ~= "refresh" then
             self.pending = nil
             self.next_refresh = GetTime() + 1
@@ -195,6 +208,15 @@ end
 
 function ManagementScreen:UpdateSnapshot(snapshot)
     self.snapshot = snapshot
+    if self.awaiting_source and snapshot.message then
+        for _, area in ipairs(snapshot.routes) do
+            if area.id == self.awaiting_source.id and area.source == self.awaiting_source.box
+                and #area.haulers == 0 and self:IsOwner() then
+                self.carrier_area, self.carrier_page = area.id, 1
+            end
+        end
+        self.awaiting_source = nil
+    end
     self.received_at = GetTime()
     local pal = selected(snapshot.pals, self.selected_pal)
     local station = selected(snapshot.stations, self.selected_station)
@@ -241,7 +263,13 @@ function ManagementScreen:Render()
             end
         end
     end
-    pages[self.page](self, data, selected(data.pals, self.selected_pal), selected(data.stations, self.selected_station))
+    local area = self.carrier_area and selected(data.routes, self.carrier_area)
+    if area and area.id == self.carrier_area and area.bound and self:IsOwner() then
+        require("screens/pccarrierpicker")(self, data, area)
+    else
+        if self.carrier_area then self.carrier_area, self.pending = nil, nil end
+        pages[self.page](self, data, selected(data.pals, self.selected_pal), selected(data.stations, self.selected_station))
+    end
     local action = self.pending
     if action then
         self:Label("confirm", action.message, 19, -127, -285, 770, C.red)
@@ -265,7 +293,9 @@ end
 function ManagementScreen:OnControl(control, down)
     if ManagementScreen._base.OnControl(self, control, down) then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
-        if self.work_plan and not self.pending then
+        if self.carrier_area and not self.pending then
+            self:PickCarrier(nil)
+        elseif self.work_plan and not self.pending then
             self.controls.bplanBack.pc_action()
         elseif self.pick_sign and not self.pending then
             self.pick_sign = nil

@@ -182,13 +182,73 @@ H.test("a live smoulder preempts even an ongoing preferred cooling job", functio
     end)
 end)
 
+H.test("vanilla chest lets collectors buffer a load, a hauler deliver it and the owner switch back", function()
+    scenario(function(base, owner, zone, spawn, chest, found, routes)
+        local logistics = require("palcraft/logistics")
+        local outpost = require("palcraft/outpost")
+        local pig = spawn("pigman")
+        local source = S.entity("treasurechest", 252)
+        source.components.pal_storage_owner = require("components/pal_storage_owner")(source)
+        local policy = source.components.pal_storage_owner
+        source.components.container = { slots = {}, GetNumSlots = function() return 1 end,
+            CanAcceptCount = function() return 1 end }
+        source:PushEvent("onbuilt", {builder = owner})
+        routes.Handle(base, owner, "route_bind", "", zone.id)
+        pig.components.pal_career:SetDuty("chop", "only")
+        zone:Assign(pig)
+        local log = S.entity("log")
+        log.components.inventoryitem = {owner = pig}
+        base:Scan()
+        H.equal(base:StorageFor(log, pig), chest)
+        routes.Handle(base, owner, "route_source", policy.id, zone.id)
+        H.equal(policy.auto, false)
+        H.equal(routes.Snapshot(base)[1].sources[1].field, true)
+        logistics.Handle(base, owner, "warehouse_filter", "ore", policy.id)
+        H.equal(base:StorageFor(log, pig), nil)
+        logistics.Handle(base, owner, "warehouse_filter", "wood", policy.id)
+        chest.components.container.slots[1] = S.entity("rocks")
+        H.equal(base:StorageFor(log, pig), source)
+        local bag = pig.components.inventory
+        bag.itemslots[1] = log
+        function bag:RemoveItem(item) self.itemslots[1] = nil return item end
+        function source.components.container:GiveItem(item)
+            self.slots[1] = item
+            item.components.inventoryitem = {owner = source, RemoveFromOwner = function(c)
+                self.slots[1], c.owner = nil, nil
+                return item
+            end}
+            return true
+        end
+        H.equal(pig.components.pal_worker:Unload(base, source), 1)
+        H.equal(logistics.Stock(base, "log"), 0)
+        local cow = spawn("beefalo")
+        cow.x = source.x
+        local cowid = cow.components.pal_career.profile.id
+        routes.Handle(base, owner, "route_assign", cowid, zone.id)
+        routes.Handle(base, owner, "route_assign", cowid, zone.id)
+        H.equal(zone.haulers[1], cowid)
+        H.equal(cow.components.pal_career:GetStation(), zone.inst)
+        H.equal(cow.components.pal_career.profile.duty_role, "haul")
+        function cow.components.inventory:GiveItem(item) self.itemslots[1] = item return true end
+        H.equal(outpost.Load(base, cow, source), false)
+        H.equal(source.components.container.slots[1], log)
+        chest.components.container.slots[1] = nil
+        H.equal(outpost.Load(base, cow, source), true)
+        H.equal(base:JobFor(cow).target, chest)
+        routes.Handle(base, owner, "route_source", "", zone.id)
+        H.equal(base:StorageFor(log, pig), chest)
+        H.equal(pig.components.pal_career.profile.duty_role, "chop")
+        H.equal(zone.source, nil)
+    end)
+end)
+
 H.test("field chest pickup rechecks authorization, reserve and destination before removing cargo", function()
     scenario(function(base, owner, zone, spawn, chest, found, routes)
         local outpost = require("palcraft/outpost")
         local pig, cow = spawn("pigman"), spawn("beefalo")
         local source = S.entity("pc_pal_storage", 252)
         source.components.pal_storage_owner = require("components/pal_storage_owner")(source)
-        source.components.container = { slots = {}, CanAcceptCount = function() return 10 end }
+        source.components.container = { slots = {}, GetNumSlots = function() return 9 end, CanAcceptCount = function() return 10 end }
         source:PushEvent("onbuilt", { builder = owner })
         local policy = source.components.pal_storage_owner
         routes.Handle(base, owner, "route_bind", "", zone.id)
@@ -200,7 +260,7 @@ H.test("field chest pickup rechecks authorization, reserve and destination befor
         logistics.Handle(base, owner, "warehouse_name", "木材仓", zone.destination)
         local route = routes.Snapshot(base)[1]
         H.equal(route.sources[1].name, "林场中转")
-        H.equal(route.source_label, "暂存：林场中转")
+        H.equal(route.source_label, "交接：林场中转")
         H.equal(route.destination, chest.components.pal_storage_owner.id)
         H.equal(logistics.Snapshot(base).warehouses[1].name, "木材仓")
         H.equal(zone.source, policy.id)

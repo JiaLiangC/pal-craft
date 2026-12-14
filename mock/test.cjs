@@ -66,7 +66,35 @@ async function run() {
     await screen("B05");
     await visit("D08");
     await click("模拟交货");
-    assert.equal(await t.evaluate(() => S.pets[1].cargo), 0);
+    assert.equal(await t.evaluate(() => z.delivered), 6);
+    await click("运送方式");
+    await click("谁来搬");
+    await t.locator("dialog button").filter({ hasText: "大壮" }).click();
+    await click("确认操作");
+    await click("北林中转");
+    await click("确认操作");
+    await t.locator("dialog button").filter({ hasText: "大壮" }).click();
+    await click("确认操作");
+    assert.deepEqual(await t.evaluate(() => [S.pets[1].duty, S.pets[1].zone]), [
+      "搬运",
+      0,
+    ]);
+    await t.keyboard.press("Escape");
+    await screen("D08");
+    await click("模拟采集入箱");
+    assert.deepEqual(
+      await t.evaluate(() => [S.boxes[z.store].wood, z.delivered]),
+      [6, 6],
+    );
+    await click("模拟交货");
+    assert.deepEqual(
+      await t.evaluate(() => [S.boxes[z.store].wood, z.delivered]),
+      [0, 12],
+    );
+    await click("运送方式");
+    await click("采集伙伴自己送");
+    await click("确认操作");
+    assert.equal(await t.evaluate(() => z.store), null);
     await visit("B06");
     await click("改名");
     await t.fill("#rename input", "雪松林场");

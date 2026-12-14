@@ -3,7 +3,7 @@ const buildings = [
   "食槽",
   "伙伴窝",
   "工作木牌",
-  "分类箱",
+  "木箱",
   "补给仓",
   "自动补给台",
   "孵化巢",
@@ -81,15 +81,20 @@ function makeStructure(i) {
       pos: "北 15 格",
       dest: -1,
       bound: false,
+      remote: true,
     });
     S.area = S.zones.length - 1;
   }
   if ([4, 5].includes(i)) {
+    const field = i === 4 && v.nearSign;
     S.boxes.push({
       name: buildings[i],
+      field: field ? S.area : null,
+      wood: 0,
       tag: String(1060 + S.boxes.length),
-      pos: "南 8 格",
+      pos: field ? "距牌 2 格" : "南 8 格",
       free: 9,
+      slots: 9,
       auto: i === 5,
       limit: 80,
       reserve: 0,
@@ -99,29 +104,61 @@ function makeStructure(i) {
   }
   done("已建好" + buildings[i], uses[i]);
 }
+function woodRoom(b) {
+  if (!b || b.free <= 0 || !["全部", "木材"].includes(b.filter)) return 0;
+  return b.limit ? Math.max(0, b.limit - b.wood) : Infinity;
+}
+function stageWood() {
+  const field = S.boxes[z.store];
+  const amount = Math.min(6, woodRoom(field));
+  if (!amount) return toast("中转箱已满或拒收木头");
+  field.wood += amount;
+  field.free--;
+  done("已暂存 " + amount + " 根，基地库存不变");
+}
 function runDelivery() {
-  const target = S.boxes[z.dest];
-  if (target && target.free === 0) return toast("箱子已满，请先更换");
-  if (!S.pets[1].cargo) return toast("本批已送达");
-  S.stock.木头 += S.pets[1].cargo;
-  S.products[2].amount += S.pets[1].cargo;
-  S.delivered = S.pets[1].cargo;
-  S.pets[1].cargo = 0;
-  S.pets[1].status = "返回林场";
-  if (target) target.free--;
-  done("木材已入库，物流恢复");
+  const field = S.boxes[z.store];
+  const target =
+    z.dest < 0
+      ? S.boxes.find((b) => b.field == null && woodRoom(b))
+      : S.boxes[z.dest];
+  if (!woodRoom(target)) return toast("基地箱满或拒收，请先调整仓储");
+  const worker = crew().find(
+    (a) => a.zone === S.area && (field ? a.duty === "搬运" : a.duty === "伐木"),
+  );
+  if (!worker)
+    return toast(field ? "请给同区安排搬运伙伴" : "请给同区安排伐木伙伴");
+  const amount = Math.min(
+    woodRoom(target),
+    field ? field.wood - field.reserve : 6,
+  );
+  if (amount <= 0) return toast("没有超过保留量的木头，请先暂存");
+  if (field) {
+    field.wood -= amount;
+    if (!field.wood) field.free = field.slots;
+  }
+  target.wood += amount;
+  target.free--;
+  S.stock.木头 += amount;
+  S.products[2].amount += amount;
+  z.delivered = (z.delivered || 0) + amount;
+  worker.status = "返回林场";
+  done(worker.name + "送回 " + amount + " 根木头");
 }
 Object.assign(pages, {
   D01: () =>
     split(
       pane(
-        "营地仓库",
+        "全部仓库",
         S.boxes
           .map((b, i) =>
             row(
               boxTitle(b),
               () => selectBox(i),
-              b.pos + " · " + (b.free ? "余 " + b.free + " 格" : "已满"),
+              (b.field != null ? "野外 · " : "") +
+                b.pos +
+                " · " +
+                (b.free ? "余 " + b.free + " 格" : "已满"),
               "storage",
               S.box === i,
             ),
@@ -144,22 +181,33 @@ Object.assign(pages, {
           ]) +
           counter("每种保留", box.reserve, (x) => (box.reserve = x), 4) +
           counter("入库上限", box.limit, (x) => (box.limit = x), 4) +
-          row(
-            box.auto ? "禁止自动取用" : "允许自动取用",
-            () =>
-              confirmDo(
-                "调整取用权限",
-                "生产和战备只消耗保留量以外的物品。",
+          pair("木头", box.wood + " 根") +
+          (box.field != null
+            ? row(
+                "设置野外交接",
                 () => {
-                  box.auto = !box.auto;
-                  done("已保存", "D01");
+                  S.area = box.field;
+                  go("B10");
                 },
-              ),
-            box.auto ? "已授权 · 点击关闭" : "仅收货 · 点击授权",
-            "supply",
-            box.auto,
-            !S.owner ? "请让仓库主人操作" : "",
-          ),
+                "仅限本区搬运伙伴取货",
+                "workpost",
+              )
+            : row(
+                box.auto ? "禁止自动取用" : "允许自动取用",
+                () =>
+                  confirmDo(
+                    "调整取用权限",
+                    "生产和战备只消耗保留量以外的物品。",
+                    () => {
+                      box.auto = !box.auto;
+                      done("已保存", "D01");
+                    },
+                  ),
+                box.auto ? "已授权 · 点击关闭" : "仅收货 · 点击授权",
+                "supply",
+                box.auto,
+                !S.owner ? "请让仓库主人操作" : "",
+              )),
       ) +
         group(
           btn("换收货箱", () => go("B03", { manage: true })),
@@ -324,6 +372,12 @@ Object.assign(pages, {
           note(
             i === 2 ? "留意熔炉、相邻住户和温泉" : "点击地面换位置，预览通路。",
           ) +
+          (i === 4 && z.remote
+            ? tabs(["营地内", "当前木牌旁"], v.nearSign ? 1 : 0, (_, n) => {
+                v.nearSign = n === 1;
+                render();
+              })
+            : "") +
           group(
             btn("取消", back),
             btn("邻居", "I06"),
@@ -415,17 +469,26 @@ Object.assign(pages, {
     ),
   D08: () =>
     split(
-      hero("大壮 · 搬运木头", "beefalo", zoneName(z) + " → " + destination(z)),
+      hero(
+        transport(z),
+        z.store != null ? "beefalo" : "lumber",
+        zoneName(z) + " → " + destination(z),
+      ),
       pane(
         "来货详情",
         lines(
-          S.delivered
-            ? "木头已交货 " + S.delivered + " 根"
-            : "还有 " + S.pets[1].cargo + " 根木头",
+          "本区已送回 " + (z.delivered || 0) + " 根木头",
+          z.store != null
+            ? "中转箱现存 " +
+                S.boxes[z.store].wood +
+                " 根，保留 " +
+                S.boxes[z.store].reserve +
+                " 根"
+            : "采集后直接送往营地",
           "当前 " +
             (S.boxes[z.dest]?.free === 0
               ? "满仓等待"
-              : S.delivered
+              : z.delivered
                 ? "已恢复"
                 : "等待送达"),
         ) +
@@ -438,7 +501,8 @@ Object.assign(pages, {
                 if (S.boxes[z.dest]) S.boxes[z.dest].free += 1;
               }, "已清出一格"),
             ),
-            btn("定位大壮", petGo(1, "E04")),
+            btn("运送方式", "B10"),
+            z.store != null ? btn("模拟采集入箱", stageWood) : "",
             big("模拟交货", runDelivery),
             btn("回到周报", "F01"),
           ),
@@ -493,7 +557,7 @@ document.addEventListener("submit", (e) => {
   toast("已改名为 " + name);
 });
 function containerView() {
-  const name = v.container || "分类箱",
+  const name = v.container || "木箱",
     slots = (S[name] ??= Array.from({ length: 9 }, (_, i) =>
       i < 3 ? ["草", "木头", "种子"][i] : "",
     ));
@@ -742,7 +806,8 @@ function incubate() {
 }
 Object.assign(pages, {
   H01: () =>
-    pick(v, "container", ["分类箱", "补给仓", "食槽"]) + containerView(),
+    pick(v, "container", ["木箱", "龙鳞箱", "补给仓", "食槽"]) +
+    containerView(),
   H02: () =>
     split(
       hero("熔炉", "building-smelt", "石头 ×3 + 木炭 ×1 → 石砖 ×1"),

@@ -20,7 +20,7 @@
 | 临时砍树、拾取、调整选区和确认 | [B07](02-work.md#b07) | chop / haul / area / collect / PC_FIELD_ORDER |
 | 逐层派工、只改范围、改回基地 | [B01](02-work.md#b01) [B02](02-work.md#b02) [B03](02-work.md#b03) [B04](02-work.md#b04) [B05](02-work.md#b05) | work_plan / duty / auto / site / clear_area |
 | 工作区域、绑定、改名、半径、禁伐、解绑、地面标记 | [B06](02-work.md#b06) [B09](02-work.md#b09) [B11](02-work.md#b11) [E04](05-field.md#e04) | route_bind / route_name / radius_set / forest_mode / route_unbind |
-| 暂存、交接和更换收货箱 | [B10](02-work.md#b10) [B03](02-work.md#b03) [B04](02-work.md#b04) [D08](04-logistics.md#d08) | route_source / route_dest |
+| 自送、木箱交接和更换收货箱 | [B10](02-work.md#b10) [B03](02-work.md#b03) [B04](02-work.md#b04) [D08](04-logistics.md#d08) | route_source / route_dest / route_assign / route_unassign |
 | 现场改名、输入、保存、取消 | [D02](04-logistics.md#d02) [J06](10-common.md#j06) | PC_RENAME_PLACE / PC_RENAME_PROMPT / PC_RENAME_SAVE / warehouse_name |
 | 固定设施、优先、替补、增减编制、派人、解除、清空 | [B08](02-work.md#b08) [B09](02-work.md#b09) [I05](09-management.md#i05) | duty_only / duty_prefer / duty_auto / assign / reserve / unassign / priority_set / capacity / clear / auto_all |
 | 分房、解除住所、改善、排班、恢复 | [I02](09-management.md#i02) [I04](09-management.md#i04) | home_unassign / upgrade / shift / policy / mode / rest / rations |
@@ -28,7 +28,7 @@
 | 成员授权、撤销共管与离队记录 | [I03](09-management.md#i03) [J01](10-common.md#j01) | member |
 | 仓库筛选、单品保留量、上限、取用授权 | [D01](04-logistics.md#d01) [D02](04-logistics.md#d02) | warehouse_filter / warehouse_reserve / warehouse_limit / warehouse_auto |
 | 伐木目标、自动补种 | [D04](04-logistics.md#d04) [B08](02-work.md#b08) | wood_target / replant |
-| 分类箱、补给仓、食槽、矿脉、熔炉 | [H01](08-facilities.md#h01) [H02](08-facilities.md#h02) | 容器与世界实体 |
+| 原版木箱、龙鳞箱、补给仓、食槽、矿脉、熔炉 | [H01](08-facilities.md#h01) [H02](08-facilities.md#h02) | 容器与世界实体 |
 | 补给台目标、增减、停产、暂停恢复 | [H03](08-facilities.md#h03) [D03](04-logistics.md#d03) | supply_target / supply_more / supply_less / supply_pause |
 | 七天账本与物资用量 | [F03](06-reports.md#f03) | history |
 | 守卫、护送选择、战备方案与开销 | [E01](05-field.md#e01) [E02](05-field.md#e02) | escort / readiness_set / readiness_escort |

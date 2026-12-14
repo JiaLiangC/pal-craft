@@ -111,18 +111,20 @@ function M.Snapshot(base)
     return result
 end
 
-local function toggleHauler(base, zone, id)
+local function toggleHauler(base, zone, id, op)
     local pet = catalog.ValidID(id) and registry.Pal(id) or nil
-    if pet == nil or not access.CanUse(base, pet.components.pal_companion.owner)
+    if pet == nil or not pet:IsValid() or pet.components.health:IsDead() or not access.CanUse(base, pet.components.pal_companion.owner)
         or pet.components.pal_sanity:IsShadow() then return "找不到可用的伙伴，请先放出伙伴。" end
     local worker, career = pet.components.pal_worker, pet.components.pal_career
     if worker.base ~= base.inst and (worker.base ~= nil or pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2) then
         return "请让伙伴先回到本营地，再安排搬运。"
     end
     if zone:Contains(zone.haulers, id) then
+        if op == "route_assign" then return "这位伙伴已经负责这条路线。" end
         if career.profile.station == zone.id then career:SetDuty(nil, "auto") end
         return "已解除区域搬运，伙伴恢复自动分工。"
     end
+    if op == "route_unassign" then return "搬运安排已变化，请刷新。" end
     if worker:Level("haul") <= 0 then return "这位伙伴不会搬运，可安排猪人、乌鸦或皮弗娄牛。" end
     if worker.base ~= base.inst or worker.standby or worker.returning or worker.quick ~= nil then
         local ok, reason = worker:SetFollowOnly(false, base.inst)
@@ -170,8 +172,8 @@ function M.Handle(base, player, op, value, stationid)
         if not dest then return "找不到收货箱，请选择本营地的可用仓库。" end
         zone.destination = value
         return "收货箱已指定为「" .. places.Name(dest.components.pal_storage_owner) .. "」。"
-    elseif op == "route_haul" then
-        return toggleHauler(base, zone, value)
+    elseif op == "route_haul" or op == "route_assign" or op == "route_unassign" then
+        return toggleHauler(base, zone, value, op)
     end
     return "未找到这个工作区操作。"
 end

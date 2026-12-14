@@ -7,7 +7,7 @@ local tips = {
     sign = "在监工台绑定木牌，再给伙伴选技能和工作范围。不同工种可以共用一块牌。",
     guard = "每份战备需要木头 2、石头 1、草 2。放进允许取用的补给箱。",
     hungry = "可以拿着合适的食物右键伙伴，或在食槽里放些饲料。",
-    storage = "普通箱默认只收货，补给箱默认允许自动取用。",
+    storage = "监工台可管理木箱和龙鳞箱。野外木牌旁放箱后，选「运送方式」交给搬运伙伴。",
 }
 function M.First(society, userid, event)
     if not tips[event] or type(userid) ~= "string" or #userid > 128 then return false end
@@ -42,7 +42,7 @@ function M.Install(env)
             local product = event and (event.item or event.inst)
             if not product then return end
             local hint = ({pc_pal_sphere = "sphere", pc_ancient_sphere = "sphere", pc_dark_terminal = "base",
-                pc_pal_workpost = "sign", pc_pal_supply_crate = "storage", pc_pal_storage = "storage"})[product.prefab]
+                pc_pal_workpost = "sign", pc_pal_supply_crate = "storage", treasurechest = "storage", dragonflychest = "storage"})[product.prefab]
             if hint then M.Show(p, hint) end
         end
         player:ListenForEvent("builditem", built)

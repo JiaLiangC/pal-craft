@@ -483,6 +483,8 @@ H.test("mod entry point exposes client actions and both player stategraph handle
         H.equal(choices[1], actions.PC_RENAME_PLACE)
     end
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
+    H.equal(recipes.pc_pal_storage, nil)
+    H.equal(recipes.pc_pal_supply_crate.tech, TECH.SCIENCE_ONE)
     H.equal(recipes.pc_sphere_bag.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
     local sphere = dofile("scripts/prefabs/pc_pal_sphere.lua").fn()

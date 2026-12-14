@@ -5,7 +5,11 @@ local registry = require("palcraft/registry")
 local places = require("palcraft/place_names")
 local M = {}
 
-local warehouses = { treasurechest = true, dragonflychest = true, pc_pal_storage = true, pc_pal_supply_crate = true }
+-- Keep existing pc_pal_storage instances usable after retiring their recipe.
+local field_chests = { treasurechest = true, dragonflychest = true, pc_pal_storage = true }
+local function warehouseType(name)
+    return field_chests[name] == true or name == "pc_pal_supply_crate"
+end
 local registered = setmetatable({}, { __mode = "k" })
 local filters = { "all", "wood", "seeds", "ore", "food", "supply", "other", "closed" }
 local labels = { all = "全部", wood = "木材", seeds = "种子", ore = "矿石", food = "食物",
@@ -38,11 +42,12 @@ function M.Restore(component, saved)
     if catalog.ValidID(saved.id) then component.id = saved.id end
 end
 function M.Register(inst, prefab)
-    if warehouses[prefab or inst.prefab] then registered[inst] = true end
+    if warehouseType(prefab or inst.prefab) then registered[inst] = true end
 end
 function M.Unregister(inst) registered[inst] = nil end
 function M.IsWarehouse(inst)
-    return inst ~= nil and inst:IsValid() and warehouses[inst.prefab] == true and inst.components.container ~= nil
+    return inst ~= nil and inst:IsValid() and warehouseType(inst.prefab)
+        and inst.components.container ~= nil
 end
 function M.ID(inst)
     local storage = inst.components.pal_storage_owner
@@ -51,7 +56,7 @@ end
 
 local function fieldStore(base, sign, inst)
     return sign ~= nil and sign:IsValid() and base.owner ~= nil and M.IsWarehouse(inst)
-        and inst.prefab == "pc_pal_storage" and not inst:IsInLimbo()
+        and field_chests[inst.prefab] == true and not inst:IsInLimbo()
         and access.Owner(inst) == base.owner and sign:GetDistanceSqToInst(inst) <= 12 ^ 2
         and access.BaseFor(inst, base.owner) == nil
 end
@@ -211,27 +216,28 @@ local function summarize(counts, limit)
     if #keys > limit then summary[#summary + 1] = "另" .. (#keys - limit) .. "种" end
     return #keys > 0 and table.concat(summary, "、") or "暂无", total
 end
+function M.DescribeBox(base, inst)
+    local storage, container = inst.components.pal_storage_owner, inst.components.container
+    local counts, used = {}, 0
+    for _, item in pairs(container.slots) do
+        if item:IsValid() then
+            used = used + 1
+            counts[item.prefab] = (counts[item.prefab] or 0) + (item.components.stackable and item.components.stackable:StackSize() or 1)
+        end
+    end
+    local x, _, z = inst.Transform:GetWorldPosition()
+    return { id = storage.id, name = places.Name(storage), owner = access.Owner(inst),
+        location = places.Location(base, inst), custom_name = storage.box_name,
+        x = x, z = z, distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(inst)) * 2.5) / 10,
+        filter = storage.filter, filter_name = labels[storage.filter], auto = M.AllowsWithdrawal(base, inst),
+        reserve = storage.reserve, limit = storage.limit, used = used, slots = container:GetNumSlots(),
+        summary = used > 0 and summarize(counts, 4) or "空箱" }
+end
 function M.Snapshot(base)
     local snapshot = { warehouses = {}, history = {} }
     for _, inst in ipairs(M.Warehouses(base)) do
-        local storage, container = inst.components.pal_storage_owner, inst.components.container
         if M.ID(inst) ~= nil then
-            local counts, used = {}, 0
-            for _, item in pairs(container.slots) do
-                if item:IsValid() then
-                    used = used + 1
-                    counts[item.prefab] = (counts[item.prefab] or 0) + (item.components.stackable and item.components.stackable:StackSize() or 1)
-                end
-            end
-            local x, _, z = inst.Transform:GetWorldPosition()
-            snapshot.warehouses[#snapshot.warehouses + 1] = {
-                id = storage.id, name = places.Name(storage), owner = access.Owner(inst),
-                location = places.Location(base, inst), custom_name = storage.box_name,
-                x = x, z = z, distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(inst)) * 2.5) / 10,
-                filter = storage.filter, filter_name = labels[storage.filter], auto = M.AllowsWithdrawal(base, inst),
-                reserve = storage.reserve, limit = storage.limit, used = used, slots = container:GetNumSlots(),
-                summary = used > 0 and summarize(counts, 4) or "空箱",
-            }
+            snapshot.warehouses[#snapshot.warehouses + 1] = M.DescribeBox(base, inst)
         end
     end
     local day = today()
@@ -253,9 +259,10 @@ end
 function M.Handle(base, player, op, value, id)
     if player == nil or not access.CanUse(base, player.userid) then return "没有这个基地的管理权限。" end
     local inst = M.Find(base, id)
-    if not inst and op == "warehouse_name" and player.userid == base.owner then
+    if not inst and op ~= "warehouse_auto" and player.userid == base.owner then
         for sign in registry.Stations() do
-            if sign:IsValid() and sign.components.pal_workplace.configurable
+            if sign:IsValid() and sign.components.pal_workplace.configurable and sign.components.pal_workplace.builder == base.owner
+                and sign:GetDistanceSqToInst(base.inst) > base.radius ^ 2
                 and require("palcraft/routes").Managed(base, sign) then
                 for _, box in ipairs(M.FieldStorage(base, sign)) do
                     if M.ID(box) == id then inst = box break end

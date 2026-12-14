@@ -301,6 +301,29 @@ H.test("management tab changes preserve controls on refresh and require destruct
         screen.controls.bplanBack.click()
         H.equal(#calls, 0)
         screen.controls.bplanArea1.click()
+        local field = screen.snapshot.routes[1]
+        field.remote = true
+        field.sources = {{ id = "field-box", name = "北林木箱", location = "东", distance = 32 }}
+        screen:Render()
+        screen.controls.bplanTransport.click()
+        screen.controls.bplanSource1.click()
+        H.equal(screen.pending.operation, "route_source")
+        H.equal(screen.pending.palid, "field-box")
+        screen.controls.bconfirm.click()
+        H.equal(calls[1][2], "route_source")
+        H.equal(screen.work_plan.transport, nil)
+        field.source, screen.snapshot.message = "field-box", "已设置交接"
+        screen.snapshot.pals[2] = {id="cow-1", name="大壮", species="牛", has_haul=true,
+            status="待命", station="自动", carry=40, duty={mode="auto"}}
+        screen:UpdateSnapshot(screen.snapshot)
+        screen.controls.bcarrier1.click()
+        H.equal(calls[2][2], "route_assign")
+        H.equal(calls[2][3], "cow-1")
+        H.equal(calls[2][4], field.id)
+        H.equal(screen.work_plan.site, field.id)
+        screen.snapshot.pals[2], field.source, screen.snapshot.message = nil, nil, nil
+        calls = {}
+        field.sources, field.remote = {}, false
         screen.snapshot.logistics.warehouses[1] = { id = "box", name = "一号箱", used = 2,
             filter_name = "全部", slots = 9 }
         screen:Render()

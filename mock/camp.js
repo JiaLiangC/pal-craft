@@ -283,9 +283,76 @@ function boxTitle(b) {
   return b ? html(b.name) + " #" + b.tag : "自动选择仓库";
 }
 function destination(zone) {
-  return zone?.dest === -2
-    ? html(S.storeName || "北林中转")
-    : boxTitle(S.boxes[zone?.dest]);
+  return boxTitle(S.boxes[zone?.dest]);
+}
+function transport(zone) {
+  const source = S.boxes[zone?.store];
+  return source ? "交接 · " + boxTitle(source) : "采集伙伴自己送";
+}
+function areaCarrier() {
+  return crew().find((a) => a.zone === S.area && a.duty === "搬运");
+}
+function pickCarrier() {
+  if (!S.owner || !z.bound) return toast("请基地主人先绑定林场");
+  const collector = stack.at(-1)?.id === "B03" ? S.me : null;
+  const choices = crew().filter(
+    (a) => a.id !== collector && (a.main === "搬运" || a.extra === "搬运"),
+  );
+  popup(
+    "谁来搬？",
+    note(zoneName(z) + " → " + destination(z) + "。基地箱旁不用立牌。") +
+      (choices
+        .map((a) => {
+          const active = a.zone === S.area && a.duty === "搬运";
+          return row(
+            html(a.name),
+            () => {
+              function assign() {
+                if (active) a.duty = "自动工作";
+                else {
+                  a.zone = S.area;
+                  a.duty = "搬运";
+                  a.follow = false;
+                }
+                a.status = active ? "自动分工" : "前往" + place(a);
+                render();
+                toast(a.name + (active ? "已解除搬运" : "将负责这条路线"));
+              }
+              if (active || a.zone >= 0 || a.duty !== "自动工作") {
+                confirmDo(
+                  active ? "解除搬运" : "确认调岗",
+                  html(a.name) +
+                    " · " +
+                    a.duty +
+                    " → " +
+                    (active ? "自动工作" : zoneName(z) + "专职搬运"),
+                  assign,
+                );
+              } else assign();
+            },
+            active ? "正在搬运，点此解除" : a.duty + " · " + place(a),
+            a.art,
+            active,
+          );
+        })
+        .join("") || note("暂时没有其他搬运伙伴，可以先存货。")) +
+      btn("暂不安排", () => dlg.close()),
+  );
+}
+function handoff(index) {
+  if (!S.owner || !z.bound) return toast("需要基地主人先绑定木牌");
+  const source = S.boxes[index];
+  const text = source
+    ? "授权同区专职搬运伙伴取走「" +
+      boxTitle(source) +
+      "」超过保留量的可运物品。"
+    : "采集伙伴直接送回基地。之前放入中转箱的物品留在原处。";
+  confirmDo("调整全区运送方式", text, () => {
+    z.store = index;
+    if (source && !areaCarrier()) return pickCarrier();
+    back();
+    toast(transport(z));
+  });
 }
 function changeDest(index) {
   const zone = S.area;
@@ -377,7 +444,7 @@ Object.assign(pages, {
           ),
       ),
       pane(
-        "货物送到哪里？",
+        "送回基地的哪个箱子？",
         row(
           "自动选择仓库",
           () => changeDest(-1),
@@ -386,28 +453,32 @@ Object.assign(pages, {
         ) +
           S.boxes
             .map((b, i) =>
-              row(
-                boxTitle(b),
-                () => changeDest(i),
-                b.pos + " · " + b.filter + " · 剩余 " + b.free + " 格",
-                "storage",
-                i === z.dest,
-                !b.free
-                  ? "仓库已满"
-                  : !["全部", "木材"].includes(b.filter) &&
-                      (v.role || p.duty) === "伐木"
-                    ? "不收木头"
-                    : "",
-              ),
+              b.field != null
+                ? ""
+                : row(
+                    boxTitle(b),
+                    () => changeDest(i),
+                    b.pos + " · " + b.filter + " · 剩余 " + b.free + " 格",
+                    "storage",
+                    i === z.dest,
+                    !b.free
+                      ? "仓库已满"
+                      : !["全部", "木材"].includes(b.filter) &&
+                          (v.role || p.duty) === "伐木"
+                        ? "不收木头"
+                        : "",
+                  ),
             )
             .join("") +
           row(
-            "留在工作区域",
-            () => (z.store ? changeDest(-2) : go("B10")),
-            z.store ? html(S.storeName || "北林中转") : "先设置暂存箱",
+            "运送方式",
+            "B10",
+            transport(z),
             "supply",
+            false,
+            !z.remote ? "营地内直接入库" : "",
           ),
-      ) + group(btn("暂存设置", "B10"), btn("仓储与改名", "D01")),
+      ) + group(btn("仓储与改名", "D01")),
     ),
   B04: () => {
     const dest = v.dest ?? 1;
@@ -447,7 +518,14 @@ Object.assign(pages, {
       who(),
       pane(
         "已安排" + html(p.name) + p.duty,
-        note(place(p) + " → " + destination(S.zones[p.zone]), "workpost") +
+        note(
+          place(p) +
+            " · " +
+            transport(S.zones[p.zone]) +
+            " → " +
+            destination(S.zones[p.zone]),
+          "workpost",
+        ) +
           lines(
             "当前 " + p.status,
             p.status === "饥饿待工"
@@ -518,10 +596,12 @@ Object.assign(pages, {
                 "storage",
               ) +
               row(
-                "暂存设置",
+                "运送方式",
                 "B10",
-                z.store ? "北林中转" : "未开启",
+                transport(z),
                 "supply",
+                false,
+                !z.remote ? "营地内直接入库" : "",
               ) +
               btn("仓储设置", "D01")
             : note("绑定后可设置范围、派人和送货。")),
@@ -633,34 +713,52 @@ Object.assign(pages, {
             .join(""),
         ),
     ),
-  B10: () =>
-    pane(
-      "牌旁 3 格内的分类箱",
-      row(
-        html(S.storeName || "北林中转") + " #317",
-        update(() => (v.source = true)),
-        "距离木牌 2 格 · 选择后将授权搬运",
-        "storage",
-        v.source || z.store,
-      ) +
-        group(
-          btn(
-            "关闭暂存",
-            update(() => (z.store = false), "已关闭"),
+  B10: () => {
+    const carrier = areaCarrier();
+    return split(
+      pane(
+        zoneName(z),
+        note("当前 · " + transport(z)) +
+          lines(
+            "基地收货 · " + destination(z),
+            carrier
+              ? "同区搬运 · " + html(carrier.name)
+              : "暂无搬运伙伴，货先留在箱内",
+          ) +
+          group(
+            btn("谁来搬", pickCarrier, "haul"),
+            btn("模拟交货", "D08"),
+            btn("仓库管理", "D01"),
           ),
-          btn("改名", () =>
-            edit(
-              "暂存箱名称",
-              S.storeName || "北林中转",
-              (a) => (S.storeName = a),
-            ),
+      ),
+      pane(
+        "谁把货送回家？",
+        row(
+          "采集伙伴自己送",
+          () => handoff(null),
+          "无需在林场建箱",
+          "paw",
+          z.store == null,
+        ) +
+          S.boxes
+            .map((b, i) =>
+              b.field === S.area
+                ? row(
+                    "木箱交接 · " + boxTitle(b),
+                    () => handoff(i),
+                    b.pos + " · 木头 " + b.wood + " 根",
+                    "storage",
+                    z.store === i,
+                  )
+                : "",
+            )
+            .join("") +
+          note(
+            "林场木牌旁 3 格内放自己的木箱或龙鳞箱。基地箱旁不用立牌，点「谁来搬」直接选伙伴。",
           ),
-          big("确认授权", () => {
-            z.store = true;
-            done("已授权", "B06");
-          }),
-        ),
-    ),
+      ),
+    );
+  },
   B11: () =>
     split(
       mapView(false),
@@ -680,7 +778,7 @@ Object.assign(pages, {
                 "将解除本区所有伙伴的范围和暂存安排。",
                 () => {
                   z.bound = false;
-                  z.store = false;
+                  z.store = null;
                   S.pets.forEach((x) => {
                     if (x.zone === S.area) x.zone = -1;
                   });

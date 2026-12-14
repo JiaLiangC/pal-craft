@@ -119,16 +119,18 @@ local function picker(self, data, area)
         if target then return rename(self, target, true) end
         self.rename_box = nil
     end
-    local title = ({ destination = "选择收货箱", source = "选择暂存箱", worker = "选择在这里工作的伙伴" })[kind]
+    local title = ({ destination = "选择基地收货箱", source = "谁把货送回家？", worker = "选择在这里工作的伙伴" })[kind]
     self:Label("areaPickerTitle", area.name .. "  /  " .. title, 21, 66, 162, 520, C.gold)
     self:Button("areaPickerBack", "返回区域", 439, 162, 183, 36, setAction(self))
     local options = {}
     if kind == "source" then
-        options[1] = { name = "关闭暂存", detail = "牌旁 3 格内建自己的分类箱。选中即授权取货。",
+        options[1] = { name = "采集伙伴自己送", detail = "无需中转。要分工，在营地外、牌旁 3 格内放自己的木箱或龙鳞箱。",
             selected = not area.source, fn = choose(self, "route_source", "", area.id), icon = "cargo" }
         for _, box in ipairs(area.sources or {}) do
             options[#options + 1] = { name = box.name, icon = "storage", selected = box.id == area.source, box = box,
-                detail = location(box) .. "\n野外暂存箱", fn = choose(self, "route_source", box.id, area.id) }
+                detail = location(box) .. "\n交给同区专职搬运", fn = function()
+                    self:Confirm("全区改用「" .. box.name .. "」交接？搬运伙伴会取走超过保留量的可运物品。", "route_source", box.id, area.id)
+                end }
         end
     elseif kind == "destination" then
         options[1] = { name = "自动分配", detail = "按仓库过滤条件和余量选择", selected = not area.destination,
@@ -210,7 +212,9 @@ local function areas(self, data)
     local destination = box and (box.name .. " · " .. box.filter_name) or (area.destination and "仓库已失效，请重新选择" or "自动选择可用仓库")
     local lines = {
         { "选择伙伴", names(area.workers), setAction(self, "worker"), "paw", "点击伙伴设置工作范围，再点一次改回基地范围。" },
-        { "工作分配", "专职搬运：" .. names(area.haulers), open(self, "jobs"), "haul", "在工作分配中选专职搬运，再选这块木牌作为工作范围。" },
+        { "谁来搬", "专职搬运：" .. names(area.haulers), owner and function()
+            self:PickCarrier(area.id)
+        end or nil, "haul", owner and "直接选伙伴，自动沿用当前林场和基地收货箱。" or "请基地主人选择搬运伙伴。" },
         { "收货箱", destination, owner and setAction(self, "destination") or nil, "storage", not owner and "请基地主人指定收货箱。" or nil },
     }
     for i, row in ipairs(lines) do
@@ -218,13 +222,14 @@ local function areas(self, data)
         self:Button("areaSelect" .. i, row[1], -68, y, 241, 41, row[3], false, row[4], row[5])
         self:Label("areaSelection" .. i, row[2], 18, 305, y, 439, C.cream, 50)
     end
-    local hint = protected and "伙伴会避开区内树木，其他工作照常。" or "待搬木头 " .. (area.wood or 0) .. " 根"
+    local hint = area.source and #area.haulers == 0 and "先存进木箱。点「谁来搬」直接选伙伴。"
+        or protected and "伙伴会避开区内树木，其他工作照常。" or "待搬木头 " .. (area.wood or 0) .. " 根"
     self:Button("protectArea", protected and "恢复伐木" or "设为禁伐区", -68, -151, 241, 41,
         choose(self, "forest_mode", "", area.id), protected, "chop", "仅影响伙伴砍树，其他工作照常。")
     self:Label("areaHint", hint, 18, 305, -151, 439, C.teal, 52)
     self:Button("areaStore", "仓储设置", -68, -218, 241, 39, open(self, "warehouse"), false, "storage")
     if area.remote then
-        self:Button("areaSource", area.source_label or "暂存：未启用", 179, -218, 239, 39,
+        self:Button("areaSource", area.source_label or "自己送回基地", 179, -218, 239, 39,
             owner and setAction(self, "source") or nil, false, "cargo",
             owner and area.source_hint or "请基地主人设置野外暂存箱")
     end
@@ -234,12 +239,22 @@ local function areas(self, data)
 end
 
 local function warehouse(self, data)
-    local boxes = data.logistics.warehouses
-    if #boxes == 0 then
-        return none(self, "storage", "营地内没有可用仓库", "在监工台附近放置伙伴分类箱、补给仓或木箱。\n普通箱默认只收货；补给仓默认可供伙伴消耗。")
+    -- Field chests share the warehouse editor, never the list of home destinations.
+    local boxes, seen = {}, {}
+    for _, box in ipairs(data.logistics.warehouses) do boxes[#boxes + 1] = box end
+    for _, area in ipairs(data.routes) do
+        for _, box in ipairs(area.sources or {}) do
+            if not seen[box.id] then
+                boxes[#boxes + 1] = box
+                seen[box.id] = true
+            end
+        end
     end
-    local box = selector(self, boxes, "warehouse", "营地仓库", function(item)
-        return item.name, item.filter_name .. "  /  已用 " .. item.used .. " 格  /  " .. location(item), "storage"
+    if #boxes == 0 then
+        return none(self, "storage", "暂无可用仓库", "在营地放置木箱、龙鳞箱或补给仓。\n野外交接请在木牌旁 3 格内建箱，再到工作区域选箱。")
+    end
+    local box = selector(self, boxes, "warehouse", "全部仓库", function(item)
+        return (item.field and "野外 · " or "") .. item.name, item.filter_name .. "  /  已用 " .. item.used .. " 格  /  " .. location(item), "storage"
     end)
     local owner = ThePlayer and ThePlayer.userid == box.owner or (not box.owner and self:IsOwner())
     if self.rename_box == box.id then return rename(self, box, true) end
@@ -259,9 +274,10 @@ local function warehouse(self, data)
             owner and choose(self, "warehouse_filter", option[1], box.id) or nil, box.filter == option[1], nil,
             not owner and "请让仓库主人调整收货分类。" or "只影响伙伴送货，不影响手动放入。")
     end
-    self:Button("boxAuto", box.auto and "允许自动取用" or "禁止自动取用", -73, -108, 236, 43,
-        owner and box.owner and choose(self, "warehouse_auto", "", box.id) or nil, box.auto, "gear",
-        not box.owner and "旧仓库无建造记录，仅能收货。请使用自己建的箱子。"
+    self:Button("boxAuto", box.field and "设置野外交接" or box.auto and "允许自动取用" or "禁止自动取用", -73, -108, 236, 43,
+        box.field and open(self, "areas") or owner and box.owner and choose(self, "warehouse_auto", "", box.id) or nil, box.auto, "gear",
+        box.field and "在对应工作区域选箱授权，仅限本区专职伙伴取货。"
+            or not box.owner and "旧仓库无建造记录，仅能收货。请使用自己建的箱子。"
             or not owner and "请让仓库主人授权自动取用。" or "控制生产和战备是否能消耗箱内物资。")
     local function stepper(key, title, current, x, values, help)
         local index = 1

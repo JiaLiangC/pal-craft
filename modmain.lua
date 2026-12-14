@@ -47,7 +47,6 @@ local buildings = {
     { "pc_shadow_spa", G.TECH.MAGIC_THREE, { { "cutstone", 6 }, { "nightmarefuel", 10 }, { "purplegem", 1 } } },
     { "pc_flesh_nursery", G.TECH.SCIENCE_TWO, { { "boards", 4 }, { "cutstone", 4 }, { "honey", 6 } } },
     { "pc_pal_furnace", G.TECH.SCIENCE_TWO, { { "cutstone", 6 }, { "goldnugget", 4 }, { "charcoal", 6 } } },
-    { "pc_pal_storage", G.TECH.SCIENCE_ONE, { { "boards", 3 } } },
     { "pc_pal_workpost", G.TECH.SCIENCE_ONE, { { "boards", 2 }, { "papyrus", 1 } } },
     { "pc_pal_supply_crate", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "rope", 1 } } },
     { "pc_pal_workshop", G.TECH.SCIENCE_ONE, { { "boards", 3 }, { "cutstone", 2 }, { "rope", 1 } } },
@@ -56,7 +55,7 @@ local buildings = {
 local building_icons = {
     pc_dark_terminal = "terminal", pc_pal_feeder = "feeder", pc_pal_bed = "bed",
     pc_shadow_spa = "spa", pc_flesh_nursery = "nursery", pc_pal_furnace = "smelt",
-    pc_pal_storage = "storage", pc_pal_workpost = "workpost", pc_pal_supply_crate = "supply",
+    pc_pal_workpost = "workpost", pc_pal_supply_crate = "supply",
     pc_pal_workshop = "workshop", pc_pal_vein = "vein",
 }
 for _, entry in ipairs(buildings) do

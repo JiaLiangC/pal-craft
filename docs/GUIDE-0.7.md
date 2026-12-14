@@ -20,15 +20,15 @@
 
 ## 长期供木
 
-鼠标上没有拿东西时，右键自己建的岗位牌、分类箱、补给箱、木箱或龙鳞箱。角色走近后输入名字，按回车或点「保存」。左键照常开箱。
+鼠标上没有拿东西时，右键自己建的岗位牌、补给仓、木箱或龙鳞箱。角色走近后输入名字，按回车或点「保存」。左键照常开箱。
 
 在监工台的「工作 → 工作区域」选中岗位牌，点「改名」。家里的箱子可以在「物资 → 仓储」改名，选收货箱、暂存箱时也能直接改。改名会保留派工和送货绑定。到「工作 → 工作分配」选中伙伴，点「工作范围」，按名字选牌。没有改名的牌和箱子也有编号，可用「显示位置」核实。
 
-1. 家里放暗影监工台、食槽和分类箱。放出猪人；如果它跟着你，右键它，点「加入基地」。
+1. 家里放暗影监工台、食槽和木箱。放出猪人；如果它跟着你，右键它，点「加入基地」。
 2. 砍家附近的树，点监工台 → 工作分配 → 猪人 → 伐木 → 基地范围。想让它空闲时做别的工作，在「高级分工」里选「优先」。
 3. 去远处砍：由基地主人在林中建伙伴岗位牌，再回监工台 → 工作区域，绑定这块牌。改名后更容易分清林场和矿场。
 4. 到「工作分配」选猪人、伐木、林场的牌，再选「沿用并派工」或指定收货箱。整片区域共用一个收货箱。猪人能自己扛木头回家。木牌只划范围，换工种不必换牌。
-5. 要分开干活，另派会搬运的伙伴。在营地外、岗位牌旁 3 格内建自己的伙伴分类箱，点「暂存」选箱并授权。再指定家里的收货箱和区域搬运伙伴。不要把不打算运走的东西放进暂存箱。
+5. 在「运送方式」里任选一种。默认「采集伙伴自己送」，不需要野外箱子。想分工，基地主人在基地外的木牌旁 3 格内建木箱或龙鳞箱，选中箱名并确认授权，在「谁来搬」里直接点另一只会搬运的伙伴。基地收货箱旁不用立牌，搬运伙伴自动沿用林场。可指定基地收货箱，也可自动入库。没有搬运工或家里满仓时先存到野外箱。改回自送时箱里的货不会被清空。
 
 只有基地主人建的岗位牌才能把工作区延伸到营地外。旧牌没有建造者记录时，需要在林中重建。区域不能跨越地表和洞穴；陆路不通时请调整位置。禁伐区覆盖的树和未成熟的树会被跳过。
 
@@ -38,7 +38,7 @@
 
 ## 哪些东西会被拿走
 
-普通箱和分类箱默认只收货；自己的补给箱默认允许基地取用。仓储页可调收货类别、每种物品的保留量和入库上限。保留量以内的物资不供自动生产或战备消耗。玩家主动安置、升级时可用背包材料，日常自动消耗不取玩家背包。去「账本」看最近 7 个游戏日的记录。
+普通箱默认只收货，补给仓默认允许取用。野外箱标明「野外」，选箱授权只允许本区专职搬运取走超过保留量的可运物品，请勿混放私人物资。旧档分类箱保留，已移除制作配方。仓储页可调收货类别、每种物品的保留量和入库上限。保留量以内的物资不供自动生产或战备消耗。玩家主动安置、升级时可用背包材料，日常自动消耗不取玩家背包。去「账本」看最近 7 个游戏日的记录。
 
 ## 什么样的守卫养得起
 
@@ -87,7 +87,7 @@ Most companions head home at dusk, use their assigned bed or a free one, and res
 
 Catch a pig with a grass sphere, then right-click the filled sphere to release it. No toolkit is needed for a pig. Right-click your companion empty-handed to follow, stay, resume work or chop one mature tree. For regular work, assign logging at the terminal.
 
-For a distant forest, build a work sign there as the camp owner. Link it under Work Areas. In Job Assignment, choose the pig, logging, the sign and a receiving chest. Workers with different jobs can share a sign. A pig can haul its own wood. For larger crews, add a carrier and a field storage chest. Keep the route on reachable land in the same shard.
+For a distant forest, build a work sign there as the camp owner. Link it under Work Areas. In Job Assignment, choose the pig, logging, the sign and a receiving chest. Workers with different jobs can share a sign. A pig can haul its own wood. For a relay, authorize your own vanilla chest or scaled chest outside camp within three tiles of the sign, then pick a hauler directly. The receiving chest at home needs no sign. Keep the route on reachable land in the same shard.
 
 Regular chests receive goods by default. Supply crates allow withdrawals. Set filters and minimum reserves under Storage. Automatic production and guard supplies leave your backpack alone. Check the seven-day ledger for deliveries and consumption.
 
