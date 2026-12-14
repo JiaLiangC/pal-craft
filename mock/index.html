@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#101a1f" />
+    <title>暗影监工台 · Pal-Craft</title>
+    <link rel="icon" href="art/sphere.webp" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <button id="home" aria-label="返回营地">
+        <img src="art/sphere.webp" alt="" />PAL-CRAFT
+      </button>
+      <div class="trace">交互演示</div>
+      <nav>
+        <button id="catalog">☰　原型目录</button>
+        <button id="source">原图对照</button>
+        <button id="reset" title="重置演示数据">↻　重置</button>
+      </nav>
+    </header>
+    <main>
+      <section id="frame">
+        <div id="top"></div>
+        <div id="screen"></div>
+      </section>
+      <footer>
+        <div id="foot"></div>
+        <div id="pager"></div>
+      </footer>
+    </main>
+    <dialog id="overlay"></dialog>
+    <div id="toast" role="status"></div>
+    <noscript>请启用 JavaScript 查看交互原型。</noscript>
+    <script src="prototypes.js"></script>
+    <script src="app.js"></script>
+    <script src="camp.js"></script>
+    <script src="companions.js"></script>
+    <script src="operations.js"></script>
+    <script src="adventure.js"></script>
+    <script src="start.js"></script>
+  </body>
+</html>

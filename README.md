@@ -8,6 +8,8 @@
 
 界面实现见 [ASCII 交互原型目录](docs/ui-ascii/README.md)。可按[玩家操作与验收场景](docs/ui-ascii/COVERAGE.md)查找每一步画面、返回路径和异常处理。
 
+本地可直接打开 [交互演示](mock/index.html)，用假数据走完菜单并对照原型。详见 [预览说明](mock/README.md)。
+
 ## 游戏内容
 
 | 系统 | 实现内容 |
