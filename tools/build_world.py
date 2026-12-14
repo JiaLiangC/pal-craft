@@ -12,7 +12,7 @@ props = dict(pc_dark_terminal="terminal", pc_pal_feeder="feeder", pc_pal_bed="be
              pc_shadow_spa="spa", pc_flesh_nursery="nursery", pc_pal_furnace="smelt",
              pc_pal_storage="storage", pc_pal_workpost="workpost", pc_pal_supply_crate="supply",
              pc_pal_workshop="workshop", pc_pal_vein="vein", pc_archive="book")
-ground_items = dict(pc_pal_sphere="sphere", pc_ancient_sphere="ancient",
+ground_items = dict(pc_pal_sphere="sphere", pc_ancient_sphere="ancient", pc_sphere_bag="cargo",
                     pc_pal_ration="ration", pc_pal_toolkit="toolkit", pc_pal_spiritfeed="spiritfeed")
 spheres = {"sphere", "ancient"}
 iron, wood, ash, purple = "#32303a", "#65331f", "#84735f", "#814859"

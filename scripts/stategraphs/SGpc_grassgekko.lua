@@ -1,13 +1,56 @@
 require("stategraphs/commonstates")
 local rules = require("palcraft/rules")
 
+local function pose(inst, state)
+    local worker = inst.components.pal_worker
+    local job = worker and (worker.quick or worker.job)
+    local kind = job and job.kind
+    if state == "work" and kind and kind ~= "guard" and kind ~= "haul" and inst.pal_species.skills[kind] then
+        return "work_" .. kind
+    end
+    local inventory = inst.components.inventory
+    local logs, loaded = 0, false
+    if inventory then
+        for _, item in pairs(inventory.itemslots) do
+            if item:IsValid() then
+                loaded = true
+                if item.prefab == "log" then
+                    local stack = item.components.stackable
+                    logs = logs + (stack and stack:StackSize() or 1)
+                end
+            end
+        end
+    end
+    if loaded then
+        return state .. (logs >= 4 and "_bundle" or logs > 0 and "_timber" or "_load")
+    end
+    return inst.pal_species[state] or state
+end
+
+local function play(inst, state)
+    inst.AnimState:PlayAnimation(pose(inst, state), true)
+end
+
+local function updateCargo(inst)
+    -- Inventory events can precede the slot mutation. Recheck after the transfer.
+    if inst._pc_pose_refresh then return end
+    inst._pc_pose_refresh = inst:DoTaskInTime(0, function(pet)
+        pet._pc_pose_refresh = nil
+        local state = pet.sg and pet.sg.currentstate and pet.sg.currentstate.name
+        if state == "idle" or state == "walk" or state == "run" or state == "work" then
+            local name = pose(pet, state)
+            if not pet.AnimState:IsCurrentAnimation(name) then pet.AnimState:PlayAnimation(name, true) end
+        end
+    end)
+end
+
 local states = {
     State {
         name = "idle",
         tags = { "idle", "canrotate" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.idle, true)
+            play(inst, "idle")
         end,
     },
     State {
@@ -15,7 +58,7 @@ local states = {
         tags = { "moving", "canrotate" },
         onenter = function(inst)
             inst.components.locomotor:WalkForward()
-            inst.AnimState:PlayAnimation(inst.pal_species.walk, true)
+            play(inst, "walk")
         end,
     },
     State {
@@ -23,7 +66,7 @@ local states = {
         tags = { "moving", "running", "canrotate" },
         onenter = function(inst)
             inst.components.locomotor:RunForward()
-            inst.AnimState:PlayAnimation(inst.pal_species.run, true)
+            play(inst, "run")
         end,
     },
     State {
@@ -53,7 +96,7 @@ local states = {
         tags = { "busy", "palworking", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation("work", true)
+            play(inst, "work")
         end,
     },
     State {
@@ -109,6 +152,8 @@ for _, state in ipairs(states) do
 end
 
 return StateGraph("pc_grassgekko", states, {
+    EventHandler("itemget", updateCargo),
+    EventHandler("itemlose", updateCargo),
     EventHandler("locomote", function(inst)
         if not inst.sg:HasStateTag("idle") and not inst.sg:HasStateTag("moving") then
             return

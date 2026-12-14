@@ -77,7 +77,7 @@ function Mark:OnUpdate()
         elseif not mine then
             order, tip = inst.pal_species.name, "这位伙伴由其他玩家管理。"
         elseif tip == "空手右键下令" then
-            tip = "拿食物右键投喂，拿空球右键收纳。"
+            tip = "拿食物右键投喂，靠近后右键它的球召回。"
         end
         if self.mine ~= mine then
             self.action:SetString(mine and "空手右键下令" or "")

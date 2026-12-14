@@ -14,9 +14,11 @@ local function run(mode)
     elseif mode == "jobs" then
         screen.facility_jobs = false
         screen:Navigate("jobs")
-        if screen.controls.bdutyRole9 == nil or screen.controls.bdutyFind == nil then print("[Pal-Craft UI QA] FAIL job controls") return end
+        if screen.controls.bplanPal1 == nil then print("[Pal-Craft UI QA] FAIL job controls") return end
+        screen.controls.bplanPal1.pc_action()
+        assert(screen.controls.bplanRole1 and screen.controls.bplanBack)
     elseif mode == "facilities" then
-        screen:Navigate("jobs")
+        screen:Navigate("advanced")
         screen.facility_jobs = true
         screen:Render()
         assert(screen.controls.breturnToDuty and not screen.controls.bjobRole)

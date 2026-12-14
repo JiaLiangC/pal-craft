@@ -240,10 +240,16 @@ H.test("sphere inventory uses distinct empty and loaded icons and updates its to
         local stored = S.data(nil, .25)
         stored.career = require("palcraft/career_data").New("grassgekko")
         capture:SetRecord(stored)
-        H.equal(item.imagename, empty .. "_full")
+        local image = i == 1 and "pc_bound_grassgekko" or "pc_relic_grassgekko"
+        H.equal(item.imagename, image .. "_in")
         H.equal(sphere.displaynamefn(sphere):find(stored.career.nickname, 1, true) ~= nil, true)
         H.equal(sphere.displaynamefn(sphere):find("25%", 1, true) ~= nil, true)
         H.equal(sphere.components.inspectable.descriptionfn(sphere):find("正常收放免费", 1, true) ~= nil, true)
+        capture:SetRecord(nil, { id = stored.career.id, shell_id = "key-1", nickname = stored.career.nickname,
+            owner = stored.owner, species = stored.species })
+        H.equal(item.imagename, image .. "_out")
+        H.equal(sphere.displaynamefn(sphere):find(stored.career.nickname, 1, true) ~= nil, true)
+        H.equal(sphere._pal_filled:value(), false)
         capture:SetRecord(nil)
         H.equal(item.imagename, empty)
         H.equal(sphere._pal_label:value(), "")

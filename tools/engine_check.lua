@@ -54,7 +54,7 @@ end
 for _, name in ipairs({ "pc_dark_terminal", "pc_pal_feeder", "pc_pal_bed", "pc_shadow_spa",
     "pc_flesh_nursery", "pc_pal_furnace", "pc_pal_storage", "pc_pal_workpost",
     "pc_pal_supply_crate", "pc_pal_workshop", "pc_pal_vein", "pc_pal_ration", "pc_pal_toolkit", "pc_pal_spiritfeed",
-    "pc_pal_sphere", "pc_ancient_sphere" }) do
+    "pc_pal_sphere", "pc_ancient_sphere", "pc_sphere_bag" }) do
     check("prefab and save round trip: " .. name, function()
         local inst = spawn(name)
         local restored = assert(SpawnSaveRecord(inst:GetSaveRecord()), "save restore failed")
@@ -94,10 +94,11 @@ check("release and projectile recall preserve identity and supplies", function()
     assert(pet ~= nil and registry.Count(owner) == 1, "released companion missing")
     created[#created + 1] = pet
     local identity = pet.components.pal_career.profile.id
+    assert(sphere._pal_bound:value() == identity, "sphere lost binding")
     local sanity = player.components.sanity.current
     assert(not capture:Throw(player, pet), "fresh release ignored recall cooldown")
     pet.components.pal_companion.recall_after = GetTime()
-    assert(capture:Throw(player, pet), "recall rejected")
+    assert(capture:Release(player), "bound sphere recall rejected")
     sphere.Transform:SetPosition(pet.Transform:GetWorldPosition())
     capture:Land(false)
     assert(not pet:IsValid() and registry.Count(owner) == 0, "recalled companion remains")
@@ -107,6 +108,17 @@ check("release and projectile recall preserve identity and supplies", function()
     assert(player.components.sanity.current == sanity, "recall charged sanity")
     assert(ration.components.stackable:StackSize() == 20, "normal release charged supplies")
     assert(sphere.components.inventoryitem.owner == player, "recall lost the sphere")
+end)
+
+check("attack and lethal damage keep the true cause and location", function()
+    local pig = spawn("pc_pal_pigman")
+    pig.components.pal_companion:ApplyRecord({version = 3, species = "pigman", owner = owner, health = 1, tail = true})
+    local hound = spawn("hound")
+    pig.components.combat:GetAttacked(hound, 10)
+    assert(pig._pc_hits and pig._pc_hits.count == 1, "missing hit event")
+    pig.components.health:DoDelta(-2000, true, "pal_starvation")
+    local archive = TheWorld.components.pal_society.archive
+    assert(archive[#archive].cause == "饿死", "previous attacker wrongly credited")
 end)
 
 check("nursery auto slots, catalyst and one offspring", function()

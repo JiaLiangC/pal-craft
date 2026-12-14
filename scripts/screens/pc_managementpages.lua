@@ -27,7 +27,8 @@ pages.hints = {
     base = "营地日报   /   统计随世界天数重置",
     upgrade = "先看缺什么。把材料放进允许取用的仓库或随身带到监工台。",
     pals = "伙伴手册   /   休养期间不领取工作，恢复后返回岗位",
-    jobs = "专职只做这一项，优先有空还会帮其他忙。指定野外林场和收货箱请去「工作区域」。",
+    jobs = "先选伙伴，再选工作和范围。指定设施、替补和优先级请打开「高级分工」。",
+    advanced = "专职只做这一项，优先有空还会帮其他忙。指定野外林场和收货箱请去「工作区域」。",
     supply = "饲料天数按当前消耗折算，未计其他食物、腐败及未来收成",
     welfare = "生火和制冷按标准制度计费，长期高压劳动会累积过劳风险",
     members = "仅主人可授权或撤销   /   成员共管本地设施、岗位与补给，伙伴仍归各自所有",
@@ -45,8 +46,8 @@ function pages.base(self, data)
         local key = "crew" .. i
         if pal then
             local risk = atRisk(pal)
-            self:Button(key, "", x, y, 171, 160, jump(self, "pals", pal), risk and "danger",
-                nil, pal.name .. " · " .. pal.species .. "\n" .. pal.status, "panel")
+            self:Button(key, "", x, y, 171, 160, jump(self, "jobs", pal), risk and "danger",
+                nil, pal.name .. " · " .. pal.species .. "\n" .. pal.status .. "\n点击安排工作或查看详情", "panel")
             self:Image(key .. "role", species.Get(pal.species_id).primary, x - 54, y + 51, 30)
             self:Portrait(key, pal, x, y + 27, 73)
             if risk then self:Image(key .. "alert", "alert", x + 52, y + 49, 29) end
@@ -78,11 +79,29 @@ function pages.base(self, data)
     self:Meter("travel", x, -14, 276, report.commute_percent / 100, report.commute_percent >= 40 and C.red or C.teal)
     self:Label("days", string.format("工作 %.2f  /  通勤 %.2f  /  等待 %.2f 天",
         report.work / data.day_length, report.commute / data.day_length, report.wait / data.day_length), 16, x, -39, 324, C.muted)
-    local alerts = data.alerts
+    local alerts, direct = {}, {}
+    for _, entry in ipairs(crew) do
+        if not entry.fighting and (entry.hunger < 30 or entry.sanity < 20) then
+            local hungry = entry.hunger < 30
+            alerts[#alerts + 1] = entry.name .. (hungry and " 饿了，饱食 " .. entry.hunger
+                or " 需要休息，理智 " .. entry.sanity)
+            if hungry then
+                direct[#alerts] = { "查看饲料生产", jump(self, "supply"), "ration" }
+            else
+                direct[#alerts] = { "安排休养", send(self, "recover", entry.id, ""), "bed" }
+            end
+        end
+    end
+    for _, warning in ipairs(data.alerts) do alerts[#alerts + 1] = warning end
     local index = self:Pager("alert_page", alerts, 1, x + 64, -82) + 1
     self:Label("alert_title", #alerts > 0 and "待处理" or "运转正常", 21, #alerts > 1 and x - 78 or x,
         -82, 127, #alerts > 0 and C.red or C.teal)
     self:Label("alert_body", alerts[index] or ("通用饲料库存  " .. data.support.food .. " 份"), 19, x, -128, 280, C.cream, 59)
+    if direct[index] then
+        local action = direct[index]
+        self:Button("reportTarget", action[1], x, -193, 258, 40, action[2], true, action[3])
+        return
+    end
     local risk
     for _, entry in ipairs(crew) do
         if entry.shadow_risk and alerts[index] and alerts[index]:find(entry.name, 1, true) then risk = entry break end
@@ -119,7 +138,7 @@ function pages.pals(self, data, pal)
     self:Button("palOrders", "伙伴指令", -448, -107, 176, 39, mine and not pal.order_distant and send(self, "open_orders", pal.id, "") or nil,
         true, "paw", not mine and "这是其他玩家的伙伴，请由主人下令。" or pal.order_distant
             and "未驻守的伙伴需要靠近后右键，或先安排它在此驻守。" or "跟随、待命、休息及临时指令")
-    self:Button("palDuty", "安排岗位", -448, -150, 176, 39, jump(self, "jobs", pal), false, "workpost")
+    self:Button("palDuty", "安排工作", -448, -150, 176, 39, jump(self, "jobs", pal), false, "workpost")
     self:Button("palRecover", "安排休养", -448, -193, 176, 39, not pal.fighting and send(self, "recover") or nil,
         atRisk(pal), "bed", pal.fighting and "正在战斗，脱战后才能安排休养。" or "白班伙伴天黑回窝，手动休养可提前休息。")
     local profile = self:Keep("profile", function()
@@ -244,7 +263,7 @@ local function signPicker(self, data, pal)
     local zone = pal.duty.zone_id
     self:Button("baseRange", "基地范围", 77, 159, 205, 36, zone and send(self, "unassign", pal.id, zone) or nil,
         not zone, "workpost", zone and "回到基地范围，保留当前分工" or "当前使用基地范围")
-    self:Button("backToJobs", "返回分工", 419, 159, 202, 36, jump(self, "jobs", pal))
+    self:Button("backToJobs", "返回分工", 419, 159, 202, 36, jump(self, "advanced", pal))
     local offset = self:Pager("sign_page", data.routes, 6, 0, -222)
     for i = 1, 6 do
         local area = data.routes[offset + i]
@@ -270,12 +289,14 @@ local function signPicker(self, data, pal)
     end
 end
 
-function pages.jobs(self, data, pal, station)
+pages.jobs = require("screens/pcworkplan")
+
+function pages.advanced(self, data, pal, station)
     if pal and self.pick_sign == pal.id and #data.routes > 0 then return signPicker(self, data, pal) end
     if self.facility_jobs then
         facilityJobs(self, data, pal, station)
         self:Button("returnToDuty", "返回工种分配", -104, 162, 210, 35, function()
-            self:Navigate("jobs", pal)
+            self:Navigate("advanced", pal)
         end)
         return
     end

@@ -30,7 +30,7 @@ local function quote(result, base, viewer)
         local entry = archive[i]
         if entry.owner == viewer.userid then
             result.archive[#result.archive + 1] = "第" .. (entry.day + 1) .. "天 " .. entry.name .. "（" .. entry.species .. "）\n"
-                .. catalog.Events[entry.reason] .. (entry.returned and "，后来已被追回。" or "。")
+                .. (entry.cause or catalog.Events[entry.reason]) .. (entry.returned and "，后来已被追回。" or "。")
             if #result.archive == 10 then break end
         end
     end
@@ -326,7 +326,8 @@ local function handle(player, baseid, operation, palid, stationid)
     if base == nil then return { closed = true, message = "请在自己的监工台附近管理基地。" } end
     if type(operation) ~= "string" or #operation > 24 then return M.Snapshot(base, "无效操作。") end
     if operation == "refresh" then return M.Snapshot(base) end
-    if type(palid) ~= "string" or type(stationid) ~= "string" or #palid > 128 or #stationid > 128 then
+    local limit = operation == "work_plan" and 408 or 128
+    if type(palid) ~= "string" or type(stationid) ~= "string" or #palid > 128 or #stationid > limit then
         return M.Snapshot(base, "参数无效，请刷新后重试。")
     end
     if operation == "revive_start" or operation == "revive_claim" then
@@ -436,6 +437,10 @@ local function handle(player, baseid, operation, palid, stationid)
             return M.Snapshot(base, "请靠近伙伴，或先安排它在本营地驻守。")
         end
         return M.Snapshot(base)
+    end
+    if operation == "work_plan" then
+        if not pet then return M.Snapshot(base, "伙伴不在当前基地，请重新选择。") end
+        return M.Snapshot(base, require("palcraft/work_plan").Apply(base, player, pet, stationid))
     end
     if operation == "duty_only" or operation == "duty_prefer" or operation == "duty_auto" then
         if pet == nil then return M.Snapshot(base, "伙伴不在当前基地，请先查看伙伴位置。") end

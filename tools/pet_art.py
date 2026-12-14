@@ -101,9 +101,13 @@ _paper = Random(918).randbytes(768*768)
 _grain = Image.frombytes("L", (768,768), _paper).point(lambda v: 128+(v-128)*.21)
 
 
-def render(key, view="front", pose="open", size=256, **kw):
+def render(key, view="front", pose="open", size=256, action=None, **kw):
     paint = Paint()
+    paint.action = action
     import_module("pets_"+KINDS[key]).draw(paint, key, view, pose, **kw)
+    if action:
+        from pet_work import draw
+        draw(paint, key, view, action)
     paint.surface.flush()
     im = Image.frombytes("RGBa", (768,768), bytes(paint.surface.get_data()), "raw", "BGRa")
     rgba = im.convert("RGBA")

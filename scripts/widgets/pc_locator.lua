@@ -17,7 +17,7 @@ function Locator:OnUpdate()
     local entry = self.entry
     if GetTime() >= (self.next_scan or 0) then
         self.next_scan, self.pet = GetTime() + 1, nil
-        for _, candidate in pairs(Ents) do
+        for _, candidate in pairs(entry.id and Ents or {}) do
             if candidate:IsValid() and candidate:HasTag("pal_companion") and candidate._pal_identity ~= nil
                 and candidate._pal_identity:value() == entry.id and candidate._pal_owner:value() == ThePlayer.userid then
                 self.pet = candidate
@@ -38,7 +38,8 @@ function Locator:OnUpdate()
     local sx, sy = dx * right.x + dz * right.z, -(dx * down.x + dz * down.z)
     self.arrow:SetRotation(-math.atan2(sy, sx) * 180 / math.pi)
     self.text:SetString(entry.name .. " · " .. string.format("%.1f 格", math.sqrt(dx * dx + dz * dz) / 4)
-        .. "\n" .. (live and "伙伴当前位置" or "上次定位处；靠近后更新") .. " · " .. math.ceil(self.until_time - GetTime()) .. "秒")
+        .. "\n" .. (not entry.id and "倒下的位置" or live and "伙伴当前位置" or "上次定位处，靠近后更新")
+        .. " · " .. math.ceil(self.until_time - GetTime()) .. "秒")
 end
 function Locator:Kill()
     if ThePlayer ~= nil and ThePlayer.HUD ~= nil and ThePlayer.HUD.pc_locator == self then ThePlayer.HUD.pc_locator = nil end

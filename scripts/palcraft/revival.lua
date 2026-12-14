@@ -94,6 +94,14 @@ local function costs(sources, cost)
     return table.concat(parts, "、"), table.concat(missing, "、")
 end
 
+local function boundBall(player, data)
+    if not data.career.shell_id then return end
+    return require("palcraft/sphere_bag").Find(player, function(item)
+        local capture = item.components.pal_capture
+        return capture and not capture._flight and capture:Matches(data.career, player.userid) and capture:IsHeldBy(player)
+    end)
+end
+
 function M.Snapshot(base, player)
     local society, result = authorized(base, player), {}
     if not society or not society.revivals then return result end
@@ -110,14 +118,15 @@ function M.Snapshot(base, player)
             local remaining = entry.deadline and math.ceil(math.max(0, entry.deadline - GetTime())) or total
             local state = not entry.deadline and "lost" or remaining > 0 and "healing" or "ready"
             local text, missing = costs(sources, offer.cost)
+            local full = no_room and not boundBall(player, data)
             result[#result+1] = {
                 id = id, name = data.career.nickname, species_id = data.species,
                 level = offer.level, tier = offer.tier, value = offer.value,
                 seconds = total, remaining = remaining, state = state,
                 cost_text = text, missing = state == "lost" and missing or "",
                 can_pay = state == "lost" and missing == "" and not entry.busy,
-                can_claim = state == "ready" and not entry.busy and not no_room,
-                claim_reason = no_room and "背包已满，请先留一个空位。" or "",
+                can_claim = state == "ready" and not entry.busy and not full,
+                claim_reason = full and "背包已满，请先留一个空位。" or "",
             }
         end
     end
@@ -146,6 +155,13 @@ local function claim(entry, player)
     if entry.deadline > GetTime() then return "还需 " .. math.ceil(entry.deadline - GetTime()) .. " 秒。" end
     local payload = clean(entry.record)
     if not payload then return "档案暂不兼容，已保留原记录。" end
+    local bound = boundBall(player, payload)
+    payload.career.shell_id = nil
+    if bound then
+        bound.components.pal_capture:SetRecord(payload)
+        entry.ball, entry.claimant = bound, player
+        return
+    end
     local tier = require("palcraft/species").Get(payload.species).tier
     local sphere = SpawnPrefab(tier > 1 and "pc_ancient_sphere" or "pc_pal_sphere")
     if not sphere then return "暂时无法创建伙伴球，请稍后再领。" end

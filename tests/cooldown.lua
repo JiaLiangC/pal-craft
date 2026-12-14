@@ -43,6 +43,99 @@ H.test("wild capture releases immediately; eight and five second locks follow th
     H.near(player.components.sanity.current, 95)
 end)
 
+H.test("released companion retains a named sphere after save and cannot be swapped", function()
+    local player, clock = scene()
+    package.loaded["components/pal_career"] = nil
+    local ball, capture = S.sphere(player)
+    local pet
+    SpawnPrefab = function()
+        pet = S.pet()
+        pet.components.pal_career = require("components/pal_career")(pet)
+        function pet.components.pal_career:ComputeSatisfaction() end
+        return pet
+    end
+    capture:SetRecord(S.data())
+    H.equal(capture:Release(player), true)
+    local profile = pet.components.pal_career.profile
+    H.equal(capture.binding.nickname, profile.nickname)
+    H.equal(capture.record, nil)
+    H.equal(capture:Matches(profile, player.userid), true)
+    local save = capture:OnSave()
+    local restored = require("palcraft/career_data").Clean(profile)
+    capture:OnLoad(save)
+    H.equal(capture:Matches(restored, player.userid), true)
+    H.equal(capture:Release(player), false)
+    clock(109)
+    H.equal(capture:Throw(player, S.entity("grassgekko")), false)
+    local bag = S.entity("pc_sphere_bag")
+    bag.components.inventoryitem = { GetGrandOwner = function() return player end }
+    local holder = { slots = { [4] = ball } }
+    bag.components.container = holder
+    player.components.inventory:RemoveItem(ball, true)
+    player.components.inventory:GiveItem(bag)
+    ball.components.inventoryitem.owner = bag
+    function ball.components.inventoryitem:GetGrandOwner() return self.owner and player end
+    function holder:GetItemSlot(item) if self.slots[4] == item then return 4 end end
+    function holder:RemoveItem(item)
+        self.slots[4], item.components.inventoryitem.owner = nil, nil
+        return item
+    end
+    function holder:GiveItem(item, slot)
+        self.slots[slot], item.components.inventoryitem.owner = item, bag
+        return true
+    end
+    local _, spare = S.sphere(player)
+    H.equal(spare:Throw(player, pet), false)
+    H.equal(capture:Release(player), true)
+    H.equal(holder.slots[4], nil)
+    ball.Transform:SetPosition(pet.Transform:GetWorldPosition())
+    capture:Land(false)
+    H.equal(holder.slots[4], ball)
+    H.equal(capture.binding, nil)
+    H.equal(capture.record.career.id, profile.id)
+    H.equal(capture.record.career.shell_id, nil)
+end)
+
+H.test("lost sphere replacement requires confirmation and revokes the old key", function()
+    local player, clock = scene()
+    package.loaded["components/pal_career"] = nil
+    local function spawn()
+        local pet = S.pet()
+        pet.components.pal_career = require("components/pal_career")(pet)
+        function pet.components.pal_career:ComputeSatisfaction() end
+        return pet
+    end
+    local pet = spawn()
+    pet.components.pal_companion:ApplyRecord(S.data())
+    local profile = pet.components.pal_career.profile
+    profile.shell_id = "old-key"
+    local old, original = S.sphere()
+    original:SetRecord(nil, { id = profile.id, shell_id = profile.shell_id, owner = player.userid,
+        nickname = profile.nickname, species = "grassgekko" })
+    local _, spare = S.sphere(player)
+    local recall = require("palcraft/recall")
+    local ask, notice = recall.Ask
+    recall.Ask = function(p, target, component, loads, manifest, replace)
+        notice = replace
+        p._pc_recall = { serial = 1, pet = target, capture = component, manifest = manifest, until_time = 130 }
+    end
+    local ok = spare:Throw(player, pet)
+    recall.Ask = ask
+    H.equal(ok, true)
+    H.equal(notice, true)
+    H.equal(spare._flight, nil)
+    recall.Resolve(player, 1, "drop")
+    spare:Land(false)
+    clock(106)
+    SpawnPrefab = spawn
+    H.equal(spare:Release(player), true)
+    H.equal(spare.binding.shell_id ~= profile.shell_id, true)
+    player.components.inventory:GiveItem(old)
+    clock(115)
+    H.equal(original:Release(player), false)
+    H.equal(spare:Release(player), true)
+end)
+
 H.test("an attack in flight returns the empty sphere and combat cooldown restarts at disengagement", function()
     local player, clock = scene()
     local pet, enemy = S.pet(), S.entity("hound")

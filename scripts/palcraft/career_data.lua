@@ -104,7 +104,7 @@ function M.Clean(source)
         if M.RoleNames[source.preferred] == nil or source.preferred == "home" then return nil end
         result.preferred = source.preferred
     end
-    for _, key in ipairs({ "station", "home", "buddy" }) do
+    for _, key in ipairs({ "station", "home", "buddy", "shell_id" }) do
         if source[key] ~= nil then
             if not M.ValidID(source[key]) then return nil end
             result[key] = source[key]

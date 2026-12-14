@@ -12,9 +12,16 @@ ROOT = Path(__file__).resolve().parents[1]
 POSES = ("open", "blink", "sleep", "effort")
 MOTIONS = dict(idle=32, walk=12, run=8, work=12, atk=10, hit=5, death=12,
                frozen=1, frozen_loop_pst=5, sleep_pre=8, sleep_loop=24, sleep_pst=8)
-WIDTH = dict(beefalo=296, pigman=217, rabbit=122, bunnyman=215, crow=130, grassgekko=144,
-             butterfly=98, bee=101, mole=136, rocky=232, rook=284, leif=238, tallbird=260,
-             penguin=165, otter=163, spider_warrior=157, lavae=166, lightninggoat=228, catcoon=159)
+# Keep the 256px artwork's padding outside the visible body. UI portraits fit
+# their own bounding boxes, so these world sizes do not change UI geometry.
+WIDTH = dict(beefalo=655, pigman=397, rabbit=187, bunnyman=432, crow=194, grassgekko=296,
+             butterfly=128, bee=150, mole=231, rocky=572, rook=740, leif=542, tallbird=746,
+             penguin=285, otter=310, spider_warrior=278, lavae=300, lightninggoat=534, catcoon=222,
+             hound=387, firehound=387, icehound=387, frostfirehound=387)
+JOBS = {k: re.findall(r"(\w+) = \d", v) for k,v in re.findall(
+    r"    (\w+) = \{ name = [^{}]*?family = .*?skills = \{ ([^}]+)",
+    (ROOT/"scripts/palcraft/species.lua").read_text(), re.S)}
+CARGO = ("timber", "bundle", "load")
 
 def ident(s):
     n = 0
@@ -56,32 +63,54 @@ def motion(action, i, n):
     return pose, tilt, lift, sy, dx
 
 def bundle(key, name, short=False):
-    tex = Image.new("RGBA", (1024, 1024))
+    roles = [role for role in JOBS[key] if role not in ("guard", "haul")]
+    extra = list(CARGO) + [role + phase for role in roles for phase in ("_up", "_down")]
+    motions = dict(MOTIONS)
+    for role in roles:
+        motions["work_"+role] = 14
+    for cargo in CARGO:
+        for mode in ("idle", "walk", "run", "work"):
+            motions[mode+"_"+cargo] = MOTIONS[mode]
+    tex = Image.new("RGBA", (2048, 1024))
     frames, verts, sequence = bytearray(), bytearray(), {}
     for view in ("front","side","back"):
-        for pose in POSES if view != "back" else ("open",):
+        for pose in list(POSES if view != "back" else ("open",)) + extra:
             i = len(sequence)
             sequence[view, pose] = i
-            x, y = i%4*256, i//4*256
-            tex.paste(render(key, view, pose, **({"tail":False} if short else {})), (x,y))
+            assert i < 32
+            x, y = i%8*256, i//8*256
+            face = "effort" if pose in extra else pose
+            tex.paste(render(key, view, face, action=pose if pose in extra else None,
+                             **({"tail":False} if short else {})), (x,y))
             frames += pack("<IIffffII", i,1,0,0,256,256,i*6,6)
             for u,v in [(0,0),(1,0),(0,1),(1,0),(1,1),(0,1)]:
-                verts += pack("<6f",u*256-128,v*256-128,0,(x+u*256)/1024,1-(y+v*256)/1024,0)
+                verts += pack("<6f",u*256-128,v*256-128,0,(x+u*256)/2048,1-(y+v*256)/1024,0)
     sym = ident("body")
     bild = (pack("<4sIII",b"BILD",6,1,len(sequence)) + string(name) + pack("<I",1) +
             string("atlas-0.tex") + pack("<II",sym,len(sequence)) + frames +
             pack("<I",len(verts)//24) + verts + symbols("body"))
-    count = sum(MOTIONS.values())*4
-    anim = bytearray(pack("<4sIIIII", b"ANIM",4,count,count,0,4*len(MOTIONS)))
-    size = WIDTH.get(key, 191)
-    for action, n in MOTIONS.items():
+    count = sum(motions.values())*4
+    anim = bytearray(pack("<4sIIIII", b"ANIM",4,count,count,0,4*len(motions)))
+    size = WIDTH[key]
+    for action, n in motions.items():
+        mode, _, variant = action.partition("_") if action not in MOTIONS else (action, "", "")
         for mask, view, direction in [(1,"side",1),(2,"back",1),(4,"side",-1),(8,"front",1)]:
             anim += string(action) + pack("<BIfI",mask,ident(name),12,n)
             for i in range(n):
-                pose, tilt, lift, sy, dx = motion(action,i,n)
+                pose, tilt, lift, sy, dx = motion(mode,i,n)
+                if variant in CARGO:
+                    pose = variant
+                    sy *= .94
+                    lift *= .65
+                    if view == "side":
+                        tilt += .1
+                elif variant:
+                    pose = variant + ("_down" if .32 < i/n < .77 else "_up")
+                elif view == "back":
+                    pose = "open"
                 if key in ("bee","butterfly") and action not in ("death","sleep_loop"):
                     lift += .18+.035*sin(2*pi*i/n)
-                k = sequence[view,pose if view != "back" else "open"]
+                k = sequence[view,pose]
                 a = size/256
                 x = size*dx*direction if view == "side" else 0
                 y = -size*(104/256*sy+lift)
@@ -89,7 +118,7 @@ def bundle(key, name, short=False):
                 anim += pack("<III7f",sym,k,sym,a*direction,a*tilt,-a*tilt*direction,a*sy,x,y,0)
     anim += symbols(name,"body")
     pixels = tex.transpose(Image.Transpose.FLIP_TOP_BOTTOM).convert("RGBa").tobytes()
-    header = pack("<4sIHHHI",b"KTEX",0xfffc2240,1024,1024,4096,len(pixels))
+    header = pack("<4sIHHHI",b"KTEX",0xfffc2240,2048,1024,8192,len(pixels))
     with ZipFile(ROOT/"anim"/(name+".zip"),"w") as archive:
         for file, data in (("anim.bin",anim),("build.bin",bild),("atlas-0.tex",header+pixels)):
             archive.writestr(ZipInfo(file),data,compress_type=ZIP_DEFLATED)

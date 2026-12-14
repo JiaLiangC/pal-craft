@@ -1,0 +1,131 @@
+local catalog = require("palcraft/career_data")
+local M = {}
+local namespace, serial = nil, 0
+
+local causes = {
+    pal_starvation = "饿死", hunger = "饿死", starvation = "饿死",
+    fire = "被火烧死", burn = "被火烧死", burning = "被火烧死",
+    cold = "冻死", hot = "过热死亡", freezing = "冻死", overheating = "过热死亡",
+    drowning = "溺水死亡", darkness = "死于黑暗", lightning = "遭雷击死亡",
+    explosion = "死于爆炸", poison = "中毒死亡",
+}
+
+local function displayName(entity, prefab)
+    if entity then
+        if entity.components and entity.components.pal_career then return entity.components.pal_career:Name() end
+        if entity.GetDisplayName and entity:IsValid() then
+            local name = entity:GetDisplayName()
+            if type(name) == "string" and name ~= "" and #name <= 72 then return name end
+        end
+        prefab = entity.prefab or prefab
+    end
+    if type(prefab) == "string" and STRINGS and STRINGS.NAMES then
+        local name = STRINGS.NAMES[prefab:upper()]
+        if type(name) == "string" and #name <= 72 then return name end
+    end
+end
+
+function M.DeathCause(event)
+    local cause = event and event.cause
+    local reason = type(cause) == "string" and causes[cause:lower()]
+    if reason then return reason end
+    local killer = displayName(event and event.afflicter, cause)
+    return killer and ("被" .. killer .. "击杀") or "死因不明"
+end
+
+local function send(pet, kind, text, group)
+    local c = pet.components
+    local owner = c.pal_companion and c.pal_companion.owner
+    if not namespace or not owner or not c.pal_career or not CLIENT_MOD_RPC or not CLIENT_MOD_RPC[namespace] then return end
+    local rpc = CLIENT_MOD_RPC[namespace].PC_ACTIVITY
+    if not group or not group.seq then
+        serial = serial + 1
+        if group then group.seq = tostring(serial) end
+    end
+    local x, _, z = pet.Transform:GetWorldPosition()
+    SendModRPCToClient(rpc, owner, c.pal_career.profile.id, c.pal_career:Name(), kind, text,
+        (TheWorld.state.cycles or 0) + 1, x, z, group and group.seq or tostring(serial),
+        group and group.count or 1, pet.GUID)
+end
+
+function M.Attacked(pet, event)
+    local c = pet.components
+    -- DST fires death before attacked for the killing blow.
+    if not c.pal_career or c.pal_career.loss_recorded or c.health:IsDead() then return end
+    local attacker, now = event and event.attacker, GetTime()
+    local id = attacker and attacker.GUID or 0
+    local group = pet._pc_hits
+    if not group or group.source ~= id or now - group.time > 5 then
+        group = {source = id, count = 0}
+        pet._pc_hits = group
+    end
+    group.time, group.count = now, group.count + 1
+    local name = displayName(attacker)
+    local hp = math.ceil(c.health.currenthealth)
+    local danger = hp <= c.health.maxhealth * .25 and "危急 " or ""
+    send(pet, "hit", (name and ("遭" .. name .. "攻击") or "遭到攻击")
+        .. " · " .. danger .. hp .. "/" .. math.ceil(c.health.maxhealth), group)
+end
+
+local warnings = {
+    no_food = "找不到食物，检查食槽", storage_full = "无法交货，检查收货箱",
+    blocked = "道路受阻，检查入口", shortage = "补给不足，检查补给箱",
+    maintenance = "缺维护材料", raw_materials = "缺少生产原料",
+    no_home = "找不到空窝", home_far = "住所太远", protected = "树木在禁伐区",
+    out_of_zone = "目标超出工作范围", wood_target = "木材已够，暂停伐木",
+    broken = "理智崩溃，尽快安抚", no_target = "范围内没有工作目标",
+}
+
+function M.Status(career, code)
+    local message = warnings[code]
+    if not message or career.loss_recorded or (code == "no_target" and not career.profile.duty_role) then return end
+    local now = GetTime()
+    career.notices = career.notices or {}
+    if now < (career.notices[code] or 0) then return end
+    career.notices[code] = now + 60
+    send(career.inst, code == "wood_target" and "info" or "warn", message)
+end
+
+function M.Needs(pet)
+    local c = pet.components
+    local needs = c.pal_sanity
+    if not c.pal_career or c.pal_career.loss_recorded or c.health:IsDead() then return end
+    local level = needs.hunger <= 0 and 2 or needs.hunger < 30 and 1 or 0
+    if level > (needs.log_hunger or 0) then
+        send(pet, "warn", level == 2 and "已经断粮，尽快喂食" or "饿了，检查食槽")
+    end
+    needs.log_hunger = level
+    if needs.sanity < 20 and not needs.log_sanity then
+        needs.log_sanity = true
+        send(pet, "warn", "理智过低，安排休息或安抚")
+    elseif needs.sanity >= 30 then needs.log_sanity = nil end
+    local low = c.health.currenthealth <= c.health.maxhealth * .25
+    if low and not needs.log_health and (not pet._pc_hits or GetTime() - pet._pc_hits.time > 5) then
+        send(pet, "warn", "生命不足四分之一，尽快救治")
+    end
+    if low then needs.log_health = true
+    elseif c.health.currenthealth > c.health.maxhealth * .35 then needs.log_health = nil end
+end
+
+local alerts = { strike = true, deserted = true, shadow = true, loss = true }
+function M.Journal(pet, event, detail)
+    if event == "death" then
+        send(pet, "death", detail or "死因不明")
+    elseif catalog.Events[event] and event ~= "meal" then
+        send(pet, alerts[event] and "warn" or "info", catalog.Events[event] .. (detail and " · " .. detail or ""))
+    end
+end
+
+function M.Install(env)
+    namespace = env.modname
+    env.AddClientModRPCHandler(namespace, "PC_ACTIVITY", function(id, name, kind, text, day, x, z, seq, count, guid)
+        local controls = ThePlayer and ThePlayer.HUD and ThePlayer.HUD.controls
+        if not controls or not controls.topright_root then return end
+        if not controls.pc_eventlog then
+            controls.pc_eventlog = controls.topright_root:AddChild(require("widgets/pceventlog")())
+        end
+        controls.pc_eventlog:Push({id = id, name = name, kind = kind, text = text, day = day,
+            x = x, z = z, seq = seq, count = count, guid = guid})
+    end)
+end
+return M

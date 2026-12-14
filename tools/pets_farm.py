@@ -118,10 +118,17 @@ def _pig(p, side, back, pose):
     wash("M 78 219 L 98 218 L 96 232 L 74 230 Z",ink)
     stroke("M 83 217 L 92 218 M 106 217 L 114 221",2,shade)
     hatch(79,210,4,-7,5)
+    # Tuck both forelegs under the load in the carrying frames.
+    c = p.c
+    busy = p.action in ("timber", "bundle", "load", "chop_up", "chop_down")
+    c.save()
+    if busy:
+        c.translate(-27, -19)
     # Far arm.
     shape("M 156 119 Q 194 131 195 158 L 200 156 L 194 168 L 196 178 L 173 188 L 149 149 Z",shade)
     shape("M 174 174 L 195 169 Q 206 183 197 193 L 191 187 L 189 196 L 178 197 Z",dark)
     hatch(188,170,-4,-10,3)
+    c.restore()
     # Pear-shaped torso and a pale, irregular chest blaze.
     shape("M 86 113 Q 112 103 156 117 Q 175 130 176 151 C 202 187 171 207 146 209 L 147 213 L 131 209 L 126 213 L 123 208 Q 83 209 69 194 L 66 197 L 67 186 L 60 190 Q 73 157 68 142 Z",skin,4.4)
     wash("M 76 140 Q 123 145 163 138 L 169 160 L 161 156 L 163 162 L 155 157 Q 96 156 104 181 Q 117 211 168 201 Q 134 215 97 203 L 68 193 Z",shade)
@@ -130,6 +137,13 @@ def _pig(p, side, back, pose):
     hatch(117,202,-7,-10,7,2.2)
     hatch(154,205,6,-7,5,2.1,shade)
     wash("M 88 126 Q 143 158 174 144 Q 155 169 103 153 L 88 164 Z",dark)
+    c.save()
+    if busy and not p.action.startswith("chop"):
+        c.translate(300, 0)
+    elif busy:
+        c.translate(80, 145)
+        c.rotate(-1.15)
+        c.translate(-80, -145)
     # Tufted, weight-bearing forearm.
     shape("M 80 120 Q 63 125 58 147 L 53 145 L 56 159 L 51 156 L 57 168 Q 56 180 68 190 L 92 183 Q 105 173 98 149 L 103 153 L 98 137",skin,3.8)
     wash("M 65 134 L 84 133 L 97 148 Q 80 139 69 155 L 65 152 L 66 173 L 59 167 Z",shade)
@@ -139,6 +153,7 @@ def _pig(p, side, back, pose):
     wash("M 60 179 L 73 188 L 79 200 L 66 198 Z",ink)
     stroke("M 70 184 L 75 186 M 87 181 L 93 185",1.6,shade)
     hatch(69,180,5,-10,6)
+    c.restore()
     if not side:
         _pig_other(p, back, pose, hatch)
         return

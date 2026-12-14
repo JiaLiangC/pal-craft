@@ -244,6 +244,7 @@ function PalSanity:Tick(dt)
         if self.hunger > 0 then self:Calm(tuning.BREAKDOWN_RECOVERY_PER_DAY * calendar.ToDays(dt)) end
         if self.stage == "broken" and self.shadow_risk and self.deadline ~= nil and GetTime() >= self.deadline then self:BecomeShadow() end
     end
+    require("palcraft/activity_log").Needs(self.inst)
     self:Sync()
 end
 

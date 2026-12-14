@@ -11,7 +11,7 @@ local pages = require("screens/pc_managementpages")
 local nav = {
     { "营地", "terminal", { "base", "营地总览" }, { "upgrade", "基地升级" } },
     { "伙伴", "paw", { "pals", "伙伴手册" }, { "locator", "伙伴定位" }, { "revival", "伙伴复活" } },
-    { "工作", "workpost", { "jobs", "工作分配" }, { "areas", "工作区域" } },
+    { "工作", "workpost", { "jobs", "工作分配" }, { "areas", "工作区域" }, { "advanced", "高级分工" } },
     { "物资", "storage", { "warehouse", "仓储" }, { "supply", "生产计划" }, { "history", "七天账本" } },
     { "管理", "gear", { "welfare", "生活保障" }, { "battle", "战备" }, { "members", "成员档案" } },
 }
@@ -163,13 +163,14 @@ end
 
 function ManagementScreen:Navigate(page, pal)
     self.pick_sign = nil
+    self.work_plan = page == "jobs" and pal and { id = pal.id } or nil
     self.page, self.pending = page, nil
     self.facility_jobs, self.area_action, self.rename_box = false, nil, nil
     self.area_picker_page = 1
     if pal then self.selected_pal = pal.id end
     local current, idx = selected(self.snapshot.pals, self.selected_pal)
-    self.pal_page = math.ceil(idx / (page == "pals" and 6 or page == "jobs" and 7 or 8))
-    if page == "jobs" and pal and current and current.station_id and not current.duty.zone_id then
+    self.pal_page = math.ceil(idx / (page == "advanced" and 7 or (page == "pals" or page == "jobs") and 6 or 8))
+    if page == "advanced" and pal and current and current.station_id and not current.duty.zone_id then
         local _, station_index = selected(self.snapshot.stations, current.station_id)
         self.selected_station, self.station_page = current.station_id, math.ceil(station_index / 6)
     end
@@ -178,6 +179,7 @@ end
 
 function ManagementScreen:Send(operation, palid, stationid)
     if network.Send then
+        if operation == "work_plan" then self.work_plan = nil end
         if operation ~= "refresh" then
             self.pending = nil
             self.next_refresh = GetTime() + 1
@@ -263,7 +265,9 @@ end
 function ManagementScreen:OnControl(control, down)
     if ManagementScreen._base.OnControl(self, control, down) then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then
-        if self.pick_sign and not self.pending then
+        if self.work_plan and not self.pending then
+            self.controls.bplanBack.pc_action()
+        elseif self.pick_sign and not self.pending then
             self.pick_sign = nil
             self:Render()
         elseif self.rename_box then

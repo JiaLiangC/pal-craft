@@ -113,7 +113,7 @@ H.test("native container replicas resolve their own layout and saved slot number
     installPrefabEnvironment(false)
     require("palcraft/containers").Install()
     local containers, seen = require("containers"), {}
-    for _, path in ipairs({ "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies" }) do
+    for _, path in ipairs({ "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies", "pc_sphere_bag" }) do
         for _, prefab in ipairs({ dofile("scripts/prefabs/" .. path .. ".lua") }) do
             if prefab.fn ~= nil then
                 local inst = prefab.fn()
@@ -134,10 +134,49 @@ H.test("native container replicas resolve their own layout and saved slot number
         end
     end
     for _, name in ipairs({ "pc_pal_beefalo", "pc_pal_storage", "pc_pal_supply_crate", "pc_pal_workshop",
-        "pc_pal_feeder", "pc_pal_furnace", "pc_flesh_nursery" }) do H.equal(seen[name], true) end
+        "pc_pal_feeder", "pc_pal_furnace", "pc_flesh_nursery", "pc_sphere_bag" }) do H.equal(seen[name], true) end
 end)
 
-H.test("seven distinct container windows use native non-overlapping slots and shipped art", function()
+H.test("sphere bags only accept grounded spheres and close without losing their contents", function()
+    installPrefabEnvironment(true)
+    require("palcraft/containers").Install()
+    local bag = dofile("scripts/prefabs/pc_sphere_bag.lua").fn()
+    bag.prefab = "pc_sphere_bag"
+    H.equal(bag:HasTag("portablestorage"), true)
+    H.equal(bag.components.inventoryitem.imagename, "pc_cargo")
+    local accept = require("containers").params.pc_sphere_bag.itemtestfn
+    local player = S.player()
+    local sphere = S.sphere()
+    sphere.tags.pal_sphere = true
+    H.equal(accept(nil, bag), false)
+    H.equal(accept(nil, S.entity("log")), false)
+    H.equal(accept(nil, sphere), true)
+    sphere._pal_inflight:set(true)
+    H.equal(accept(nil, sphere), false)
+    sphere._pal_inflight:set(false)
+    local contents = bag.components.container
+    contents.slots = { [9] = sphere }
+    local closes = 0
+    function contents:Close() closes = closes + 1 end
+    bag:PushEvent("ondropped")
+    bag:PushEvent("onputininventory")
+    H.equal(closes, 2)
+    H.equal(contents.slots[9], sphere)
+    local find = require("palcraft/sphere_bag").Find
+    local inventory = player.components.inventory
+    local backpack = { slots = { [6] = bag } }
+    function inventory:GetOverflowContainer() return backpack end
+    local function match(item) return item == sphere end
+    H.equal(find(player, match), sphere)
+    backpack.slots[6] = nil
+    H.equal(find(player, match), nil)
+    inventory.itemslots[3] = sphere
+    H.equal(find(player, match), sphere)
+    inventory.itemslots[3], inventory.activeitem = nil, sphere
+    H.equal(find(player, match), sphere)
+end)
+
+H.test("eight distinct container windows use native non-overlapping slots and shipped art", function()
     installPrefabEnvironment(false)
     require("palcraft/containers").Install()
     local source = assert(io.open("images/pc_forge.xml", "r"))
@@ -161,7 +200,7 @@ H.test("seven distinct container windows use native non-overlapping slots and sh
             seen[key], count = true, count + 1
         end
     end
-    H.equal(count, 7)
+    H.equal(count, 8)
 end)
 
 H.test("cargo and nursery buttons only run in an authorized open container", function()
@@ -336,11 +375,12 @@ H.test("loaded spheres keep their ground animation across saves and empty on rel
         local empty_icon = item.imagename
         restored.components.pal_capture:OnLoad(saved)
         H.equal(restored.animation, "filled")
-        H.equal(item.imagename, empty_icon .. "_full")
+        local loaded_icon = empty_icon == "pc_sphere" and "pc_bound_grassgekko_in" or "pc_relic_grassgekko_in"
+        H.equal(item.imagename, loaded_icon)
         H.equal(owner.components.inventory:GiveItem(restored), true)
         H.equal(restored.components.pal_capture:Release(S.player("KU_other")), false)
         H.equal(restored.animation, "filled")
-        H.equal(item.imagename, empty_icon .. "_full")
+        H.equal(item.imagename, loaded_icon)
         H.equal(restored.components.pal_capture:Release(owner), true)
         H.equal(restored.animation, "idle")
         H.equal(item.imagename, empty_icon)
@@ -443,6 +483,7 @@ H.test("mod entry point exposes client actions and both player stategraph handle
         H.equal(choices[1], actions.PC_RENAME_PLACE)
     end
     H.equal(recipes.pc_pal_sphere.tech, TECH.SCIENCE_ONE)
+    H.equal(recipes.pc_sphere_bag.tech, TECH.SCIENCE_ONE)
     H.equal(actions.PAL_CAPTURE.distance, 8)
     local sphere = dofile("scripts/prefabs/pc_pal_sphere.lua").fn()
     local player = S.player()
@@ -739,5 +780,5 @@ H.test("Lua version and workshop metadata match the intended DST runtime", funct
     H.equal(dst_compatible, true)
     H.equal(all_clients_require_mod, true)
     H.equal(client_only_mod, false)
-    H.equal(version, "0.6.4")
+    H.equal(version, "0.7.0")
 end)

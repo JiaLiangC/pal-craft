@@ -36,6 +36,10 @@ end
 
 local function layouts()
     return {
+        pc_sphere_bag = {
+            skin = "leather", icon = "sphere_full", title = "伙伴球袋", width = 390, height = 442,
+            slots = grid({ -90, 0, 90 }, { 81, -3, -87 }), trim = "slot_brass",
+        },
         pc_pal_beefalo = {
             skin = "leather", icon = "cargo", title = "随行驮包", width = 510, height = 450,
             slots = grid({ -147, 0, 147 }, { 83, 3, -77 }), trim = "slot_leather",
@@ -94,6 +98,9 @@ function M.Install()
         }
         containers.params[name] = { widget = widget, type = "chest", itemtestfn = itemtest }
     end
+    register("pc_sphere_bag", function(_, item)
+        return item:HasTag("pal_sphere") and not (item._pal_inflight and item._pal_inflight:value())
+    end)
     register("pc_pal_storage", function(_, item) return not item:HasTag("irreplaceable") end)
     register("pc_pal_beefalo")
     register("pc_pal_supply_crate", function(_, item) return not item:HasTag("pal_sphere") and not item:HasTag("irreplaceable") end)

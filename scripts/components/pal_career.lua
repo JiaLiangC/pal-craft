@@ -23,6 +23,7 @@ end
 function PalCareer:Log(event, detail)
     self.profile.journal[#self.profile.journal + 1] = { day = TheWorld.state.cycles or 0, event = event, detail = detail }
     while #self.profile.journal > 8 do table.remove(self.profile.journal, 1) end
+    require("palcraft/activity_log").Journal(self.inst, event, detail)
 end
 function PalCareer:AddMetric(key, amount)
     self.profile.totals[key] = math.min(1000000000, (self.profile.totals[key] or 0) + amount)
@@ -34,6 +35,7 @@ function PalCareer:SetStatus(code, detail)
     end
     if self.status == "blocked" and (self.status_until or 0) > GetTime()
         and (code == "idle" or code == "no_target" or code == "raw_materials") then return end
+    if code ~= self.status then require("palcraft/activity_log").Status(self, code) end
     self.status, self.detail = code, detail
     if code == "blocked" then self.status_until = GetTime() + 10 end
     if self.inst._pal_status ~= nil then self.inst._pal_status:set(code) end
@@ -321,17 +323,18 @@ function PalCareer:LostBuddy()
     self:Log("loss")
     self:Emote("*在寻找熟悉的身影*", true)
 end
-function PalCareer:RecordLoss(reason)
+function PalCareer:RecordLoss(reason, event)
     if self.loss_recorded then return end
     self.loss_recorded = true
     if self.inst.components.pal_bond ~= nil then self.inst.components.pal_bond:DropAll() end
     reason = reason or "death"
+    local cause = reason == "death" and require("palcraft/activity_log").DeathCause(event) or nil
     local last = self.profile.journal[#self.profile.journal]
-    if last == nil or last.event ~= reason then self:Log(reason) end
+    if reason == "death" or last == nil or last.event ~= reason then self:Log(reason, cause) end
     local buddy = self:Buddy()
     if TheWorld.components.pal_society ~= nil then
         TheWorld.components.pal_society:RecordLoss(self.profile.id)
-        TheWorld.components.pal_society:RecordDeparture(self, self.inst.components.pal_companion.owner, self.inst.pal_species.name, reason)
+        TheWorld.components.pal_society:RecordDeparture(self, self.inst.components.pal_companion.owner, self.inst.pal_species.name, reason, cause)
         if reason == "death" then require("palcraft/revival").Remember(TheWorld.components.pal_society, self.inst) end
     end
     if buddy ~= nil then buddy.components.pal_career:LostBuddy() end

@@ -11,7 +11,12 @@ M.Messages = {
     UNSAFE = "请在安全的陆地上使用。",
     TOO_FAR = "距离太远了。",
     LOW_SANITY = "至少需要 5 点理智才能尝试捕捉。",
-    LIMIT = "当前世界的出战伙伴已达上限，先用空球收纳一只。",
+    LIMIT = "当前世界的出战伙伴已达上限，请先召回一只。",
+    WRONG_SPHERE = "球与伙伴不匹配，请使用最新绑定的球。",
+    HAS_SPHERE = "它的球就在身上，请在背包或球袋里右键它的球召回。",
+    PAL_LOST = "伙伴已倒下。请带球到监工台办理复活。",
+    PAL_AWAY = "当前世界找不到它，请检查监工台的伙伴定位和复活记录。",
+    PAL_ACTIVE = "这只伙伴已经在外面了。",
     SUPPORT_CAP = "基地后勤不足：升级当前基地或先收纳其他伙伴。",
     FOLLOWER_LIMIT = "随行编制已满：先让另一只伙伴驻守或收纳。",
     FOLLOW_LIMIT = "随行编制已满：先让另一只伙伴驻守或收纳。",
@@ -25,7 +30,7 @@ M.Messages = {
     CAPTURED = "捕捉成功！右键球可释放伙伴。",
     RECALLED = "伙伴已收纳。",
     CARGO_CHANGED = "伙伴刚捡了东西，已取消收纳。请先检查货物。",
-    RELEASED = "正在跟随你。空手右键伙伴下令，拿空球右键收纳。",
+    RELEASED = "正在跟随你。空手右键伙伴下令，靠近后右键它的球召回。",
     STATIONED = "已加入基地。右键监工台安排工作，或空手右键伙伴下令。",
 }
 
@@ -79,7 +84,7 @@ function M.Install(strings)
     }
     strings.CHARACTERS.GENERIC.DESCRIBE.PC_GRASSGEKKO = "一起冒险的草蜥蜴。"
     strings.ACTIONS.PAL_CAPTURE = { GENERIC = "投掷捕捉", RECALL = "收纳伙伴" }
-    strings.ACTIONS.PAL_RELEASE = "释放伙伴"
+    strings.ACTIONS.PAL_RELEASE = { GENERIC = "释放伙伴", RECALL = "召回伙伴" }
     strings.ACTIONS.PAL_FEED = "投喂伙伴"
     strings.ACTIONS.PAL_WORK_MODE = "管理基地"
     strings.ACTIONS.PAL_COMMAND = "伙伴指令"

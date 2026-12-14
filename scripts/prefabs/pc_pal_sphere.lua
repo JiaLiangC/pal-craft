@@ -17,6 +17,7 @@ local function make(name, tier)
         inst:AddTag("pal_sphere")
         inst.pal_ball_tier, inst.pal_ball_multiplier = tier, tier == 2 and 2.5 or 1
         inst._pal_filled = net_bool(inst.GUID, name .. ".filled", "pal_sphere_dirty")
+        inst._pal_bound = net_string(inst.GUID, name .. ".bound", "pal_sphere_dirty")
         inst._pal_inflight = net_bool(inst.GUID, name .. ".inflight", "pal_sphere_dirty")
         inst._pal_species = net_string(inst.GUID, name .. ".species", "pal_sphere_dirty")
         inst._pal_label = net_string(inst.GUID, name .. ".label", "pal_sphere_dirty")
@@ -24,14 +25,18 @@ local function make(name, tier)
         inst.displaynamefn = function(item)
             local kind = species.Get(item._pal_species:value())
             local title = STRINGS.NAMES[string.upper(name)]
-            if not item._pal_filled:value() then return title .. " · 空" end
+            if not item._pal_filled:value() and item._pal_bound:value() == "" then return title .. " · 空" end
             return kind ~= nil and (item._pal_label:value() .. " · " .. kind.name) or title .. " · 封存"
         end
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
         inst:AddComponent("inspectable")
         inst.components.inspectable.descriptionfn = function(item)
-            local data = item.components.pal_capture.record
+            local capture = item.components.pal_capture
+            if capture.binding then
+                return item._pal_label:value() .. "。靠近后右键球召回。找不到伙伴时，到监工台查看位置或复活记录。"
+            end
+            local data = capture.record
             if type(data) ~= "table" then return "拿起后右键野生生物捕捉，或右键自己的伙伴收纳。" end
             local clean = require("palcraft/record").Validate(data)
             if clean == nil then return "数据版本不兼容，已保留记录。" end
@@ -49,7 +54,6 @@ local function make(name, tier)
         end
         inst:AddComponent("inventoryitem")
         inst.components.inventoryitem.atlasname = "images/pc_forge.xml"
-        local icon = tier == 2 and "pc_ancient" or "pc_sphere"
         inst.UpdatePalShell = function(item, data)
             local clean = require("palcraft/record").Validate(data)
             local label = ""
@@ -61,8 +65,9 @@ local function make(name, tier)
             end
             item._pal_label:set(label)
             item.AnimState:PlayAnimation(data ~= nil and "filled" or "idle", true)
-            item.components.inventoryitem:ChangeImageName(data ~= nil and icon .. "_full" or icon)
+            require("palcraft/sphere_icons").Apply(item, tier, item._pal_species:value(), data ~= nil)
         end
+        inst._pal_bound:set("")
         inst:UpdatePalShell(nil)
         inst:AddComponent("pal_capture")
         inst:AddComponent("complexprojectile")

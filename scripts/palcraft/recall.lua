@@ -45,7 +45,7 @@ function M.Resolve(player, serial, op)
         or capture.record or capture._flight or not require("palcraft/rules").Target(player, pet)
         or not pet.components.pal_companion or pet.components.pal_companion.owner ~= player.userid
         or player:GetDistanceSqToInst(pet) > require("palcraft/tuning").THROW_RANGE ^ 2 then
-        return "请靠近伙伴，拿空球再试。"
+        return "请靠近伙伴，使用它的球再试。"
     end
     local _, current = M.Manifest(pet)
     if current ~= request.manifest then return "货物已变化，请重新确认。" end
@@ -55,21 +55,21 @@ end
 
 function M.Install(env)
     local ns = env.modname
-    function M.Ask(player, pet, capture, loads, manifest)
+    function M.Ask(player, pet, capture, loads, manifest, replace)
         player._pc_recall_seq = ((player._pc_recall_seq or 0) + 1) % 100000
         local serial = player._pc_recall_seq
         player._pc_recall = { pet = pet, capture = capture, serial = serial, manifest = manifest, until_time = GetTime()+30 }
         player:DoTaskInTime(30, function()
             if player._pc_recall and player._pc_recall.serial == serial then player._pc_recall = nil end
         end)
-        SendModRPCToClient(CLIENT_MOD_RPC[ns].PC_RECALL_CONFIRM, player.userid, serial, pet.components.pal_career:Name(), loads)
+        SendModRPCToClient(CLIENT_MOD_RPC[ns].PC_RECALL_CONFIRM, player.userid, serial, pet.components.pal_career:Name(), loads, replace == true)
     end
     env.AddModRPCHandler(ns, "PC_RECALL_CHOICE", function(player, serial, op)
         if not player or not player:IsValid() then return end
         local message = M.Resolve(player, serial, op)
         if message and player.components.talker then player.components.talker:Say(message) end
     end)
-    env.AddClientModRPCHandler(ns, "PC_RECALL_CONFIRM", function(serial, name, loads)
+    env.AddClientModRPCHandler(ns, "PC_RECALL_CONFIRM", function(serial, name, loads, replace)
         local dialog
         local function choice(text, op)
             return { text = text, cb = function()
@@ -77,9 +77,15 @@ function M.Install(env)
                 SendModRPCToServer(MOD_RPC[ns].PC_RECALL_CHOICE, serial, op)
             end }
         end
-        dialog = require("screens/redux/popupdialog")("收纳 " .. name .. "？",
-            "还有 " .. loads .. " 格货物。先卸货会把能装下的放进你的背包，伙伴留在外面。直接收纳会把货物留在伙伴脚下。",
-            { choice("先卸货", "unload"), choice("落地并收纳", "drop"), choice("取消", "cancel") })
+        local message = replace and "正在使用空球补绑。收纳成功后，原来的球会失效。" or ""
+        local options = {}
+        if loads > 0 then
+            message = message .. "还有 " .. loads .. " 格货物。先卸货会转入背包，伙伴留在外面。直接收纳会把货物留在脚下。"
+            options[#options+1] = choice("先卸货", "unload")
+        end
+        options[#options+1] = choice(loads > 0 and "落地并收纳" or "补绑并收纳", "drop")
+        options[#options+1] = choice("取消", "cancel")
+        dialog = require("screens/redux/popupdialog")("收纳 " .. name .. "？", message, options)
         TheFrontEnd:PushScreen(dialog)
     end)
 end

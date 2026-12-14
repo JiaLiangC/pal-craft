@@ -191,6 +191,29 @@ H.test("work signs preserve personal skills, shared ranges and access checks", f
     H.equal(pet.components.pal_worker.recovering, nil)
 end)
 
+H.test("one work plan preserves the old job on stale range, bad skill, or unauthorized destination", function()
+    local base, owner, member, zone, pet = staffed()
+    local panel = require("palcraft/management")
+    local orders = require("palcraft/work_plan")
+    local pal = panel.Snapshot(base, nil, owner).pals[1]
+    local function assign(player, role, area, dest)
+        return panel.Handle(player, base.id, "work_plan", pal.id, orders.Encode(role, pal, area, dest)).pals[1]
+    end
+    H.equal(assign(owner, "mine", zone).assigned, false)
+    H.equal(assign(member, "plant", zone, "box").assigned, false)
+    H.equal(assign(owner, "plant", zone, "missing").assigned, false)
+    H.equal(assign(member, "water", zone).duty.zone_id, zone.id)
+    H.equal(assign(member, "plant").duty.role, "water")
+    pal = panel.Snapshot(base, nil, owner).pals[1]
+    zone.destination = "box-new"
+    H.equal(assign(owner, "plant", { id = zone.id, destination = "box-old" }).duty.role, "water")
+    H.equal(zone.destination, "box-new")
+    local result = assign(owner, "plant")
+    H.equal(result.duty.zone_id, nil)
+    H.equal(result.duty.role, "plant")
+    H.equal(base.dispatched, true)
+end)
+
 H.test("management tab changes preserve controls on refresh and require destructive confirmation", function()
     local base, owner, _, workplace = staffed()
     local facility = S.entity("pc_farm")
@@ -243,9 +266,22 @@ H.test("management tab changes preserve controls on refresh and require destruct
         H.equal(screen.page, "upgrade")
         H.equal(screen.controls.bupgradeBase.pc_action, nil)
         H.equal(screen.controls.bupgradeBase.tip:find("差", 1, true) ~= nil, true)
+        local saved = snapshot.pals[1].sanity
+        snapshot.pals[1].sanity = 10
         tab.click()
+        H.equal(screen.controls.breportTarget.pc_value, "安排休养")
+        screen.controls.breportTarget.click()
+        H.equal(calls[1][2], "recover")
+        H.equal(calls[1][3], snapshot.pals[1].id)
+        calls = {}
+        snapshot.pals[1].sanity = saved
         screen.controls.bcrew1.click()
+        H.equal(screen.page, "jobs")
+        screen.controls.bplanProfile.click()
         H.equal(screen.page, "pals")
+        screen.controls.bpalDuty.click()
+        H.equal(screen.controls.bplanRole1 ~= nil, true)
+        screen.controls.bplanProfile.click()
         H.equal(snapshot.pals[1].at_camp, true)
         screen.controls.bpalOrders.click()
         H.equal(calls[1][2], "open_orders")
@@ -256,6 +292,27 @@ H.test("management tab changes preserve controls on refresh and require destruct
         screen.controls.btab3.click()
         H.equal(screen.page, "jobs")
         screen.snapshot.routes[1].name = "北边农田"
+        screen.controls.bplanPal1.click()
+        H.equal(screen.controls.bplanRole3, nil)
+        screen.controls.bplanRole1.click()
+        H.equal(screen.controls.bplanArea1.pc_value, "北边农田")
+        screen.controls.bplanArea1.click()
+        screen:UpdateSnapshot(screen.snapshot)
+        screen.controls.bplanBack.click()
+        H.equal(#calls, 0)
+        screen.controls.bplanArea1.click()
+        screen.snapshot.logistics.warehouses[1] = { id = "box", name = "一号箱", used = 2,
+            filter_name = "全部", slots = 9 }
+        screen:Render()
+        screen.controls.bplanBox1.click()
+        H.equal(#calls, 0)
+        H.equal(screen.pending.operation, "work_plan")
+        screen.controls.bcancel.click()
+        screen.controls.bplanKeep.click()
+        H.equal(calls[1][2], "work_plan")
+        H.equal(calls[1][4], "plant::" .. workplace.id .. "::")
+        calls = {}
+        screen.controls.bsubadvanced.click()
         screen.controls.bopenAreas.click()
         H.equal(screen.controls.bassignSign1.pc_value, "北边农田")
         screen.controls.bassignSign1.click()

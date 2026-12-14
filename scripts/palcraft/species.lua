@@ -56,8 +56,10 @@ local species = {
 }
 
 local mark_heights = {
-    rabbit = 1.25, grassgekko = 1.4, crow = 1.5, mole = 1.1, bee = 1.8, butterfly = 1.7,
-    beefalo = 2.7, tallbird = 3.8, rocky = 3.1, rook = 3, leif = 3.2, pigman = 2.6, bunnyman = 3,
+    rabbit = 1.55, grassgekko = 2.35, crow = 1.6, mole = 1.55, bee = 1.8, butterfly = 1.7,
+    beefalo = 4.4, tallbird = 5.1, rocky = 3.9, rook = 5, leif = 3.9, pigman = 2.9, bunnyman = 3.2,
+    hound = 2.7, firehound = 2.7, icehound = 2.7, frostfirehound = 2.7, lightninggoat = 3.7,
+    otter = 2.4, penguin = 2.3, lavae = 2.4,
 }
 for id, data in pairs(species) do
     local bank = "pc_buddy_" .. id

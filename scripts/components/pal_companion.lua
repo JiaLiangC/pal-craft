@@ -12,6 +12,7 @@ local PalCompanion = Class(function(self, inst)
         self:Assist(data ~= nil and (data.attacker or data.target) or nil)
     end
     self._attacked = function(_, data)
+        require("palcraft/activity_log").Attacked(self.inst, data)
         self._retaliation = data ~= nil and data.attacker or nil
         self._retaliation_until = GetTime() + 10
         self:Assist(data ~= nil and data.attacker or nil)

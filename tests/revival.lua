@@ -49,6 +49,21 @@ local function scene()
     return base, owner, other, pet, society, career.profile.id, pay
 end
 
+H.test("revival reuses the matching bound ball even with a full inventory", function()
+    local base, owner, _, pet, society, id = scene()
+    local _, capture = S.sphere(owner)
+    pet.components.pal_career.profile.shell_id = "key-1"
+    capture:SetRecord(nil, { id = id, shell_id = "key-1", nickname = "test", owner = owner.userid, species = "grassgekko" })
+    pet.components.pal_career:RecordLoss()
+    society.revivals[id].deadline = GetTime()
+    owner.components.inventory.full = true
+    H.equal(revival.Snapshot(base, owner)[1].can_claim, true)
+    revival.Handle(base, owner, "revive_claim", id)
+    H.equal(society.revivals[id], nil)
+    H.equal(capture.record.career.id, id)
+    H.equal(capture.binding, nil)
+end)
+
 H.test("death recovery preserves earned progress, not gear, home assignment or free supplies", function()
     local base, owner, _, pet, society, id = scene()
     pet.components.pal_career:RecordLoss()

@@ -1,6 +1,7 @@
 local G = GLOBAL
 local UI = G.require("palcraft/forgeui")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", "images/pc_forge.tex") }
+G.require("palcraft/sphere_icons").Install(env)
 for _, key in ipairs({ "sphere", "ancient", "sphere_full", "ancient_full", "ration", "toolkit", "spiritfeed" }) do
     RegisterInventoryItemAtlas(UI.atlas, UI.tex(key))
 end
@@ -15,8 +16,9 @@ tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS
 
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag" }
 G.require("palcraft/bond_install").Install(env)
+G.require("palcraft/sphere_bag").Install(env)
 
 AddRecipe2("pc_pal_sphere", {
     Ingredient("rope", 2),
@@ -90,9 +92,15 @@ local release = AddAction("PAL_RELEASE", "释放伙伴", function(act)
 end)
 release.rmb = true
 release.mount_valid = false
+release.strfn = function(act)
+    local ball = act.invobject
+    return ball and ball._pal_bound and ball._pal_bound:value() ~= "" and "RECALL" or "GENERIC"
+end
 
 AddComponentAction("USEITEM", "pal_capture", function(inst, doer, target, actions, right)
     if right and not inst._pal_filled:value() and not inst._pal_inflight:value()
+        and (not inst._pal_bound or inst._pal_bound:value() == ""
+            or target._pal_identity and target._pal_identity:value() == inst._pal_bound:value())
         and not doer:HasTag("playerghost")
         and (species.FromWild(target.prefab) ~= nil or target:HasTag("pal_companion")) then
         actions[#actions + 1] = capture
@@ -133,6 +141,7 @@ quick.Install(env)
 G.require("palcraft/field_order").Install(env)
 G.require("palcraft/guidance").Install(env)
 G.require("palcraft/recall").Install(env)
+G.require("palcraft/activity_log").Install(env)
 local command = AddAction("PAL_COMMAND", "伙伴指令", function(act)
     return quick.Open(act.doer, act.target)
 end)
@@ -153,7 +162,8 @@ AddComponentAction("SCENE", "pal_nursery", function(inst, _, actions, right)
 end)
 
 AddComponentAction("INVENTORY", "pal_capture", function(inst, doer, actions, right)
-    if right ~= false and inst._pal_filled:value() and not inst._pal_inflight:value()
+    if right ~= false and (inst._pal_filled:value() or inst._pal_bound and inst._pal_bound:value() ~= "")
+        and not inst._pal_inflight:value()
         and not doer:HasTag("playerghost") then
         actions[#actions + 1] = release
     end

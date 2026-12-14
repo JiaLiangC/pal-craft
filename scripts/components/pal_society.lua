@@ -11,10 +11,10 @@ function PalSociety:RecordLoss(id)
     self.order[#self.order + 1] = id
     if #self.order > 256 then self.losses[table.remove(self.order, 1)] = nil end
 end
-function PalSociety:RecordDeparture(career, owner, species, reason)
+function PalSociety:RecordDeparture(career, owner, species, reason, cause)
     if type(owner) ~= "string" then return end
     self.archive[#self.archive + 1] = { id = career.profile.id, name = career:Name(), owner = owner,
-        species = species, reason = reason, day = TheWorld.state.cycles or 0 }
+        species = species, reason = reason, cause = cause, day = TheWorld.state.cycles or 0 }
     while #self.archive > 32 do table.remove(self.archive, 1) end
 end
 function PalSociety:MutationMisses(owner) return self.mutation_pity[owner] or 0 end
@@ -63,6 +63,7 @@ function PalSociety:OnLoad(saved)
                 and data.Events[entry.reason] ~= nil and #self.archive < 32 then
                 self.archive[#self.archive + 1] = { id = entry.id, name = entry.name, owner = entry.owner,
                     species = type(entry.species) == "string" and entry.species:sub(1, 64) or "伙伴",
+                    cause = type(entry.cause) == "string" and #entry.cause <= 120 and entry.cause or nil,
                     day = entry.day, reason = entry.reason, returned = entry.returned == true }
             end
         end
