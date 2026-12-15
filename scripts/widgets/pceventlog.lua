@@ -1,161 +1,92 @@
 local Widget = require("widgets/widget")
-local ImageButton = require("widgets/imagebutton")
 local UI = require("palcraft/forgeui")
+local network = require("palcraft/network")
+local S = require("palcraft/strings")
 local C = UI.colors
-local PAGE_SIZE, LIMIT = 4, 30
-local kinds = {
-    hit = { "遇袭", "guard", C.red },
-    death = { "死亡", "alert", C.red },
-    warn = { "预警", "alert", C.gold },
-    info = { "动态", "paw", C.teal },
-}
-
-local function button(parent, texture, x, y, width, height, click)
-    local tex = UI.tex(texture)
-    local item = parent:AddChild(ImageButton(UI.atlas, tex, tex, tex, tex, tex))
-    item.scale_on_focus, item.move_on_click = false, false
-    item:ForceImageSize(width, height)
-    item:SetPosition(x, y)
-    item:SetImageNormalColour(.84, .86, .9, .96)
-    item:SetImageFocusColour(1, 1, 1, 1)
-    item:SetOnClick(click)
-    return item
-end
-
-local function link(parent, x, label, click)
-    local item = button(parent, "banner", x, 0, 60, 32, click)
-    UI.Label(item, label, 16, 0, 0, 56, 28)
-    return item
-end
-
-local function locate(entry)
-    if type(entry.x) ~= "number" or type(entry.z) ~= "number" then return end
-    local locator = require("palcraft/locator")
-    if entry.kind == "death" then
-        -- A revived companion keeps its ID. Pin the death site even after revival.
-        locator.Track({ name = entry.name .. " · 死亡地点", x = entry.x, z = entry.z })
-    else
-        locator.Track(entry)
-    end
-end
-
+local modes = { normal = "urgent", urgent = "silent", silent = "normal" }
+local urgent = { hit = true, death = true, boss_aoe = true, danger = true }
 local EventLog = Class(Widget, function(self)
     Widget._ctor(self, "PalCraftEventLog")
-    self:SetPosition(-97, -359)
-    self.entries, self.rows, self.expanded = {}, {}, false
-    self.header = button(self, "banner", 0, 0, 172, 36, function()
-        self:Expand(not self.expanded)
-    end)
-    UI.Image(self.header, "book", -65, 0, 24)
-    self.title = UI.Label(self.header, "", 17, 13, 0, 134, 28, C.gold)
-    self.previous = link(self, -240, "较新", function() self:Render(self.page - 1) end)
-    self.next = link(self, -124, "较早", function() self:Render(self.page + 1) end)
-    self.number = UI.Label(self, "", 16, -182, 0, 52, 30)
-    for i = 1, PAGE_SIZE do
-        local row
-        row = button(self, "panel", -92, -47 - (i - 1) * 55, 356, 54, function()
-            if self.expanded and row.entry then
-                locate(row.entry)
-                self:Expand(false)
-            end
-        end)
-        row.icon = UI.Image(row, "paw", -152, 0, 30)
-        row.heading = UI.Label(row, "", 17, -30, 11)
-        row.day = UI.Label(row, "", 15, 125, 11, 83, 21, C.muted)
-        row.detail = UI.Label(row, "", 17, 14, -10)
-        self.rows[i] = row
-    end
-    self:Hide()
-end)
-
-local function line(label, value, width)
-    -- Truncate against the measured glyphs before aligning the left edge.
-    label:SetTruncatedString(value, width, nil, true)
-    local w = label:GetRegionSize()
-    label:SetPosition(-130 + w * .5, label:GetPosition().y)
-end
-
-function EventLog:Render(page)
-    local entries = self.reading or self.entries
-    local pages = math.max(1, math.ceil(#entries / PAGE_SIZE))
-    self.page = math.max(1, math.min(page or 1, pages))
-    self.title:SetString(self.pending or (self.expanded and "收起日志" or ("伙伴日志  " .. #entries)))
-    self.header:SetTooltip(self.expanded and "收起伙伴日志" or "展开记录，点击一条记录定位")
-    if self.expanded and self.page > 1 then self.previous:Show() else self.previous:Hide() end
-    if self.expanded and self.page < pages then self.next:Show() else self.next:Hide() end
-    if self.expanded then
-        self.number:SetString(self.page .. " / " .. pages)
-        self.number:Show()
-    else
-        self.number:Hide()
-    end
-    for i, row in ipairs(self.rows) do
-        local entry = entries[(self.page - 1) * PAGE_SIZE + i]
-        row.entry = entry
-        if entry and (self.expanded or i <= (self.recent or 0)) then
-            local kind = kinds[entry.kind] or kinds.info
-            local hits = (entry.count or 0) > 1 and (" ×" .. entry.count) or ""
-            row.icon:SetTexture(UI.atlas, UI.tex(kind[2]))
-            row.icon:SetSize(30, 30)
-            row.heading:SetColour(unpack(kind[3]))
-            line(row.heading, kind[1] .. hits .. "  " .. entry.name, 205)
-            line(row.detail, entry.text, 290)
-            row.day:SetString("第" .. entry.day .. "天")
-            row.image:SetClickable(self.expanded)
-            row:SetTooltip(self.expanded and (entry.name .. " · " .. entry.text .. "\n"
-                .. (entry.kind == "death" and "点击定位死亡地点" or "点击追踪伙伴")) or nil)
-            row:Show()
-        else
-            row:Hide()
+    self:SetPosition(-225, -170)
+    self.entries, self.mode, self.muted, self.page = {}, "normal", {}, 1
+    self.content = self:AddChild(Widget("EventLogContent"))
+    network.Subscribe(self, function(message)
+        if message.preferences then
+            self.mode, self.muted = message.preferences.mode or "normal", message.preferences.muted or {}
+            self:Render()
         end
-    end
+    end)
+    self:Render()
+end)
+function EventLog:CycleMode()
+    self.mode = modes[self.mode]
+    network.Request("dnd", {}, { mode = self.mode })
+    self:Render()
 end
-
+function EventLog:Mute(id)
+    self.muted[id] = not self.muted[id] or nil
+    network.Request("mute_pal", {}, { id = id, muted = self.muted[id] == true })
+    self:Render()
+end
 function EventLog:Expand(open)
-    if self.timer then self.timer:Cancel() self.timer = nil end
-    local pending = self.pending
-    self.expanded, self.recent, self.reading, self.pending = open, nil, nil, nil
+    self.expanded, self.page = open, 1
     if open then
-        -- Keep a clicked row stable while more events arrive.
         self.reading = {}
         for i, entry in ipairs(self.entries) do self.reading[i] = entry end
-    elseif pending then
-        return self:Push(self.entries[1])
-    end
+    else self.reading = nil end
     self:Render()
 end
-
-function EventLog:Push(entry)
-    local recent = self.recent or 0
-    for i, old in ipairs(self.entries) do
-        if old.seq == entry.seq then
-            table.remove(self.entries, i)
-            if i <= recent then recent = recent - 1 end
-            break
+function EventLog:Render()
+    local parent = self.content
+    parent:KillAllChildren()
+    UI.Button(parent, self.expanded and "收起日志" or "伙伴日志 " .. #self.entries, -71, 0, 221, 31, function() self:Expand(not self.expanded) end)
+    local bell = UI.Button(parent, S.DND[self.mode], 119, 0, 154, 31, function() self:CycleMode() end, false, "仅影响自己的伙伴提醒；点击切换正常 / 仅紧急 / 全部静默。")
+    UI.Image(bell, self.mode == "normal" and "bell" or self.mode == "urgent" and "bell_urgent" or "bell_muted", -59, 0, 22)
+    local entries = {}
+    if self.expanded then entries = self.reading or self.entries
+    else
+        for _, entry in ipairs(self.entries) do
+            if not self.muted[entry.id] and self.mode ~= "silent" and (self.mode == "normal" or urgent[entry.kind] or entry.urgent) then entries[#entries + 1] = entry end
+            if #entries >= 3 then break end
         end
+    end
+    local count = self.expanded and 5 or 3
+    local pages = math.max(1, math.ceil(#entries / count))
+    self.page = math.max(1, math.min(self.page, pages))
+    for i = 1, count do
+        local entry = entries[(self.page - 1) * count + i]
+        if entry then
+            local y = -49 - (i - 1) * 64
+            local card = UI.Button(parent, "", 0, y, 396, 61, function()
+                if entry.x and entry.z then network.Track(entry) end
+            end, false, entry.text, "log_strip")
+            UI.Label(card, (entry.urgent or urgent[entry.kind]) and "!" or "+", 21, -178, 9, 25, 25, urgent[entry.kind] and C.red or C.teal)
+            local heading = UI.Label(card, entry.name or "营地动态", 16, -36, 15, 254, 23)
+            heading:SetTruncatedString(entry.name or "营地动态", 247, nil, true)
+            local text = UI.Label(card, entry.text or "", 15, -2, -12, 318, 28, C.muted)
+            text:SetTruncatedString(entry.text or "", 310, nil, true)
+            if entry.id then UI.Button(card, self.muted[entry.id] and "开" or "静", 174, 13, 30, 25, function() self:Mute(entry.id) end, false, "仅静音这位伙伴") end
+            if entry.kind == "boss_aoe" then UI.Button(card, "撤回", 162, -15, 58, 24, function() network.Request("combat_order", {}, { order = "retreat" }) end) end
+        end
+    end
+    if self.expanded then
+        UI.Button(parent, "< 较新", -126, -383, 111, 28, function() self.page = (self.page - 2) % pages + 1 self:Render() end)
+        UI.Label(parent, self.page .. "/" .. pages .. " · 最多30条", 15, 0, -383, 170, 26)
+        UI.Button(parent, "较早 >", 126, -383, 111, 28, function() self.page = self.page % pages + 1 self:Render() end)
+    end
+end
+function EventLog:Push(entry)
+    if type(entry) ~= "table" or type(entry.text) ~= "string" then return end
+    if entry.owner and (not ThePlayer or entry.owner ~= ThePlayer.userid) then return end
+    if entry.seq then
+        for i, old in ipairs(self.entries) do if old.seq == entry.seq then table.remove(self.entries, i) break end end
     end
     table.insert(self.entries, 1, entry)
-    if #self.entries > LIMIT then table.remove(self.entries) end
-    if self.expanded then
-        for i, old in ipairs(self.reading) do
-            if old.seq == entry.seq then
-                self.reading[i] = entry
-                self:Render(self.page)
-                return
-            end
-        end
-        self.pending = (kinds[entry.kind] or kinds.info)[1] .. " · 收起查看"
-        self.title:SetString(self.pending)
-        return
-    end
-    self:Show()
-    self.recent = math.min(3, recent + 1)
+    while #self.entries > 30 do table.remove(self.entries) end
     self:Render()
-    if self.timer then self.timer:Cancel() end
-    self.timer = self.inst:DoStaticTaskInTime(entry.kind == "death" and 18 or 9, function()
-        self.timer, self.recent = nil, nil
-        self:Render()
-    end)
 end
-
+function EventLog:OnDestroy()
+    network.Unsubscribe(self)
+    EventLog._base.OnDestroy(self)
+end
 return EventLog
