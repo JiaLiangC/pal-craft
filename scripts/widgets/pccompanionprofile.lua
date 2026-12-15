@@ -1,430 +1,222 @@
 local Widget = require("widgets/widget")
-local Image = require("widgets/image")
-local Button = require("widgets/imagebutton")
-local Portrait = require("widgets/pcportrait")
 local UI = require("palcraft/forgeui")
-local profile = require("palcraft/pccompanionprofile")
-local species = require("palcraft/species")
-local traits = require("palcraft/traits")
-local roles = require("palcraft/career_data")
-local bond = require("palcraft/bond_data")
-local network = require("palcraft/network")
+local S = require("palcraft/strings")
+local Portrait = require("widgets/pcportrait")
 local C = UI.colors
-local tabs = { "概况", "工种", "词条", "维护", "履历", "装备", "成长", "铭印" }
-local ranks = { "新手", "熟手", "老手", "老师傅" }
-
-local function button(parent, caption, x, y, width, callback)
-    local control = parent:AddChild(Button(UI.atlas, UI.tex("banner")))
-    control.scale_on_focus = false
-    control:ForceImageSize(width, 39)
-    control:SetPosition(x, y)
-    control:SetFont(BODYTEXTFONT)
-    control:SetTextSize(19)
-    control:SetText(caption)
-    control:SetTextColour(C.cream)
-    control:SetTextFocusColour(C.teal)
-    control:SetOnClick(callback)
-    return control
-end
-
-local function strip(parent, x, y, width, height, color)
-    local image = parent:AddChild(Image("images/global.xml", "square.tex"))
-    image:SetClickable(false)
-    image:SetPosition(x, y)
-    image:SetTint(unpack(color))
-    image:SetSize(width, height)
-    return image
-end
-
-local function meter(parent, icon, caption, x, y, width, color)
-    UI.Image(parent, icon, x, y, 29)
-    UI.Label(parent, caption, 18, x + 42, y, 52, 27, C.cream)
-    strip(parent, x + 77 + width / 2, y, width + 4, 14, C.muted)
-    strip(parent, x + 77 + width / 2, y, width, 11, C.ink)
-    local fill = strip(parent, x + 77, y, 1, 10, color)
-    local value = UI.Label(parent, "", 18, x + width + 134, y, 103, 26, C.cream)
-    return function(number, total, label)
-        local filled = math.max(0, math.min(1, number / math.max(1, total))) * width
-        if filled <= 0 then fill:Hide() else
-            fill:SetPosition(x + 77 + filled / 2, y)
-            fill:SetSize(filled, 10)
-            fill:Show()
-        end
-        value:SetString(label or (math.ceil(number) .. " / " .. total))
-    end
-end
-
-local function line(parent, x, y, width, size, color, height)
-    local label = UI.Label(parent, "", size or 18, x + width / 2, y, width, height or 28, color)
-    label:SetHAlign(ANCHOR_LEFT)
-    if height ~= nil then label:EnableWordWrap(true) end
-    return label
-end
-
-local function overview(parent)
-    local hp = meter(parent, "heart", "生命", -249, 111, 331, C.red)
-    local food = meter(parent, "ration", "饱食", -249, 71, 331, C.gold)
-    local sanity = meter(parent, "brain", "理智", -249, 31, 331, C.teal)
-    strip(parent, 0, -1, 510, 1, C.muted)
-    local status = line(parent, -258, -29, 520, 20, C.gold)
-    local station = line(parent, -258, -63, 520)
-    local diet = line(parent, -258, -96, 520)
-    local mood = line(parent, -258, -129, 520)
-    local warning = line(parent, -258, -163, 520, 17, C.teal)
-    return function(pal)
-        hp(pal.health, pal.maxhealth)
-        food(pal.hunger, 100)
-        sanity(pal.sanity, 100)
-        status:SetString(pal.status)
-        station:SetString(pal.station .. "   /   " .. (pal.shift == "night" and "夜班" or "白班") .. "   /   住所：" .. pal.home)
-        diet:SetString(pal.diet .. "   /   最爱：" .. pal.favorite .. "   /   搭档：" .. pal.buddy)
-        mood:SetString(pal.personality .. "   /   满意度 " .. pal.satisfaction .. " · " .. pal.mood)
-        local risk = pal.shadow_risk or pal.labor >= 2
-        warning:SetColour(unpack(risk and C.red or C.teal))
-        warning:SetString(pal.shadow_risk and "过劳高风险，停止 996 并安排休养"
-            or (pal.labor >= 2 and "长期缺供罢工，请补给并安排休养"
-            or (pal.grief > 0 and "哀伤剩余 " .. pal.grief .. " 天"
-            or ("今日工作 " .. pal.work .. " 天    通勤 " .. pal.commute .. " 天    休息 " .. pal.rest .. " 天"))))
-    end
-end
-
-local function specialty(parent, data)
-    local rows = {}
-    for _, id in ipairs(roles.Roles) do
-        if data.skills[id] ~= nil then
-            local y = 118 - #rows * 78
-            rows[#rows + 1] = { id = id, title = line(parent, -260, y, 528, 18, C.gold),
-                gauge = meter(parent, id, "进阶", -248, y - 30, 330, C.teal) }
-        end
-    end
-    strip(parent, 0, -21, 512, 1, C.muted)
-    local habitat = line(parent, -258, -45, 525, 17, C.muted)
-    local strength = line(parent, -258, -76, 525, 17, C.cream)
-    local weakness = line(parent, -258, -107, 525, 17, C.cream)
-    local adventure = line(parent, -258, -151, 525, 17, C.teal, 54)
-    return function(pal)
-        for _, row in ipairs(rows) do
-            local days = (pal.skill_days or {})[row.id] or 0
-            local rank, progress, nextday = profile.Proficiency(days)
-            local job = row.id == data.primary and "主职" or "副职"
-            row.title:SetString(job .. " · " .. roles.RoleNames[row.id] .. "  Lv." .. data.skills[row.id]
-                .. "      " .. ranks[rank + 1] .. string.format("   /   累计 %.2f 天", days))
-            row.gauge(progress, 1, nextday and string.format("差 %.2f 天", nextday - days) or "已精通")
-        end
-        habitat:SetString("环境 " .. pal.habitat_efficiency .. "%     补给与需求 " .. pal.supply_efficiency .. "%"
-            .. (pal.has_haul and ("     搬运上限 " .. pal.carry .. " 件") or ""))
-        strength:SetString("长处   " .. pal.strength)
-        weakness:SetString("短处   " .. pal.weakness)
-        adventure:SetString("本领   " .. pal.adventure)
-    end
-end
-
-local function genetics(parent)
-    local slots = {}
-    for i = 1, 4 do
-        local y = 112 - (i - 1) * 78
-        local icon = UI.Image(parent, "slot_iron", -234, y - 11, 52)
-        local emblem = UI.Image(parent, "star", -234, y - 11, 31)
-        local name = line(parent, -191, y + 4, 292, 20)
-        local state = UI.Label(parent, "", 17, 183, y + 4, 155, 28, C.teal)
-        local detail = line(parent, -191, y - 31, 458, 16, C.muted, 43)
-        if i < 4 then strip(parent, 0, y - 58, 517, 1, { .49, .39, .23, .6 }) end
-        slots[i] = function(id, condition)
-            local trait = traits.Pool[id]
-            local color = trait and ({ gold = C.gold, red = C.red, white = C.cream })[trait.color] or C.muted
-            icon:SetTint(unpack(color))
-            name:SetColour(unpack(color))
-            if trait == nil then
-                emblem:Hide()
-                name:SetString("空词条槽")
-                state:SetString("")
-                detail:SetString("")
-                return
-            end
-            emblem:Show()
-            emblem:SetTint(unpack(color))
-            name:SetString(({ gold = "金", white = "白", red = "红" })[trait.color] .. "  /  " .. trait.name)
-            state:SetString(condition or "")
-            detail:SetString(trait.description)
-        end
-    end
-    return function(pal)
-        for i, update in ipairs(slots) do update(pal.traits[i], pal.trait_states[i]) end
-    end
-end
-
-local function ledger(parent)
-    local fields = {}
-    for i, field in ipairs({ "后勤", "许可", "维护", "负荷", "缺供", "过劳", "当餐" }) do
-        local y = 117 - 43 * (i - 1)
-        UI.Label(parent, field, 18, -220, y, 78, 28, C.gold)
-        fields[i] = line(parent, -160, y, 422, 17, C.cream, 41)
-    end
-    return function(pal)
-        fields[1]:SetString(pal.points .. " 点    /    耗粮倍率 " .. pal.food_rate .. "    /    正常收放免费")
-        fields[2]:SetString(pal.license)
-        fields[3]:SetString(pal.maintenance)
-        fields[4]:SetString(pal.interval > 0 and ("已累计 " .. pal.wear .. " 天，基准周期 " .. pal.interval .. " 天") or "无额外工具维护周期")
-        fields[5]:SetString(pal.shortage .. " 天，补给和休养可改善")
-        fields[6]:SetString(pal.overwork .. " 天" .. (pal.shadow_risk and " · 高风险，请安排休养" or ""))
-        fields[6]:SetColour(unpack(pal.shadow_risk and C.red or C.cream))
-        fields[7]:SetString(pal.liked_meal and "最爱食物加成中" or "未获得最爱食物加成")
-    end
-end
-
-local function journal(parent)
-    local summary = line(parent, -259, 122, 525, 18, C.gold)
-    local totals = line(parent, -259, 89, 525, 17, C.muted)
-    strip(parent, 0, 64, 518, 1, C.muted)
-    local log = {}
-    for i = 1, 8 do log[i] = line(parent, -259, 44 - (i - 1) * 30, 526, 17) end
-    return function(pal)
-        summary:SetString("档案始于第 " .. pal.day .. " 天    /    战斗 " .. pal.battles .. " 次    /    获救 " .. pal.rescues .. " 次")
-        totals:SetString("累计产物 " .. pal.production .. " 件    /    累计送货 " .. pal.transported .. " 件")
-        for i, label in ipairs(log) do label:SetString(pal.journal[#pal.journal - i + 1] or "") end
-    end
-end
-
-local function equipment(parent)
-    local xp = meter(parent, "star", "成长", -249, 111, 331, C.gold)
-    local trust = meter(parent, "heart", "信赖", -249, 77, 331, C.teal)
-    local summary = line(parent, -258, 42, 520, 16, C.muted)
-    local current, rows = nil, {}
-    for i, id in ipairs(bond.Ordered) do
-        local def, y = bond.Gear[id], 3 - 52 * (i - 1)
-        UI.Image(parent, "slot_iron", -235, y, 47)
-        UI.Image(parent, id:sub(4), -235, y, 40)
-        local title = line(parent, -198, y + 11, 341, 18, C.gold)
-        line(parent, -198, y - 11, 341, 15, C.muted):SetString(def.effect)
-        local action = button(parent, "装备", 206, y, 103, function()
-            local saved = current.bond
-            if saved == nil or ThePlayer == nil or ThePlayer.userid ~= current.owner then return end
-            local equipped = saved[def.slot]
-            if network.Send and (equipped == nil or equipped == id) then
-                network.Send(current.base_id, equipped and "unequip" or "equip", current.id, id)
-            end
-        end)
-        rows[i] = function(saved)
-            local equipped = saved[def.slot]
-            local own = current.bond ~= nil and ThePlayer ~= nil and current.owner == ThePlayer.userid
-            local label = def.slot == "tool" and "工具" or "饰品"
-            title:SetString(label .. "  /  " .. def.name .. (equipped == id and "   已装备" or ""))
-            title:SetColour(unpack(equipped == id and C.teal or C.cream))
-            local inventory = own and ThePlayer.replica and ThePlayer.replica.inventory
-            local reason
-            if not current.bond then reason = "伙伴档案不可用，暂不能更换装备。"
-            elseif not own then reason = "请让伙伴主人更换装备。"
-            elseif current.at_camp == false then reason = "伙伴在营地外，回营后才能更换装备。"
-            elseif equipped and equipped ~= id then reason = "请先卸下" .. bond.Gear[equipped].name .. "，腾出" .. label .. "槽。"
-            elseif not equipped and inventory and not inventory:Has(id, 1) then
-                reason = "背包里缺少" .. def.name .. " ×1，请先制作并随身携带。"
-            end
-            action:SetText(not own and "仅主人" or (equipped == id and "卸下" or (equipped and "已占用" or "装备")))
-            UI.Available(action, not reason, reason or (equipped and "取回装备，背包满时落在脚下。" or def.effect))
-        end
-    end
-    return function(pal)
-        current = pal
-        local saved = pal.bond or bond.Clean()
-        local level = bond.Level(saved.xp)
-        local progress = saved.xp >= bond.MAX_XP and 100 or math.floor(saved.xp % bond.LEVEL_XP)
-        xp(progress, 100, "Lv." .. level .. "  " .. progress .. "%")
-        trust(math.floor(saved.trust), 100)
-        summary:SetString(string.format("等级作业加成 +%d%%    /    信赖减轻劳作理智损耗 %.1f%%",
-            2 * (level - 1), saved.trust * .1))
-        for _, update in ipairs(rows) do update(saved) end
-    end
-end
-
-local function growth(parent, def)
-    local xp = meter(parent, "star", "经验", -249, 110, 331, C.gold)
-    local marks, choices, current = {}, {}
-    local perks = {
-        { level = 3, text = "吃到最爱的食物时，额外恢复 3 点生命" },
-        { level = 5, text = "移动速度提高 " .. (def.id == "crow" and 15 or 5) .. "%" },
-        { level = 7, text = def.skills.haul and ("单趟载量 " .. def.ecology.carry .. " → " .. bond.Capacity(def, 7) .. " 件")
-            or "喜爱餐的额外治疗从 3 点提高到 8 点" },
-    }
-    for i, perk in ipairs(perks) do
-        marks[i] = line(parent, -258, 100 - i * 33, 524, 18)
-        marks[i]:SetString("Lv." .. perk.level .. "     " .. perk.text)
-    end
-    strip(parent, 0, -24, 512, 1, C.muted)
-    local prompt = line(parent, -258, -49, 520, 17, C.gold)
-    for i, option in ipairs(bond.Choices(def)) do
-        local id, x = option, (i - 2) * 179
-        local spec = bond.Specialties[id]
-        local action = button(parent, spec.name, x, -96, 165, function()
-            if network.Send and current and current.bond and ThePlayer and ThePlayer.userid == current.owner
-                and bond.Level(current.bond.xp) >= 10 then
-                network.Send(current.base_id, "specialize", current.id, id)
-            end
-        end)
-        local detail = id == "freight" and ("单趟载量 " .. bond.Capacity(def, 10, id) .. " 件") or spec.detail
-        UI.Label(parent, detail, 16, x, -144, 178, 36, C.muted)
-        choices[i] = { id = id, action = action }
-    end
-    return function(pal)
-        current = pal
-        local saved = pal.bond or bond.Clean()
-        local level = bond.Level(saved.xp)
-        local owner = pal.bond ~= nil and ThePlayer ~= nil and pal.owner == ThePlayer.userid
-        xp(saved.xp, bond.MAX_XP, math.floor(saved.xp) .. "/" .. bond.MAX_XP)
-        for i, perk in ipairs(perks) do
-            marks[i]:SetColour(unpack(level >= perk.level and C.teal or C.muted))
-        end
-        local sources = def.skills.guard and "值勤、战斗和随行" or "工作和随行"
-        prompt:SetString(level < 10 and (sources .. "可积累经验，距满级选专长还差 " .. math.ceil(bond.MAX_XP - saved.xp) .. " 点")
-            or not owner and "只有主人能更改专长" or "满级专长 · 三选一，可随时改选")
-        for _, row in ipairs(choices) do
-            local selected = saved.specialty == row.id
-            row.action:SetText((selected and "已选 · " or "") .. bond.Specialties[row.id].name)
-            row.action:SetTextColour(selected and C.teal or C.cream)
-            local reason = not owner and "只有主人能选专长。"
-                or level < 10 and ("达到 Lv.10 才能选专长，还差 " .. math.ceil(bond.MAX_XP - saved.xp) .. " 点经验。")
-                or selected and "已启用。选择其他专长即可更换。"
-            UI.Available(row.action, not reason, reason or bond.Specialties[row.id].detail)
-        end
-    end
-end
-
-local function imprints(parent, def)
-    local marks = require("palcraft/imprints")
-    local current, rows, confirmation = nil, {}, nil
-    line(parent, -254, 116, 513, 16, C.muted):SetString("铭印随伙伴永久保留，不占装备槽。打造可用随身与营地材料。")
-    for i, id in ipairs(marks.Order) do
-        local spec, y = marks.Specs[id], 78 - (i - 1) * 139
-        UI.Image(parent, spec.icon, -235, y, 36)
-        local title = line(parent, -208, y, 352, 17, C.gold)
-        local nextEffect = line(parent, -251, y - 31, 520, 16, C.teal)
-        local prices = line(parent, -251, y - 60, 520, 15, C.cream, 34)
-        local note = line(parent, -251, y - 93, 520, 15, C.muted, 35)
-        local action
-        action = button(parent, "打造", 203, y, 111, function()
-            if not current.bond or not current.id or not ThePlayer or current.owner ~= ThePlayer.userid then return end
-            local token = id .. ((current.bond[id] or 0) + 1)
-            local key = current.id .. token
-            if confirmation ~= key then
-                confirmation = key
-                for _, update in ipairs(rows) do update(current) end
-            elseif network.Send then
-                confirmation = nil
-                network.Send(current.base_id, "imprint", current.id, token)
-            end
-        end)
-        rows[i] = function(pal)
-            local saved = pal.bond or bond.Clean()
-            local rank = saved[id] or 0
-            local nextRank = rank + 1
-            local level = marks.Tiers[nextRank]
-            local quote = pal.mark_quotes and pal.mark_quotes[id]
-            local suitable = marks.Eligible(def, id)
-            local active = id == "ward" and pal.readiness and (pal.readiness.bonus or 1) > 1
-                or id == "craft" and (saved.charge or 0) > 0
-            local benefit = marks.Effect(id, rank)
-            if rank > 0 and not active then
-                benefit = id == "ward" and "战力 +15%，减伤 5%" or "等待补充，保持基础效率"
-            end
-            title:SetString(spec.name .. "  " .. rank .. "/3  ·  " .. benefit)
-            local reason
-            if not suitable then
-                reason = id == "ward" and "需要守卫适应性，猎犬和蜘蛛战士可以学习。" or "适用于搬运、采集、冶炼等计时工作。"
-            elseif not level then reason = "已经升到最高阶。"
-            elseif not pal.id or not pal.bond then reason = "伙伴档案未就绪，请重新打开手册。"
-            elseif not ThePlayer or pal.owner ~= ThePlayer.userid then reason = "只有伙伴主人能打造。"
-            elseif pal.at_camp == false then reason = "请等伙伴回营后再打造。"
-            elseif bond.Level(saved.xp) < level then reason = "还需成长至 " .. level .. " 级。"
-            elseif not quote then reason = "请在自己的监工台附近查看所需材料。"
-            elseif not quote.ready then reason = "材料不足\n" .. quote.text .. "\n放入允许取用的仓库或随身携带。" end
-            local confirm = not reason and confirmation == pal.id .. id .. nextRank
-            action:SetText(not suitable and "不适用" or not level and "已满阶" or confirm and "确认消耗" or rank == 0 and "打造" or "升阶")
-            UI.Available(action, not reason, reason or "确认后按所列数量消耗材料，不能拆解。")
-            nextEffect:SetString(not suitable and reason or level and ("下阶 · Lv." .. level .. "   " .. marks.Effect(id, nextRank))
-                or ("满阶 · " .. marks.Effect(id, rank)))
-            local material = quote and quote.text:gsub("\n", "    ") or ""
-            prices:SetString(material ~= "" and material or (suitable and reason or ""))
-            if not suitable then note:SetString("")
-            elseif id == "ward" then
-                note:SetString("沿用战备，不重复扣料。战备不足仍有 15% 战力与 5% 减伤；战力总上限 2.65 倍。")
-            else
-                note:SetString("余量 " .. math.ceil((saved.charge or 0)*100) .. "% · 每工作日木头 2、石头 1、燧石 1。回营工作时从授权仓补充。")
-            end
-        end
-    end
-    return function(pal)
-        if current and current.id ~= pal.id then confirmation = nil end
-        current = pal
-        for _, update in ipairs(rows) do update(pal) end
-    end
-end
-
-local pages = { overview, specialty, genetics, ledger, journal, equipment, growth, imprints }
-local Profile = Class(Widget, function(self, pal)
+local tabs = { "技能与装备", "进化与特性", "对比与带徒" }
+local function idof(value) return type(value) == "table" and value.id or value end
+local Profile = Class(Widget, function(self, pal, submit)
     Widget._ctor(self, "PalCompanionProfile")
-    UI.Image(self, "leather", -298, 0, 288, 425)
-    UI.Image(self, "gear", -298, 36, 210):SetTint(.68, .53, .35, .28)
-    self.name_label = UI.Label(self, "", 28, -298, 177, 269, 36, C.gold)
-    self.species = UI.Label(self, "", 18, -298, 144, 268, 28, C.cream)
-    self.viewport = self:AddChild(Widget("PortraitRoot"))
-    self.viewport:SetPosition(-298, 35)
-    self.tool = UI.Image(self, "slot_iron", -391, -58, 43)
-    self.charm = UI.Image(self, "slot_iron", -205, -58, 43)
-    self.title = UI.Label(self, "", 19, -298, -101, 268, 31, C.teal)
-    self.mode = UI.Label(self, "", 16, -298, -131, 264, 27, C.cream)
-    button(self, "<", -384, -171, 48, function() self.portrait:Rotate(-1) end)
-    button(self, "切换动作", -298, -171, 116, function()
-        self.pose = self.pose % 3 + 1
-        self.portrait:Play(({ self.data.idle, self.data.walk, self.data.attack })[self.pose])
-    end)
-    button(self, ">", -212, -171, 48, function() self.portrait:Rotate(1) end)
-    UI.Image(self, "panel", 147, 0, 586, 425)
-    self.page = self:AddChild(Widget("PalDetails"))
-    self.page:SetPosition(147, 0)
-    self.tabs = {}
-    for i, caption in ipairs(tabs) do
-        self.tabs[i] = button(self, caption, 147 + (i - 4.5) * 68, 161, 65, function() self:Select(i) end)
+    self.submit = submit or function(action, args)
+        require("palcraft/network").Request(action, { pal_id = self.pal.id }, args)
     end
+    self.tab, self.drawer_page = 1, 1
+    self.content = self:AddChild(Widget("ProfileCard"))
     self:SetPal(pal)
 end)
-
-function Profile:Select(tab)
-    if self.tab == tab and self.update ~= nil then return end
-    self.tab = tab
-    self.page:KillAllChildren()
-    for i, control in ipairs(self.tabs) do
-        control:SetTextColour(i == tab and C.teal or C.cream)
-        control.image:SetTint(1, 1, 1, i == tab and 1 or .52)
-    end
-    self.update = pages[tab](self.page, self.data)
-    self.update(self.pal)
+function Profile:Send(action, args)
+    self.submit(action, args or {})
+    self.drawer = nil
 end
-
-function Profile:SetPal(pal)
-    self.pal = pal
-    local data = species.Get(pal.species_id)
-    local saved = pal.bond or bond.Clean()
-    self.name_label:SetString(pal.name .. "   Lv." .. bond.Level(saved.xp))
-    for _, slot in ipairs({ "tool", "charm" }) do
-        local id = saved[slot]
-        local image = self[slot]
-        if id ~= nil and bond.Gear[id] ~= nil then
-            if image._gear ~= id then
-                image:SetTexture(UI.atlas, UI.tex(id:sub(4)))
-                image:SetSize(43, 43)
-                image._gear = id
+function Profile:Button(caption, x, y, w, h, action, tip, selected)
+    local button = UI.Button(self.content, caption, x, y, w, h, action, selected, tip)
+    self.focus_buttons[#self.focus_buttons + 1] = button
+    return button
+end
+function Profile:SetPal(pal, snapshot)
+    local changed = not self.pal or self.pal.id ~= pal.id
+    self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
+    if changed then self.drawer, self.drawer_page = nil, 1 end
+    self:Render()
+end
+function Profile:OpenDrawer(kind, slot)
+    local focus = TheFrontEnd:GetFocusWidget()
+    for i, button in ipairs(self.focus_buttons) do if button == focus then self.return_focus = i end end
+    self.drawer, self.slot, self.drawer_page = kind, slot, 1
+    self:Render()
+end
+function Profile:Back()
+    if self.drawer then
+        self.drawer = nil
+        self:Render()
+        local button = self.focus_buttons[self.return_focus or 1]
+        if button then button:SetFocus() end
+        return true
+    end
+    return false
+end
+function Profile:Header()
+    local pal, parent = self.pal, self.content
+    local face = parent:AddChild(Portrait(pal, 132, 144))
+    face:SetPosition(-231, 119)
+    local gear_id = idof(pal.gear)
+    if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 39, -32, 38) end
+    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 26, 72, 178, 425, 36)
+    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.personality] or pal.personality or "稳重"), 16, 72, 149, 425, 26, C.muted)
+    local attribute = S.Attributes[pal.attribute] or ""
+    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 16, -231, 37, 153, 27, C.teal)
+    local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
+    for i, meter in ipairs(meters) do
+        local y = 124 - (i - 1) * 22
+        UI.Label(parent, meter[1], 15, -98, y, 46, 23)
+        UI.Bar(parent, 40, y, 214, meter[2], meter[3], meter[4])
+        UI.Label(parent, math.ceil(meter[2]) .. "/" .. meter[3], 14, 220, y, 115, 23, C.muted)
+    end
+    UI.Bar(parent, 35, 59, 204, pal.xp or 0, pal.xp_next or 1, C.gold)
+    UI.Label(parent, (pal.level or 1) >= 20 and "Lv.20 满级" or "经验 " .. (pal.xp or 0) .. "/" .. (pal.xp_next or 0), 13, 220, 59, 134, 22, C.muted)
+    local medals = pal.medals or {}
+    for i = 1, math.min(4, #medals) do
+        local id, x = idof(medals[i]), -94 + (i - 1) * 36
+        local button = self:Button("", x, 32, 31, 28, function() self:OpenDrawer("medals") end, (S.Bosses[id] or {}).medal)
+        UI.Image(button, "medal_" .. id, 0, 0, 28)
+    end
+    if #medals == 0 then UI.Label(parent, "参战勋章会刻在这里", 13, -21, 32, 220, 22, C.muted) end
+    if #medals > 4 then self:Button("全部 " .. #medals, 164, 32, 130, 25, function() self:OpenDrawer("medals") end) end
+    local shortcuts = pal.downed and { { "复活伙伴", "revive" } } or { { "派工", "work" }, { pal.following and "待命" or "跟随", pal.following and "stay" or "follow" }, { "喂食", "feed" }, { "驮包", "bag" } }
+    for i, action in ipairs(shortcuts) do
+        local usable = not self.snapshot.entries or pal.active
+        self:Button(action[1], -226 + (i - 1) * 151, 0, 142, 28, usable and function() self:Send(action[2]) end or nil,
+            not usable and "先从收藏箱取出这位伙伴。" or nil)
+    end
+end
+function Profile:Skills()
+    local pal, parent = self.pal, self.content
+    for slot = 1, 3 do
+        local index, x = slot, -203 + (slot - 1) * 203
+        local id = idof((pal.skills or {})[slot])
+        local skill = id and S.Skills[id]
+        local unlocked = slot == 1 or slot == 2 and (pal.level or 1) >= 5 or (pal.level or 1) >= 12
+        local card = self:Button("", x, -93, 195, 100, unlocked and function() self:OpenDrawer("skills", index) end or nil,
+            unlocked and "点技能卡直接换招" or "Lv.5 / Lv.12 解锁技能位")
+        if skill then
+            UI.Image(card, "skill_" .. id, -65, 21, 34)
+            UI.Label(card, skill.name, 18, 22, 24, 135, 28)
+            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 13, 0, -1, 179, 21, C.teal)
+            UI.Label(card, skill.effect, 14, 0, -26, 175, 42, C.muted)
+        else UI.Label(card, unlocked and "点此学招 / 换招" or (slot == 2 and "Lv.5 解锁" or "Lv.12 解锁"), 17, 0, 0, 180, 40, C.muted) end
+    end
+    local id = idof(pal.gear)
+    local gear = id and S.Gear[id]
+    local slot = self:Button("", 0, -176, 602, 43, function() self:OpenDrawer("gear") end, "仅列背包与授权仓库里已有的装备")
+    UI.Image(slot, gear and "gear_" .. id or "slot_iron", -268, 0, 35)
+    UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. (gear and " · " .. gear.effect or " · 点此换装"), 17, 7, 0, 528, 39)
+end
+function Profile:Growth()
+    local pal, parent = self.pal, self.content
+    local chain = { "cub", "stage1", "morphed", "evolved", "ascended" }
+    for i, id in ipairs(chain) do
+        UI.Label(parent, S.Stages[id], 15, -246 + (i - 1) * 123, -63, 115, 26, pal.stage == id and C.teal or C.muted)
+        if i < 5 then UI.Label(parent, ">", 16, -185 + (i - 1) * 123, -63, 19, 24, C.gold) end
+    end
+    self:Button(pal.everstone and "不变之石：开" or "不变之石：关", -201, -101, 192, 32, function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
+    self:Button("催化进化", 0, -101, 192, 32, pal.can_evolve and function() self:OpenDrawer("evolution") end or nil, pal.evolve_reason)
+    self:Button("裂隙升华", 201, -101, 192, 32, pal.can_ascend and function() self:OpenDrawer("ascension") end or nil, pal.ascend_reason)
+    for i = 1, math.min(2, #(pal.traits or {})) do
+        local id, x = idof(pal.traits[i]), #pal.traits == 1 and 0 or i == 1 and -153 or 153
+        local trait = S.Traits[id]
+        if trait then
+            UI.Image(parent, "panel", x, -157, 297, 69)
+            UI.Image(parent, "trait_" .. id, x - 121, -146, 30)
+            UI.Image(parent, "quality_" .. trait.quality, x + 124, -140, 23)
+            UI.Label(parent, trait.name, 19, x + 12, -139, 237, 25)
+            UI.Label(parent, trait.effect, 14, x, -168, 274, 38, C.muted)
+        end
+    end
+end
+function Profile:Mentor()
+    local parent, pal = self.content, self.pal
+    local peers = pal.comparisons or {}
+    local other = peers[self.compare_index or 1]
+    for i, entry in ipairs({ pal, other or {} }) do
+        local x = i == 1 and -152 or 152
+        UI.Image(parent, "panel", x, -96, 294, 97)
+        UI.Label(parent, entry.name or "同职伙伴尚未到场", 19, x, -67, 278, 27)
+        UI.Label(parent, "Lv." .. (entry.level or 1) .. " · " .. (entry.role_text or "同职对比"), 16, x, -93, 275, 25, C.muted)
+        UI.Label(parent, entry.comparison_text or "按生活与战斗定位比较", 14, x, -120, 273, 32, C.teal)
+    end
+    if #peers > 1 then self:Button("换一位对比", 157, -166, 285, 31, function() self.compare_index = (self.compare_index or 1) % #peers + 1 self:Render() end) end
+    local mentor = pal.mentor or {}
+    self:Button("Lv.20 共享师傅教招", -150, -166, 294, 31, mentor.available and function() self:OpenDrawer("mentor") end or nil, mentor.reason or "Lv.20 师傅在营地教招，支持成员共享。")
+    UI.Bar(parent, -150, -194, 280, mentor.progress or 0, mentor.total or 1, C.teal)
+end
+function Profile:Drawer()
+    local pal, kind = self.pal, self.drawer
+    local root = self.content:AddChild(Widget("ProfileDrawer"))
+    UI.Frame(root, 0, -68, 616, 276)
+    local titles = { skills = "替换这一招 · 已学技能与兼容技能书", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
+    UI.Label(root, titles[kind], 20, -35, 45, 509, 30)
+    UI.Button(root, "返回", 254, 45, 77, 28, function() self:Back() end)
+    local rows = {}
+    if kind == "skills" then
+        local choices = pal.skill_choices or pal.learned_skills or {}
+        for _, entry in ipairs(choices) do
+            local id = idof(entry)
+            if S.Skills[id] then rows[#rows + 1] = { caption = S.Skills[id].name .. " · " .. S.Skills[id].effect,
+                tip = type(entry) == "table" and entry.reason, action = function()
+                    self:Send("skill_replace", { slot = self.slot, skill_id = id, book_guid = type(entry) == "table" and entry.book_guid or nil })
+                end } end
+        end
+    elseif kind == "gear" then
+        for _, entry in ipairs(pal.gear_choices or self.snapshot.gear_items or {}) do
+            local gear = S.Gear[entry.id]
+            if gear and entry.guid and (entry.count or 1) > 0 then
+                rows[#rows + 1] = { caption = gear.name .. " · " .. (entry.location or "背包") .. " · " .. gear.effect, tip = entry.reason,
+                    action = function() self:Send("gear_equip", { item_guid = entry.guid, gear_id = entry.id }) end }
             end
-            image:Show()
-        else image:Hide() end
+        end
+        if idof(pal.gear) then rows[#rows + 1] = { caption = "卸下当前装备并退回背包", action = function() self:Send("gear_unequip") end } end
+        UI.Button(root, self.show_locks and "收起进度锁" or "查看四阶装备与前置 Boss", 0, -185, 562, 28, function() self.show_locks = not self.show_locks self:Render() end)
+        if self.show_locks then
+            rows = {}
+            for _, id in ipairs(S.GearOrder) do
+                local gear = S.Gear[id]
+                rows[#rows + 1] = { caption = "第" .. gear.tier .. "阶 · " .. gear.name .. " · " .. (gear.boss and S.Bosses[gear.boss].name or "原版科学制作"), tip = "在原版制作栏制作后，已有装备才会出现在换装抽屉。" }
+            end
+        end
+    elseif kind == "medals" then
+        for _, value in ipairs(pal.medals or {}) do
+            local id = idof(value)
+            local boss = S.Bosses[id]
+            if boss then rows[#rows + 1] = { caption = "「" .. boss.medal .. "」 · 与你共同击退" .. boss.name } end
+        end
+    elseif kind == "evolution" or kind == "ascension" then
+        UI.Label(root, (S.Stages[pal.stage] or "一阶") .. "  >  " .. (kind == "evolution" and "正式进化" or "暗影 ☾ / 月亮 ☽"), 17, 0, -157, 570, 31, C.teal)
+        local choices = kind == "evolution" and pal.evolution_choices or pal.ascension_choices
+        for _, choice in ipairs(choices or {}) do
+            rows[#rows + 1] = { caption = (choice.name or "形态") .. " · " .. (choice.cost_text or "催化物") .. " · 确认变身", tip = choice.reason,
+                action = function() self:Send(kind == "evolution" and "evolve" or "ascend", kind == "evolution" and { branch = choice.id, catalyst_guid = choice.catalyst_guid } or { faction = choice.id, catalyst_guid = choice.catalyst_guid }) end }
+        end
+    elseif kind == "mentor" then
+        for _, choice in ipairs((pal.mentor or {}).choices or {}) do
+            local skill = S.Skills[choice.skill_id]
+            if skill then rows[#rows + 1] = { caption = choice.pupil_name .. " 学「" .. skill.name .. "」", tip = choice.reason,
+                action = function() self:Send("mentor_share", { pupil_id = choice.pupil_id, skill_id = choice.skill_id, shared = true }) end } end
+        end
     end
-    self.species:SetString(pal.species .. " · " .. pal.personality)
-    self.title:SetString(pal.title)
-    self.mode:SetString((pal.following and "随行冒险" or pal.station) .. "   /   信赖 " .. math.floor(saved.trust))
-    if data ~= self.data then
-        self.data, self.pose, self.update = data, 1, nil
-        if self.portrait == nil then self.portrait = self.viewport:AddChild(Portrait(data, 215, 180))
-        else self.portrait:SetSpecies(data) end
+    local pages = math.max(1, math.ceil(#rows / 3))
+    self.drawer_page = math.max(1, math.min(self.drawer_page, pages))
+    for i = 1, 3 do
+        local row = rows[(self.drawer_page - 1) * 3 + i]
+        if row then
+            UI.Button(root, row.caption, 0, -11 - (i - 1) * 48, 566, 42, not row.tip and row.action and function() row.action() self:Render() end or nil, false, row.tip)
+        end
     end
-    if self.update ~= nil then self.update(pal) else self:Select(self.tab or 1) end
+    if #rows == 0 then UI.Label(root, "暂时没有可用选项。", 20, 0, -62, 560, 40, C.muted) end
+    if pages > 1 then
+        UI.Button(root, "<", -218, -152, 58, 27, function() self.drawer_page = (self.drawer_page - 2) % pages + 1 self:Render() end)
+        UI.Label(root, self.drawer_page .. "/" .. pages, 16, 0, -152, 100, 26)
+        UI.Button(root, ">", 218, -152, 58, 27, function() self.drawer_page = self.drawer_page % pages + 1 self:Render() end)
+    end
 end
-
+function Profile:Render()
+    local focus, focused = TheFrontEnd:GetFocusWidget()
+    for i, button in ipairs(self.focus_buttons or {}) do if button == focus then focused = i end end
+    self.focus_buttons = {}
+    self.content:KillAllChildren()
+    self:Header()
+    for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, -33, 195, 28, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab) end
+    if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
+    if self.drawer then self:Drawer() end
+    if focused and not self.drawer and self.focus_buttons[focused] then self.focus_buttons[focused]:SetFocus() end
+end
 return Profile

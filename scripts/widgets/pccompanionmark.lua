@@ -1,140 +1,150 @@
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
-local species = require("palcraft/species")
-local traits = require("palcraft/traits")
-local C = UI.colors
+local S = require("palcraft/strings")
 local M = {}
-local warnings = { heart = true, alert = true, toolkit = true, supply = true, storage = true }
-
-local function badge(inst, owner)
-    if inst._pal_state:value() ~= 0 or inst._pal_labor:value() >= 2 then return "alert", C.red end
-    if inst._pal_hunger:value() < 30 then return "ration", C.red end
-    if inst._pal_sanity:value() < 20 then return "brain", C.red end
-    local activity = inst._pc_activity and inst._pc_activity:value() or ""
-    if activity ~= "" and warnings[activity] then return activity, activity == "heart" and C.red or C.gold end
-    if inst._pal_labor:value() == 1 then return "alert", C.gold end
-    local color = inst._pal_owner:value() == owner.userid and C.gold or C.teal
-    if activity ~= "" then return activity, color end
-    return inst._pal_followonly:value() and "paw" or inst.pal_species.primary, color
+local function net(inst, key, default)
+    local value = inst[key]
+    return value and value:value() or default
 end
-
 local Mark = Class(Widget, function(self, target)
-    Widget._ctor(self, "PalCraftMark")
-    self:SetClickable(false)
+    Widget._ctor(self, "CompanionMicroHUD")
     self.target = target
-    self.back = UI.Image(self, "slot_brass", 0, 0, 28)
-    self.symbol = UI.Image(self, "paw", 0, 0, 21)
-    self.hint = self:AddChild(Widget("PalCraftNeeds"))
-    self.hint:SetClickable(false)
-    UI.Image(self.hint, "panel", 0, 77, 364, 122)
-    UI.Image(self.hint, "ration", -143, 111, 21)
-    UI.Image(self.hint, "brain", -50, 111, 21)
-    self.food = UI.Label(self.hint, "", 17, -104, 111, 55, 24, C.cream)
-    self.sanity = UI.Label(self.hint, "", 17, -12, 111, 55, 24, C.cream)
-    self.action = UI.Label(self.hint, "", 16, 96, 111, 128, 24, C.teal)
-    self.order = UI.Label(self.hint, "", 18, 0, 84, 330, 24, C.gold)
-    self.advice = UI.Label(self.hint, "", 16, 0, 49, 326, 46, C.cream)
-    self.advice:EnableWordWrap(true)
-    self.hint:Hide()
+    self:SetClickable(false)
+    self.icon = UI.Image(self, "paw", 0, 0, 19)
+    self.star = UI.Label(self, "★", 16, 20, 1, 23, 24, UI.colors.gold)
+    self.health = self:AddChild(Widget("MiniHealth"))
+    self.bubble = self:AddChild(Widget("CompanionBubble"))
+    UI.Image(self.bubble, "bubble", 0, 43, 231, 43)
+    self.message = UI.Label(self.bubble, "", 15, 0, 43, 216, 35)
+    self.bubble:Hide()
     self:StartUpdating()
-    self:OnUpdate()
 end)
-
+function Mark:Say(text, seconds)
+    self.message:SetString(text)
+    self.bubble_until = GetTime() + (seconds or 3)
+    self.bubble:Show()
+end
 function Mark:OnUpdate()
-    local inst = self.target
+    local inst, player = self.target, ThePlayer
     if not inst:IsValid() then self:Kill() return end
-    local owner = ThePlayer
-    if owner == nil or not owner:IsValid() or owner:GetDistanceSqToInst(inst) > 22 ^ 2
-        or inst:IsInLimbo() or not inst.entity:IsVisible() or inst:HasTag("dead")
-        or (inst._pal_owner:value() == "" and inst._pal_labor:value() ~= 3) then
-        if self.shown then self:Hide() end
-        return
-    end
+    if not player or not player:IsValid() or inst:IsInLimbo() or not inst.entity:IsVisible()
+        or player:GetDistanceSqToInst(inst) > 28 ^ 2 then self:Hide() return end
+    self:Show()
     local x, y, z = inst.Transform:GetWorldPosition()
-    local sx, sy = TheSim:GetScreenPos(x, y + (inst.pal_species.mark_height or 2.1), z)
+    local sx, sy = TheSim:GetScreenPos(x, y + (inst.pal_species and inst.pal_species.mark_height or 2), z)
     self:SetPosition(sx, sy)
-    if not self.shown then self:Show() end
-    local icon, color = badge(inst, owner)
-    if self.icon ~= icon then
-        self.symbol:SetTexture(UI.atlas, UI.tex(icon))
-        self.symbol:SetSize(21, 21)
-        self.icon = icon
+    local role = net(inst, "_pc_role", net(inst, "_pc_activity", "paw"))
+    local faction = net(inst, "_pc_faction", "")
+    local role_icons = { rest = "bed", sleep = "bed", follow = "paw", carry = "haul", idle = "paw", combat = "guard" }
+    role = role_icons[role] or (S.Roles[role] and role or "paw")
+    local asset = faction == "lunar" and "attribute_lunar" or faction == "shadow" and "attribute_shadow" or role
+    if self.asset ~= asset then
+        local atlas, texture = UI.Resolve(asset)
+        self.icon:SetTexture(atlas, texture)
+        self.icon:SetSize(19, 19)
+        self.asset = asset
     end
-    if self.color ~= color then self.back:SetTint(unpack(color)) self.color = color end
-    if TheInput:GetWorldEntityUnderMouse() == inst then
-        if not self.hint.shown then self.hint:Show() end
-        if TheSim.GetScreenSize then
-            local width, height = TheSim:GetScreenSize()
-            self.hint:SetPosition(math.max(192, math.min(width - 192, sx)) - sx, sy + 150 > height and -154 or 0)
-        end
-        local mine = inst._pal_state:value() ~= 2 and inst._pal_owner:value() == owner.userid
-        local order = inst._pc_order and inst._pc_order:value() or ""
-        local tip = inst._pc_advice and inst._pc_advice:value() or ""
-        if inst._pal_state:value() == 2 then
-            order, tip = "暗影暴走", "保持距离。"
-        elseif inst._pal_labor:value() == 3 then
-            order, tip = "已离开营地", "可尝试用捕捉球追回。"
-        elseif not mine then
-            order, tip = inst.pal_species.name, "这位伙伴由其他玩家管理。"
-        elseif tip == "空手右键下令" then
-            tip = "拿食物右键投喂，靠近后右键它的球召回。"
-        end
-        if self.mine ~= mine then
-            self.action:SetString(mine and "空手右键下令" or "")
-            self.mine = mine
-        end
-        if self.lastorder ~= order then self.order:SetString(order) self.lastorder = order end
-        if self.lasttip ~= tip then self.advice:SetString(tip) self.lasttip = tip end
-        local food, sanity = inst._pal_hunger:value(), inst._pal_sanity:value()
-        if self.lastfood ~= food then self.food:SetString(food .. "%") self.lastfood = food end
-        if self.lastsanity ~= sanity then self.sanity:SetString(sanity .. "%") self.lastsanity = sanity end
-    elseif self.hint.shown then self.hint:Hide() end
+    if net(inst, "_pc_shiny", false) then self.star:Show() else self.star:Hide() end
+    local health = net(inst, "_pc_health", 100)
+    if self.last_health ~= health then
+        self.health:KillAllChildren()
+        UI.Bar(self.health, 0, 15, 40, health, 100, UI.colors.red)
+        self.last_health = health
+    end
+    local bubble = net(inst, "_pc_bubble", "")
+    local prefs = player.HUD and player.HUD.controls and player.HUD.controls.pc_eventlog
+    local id = net(inst, "_pal_identity", "")
+    local muted = prefs and (prefs.mode ~= "normal" or prefs.muted[id])
+    if bubble ~= "" and bubble ~= self.last_bubble and not muted then self:Say(bubble) end
+    self.last_bubble = bubble
+    if self.bubble_until and (GetTime() > self.bubble_until or muted) then self.bubble:Hide() end
 end
-
-local function attach(inst)
-    local controls = ThePlayer ~= nil and ThePlayer.HUD ~= nil and ThePlayer.HUD.controls or nil
-    if controls == nil or inst._pc_mark ~= nil then return end
-    local mark = controls:AddChild(Mark(inst))
-    inst._pc_mark = mark
-    mark:MoveToBack()
-    mark.inst:ListenForEvent("onremove", function() inst._pc_mark = nil end)
-end
-
 function M.Attach(inst)
-    inst:ListenForEvent("playeractivated", function() attach(inst) end, TheWorld)
-    inst:DoTaskInTime(0, attach)
-    inst:ListenForEvent("onremove", function()
-        if inst._pc_mark ~= nil then inst._pc_mark:Kill() end
-    end)
-end
-
-function M.Captured(id, name, genes)
-    local data = species.Get(id)
-    local controls = ThePlayer ~= nil and ThePlayer.HUD ~= nil and ThePlayer.HUD.controls or nil
-    if data == nil or controls == nil then return end
-    local parent = controls.top_root or controls
-    if controls._pc_capture ~= nil then controls._pc_capture:Kill() end
-    local toast = parent:AddChild(Widget("PalCraftCaptured"))
-    controls._pc_capture = toast
-    toast:SetClickable(false)
-    toast:SetPosition(0, -105)
-    UI.Image(toast, "panel", 0, 0, 380, 106)
-    UI.Image(toast, "gear", -129, 0, 87):SetTint(.58, .42, .24, .62)
-    local portrait = toast:AddChild(Widget("PalCapturePortrait"))
-    portrait:SetPosition(-129, 0)
-    portrait:SetClickable(false)
-    portrait:AddChild(require("widgets/pcportrait")(data, 82, 80))
-    local labels = {}
-    for _, key in ipairs(genes) do
-        if traits.Pool[key] and #labels < 2 then labels[#labels + 1] = traits.Pool[key].name end
+    local function attach()
+        if inst._pc_mark or not ThePlayer or not ThePlayer.HUD or not ThePlayer.HUD.controls then return end
+        local mark = ThePlayer.HUD.controls:AddChild(Mark(inst))
+        inst._pc_mark = mark
+        mark:MoveToBack()
     end
-    UI.Label(toast, "捕捉成功", 19, 40, 28, 220, 23, C.teal)
-    UI.Label(toast, (name ~= "" and name .. " · " or "") .. data.name, 25, 40, 1, 260, 32, C.gold)
-    UI.Label(toast, table.concat(labels, " / "), 16, 40, -27, 260, 24, C.cream)
-    toast.inst:DoStaticTaskInTime(2, function()
-        controls._pc_capture = nil
-        toast:Kill()
-    end)
+    inst:DoTaskInTime(0, attach)
+    inst:ListenForEvent("playeractivated", attach, TheWorld)
+    inst:ListenForEvent("onremove", function() if inst._pc_mark then inst._pc_mark:Kill() inst._pc_mark = nil end end)
 end
-
+function M.Captured(id, name, record)
+    if not ThePlayer or not ThePlayer.HUD then return end
+    local controls = ThePlayer.HUD.controls
+    if controls._pc_capture then controls._pc_capture:Kill() end
+    local toast = controls:AddChild(Widget("CaptureCard"))
+    controls._pc_capture = toast
+    toast:SetHAnchor(ANCHOR_MIDDLE)
+    toast:SetVAnchor(ANCHOR_MIDDLE)
+    toast:SetPosition(0, -180)
+    UI.Frame(toast, 0, 0, 500, 205)
+    record = record or {}
+    local face = toast:AddChild(require("widgets/pcportrait")({ species_id = id, shiny = record.shiny, stage = record.stage }, 107, 118))
+    face:SetPosition(-174, 0)
+    UI.Label(toast, "捕捉成功！ " .. (name or S.Species[id] or "新伙伴") .. " Lv.1", 23, 57, 48, 354, 34, UI.colors.teal)
+    UI.Label(toast, (S.Personalities[record.personality] or "稳重") .. " · 初亲密 25 · 已收入九格球袋", 15, 55, 16, 355, 27)
+    local trait = S.Traits[(record.traits or {})[1]]
+    UI.Label(toast, trait and trait.name .. "：" .. trait.effect or "一段新旅程开始了。", 15, 55, -14, 355, 38, UI.colors.muted)
+    local skill = S.Skills[(record.skills or {})[1]]
+    UI.Label(toast, skill and skill.name .. "：" .. skill.effect or "手持食物左键喂一口，空手右键展开指令。", 14, 55, -48, 355, 35, UI.colors.muted)
+    UI.Button(toast, "立即放出", -84, -81, 191, 30, record.id and function()
+        require("palcraft/network").Request("release", { pal_id = record.id })
+        toast:Kill()
+        controls._pc_capture = nil
+    end or nil)
+    UI.Button(toast, "查看伙伴", 125, -81, 191, 30, record.id and function()
+        require("palcraft/network").Request("open_profile", { pal_id = record.id })
+        toast:Kill()
+        controls._pc_capture = nil
+    end or nil)
+    toast.inst:DoTaskInTime(4, function() if controls._pc_capture == toast then controls._pc_capture = nil end toast:Kill() end)
+end
+local CaptureHint = Class(Widget, function(self)
+    Widget._ctor(self, "CaptureRateHint")
+    self:SetHAnchor(ANCHOR_MIDDLE)
+    self:SetVAnchor(ANCHOR_MIDDLE)
+    self:SetScaleMode(SCALEMODE_PROPORTIONAL)
+    self:SetPosition(0, -173)
+    self:SetClickable(false)
+    UI.Frame(self, 0, 0, 730, 93)
+    self.heading = UI.Label(self, "", 19, 0, 25, 690, 28)
+    self.rates = UI.Label(self, "", 17, 0, -12, 690, 32, UI.colors.teal)
+    self:Hide()
+    self:StartUpdating()
+end)
+function CaptureHint:OnUpdate()
+    local player = ThePlayer
+    local item = player and player.replica.inventory and player.replica.inventory:GetActiveItem()
+    local kind = item and (item.prefab or ""):match("^pc_sphere_(%w+)$")
+    local target = TheInput:GetWorldEntityUnderMouse()
+    if not S.Spheres[kind] or not target or target:HasTag("pal_companion") or not player.HUD
+        or TheFrontEnd:GetActiveScreen() ~= player.HUD then self:Hide() self.target = nil return end
+    self.target = target.GUID
+    if not self.next_query or GetTime() >= self.next_query then
+        self.next_query = GetTime() + .5
+        require("palcraft/network").Request("capture_preview", {}, { target_guid = target.GUID })
+    end
+    if self.preview and self.preview.target_guid == target.GUID and GetTime() < self.valid_until then self:Show() else self:Hide() end
+end
+function CaptureHint:SetPreview(data)
+    if type(data) ~= "table" or type(data.rates) ~= "table" then return end
+    self.preview, self.valid_until = data, GetTime() + 2
+    self.heading:SetString((data.shiny and "★ " or "") .. (data.name or "野外遭遇") .. " · " .. (data.status or "可投球") .. " · 投球消耗 5 理智")
+    local labels = {}
+    for _, kind in ipairs({ "shadow", "bait", "dusk", "heavy", "void", "brilliant" }) do
+        local rate = data.rates[kind]
+        if type(rate) == "number" then labels[#labels + 1] = S.Spheres[kind] .. " " .. math.floor(math.max(0, math.min(1, rate)) * 100) .. "%"
+        else labels[#labels + 1] = S.Spheres[kind] .. " 未解锁" end
+    end
+    self.rates:SetString(table.concat(labels, " · ", 1, 3) .. "\n" .. table.concat(labels, " · ", 4, 6))
+end
+function M.Install(controls)
+    if not controls.pc_capture_hint then controls.pc_capture_hint = controls:AddChild(CaptureHint()) end
+end
+function M.CapturePreview(data)
+    local controls = ThePlayer and ThePlayer.HUD and ThePlayer.HUD.controls
+    if controls and controls.pc_capture_hint then controls.pc_capture_hint:SetPreview(data) end
+end
 return M

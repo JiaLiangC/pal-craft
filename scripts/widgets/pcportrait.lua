@@ -1,48 +1,28 @@
-local UIAnim = require("widgets/uianim")
-
-local Portrait = Class(UIAnim, function(self, data, width, height)
-    UIAnim._ctor(self)
+local Widget = require("widgets/widget")
+local UI = require("palcraft/forgeui")
+local evolved = { pigman = "foreman", beefalo = "caravan", hound = "alpha", firehound = "chef", icehound = "warden", bee = "medic" }
+local core = { pigman = true, beefalo = true, hound = true, firehound = true, icehound = true, bee = true }
+local Portrait = Class(Widget, function(self, data, width, height)
+    Widget._ctor(self, "WoodcutCompanionPortrait")
+    self.width, self.height = width or 128, height or width or 128
     self:SetClickable(false)
-    self.width, self.height = width, height
+    self.image = UI.Image(self, "paw", 0, 0, self.width, self.height)
+    self.star = UI.Label(self, "★", 21, self.width * .34, self.height * .34, 29, 30, UI.colors.gold)
     self:SetSpecies(data)
 end)
-
 function Portrait:SetSpecies(data)
-    if self.data == data then return end
+    data = data or {}
+    local id = data.species_id or data.species or data.id
+    local key
+    if core[id] then
+        local stage = data.stage or "stage1"
+        local grown = stage == "evolved" or stage == "ascended"
+        key = "pet_" .. id .. (data.shiny and grown and "_shiny" or grown and "_" .. evolved[id] or "_base")
+    elseif require("palcraft/strings").Species[id] then key = "pet_" .. (id == "frostfirehound" and "frostfire_hound" or id) end
+    local atlas, texture = UI.Resolve(key or "paw")
+    self.image:SetTexture(atlas, texture)
+    self.image:SetSize(self.width, self.height)
+    if data.shiny then self.star:Show() else self.star:Hide() end
     self.data = data
-    local anim = self:GetAnimState()
-    anim:SetBank(data.bank)
-    anim:SetBuild(data.build)
-    anim:SetMultColour(unpack(data.tint or { 1, 1, 1, 1 }))
-    self.facings = data.facings == 6 and
-        { FACING_DOWNRIGHT, FACING_DOWNLEFT, FACING_LEFT, FACING_UPLEFT, FACING_UPRIGHT, FACING_RIGHT }
-        or { FACING_RIGHT, FACING_DOWN, FACING_LEFT, FACING_UP }
-    self.index = 1
-    self:Play(data.idle)
 end
-
-function Portrait:Play(name)
-    self.animation = name
-    self:SetFacing(self.facings[self.index])
-    local anim = self:GetAnimState()
-    anim:PlayAnimation(name, true)
-    -- The asset bounding box is in model space. Keep the pivot inside the viewport
-    -- even when the animal faces the opposite direction or hovers above ground.
-    local x1, y1, x2, y2 = anim:GetVisualBB()
-    if x1 ~= nil and x2 > x1 and y2 > y1 then
-        local scale = math.min(self.width / (x2 - x1), self.height / (y2 - y1))
-        self:SetScale(scale)
-        -- Model-space Y points down, while UI positions increase upwards.
-        self:SetPosition(-(x1 + x2) * .5 * scale, (y1 + y2) * .5 * scale)
-    else
-        self:SetScale(self.height / 300)
-        self:SetPosition(0, -self.height * .3)
-    end
-end
-
-function Portrait:Rotate(steps)
-    self.index = (self.index - 1 + steps) % #self.facings + 1
-    self:Play(self.animation)
-end
-
 return Portrait
