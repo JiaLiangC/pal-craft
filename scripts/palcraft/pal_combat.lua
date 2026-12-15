@@ -134,6 +134,8 @@ end
 function M.DealDamage(inst, target, parts)
     if not M.CanTarget(inst, target) then return false end
     local c = target.components
+    local companion = inst.components and inst.components.pal_companion
+    if companion then target._pal_last_player, inst._pal_boss_target = companion.owner, target end
     -- The engine applies its armor and planar defense once. Pal reductions have
     -- already been calculated here; do not also install a health absorb modifier.
     local planar = parts.planar

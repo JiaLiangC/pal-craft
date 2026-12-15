@@ -52,7 +52,7 @@ function Profile:Header()
     local gear_id = idof(pal.gear)
     if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 39, -32, 38) end
     UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 26, 72, 178, 425, 36)
-    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.personality] or pal.personality or "稳重"), 16, 72, 149, 425, 26, C.muted)
+    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 16, 72, 149, 425, 26, C.muted)
     local attribute = S.Attributes[pal.attribute] or ""
     UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 16, -231, 37, 153, 27, C.teal)
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
@@ -111,8 +111,8 @@ function Profile:Growth()
     self:Button(pal.everstone and "不变之石：开" or "不变之石：关", -201, -101, 192, 32, function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
     self:Button("催化进化", 0, -101, 192, 32, pal.can_evolve and function() self:OpenDrawer("evolution") end or nil, pal.evolve_reason)
     self:Button("裂隙升华", 201, -101, 192, 32, pal.can_ascend and function() self:OpenDrawer("ascension") end or nil, pal.ascend_reason)
-    for i = 1, math.min(2, #(pal.traits or {})) do
-        local id, x = idof(pal.traits[i]), #pal.traits == 1 and 0 or i == 1 and -153 or 153
+    for i = 1, math.min(2, #(pal.abilities or {})) do
+        local id, x = idof(pal.abilities[i]), #pal.abilities == 1 and 0 or i == 1 and -153 or 153
         local trait = S.Traits[id]
         if trait then
             UI.Image(parent, "panel", x, -157, 297, 69)

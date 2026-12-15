@@ -9,7 +9,6 @@ local PalGenetics = Class(function(self, inst)
     local roll = traits.RollWild(self.species, require("palcraft/ecology").Context(inst))
     self.id, self.nickname = record.NewID(), inst.pal_species.name
     self.nature, self.abilities, self.shiny = roll.nature, roll.abilities, roll.shiny
-    self.traits = self.abilities
     local day = TheWorld and TheWorld.state.cycles or 0
     self.growth = { stage = "stage1", form = "base", everstone = false, level = 1, xp = 0, xp_today = 0, xp_day = day }
     local first_skill = skills.DefaultSkillFor(self.species, "stage1")
@@ -22,11 +21,10 @@ end)
 function PalGenetics:SetAbilities(list)
     local clean = traits.CleanAbilities(list)
     if not clean then return false, "ABILITIES" end
-    self.abilities, self.traits = clean, clean
+    self.abilities = clean
     self:RefreshStats()
     return true
 end
-function PalGenetics:SetTraits(list) return self:SetAbilities(list) end
 function PalGenetics:Has(id)
     for _, value in ipairs(self.abilities) do if id == value then return true end end
     return false
@@ -38,7 +36,7 @@ function PalGenetics:Bonus(key)
 end
 function PalGenetics:ApplyRecord(clean)
     for _, key in ipairs({ "id", "owner", "nickname", "species", "nature", "abilities", "shiny", "skills", "learned_skills", "gear", "medals", "career", "bond", "release_at" }) do self[key] = clean[key] end
-    self.traits, self.growth = self.abilities, {}
+    self.growth = {}
     for _, key in ipairs({ "stage", "form", "everstone", "rift_affinity", "level", "xp", "xp_today", "xp_day" }) do self.growth[key] = clean[key] end
     self.skill_cooldowns = {}
     for id, seconds in pairs(self.career.skill_cooldowns or {}) do self.skill_cooldowns[id] = GetTime() + seconds end
@@ -63,17 +61,27 @@ function PalGenetics:RefreshStats()
     if stats.planar_defense > 0 and not c.planardefense and inst.AddComponent then inst:AddComponent("planardefense") end
     if c.planardefense then c.planardefense:SetBaseDefense(stats.planar_defense) end
     if inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
+    if c.container and c.container.GetNumSlots and c.container:GetNumSlots() ~= stats.pack then
+        -- Mode changes can shrink the supply pack; excess supplies stay in the world.
+        for slot = stats.pack + 1, c.container:GetNumSlots() do
+            local item = c.container:GetItemInSlot(slot)
+            if item then require("palcraft/items").Drop(item, inst) end
+        end
+        c.container:WidgetSetup("pc_pal_pack_" .. stats.pack)
+    end
     setnet(inst, "_pal_level", stats.level)
-    setnet(inst, "_pal_tool", self.gear or "")
-    setnet(inst, "_pal_charm", "")
     setnet(inst, "_pal_nature", self.nature)
     setnet(inst, "_pal_shiny", self.shiny)
     setnet(inst, "_pal_stage", self.growth.stage)
     setnet(inst, "_pal_form", self.growth.form)
+    setnet(inst, "_pal_everstone", self.growth.everstone)
+    setnet(inst, "_pal_visual_scale", math.floor(stats.scale * 100 + .5))
+    setnet(inst, "_pal_bond", math.floor(self.bond))
     setnet(inst, "_pal_gear", self.gear or "")
     setnet(inst, "_pal_faction", stats.faction or "")
+    setnet(inst, "_pc_health", math.ceil(c.health:GetPercent() * 100))
     if inst.ApplyPalAppearance then inst:ApplyPalAppearance({ species = self.species, stage = self.growth.stage, form = self.growth.form,
-        everstone = self.growth.everstone, shiny = self.shiny, scale = stats.scale, gear = self.gear, faction = stats.faction }) end
+        everstone = self.growth.everstone, shiny = self.shiny, scale = growth.GetVisualScale(inst), gear = self.gear, faction = stats.faction }) end
     if inst.RefreshPalGear then inst:RefreshPalGear() end
 end
 function PalGenetics:InstallCombat()
@@ -138,7 +146,7 @@ function PalGenetics:InstallCombat()
 end
 function PalGenetics:Tick()
     local inst, c = self.inst, self.inst.components
-    if self.invalid or not c.health or c.health:IsDead() then return end
+    if self.invalid or not c.health or c.health:IsDead() or inst:IsAsleep() then return end
     local combat = require("palcraft/pal_combat")
     self:WatchOwner()
     local ctx = require("palcraft/ecology").Context(inst)

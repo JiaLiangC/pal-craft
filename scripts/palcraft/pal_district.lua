@@ -4,8 +4,8 @@ local M = {}
 local TILE = 4
 
 M.Districts = {
-    { id = "golden_forestry", name = "黄金林场", radius = 3, event = "handoff",
-        bonuses = { loading_speed = 0.25, handoff_mood = 4 }, hint = "木牌旁3格内放授权中转箱，让伐木伙伴与运输牛真实交接" },
+    { id = "golden_forestry", name = "黄金林场", radius = 4, event = "handoff",
+        bonuses = { loading_speed = 0.25, handoff_mood = 4 }, hint = "木牌旁4格内放授权中转箱，让伐木伙伴与运输牛真实交接" },
     { id = "aroma_kitchen", name = "香气厨房", radius = 4, event = "cooked",
         bonuses = { aroma_chance = 0.60, aroma_mood = 5, aroma_perish = 0.15, stray_affection = 2 },
         hint = "锅旁4格内摆冰箱和授权食材箱，由厨师出锅一次" },
@@ -126,6 +126,9 @@ function M.EvaluateBase(base_inst)
             if not base.district_seen[def.id] then
                 base.district_seen[def.id] = true
                 found:PushEvent("pal_district_discovered", { id = def.id, name = def.name })
+                for pal in pairs(base.workers or {}) do
+                    if pal:IsValid() and not pal.components.health:IsDead() then require("palcraft/pal_growth").AddXp(pal, 30, "milestone") end
+                end
                 if found.components.talker then found.components.talker:Say(def.name .. "！") end
             end
         else result.hints[#result.hints + 1] = { id = def.id, label = base.district_seen[def.id] and def.name or "???", text = def.hint } end

@@ -111,14 +111,14 @@ function PalWorkplace:Clear()
     self.primary, self.reserve, self.residents, self.haulers = {}, {}, {}, {}
 end
 function PalWorkplace:OnSave()
-    return { version = 1, id = self.id, base = self.base, role = self.role, capacity = self.capacity,
+    return { version = 4, id = self.id, base = self.base, role = self.role, capacity = self.capacity,
         priority = self.priority, quality = self.quality, primary = self.primary, reserve = self.reserve, residents = self.residents,
         configurable = self.configurable == true, radius_tiles = self.radius_tiles, forest_mode = self.forest_mode,
         builder = self.builder, route_name = self.route_name, destination = self.destination, source = self.source,
         unbound = self.unbound, haulers = self.haulers }
 end
 function PalWorkplace:OnLoad(saved)
-    if type(saved) ~= "table" or saved.version ~= 1 or not data.ValidID(saved.id) then return end
+    if type(saved) ~= "table" or saved.version ~= 4 or not data.ValidID(saved.id) then return end
     self.id = saved.id
     self.base = data.ValidID(saved.base) and saved.base or nil
     self.configurable = self.configurable or saved.configurable == true

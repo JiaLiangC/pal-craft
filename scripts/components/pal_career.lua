@@ -5,7 +5,9 @@ local ecology = require("palcraft/ecology")
 local calendar = require("palcraft/calendar")
 local PalCareer = Class(function(self, inst)
     self.inst = inst
-    self.profile = catalog.New(inst.pal_species.id, "migrated")
+    self.profile = catalog.New(inst.pal_species.id, "captured")
+    local g = inst.components.pal_genetics
+    if g then self.profile.id, self.profile.nickname, self.profile.nature = g.id, g.nickname, g.nature end
     registry.IndexCareer(inst, self.profile.id)
     self.status, self.satisfaction, self.mood = "idle", 70, "安心"
     self.task = inst:DoPeriodicTask(5, function() self:Tick(5) end)
@@ -150,13 +152,15 @@ function PalCareer:OnRescued()
     self:Emote("*安心地蹭了蹭你*", true)
 end
 function PalCareer:Emote(text, important)
+    if not require("palcraft/activity_log").CanNotify(self.inst, false) then return end
     if not important and self.next_emote ~= nil and GetTime() < self.next_emote then return end
     self.next_emote = GetTime() + 30
+    if self.inst._pc_bubble then self.inst._pc_bubble:set(text or "") end
     if self.inst.components.talker ~= nil then self.inst.components.talker:Say(text) end
 end
 function PalCareer:WorkWindow()
     if self.profile.shift == "night" then
-        return TheWorld.state.isnight and (self.inst.pal_species.ecology.nocturnal or self.inst.components.pal_genetics:Has("perpetual"))
+        return TheWorld.state.isnight and (self.inst.pal_species.ecology.nocturnal or self.inst.components.pal_genetics:Has("night_owl"))
     end
     return not TheWorld.state.isnight and not TheWorld.state.isdusk
 end
@@ -170,15 +174,6 @@ function PalCareer:JobAllowed(kind, target)
     local role = self.profile.duty_role
     if self.profile.duty_mode == "only" and role ~= nil and kind ~= role and kind ~= "deliver"
         and not (role == "chop" and kind == "haul" and require("palcraft/forestry").IsWood(target)) then return false, "other_role" end
-    local personality = self.profile.personality
-    local indoor = kind == "kindle" or kind == "cool" or kind == "smelt"
-    if personality == "timid" and not indoor and (TheWorld.state.israining or TheWorld.state.isnight) then
-        return false, "weather"
-    end
-    local home = self:GetHome()
-    if personality == "homebody" and home ~= nil and home:GetDistanceSqToInst(target) > 36 ^ 2 then
-        return false, "home_far"
-    end
     local assigned = self:GetStation()
     if assigned ~= nil then
         local workplace = assigned.components.pal_workplace
@@ -202,124 +197,33 @@ function PalCareer:Work(kind, dt)
     local role = kind == "deliver" and "haul" or kind
     self:AddMetric("work", dt)
     self.profile.since_break = self.profile.since_break + dt
-    local previous = catalog.SkillLevel(self.profile.xp[role] or 0)
-    self.profile.xp[role] = math.min(10000000, (self.profile.xp[role] or 0) + dt)
-    if catalog.SkillLevel(self.profile.xp[role]) > previous then self:Log("promotion", catalog.RoleNames[role]) end
     self:SetStatus("working", catalog.RoleNames[kind])
 end
 function PalCareer:SkillMultiplier(kind)
-    return 1 + 0.1 * catalog.SkillLevel(self.profile.xp[kind == "deliver" and "haul" or kind] or 0)
+    return 1
 end
 function PalCareer:Buddy()
     local other = registry.Pal(self.profile.buddy)
     return other ~= nil and other.components.pal_companion.owner == self.inst.components.pal_companion.owner and other or nil
 end
 function PalCareer:Efficiency(kind)
-    local value = self:SkillMultiplier(kind) * (0.9 + self.satisfaction * 0.002)
-    local genes, needs = self.inst.components.pal_genetics, self.inst.components.pal_sanity
-    if genes:Has("innate_worker") and needs.hunger >= 60 then value = value * 1.3 end
-    if genes:Has("pretend_stable") and needs.sanity >= 50 then value = value * 1.15 end
-    if genes:Has("coworker_dependent") then value = value * ((self.nearby or 0) > 0 and 1.1 or 0.85) end
-    if self.profile.liked_meal and self.profile.meal_age < calendar.ToSeconds(1) then value = value * 1.05 end
-    value = value * require("palcraft/trait_effects").Multiplier(self.inst, "work_when")
-    local buddy = self:Buddy()
-    if buddy ~= nil and buddy.components.pal_worker.working and self.inst:GetDistanceSqToInst(buddy) <= 8 ^ 2
-        and buddy.components.pal_sanity:CanAct() then value = value * 1.1 end
-    return value
+    return 1
 end
 function PalCareer:ComputeSatisfaction()
-    local sanity = self.inst.components.pal_sanity
-    if sanity == nil then return end
-    local base, home = self:GetBase(), self:GetHome()
-    local nearby, clutter = 0, 0
-    if base ~= nil then
-        for _, item in ipairs(base.candidates) do
-            if item:IsValid() and item.components.inventoryitem ~= nil and item.components.inventoryitem.owner == nil
-                and self.inst:GetDistanceSqToInst(item) <= 6 ^ 2 then clutter = clutter + 1 end
-        end
+    local needs = self.inst.components.pal_sanity
+    if needs then
+        self.satisfaction = math.floor(needs.mood)
+        self.mood = needs.mood >= 75 and "安心" or needs.mood >= 45 and "疲惫" or "想休息"
     end
-    for other in registry.Peers(self.inst) do
-        if other ~= self.inst and other:IsValid() and not other.components.health:IsDead()
-            and not other.components.pal_sanity:IsShadow() and self.inst:GetDistanceSqToInst(other) <= 8 ^ 2 then nearby = nearby + 1 end
-    end
-    self.nearby = nearby
-    local environment = 0
-    local sheltered = home ~= nil and home.components.pal_workplace.quality == 2 and self.inst:GetDistanceSqToInst(home) <= 5 ^ 2
-    if TheWorld.state.israining then environment = environment - (sheltered and 0 or 8) end
-    local temperature = TheWorld.state.temperature or 20
-    if temperature < 0 or temperature > 65 then environment = environment - 6 end
-    local light = TheWorld.state.isnight and self.inst.Light == nil
-    if light then
-        local x, y, z = self.inst.Transform:GetWorldPosition()
-        if TheSim:GetLightAtPoint(x, y, z) < 0.1 then environment = environment - 6 end
-    end
-    local personality = self.profile.personality
-    if personality == "hardy" then environment = environment * 0.5 end
-    if personality == "tidy" then environment = environment - math.min(12, clutter * 2) end
-    if personality == "gregarious" then environment = environment + (nearby > 0 and 6 or -8) end
-    local habitat = ecology.WorkMultiplier(self.inst)
-    environment = environment + (habitat > 1 and 4 or (habitat < 1 and -6 or 0))
-    local meal = self.profile.meal_age < calendar.ToSeconds(1) and self.profile.meal_quality * 3 or -5
-    if self.profile.liked_meal and self.profile.meal_age < calendar.ToSeconds(1) then meal = meal + 5 end
-    if personality == "foodie" and self.profile.meal_quality < 3 then meal = meal - 8 end
-    if base ~= nil and self.profile.meal_quality < base.rations then meal = meal - 4 end
-    local commute = self.profile.daily.commute
-    local work = self.profile.daily.work
-    local travel_penalty = work + commute > 30 and math.min(15, commute / (work + commute) * 20) or 0
-    local job = self.inst.components.pal_worker.job
-    local matching = job ~= nil and job.kind == self.profile.preferred and 5 or 0
-    local housing = home ~= nil and 8 + home.components.pal_workplace.quality * 3 or 0
-    self.satisfaction = math.floor(math.max(0, math.min(100, 20 + sanity.hunger * 0.25 + sanity.sanity * 0.3
-        + housing + meal + environment + matching + (base ~= nil and (base.rest_policy - 1) * 3 or 0)
-        - travel_penalty - (self.profile.grief > 0 and 15 or 0))))
-    self.mood = self.satisfaction >= 75 and "安心" or (self.satisfaction >= 45 and "疲惫" or "不满")
-    if self.inst._pal_satisfaction ~= nil then self.inst._pal_satisfaction:set(self.satisfaction) end
 end
-function PalCareer:Social(dt)
+function PalCareer:Social()
     local society = TheWorld.components.pal_society
-    if self.profile.buddy ~= nil and society ~= nil and society.losses[self.profile.buddy] ~= nil then
-        self:LostBuddy()
-    end
-    if self.profile.buddy ~= nil or self.profile.grief > 0 then return end
-    local base = self:GetBase()
-    if base == nil then return end
-    for i = #self.profile.bonds, 1, -1 do
-        local bond = self.profile.bonds[i]
-        local other = registry.Pal(bond.id)
-        if other == nil or self.inst:GetDistanceSqToInst(other) > 6 ^ 2 then
-            bond.time = math.max(0, bond.time - dt)
-            if bond.time <= 0 then table.remove(self.profile.bonds, i) end
-        end
-    end
-    for other in registry.Peers(self.inst) do
-        if other ~= self.inst and other:IsValid() and not other.components.health:IsDead()
-            and other.components.pal_career ~= nil and other.components.pal_career.profile.buddy == nil
-            and other.components.pal_career.profile.grief <= 0
-            and other.components.pal_companion.owner == self.inst.components.pal_companion.owner
-            and other.components.pal_worker.base == self.inst.components.pal_worker.base
-            and not other.components.pal_sanity:IsShadow() and self.inst:GetDistanceSqToInst(other) <= 6 ^ 2 then
-            local entry
-            for _, bond in ipairs(self.profile.bonds) do if bond.id == other.components.pal_career.profile.id then entry = bond break end end
-            if entry == nil and #self.profile.bonds < 3 then
-                entry = { id = other.components.pal_career.profile.id, time = 0 }
-                self.profile.bonds[#self.profile.bonds + 1] = entry
-            end
-            if entry ~= nil then
-                entry.time = entry.time + dt * self.inst.components.pal_genetics:Multiplier("social")
-                if entry.time >= calendar.ToSeconds(1) then
-                    self.profile.buddy, other.components.pal_career.profile.buddy = entry.id, self.profile.id
-                    self:Log("buddy", other.components.pal_career:Name())
-                    other.components.pal_career:Log("buddy", self:Name())
-                    break
-                end
-            end
-        end
-    end
+    if self.profile.buddy and society and society.losses[self.profile.buddy] then self:LostBuddy() end
 end
 function PalCareer:LostBuddy()
     if self.profile.buddy == nil then return end
-    self.profile.buddy, self.profile.bonds, self.profile.grief = nil, {}, calendar.ToSeconds(1)
-    self.inst.components.pal_sanity.sanity = math.max(0, self.inst.components.pal_sanity.sanity - 10)
+    self.profile.buddy, self.profile.grief = nil, calendar.ToSeconds(1)
+    self.inst.components.pal_sanity:Calm(-10)
     self:Log("loss")
     self:Emote("*在寻找熟悉的身影*", true)
 end
@@ -340,9 +244,7 @@ function PalCareer:RecordLoss(reason, event)
     if buddy ~= nil then buddy.components.pal_career:LostBuddy() end
 end
 function PalCareer:Tick(dt)
-    local upkeep = self.inst.components.pal_upkeep
-    if upkeep ~= nil and upkeep.data.deserted then self:SetStatus("deserted") return end
-    if self.incompatible ~= nil or self.inst.components.health:IsDead() or self.inst.components.pal_sanity:IsShadow() then return end
+    if self.invalid or self.inst.components.health:IsDead() or self.inst:IsAsleep() then return end
     local day = TheWorld.state.cycles or 0
     if self.profile.today ~= day then
         self.profile.today = day
@@ -367,17 +269,10 @@ function PalCareer:Tick(dt)
         self.profile.break_left = calendar.BreakDuration(base.rest_policy)
             + calendar.ToSeconds(self.inst.components.pal_genetics:Bonus("break_days"))
         self.profile.since_break = 0
-        if self.inst.components.pal_genetics:Has("paid_break") then
-            if self.inst.components.pal_sanity.stage == "normal" then self.inst.components.pal_sanity:Calm(2) end
-            self:Emote("*带薪处理一下人生大事*", true)
-        end
     end
     if self.status == "resting" or self.status == "offshift" or self.status == "breaktime" then self:AddMetric("rest", dt) end
     local sanity = self.inst.components.pal_sanity
-    if upkeep ~= nil and upkeep.state >= 2 then self:SetStatus("strike")
-    elseif upkeep ~= nil and upkeep.state == 1 then self:SetStatus("shortage")
-    elseif sanity.stage == "broken" then self:SetStatus("broken")
-    elseif self.inst.components.combat.target ~= nil then self:SetStatus("combat")
+    if self.inst.components.combat.target ~= nil then self:SetStatus("combat")
     elseif self:GetBase() == nil and not self.inst.components.pal_worker.recovering and not self.inst.components.pal_worker.in_routine
         and not self.inst.components.pal_worker.standby and self.inst.components.pal_worker.quick == nil then self:SetStatus("follow") end
     self:Social(dt)
@@ -386,7 +281,7 @@ end
 function PalCareer:OnSave() return self:GetData() end
 function PalCareer:OnLoad(saved)
     if catalog.Clean(saved) ~= nil then self:Apply(saved)
-    else self.incompatible = saved self:SetStatus("idle", "个人档案等待迁移，原数据已保留") end
+    else self.invalid = true end
 end
 function PalCareer:OnRemoveFromEntity() if self.task ~= nil then self.task:Cancel() end end
 return PalCareer

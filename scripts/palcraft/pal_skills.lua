@@ -51,7 +51,7 @@ add("agile_escape", "灵动脱身", "combat", "passive", { "all_combat" }, 20, "
 add("shadow_curtain", "暗影幕布", "endgame", "aura", { "all_combat" }, 18, "4 格队友获 6 秒位面减伤，挡一次重击 40%", { faction = "shadow", radius = 4, duration = 6, planar_defense = 10, heavy_block = 0.4, friendly = true, tier = 4, bosses_all = { "stalker_atrium" } })
 add("despair_hammer", "绝望重锤", "endgame", "active", { "attack", "guard" }, 10, "高额位面暗影破甲猛击", { faction = "shadow", power = 1.5, planar = 18, armor_pierce = 0.3, tier = 4, bosses_all = { "daywalker" } })
 add("void_raid", "虚空突袭", "endgame", "active", { "attack" }, 9, "闪避弹道并位面背刺，对月亮 +25%", { faction = "shadow", power = 1.5, planar = 16, versus_bonus = 0.25, projectile_dodge = true, tier = 4,
-    bosses_all = { "shadowthrall_hands", "shadowthrall_wings", "shadowthrall_horns" } })
+    bosses_all = { "shadowthrall" } })
 add("abyss_devour", "深渊吞噬", "endgame", "active", { "attack", "control" }, 10, "位面暗影伤，吸血 25%，破防 4 秒", { faction = "shadow", power = 1.3, planar = 16, lifesteal = 0.25, vulnerability = 0.15, duration = 4, tier = 4, bosses_all = { "worm_boss" } })
 add("enlightened_beam", "启迪光束", "endgame", "active", { "attack", "control" }, 10, "穿透月辉射线并照明，对暗影 +25%", { faction = "lunar", power = 1.4, planar = 16, versus_bonus = 0.25, beam = true, light = true, radius = 6, tier = 4, bosses_all = { "alterguardian_phase3" } })
 add("crystal_burst", "晶霜爆裂", "endgame", "active", { "attack", "control" }, 12, "范围位面冰伤，获得临时冰盾", { faction = "lunar", element = "ice", power = 1.3, planar = 16, radius = 3, reduction = 0.2, duration = 4, tier = 4, bosses_all = { "mutateddeerclops" } })

@@ -11,12 +11,19 @@ for id in pairs(S.Spheres) do
     index("sphere_" .. id, M.atlases.inventory)
     index("sphere_" .. id .. "_full", M.atlases.inventory)
 end
-for _, id in ipairs(S.GearOrder) do index("gear_" .. id, M.atlases.inventory) end
-for _, id in ipairs(S.SkillOrder) do index("skillbook_" .. id, M.atlases.inventory) end
+for _, id in ipairs(S.GearOrder) do
+    M.assets["gear_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("gear_" .. S.GearArt[id]) }
+end
+for _, id in ipairs(S.SkillOrder) do
+    M.assets["skillbook_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("skillbook_" .. S.SkillArt[id]) }
+    M.assets["skill_" .. id] = { atlas = M.atlas, texture = M.tex("skill_" .. S.SkillArt[id]) }
+end
 index("prop_pigking_crate", M.atlases.inventory)
 for id in pairs(S.Bosses) do
-    for _, suffix in ipairs({ "", "_silhouette", "_cleared" }) do index("boss_" .. id .. suffix, M.atlases.boss) end
-    index("medal_" .. id, M.atlas)
+    for _, suffix in ipairs({ "", "_silhouette", "_cleared" }) do
+        M.assets["boss_" .. id .. suffix] = { atlas = M.atlases.boss, texture = M.tex("boss_" .. S.BossArt[id] .. suffix) }
+    end
+    M.assets["medal_" .. id] = { atlas = M.atlas, texture = M.tex("medal_" .. S.BossArt[id]) }
 end
 local evolutions = { pigman = "foreman", beefalo = "caravan", hound = "alpha", firehound = "chef", icehound = "warden", bee = "medic" }
 for _, id in ipairs(S.SpeciesOrder) do

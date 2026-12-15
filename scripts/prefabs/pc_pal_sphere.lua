@@ -6,14 +6,16 @@ local dependencies = {}
 for _, id in ipairs(species.Ordered) do dependencies[#dependencies + 1] = species.Get(id).prefab end
 local function makeSphere(id)
     local spec = spheres[id]
+    local kind = require("palcraft/strings").SphereArt[id]
+    local build = "pc_sphere_" .. kind
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
         inst.entity:AddAnimState()
         inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank("pc_pal_sphere")
-        inst.AnimState:SetBuild("pc_pal_sphere")
+        inst.AnimState:SetBank(build)
+        inst.AnimState:SetBuild(build)
         inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("projectile")
         inst:AddTag("pal_sphere")
@@ -43,11 +45,11 @@ local function makeSphere(id)
                 require("palcraft/pal_traits").Natures[d.nature].name, table.concat(abilities, " / "))
         end
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = "images/pc_forge.xml"
-        inst.components.inventoryitem:ChangeImageName(id)
+        require("palcraft/sphere_icons").Apply(inst, kind, nil, false)
         inst.UpdatePalShell = function(item, d)
             item._pal_label:set(d and (d.nickname .. " Lv." .. d.level .. (d.shiny and " *" or "")) or "")
             item.AnimState:PlayAnimation(d and "filled" or "idle", true)
+            require("palcraft/sphere_icons").Apply(item, kind, nil, d ~= nil)
         end
         inst:AddComponent("pal_capture")
         inst:AddComponent("complexprojectile")
@@ -59,7 +61,7 @@ local function makeSphere(id)
         inst:UpdatePalShell(nil)
         return inst
     end
-    return Prefab(id, fn, { Asset("ANIM", "anim/pc_pal_sphere.zip") }, dependencies)
+    return Prefab(id, fn, { Asset("ANIM", "anim/" .. build .. ".zip") }, dependencies)
 end
 local function makeBook(id, spec)
     local function fn()
@@ -80,8 +82,8 @@ local function makeBook(id, spec)
         inst:AddComponent("inspectable")
         inst.components.inspectable.descriptionfn = function() return skills.Skills[spec.skill].description end
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = "images/inventoryimages.xml"
-        inst.components.inventoryitem:ChangeImageName("book_birds")
+        inst.components.inventoryitem.atlasname = "images/inventoryimages/pc_items.xml"
+        inst.components.inventoryitem:ChangeImageName("pc_skillbook_" .. require("palcraft/strings").SkillArt[spec.skill])
         inst.UseOnPal = function(item, doer, target) return capture.UseItemOn(doer, target, item) end
         return inst
     end

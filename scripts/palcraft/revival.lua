@@ -9,8 +9,7 @@ local function clean(data)
     local copy = logistics.Copy(data)
     copy.health, copy.gear, copy.release_at = 0.5, nil, nil
     copy.hunger = math.max(50, copy.hunger or 0)
-    if copy.bond then copy.bond.trust = math.max(0, (copy.bond.trust or 25) - (copy._death_bond_applied and 0 or 5)) end
-    copy._death_bond_applied = nil
+    copy.bond = math.max(0, (copy.bond or 25) - 5)
     return require("palcraft/record").Validate(copy)
 end
 function M.Quote(data)
@@ -26,7 +25,7 @@ function M.Remember(society, pet)
     local x, y, z = pet.Transform:GetWorldPosition()
     society.revivals[data.id] = { record = data, layer = layer(), position = { x = x, y = y, z = z }, death_day = TheWorld.state.cycles or 0 }
     society:RecordLoss(data.id)
-    society:RecordDeparture(data.career, data.owner, data.species, "death", "倒下，可在本世界层复活")
+    society:RecordDeparture(data, data.owner, data.species, "death", "倒下，可在本世界层复活")
     for station in registry.Stations() do if station:IsValid() and station.components.pal_workplace then station.components.pal_workplace:Unassign(data.id) end end
     local player = companion:GetOwnerPlayer()
     if player and player.components.talker then player.components.talker:Say((data.nickname or "伙伴") .. "倒下了，成长与勋章已保留，到本层监工台领回") end

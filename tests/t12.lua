@@ -1,0 +1,266 @@
+local H, S = require("harness"), require("support")
+local network = require("palcraft/network")
+local function environment()
+    local env = setmetatable({ GLOBAL = _G, modname = "palcraft", Assets = {}, recipes = {}, actions = {},
+        post = {}, classes = {}, rpc = {}, clientrpc = {}, componentactions = {}, stateactions = {} }, { __index = _G })
+    env.env = env
+    TECH = { SCIENCE_ONE = {}, SCIENCE_TWO = {}, MAGIC_THREE = {}, ANCIENT_FOUR = {}, SHADOWFORGING_TWO = {}, LUNARFORGING_TWO = {} }
+    MOD_RPC, CLIENT_MOD_RPC = { palcraft = {} }, { palcraft = {} }
+    KEY_V, KEY_B, KEY_G = 118, 98, 103
+    env.GetModConfigData = function(key) return key == "combat_wheel_key" and "KEY_V" or nil end
+    env.Ingredient = function(id, amount) return { type = id, amount = amount } end
+    env.AddRecipe2 = function(id, ingredients, tech, config)
+        assert(not env.recipes[id], "duplicate recipe " .. id) env.recipes[id] = { ingredients = ingredients, tech = tech, config = config }
+    end
+    env.RegisterInventoryItemAtlas = function(atlas, texture)
+        env.atlases = env.atlases or {} env.atlases[#env.atlases + 1] = { atlas = atlas, texture = texture }
+    end
+    env.AddAction = function(id, text, fn) local a = { id = id, fn = fn } env.actions[id] = a return a end
+    env.AddComponentAction = function(kind, name, fn) env.componentactions[#env.componentactions + 1] = { kind = kind, name = name, fn = fn } end
+    env.AddStategraphActionHandler = function(graph, handler) env.stateactions[graph .. handler.action.id] = handler end
+    ActionHandler = function(action, state) return { action = action, state = state } end
+    env.AddPrefabPostInit = function(id, fn) env.post[id] = env.post[id] or {} table.insert(env.post[id], fn) end
+    env.AddPrefabPostInitAny = function(fn) env.anypost = fn end
+    env.playerposts = {}
+    env.AddPlayerPostInit = function(fn) env.playerposts[#env.playerposts + 1] = fn end
+    env.playerpost = function(inst) for _, fn in ipairs(env.playerposts) do fn(inst) end end
+    env.AddComponentPostInit = function(id, fn) env.builderpost = fn end
+    env.AddClassPostConstruct = function(id, fn) env.classes[id] = fn end
+    env.AddModRPCHandler = function(_, id, fn) env.rpc[id], MOD_RPC.palcraft[id] = fn, id end
+    env.AddClientModRPCHandler = function(_, id, fn) env.clientrpc[id], CLIENT_MOD_RPC.palcraft[id] = fn, id end
+    env.AddSimPostInit = function(fn) env.simpost = fn end
+    env.AddPrefabPostInitAny = function(fn) env.anypost = fn end
+    SendModRPCToClient = function(id, owner, ...) env.sent = { id = id, owner = owner, args = { ... } } end
+    SendModRPCToServer = function(id, ...) env.request = { id = id, args = { ... } } end
+    network.env = nil require("palcraft/pal_world_loop")._installed = nil
+    local entry = assert(loadfile("modmain.lua")) setfenv(entry, env) entry()
+    return env
+end
+H.test("T12: shared entry registers all v4 recipes, actions, RPCs and assets once", function()
+    local env = environment()
+    for id in pairs(require("palcraft/tuning").SPHERES) do H.equal(env.recipes[id] ~= nil, true) end
+    for _, id in ipairs(require("palcraft/pal_gear").Ordered) do H.equal(env.recipes[id] ~= nil, true) end
+    for _, id in ipairs({ "pc_dark_terminal", "pc_pal_bed", "pc_pal_bed_improved", "pc_shadow_spa", "pc_pal_feeder", "pc_flesh_nursery", "pc_pal_furnace", "pc_pal_archive", "pc_pal_workpost", "pc_pal_vein", "pc_pal_ration", "pc_tribute_crate", "pc_ley_essence" }) do H.equal(env.recipes[id] ~= nil, true) end
+    H.equal(env.recipes.pc_pal_toolkit, nil) H.equal(env.recipes.pc_pal_spiritfeed, nil)
+    for action in pairs(network.Actions) do H.equal(type(env.rpc["PC_UI_" .. action:upper()]), "function") end
+    H.equal(env.actions.PAL_CAPTURE.rmb, false) H.equal(env.actions.PAL_INTERACT.rmb, false)
+    H.equal(env.stateactions.wilsonPAL_CAPTURE ~= nil, true) H.equal(env.stateactions.wilson_clientPAL_CAPTURE ~= nil, true)
+    H.equal(type(env.classes["widgets/controls"]), "function") H.equal(type(env.classes["widgets/containerwidget"]), "function")
+    H.equal(type(env.post.deerclops[1]), "function")
+end)
+H.test("T12: every registered asset and inventory atlas texture exists", function()
+    local env = environment()
+    for _, asset in ipairs(env.Assets) do local file = io.open(asset.path, "rb") H.equal(file ~= nil, true) if file then file:close() end end
+    for _, entry in ipairs(env.atlases) do
+        local f = assert(io.open(entry.atlas)) local xml = f:read("*a") f:close()
+        H.equal(xml:find('name="' .. entry.texture .. '"', 1, true) ~= nil, true)
+    end
+end)
+H.test("T12: crafting and server builder reject missing Boss progress and occupied sphere ingredients", function()
+    local env = environment() local p = S.player()
+    H.equal(env.recipes.pc_void_fang.config.canbuild(nil, p), false)
+    p.pal_boss_progress = { stalker_atrium = { count = 1 }, shadowthrall = true }
+    H.equal(env.recipes.pc_void_fang.config.canbuild(nil, p), true)
+    local calls = 0 local builder = { inst = p, CanBuild = function() calls = calls + 1 return true end, DoBuild = function() calls = calls + 1 return true end }
+    env.builderpost(builder) H.equal(builder:DoBuild("pc_lunar_blade"), false) H.equal(calls, 0)
+    local _, c = S.sphere(p, nil, S.data()) H.equal(env.recipes.pc_bait_sphere.config.canbuild(nil, p), false)
+    c:SetRecord(nil) H.equal(env.recipes.pc_bait_sphere.config.canbuild(nil, p), true)
+end)
+H.test("T12: UI snapshots contain canonical v4 fields and available gear choices", function()
+    local p = S.player() local inst, base = S.base(p, 4) local pet = S.pet("pigman", p, 12)
+    pet.components.pal_worker:SetFollowOnly(false, inst)
+    p.components.inventory:GiveItem(S.spawn("pc_work_gear"))
+    local snapshot = require("palcraft/management").BuildCampSnapshot(inst, p)
+    H.equal(snapshot.version, 4) H.equal(snapshot.pals[1].species_id, "pigman") H.equal(snapshot.pals[1].level, 12)
+    H.equal(snapshot.pals[1].nature, "steady") H.equal(snapshot.pals[1].abilities[1], "swift_foot")
+    H.equal(snapshot.pals[1].gear_choices[1].id, "pc_work_gear") H.equal(snapshot.followers_limit, 3)
+    H.equal(snapshot.districts.golden_forest.active, false)
+end)
+H.test("T12: RPC rejects unknown payload fields, replay, bad enums and unauthorized gear", function()
+    local env = environment() local p = S.player() local pet = S.pet("pigman", p)
+    local json = require("json")
+    local request = { version = 4, request_id = 1, args = { mode = "urgent" } }
+    env.rpc.PC_UI_DND(p, json.encode(request)) H.equal(p._pc_ui_preferences.mode, "urgent")
+    request.args.mode = "silent" env.rpc.PC_UI_DND(p, json.encode(request)) H.equal(p._pc_ui_preferences.mode, "urgent")
+    request.request_id, request.args.mode = 2, "invalid" env.rpc.PC_UI_DND(p, json.encode(request)) H.equal(p._pc_ui_preferences.mode, "urgent")
+    H.equal(network.Validate("gear_equip", { item_guid = 1, gear_id = "pc_work_gear", damage = 999 }), false)
+    H.equal(network.Validate("combat_order", { order = "focus" }), false)
+    H.equal(network.Validate("squad_save", { slot = 4, members = {} }), false)
+    H.equal(network.Validate("squad_save", { slot = 1, members = { "a", "a" } }), false)
+end)
+H.test("T12: three DND states and per-pet mute persist and gate speech", function()
+    local env = environment() local p = S.player() local pet = S.pet("pigman", p)
+    local json = require("json")
+    for index, mode in ipairs({ "normal", "urgent", "silent" }) do
+        S.advance(1) env.rpc.PC_UI_DND(p, json.encode({ version = 4, request_id = index, args = { mode = mode } }))
+        H.equal(require("palcraft/activity_log").CanNotify(pet, false), mode == "normal")
+        H.equal(require("palcraft/activity_log").CanNotify(pet, true), mode ~= "silent")
+    end
+    S.advance(1) env.rpc.PC_UI_DND(p, json.encode({ version = 4, request_id = 4, args = { mode = "normal" } }))
+    env.rpc.PC_UI_MUTE_PAL(p, json.encode({ version = 4, request_id = 5, args = { id = pet.components.pal_genetics.id, muted = true } }))
+    H.equal(require("palcraft/activity_log").CanNotify(pet, true), false)
+    env.playerpost(p) local saved = {} p:OnSave(saved)
+    local q = S.player("KU_test") env.playerpost(q) q:OnLoad(saved)
+    H.equal(q._pc_ui_preferences.muted[pet.components.pal_genetics.id], true)
+end)
+H.test("T12: archive accepts every ball type and saves three whole squad presets", function()
+    local p = S.player() local inst, base = S.base(p, 4) local archive = S.spawn("pc_pal_archive") archive.components.pal_archive.owner = p.userid
+    local a = S.pet("hound", p) local b = S.pet("beefalo", p) b.components.pal_worker:SetFollowOnly(false, inst)
+    local c = S.data(p.userid, "bee") S.sphere(p, "pc_bait_sphere", c)
+    local ids = { a.components.pal_genetics.id, b.components.pal_genetics.id, c.id }
+    for slot = 1, 3 do H.equal(archive.components.pal_archive:Act(p, "squad_save", { slot = slot, members = ids }), true) end
+    local snapshot = archive.components.pal_archive:Snapshot(p)
+    H.equal(#snapshot.squads, 3) H.equal(#snapshot.squads[1].members, 3)
+    H.equal(archive.components.pal_archive:Act(p, "squad_swap", { slot = 1 }), true)
+    H.equal(require("palcraft/registry").CountFollowing(p.userid), 3)
+    H.equal(require("palcraft/registry").Pal(c.id) ~= nil, true)
+    a.components.combat.target = S.entity("spider")
+    H.equal(archive.components.pal_archive:Act(p, "squad_swap", { slot = 2 }), false)
+end)
+H.test("T12: archive transactions preserve v4 details and rollback on full inventory", function()
+    local p = S.player() S.base(p, 2) local inst = S.spawn("pc_pal_archive") local box = inst.components.pal_archive box.owner = p.userid
+    local d = S.data(p.userid, "hound", 12) d.medals = { "deerclops" }
+    S.sphere(p, "pc_heavy_sphere", d)
+    H.equal(box:Act(p, "archive_store", { entry_id = d.id }), true) H.equal(#box.entries, 1)
+    p.components.inventory.full = true H.equal(box:Act(p, "archive_take", { entry_id = d.id }), false)
+    H.equal(box.entries[1].record.level, 12) p.components.inventory.full = false
+    H.equal(box:Act(p, "archive_take", { entry_id = d.id }), true) H.equal(#box.entries, 0)
+end)
+H.test("T12: all client and server prefab constructors use shipped art and v4 components", function()
+    package.loaded["brains/pc_grassgekkobrain"] = {}
+    require("ui_support")()
+    TheNet.IsDedicated = function() return false end
+    for _, master in ipairs({ false, true }) do
+        TheWorld.ismastersim = master
+        for _, file in ipairs({ "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies", "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag" }) do
+            for _, def in ipairs({ dofile("scripts/prefabs/" .. file .. ".lua") }) do
+                if def.fn then
+                    local inst = def.fn() inst.prefab = def.name H.equal(inst.pristine, true)
+                    if not master then H.equal(next(inst.components), nil)
+                    elseif inst:HasTag("pal_companion") then
+                        H.equal(inst.components.pal_upkeep, nil) H.equal(inst._pal_gear ~= nil, true)
+                        H.equal(inst.components.pal_companion:ApplyRecord(S.data("KU_test", inst.pal_species.id)), true)
+                        H.equal(inst.components.pal_companion:GetRecord().version, 4)
+                    end
+                end
+            end
+        end
+    end
+end)
+H.test("T12: ten core UI views and profile drawers render against actual snapshots and atlas keys", function()
+    local env = environment() local Widget = require("ui_support")()
+    local p = ThePlayer local inst, base = S.base(p, 4) local pet = S.pet("pigman", p, 12)
+    pet.components.pal_worker:SetFollowOnly(false, inst)
+    local data = require("palcraft/management").BuildCampSnapshot(inst, p)
+    local screen = require("screens/palmanagementscreen")(data)
+    for _, page in ipairs({ "base", "upgrade", "pals", "jobs", "warehouse", "stock_preview", "facilities", "world", "bosses", "encyclopedia", "summary", "tribute" }) do
+        screen:Navigate(page) H.equal(screen.page, page)
+    end
+    local profile = require("widgets/pccompanionprofile")(data.pals[1])
+    for tab = 1, 3 do profile.tab = tab profile:Render() end
+    for _, drawer in ipairs({ "skills", "gear", "medals", "evolution", "ascension", "mentor" }) do profile:OpenDrawer(drawer, 1) H.equal(profile:Back(), true) end
+    profile.drawer = "gear" profile.show_locks = true profile:Render()
+    local menu = require("widgets/pc_radial_menu")({ id = data.pals[1].id, level = 12, bag = true })
+    for _, name in ipairs({ "work", "interact", "follow" }) do menu:Drawer(name, function() end) H.equal(menu:Back(), true) end
+    local archive = S.spawn("pc_pal_archive") archive.components.pal_archive.owner = p.userid
+    require("screens/pcarchivescreen")(archive.components.pal_archive:Snapshot(p))
+    local captured = require("widgets/pccompanionmark")
+    captured.Install(p.HUD.controls) captured.Captured(pet.pal_species.id, "test", pet.components.pal_companion:GetRecord())
+    H.equal(p.HUD.controls._pc_capture ~= nil, true)
+end)
+H.test("T12: event HUD merges hit sequences, retains30 history and filters3 visible DND entries", function()
+    environment() require("ui_support")()
+    local log = require("widgets/pceventlog")()
+    for i = 1, 31 do log:Push({ id = "pal-test", seq = tostring(i), name = "test", kind = "info", text = "entry" }) end
+    H.equal(#log.entries, 30) log:Push({ id = "pal-test", seq = "31", kind = "hit", text = "hit again" })
+    H.equal(#log.entries, 30) H.equal(log.entries[1].text, "hit again")
+    log:CycleMode() H.equal(log.mode, "urgent") log:CycleMode() H.equal(log.mode, "silent")
+    log:Mute("pal-test") H.equal(log.muted["pal-test"], true)
+    log:Expand(true) H.equal(#log.reading, 30) log:Expand(false) H.equal(log.reading, nil)
+end)
+H.test("T12: configurable V wheel opens only after one second and dispatches protect", function()
+    local env = environment() local Widget = require("ui_support")()
+    env.GetModConfigData = function() return "KEY_B" end
+    local wheel = require("widgets/pc_combat_wheel").Install(ThePlayer.HUD.controls, env)
+    H.equal(wheel.key, KEY_B) wheel:Begin() S.advance(.99) wheel:OnUpdate() H.equal(wheel.opened, nil)
+    S.advance(.01) wheel:OnUpdate() H.equal(wheel.opened, true)
+    TheInput.position.y = TheInput.position.y + 100 wheel:OnUpdate() wheel:Release()
+    H.equal(env.request.id, "PC_UI_COMBAT_ORDER")
+    local request = require("json").decode(env.request.args[1]) H.equal(request.args.order, "protect")
+    H.equal(wheel.opened, nil)
+end)
+H.test("T12: full RPC round trip changes skills and sends an updated canonical snapshot", function()
+    local env = environment() local p = S.player() local inst, base = S.base(p, 3) local pet = S.pet("pigman", p, 5)
+    pet.components.pal_worker:SetFollowOnly(false, inst)
+    require("palcraft/pal_skills").Learn(pet, "tidy_pickup")
+    local request = { version = 4, request_id = 1, base_id = base.id, pal_id = pet.components.pal_genetics.id, args = { slot = 2, skill_id = "tidy_pickup" } }
+    env.rpc.PC_UI_SKILL_REPLACE(p, require("json").encode(request))
+    local response = require("json").decode(env.sent.args[1]) H.equal(response.ok, true)
+    H.equal(response.snapshot.pals[1].skills[2], "tidy_pickup") H.equal(env.sent.owner, p.userid)
+end)
+H.test("T12: native warehouse buttons authorize only owned boxes and replicate their state", function()
+    local env = environment() local p = S.player() local inst, base = S.base(p, 3) local box = S.box(p, base)
+    for _, fn in ipairs(env.post.treasurechest) do fn(box) end
+    box:SyncPalWarehouse() H.equal(box._pc_base:value(), base.id) H.equal(box._pc_authorized:value(), true)
+    local ui = require("palcraft/ui_actions")
+    H.equal(ui.Handle(p, "warehouse_authorize", { base_id = base.id, args = { box_guid = box.GUID, enabled = false } }) ~= nil, true)
+    H.equal(box._pc_authorized:value(), false)
+    H.equal(ui.Handle(S.player("KU_other"), "warehouse_rename", { args = { box_guid = box.GUID, name = "stolen" } }), nil)
+end)
+H.test("T12: upgrade snapshot enables a material-ready next level and UI work accepts camp area", function()
+    local p = S.player() local inst, base = S.base(p, 1)
+    for _, row in ipairs({ { "boards", 6 }, { "cutstone", 4 }, { "goldnugget", 4 } }) do p.components.inventory:GiveItem(S.item(row[1], row[2])) end
+    local data = require("palcraft/management").BuildCampSnapshot(inst, p) H.equal(data.upgrade.available, true)
+    H.equal(base:Upgrade(p), true) H.equal(base.level, 2)
+    local pet = S.pet("pigman", p)
+    local response = require("palcraft/ui_actions").Handle(p, "work_plan", { base_id = base.id, pal_id = pet.components.pal_genetics.id,
+        args = { role = "chop", area_id = base.id, transport = "self" } })
+    H.equal(response ~= nil, true) H.equal(pet.components.pal_worker.plan.role, "chop")
+end)
+local function swap_scene()
+    local p = S.player() local inst, base = S.base(p, 4)
+    local boxinst = S.spawn("pc_pal_archive") local box = boxinst.components.pal_archive box.owner = p.userid
+    local sphere, capture = S.sphere(p, nil, S.data(p.userid, "hound")) H.equal(capture:Release(p), true)
+    local previous = capture.binding.id
+    require("palcraft/registry").Pal(previous).components.pal_worker:SetFollowOnly(true)
+    S.advance(8)
+    local nextdata = S.data(p.userid, "beefalo")
+    box.serial, box.entries = 1, { { id = "case-1", prefab = "pc_bait_sphere", record = nextdata } }
+    H.equal(box:Act(p, "squad_save", { slot = 1, members = { nextdata.id } }), true)
+    return p, base, box, capture, previous, nextdata
+end
+H.test("T12: whole-team swap stores outgoing companions and retires their shells atomically", function()
+    local p, base, box, capture, previous, nextdata = swap_scene()
+    H.equal(box:Act(p, "squad_swap", { slot = 1 }), true)
+    H.equal(require("palcraft/registry").Pal(previous), nil)
+    H.equal(capture.inst:IsValid(), false) H.equal(#box.entries, 1) H.equal(box.entries[1].record.id, previous)
+    H.equal(require("palcraft/registry").Pal(nextdata.id) ~= nil, true)
+    H.equal(require("palcraft/registry").CountFollowing(p.userid), 1)
+end)
+H.test("T12: failed whole-team delivery retains outgoing pet, shell and incoming archive entry", function()
+    local p, base, box, capture, previous, nextdata = swap_scene()
+    local give = p.components.inventory.GiveItem
+    p.components.inventory.GiveItem = function(self, item, ...)
+        local link = item.components.pal_capture and item.components.pal_capture.binding
+        if link and link.id == nextdata.id then return false end
+        return give(self, item, ...)
+    end
+    H.equal(box:Act(p, "squad_swap", { slot = 1 }), false)
+    H.equal(require("palcraft/registry").Pal(previous) ~= nil, true)
+    H.equal(require("palcraft/registry").Pal(nextdata.id), nil)
+    H.equal(capture.inst.components.inventoryitem.owner, p)
+    H.equal(#box.entries, 1) H.equal(box.entries[1].record.id, nextdata.id)
+    H.equal(base.squad_busy, nil) H.equal(capture._busy, nil)
+end)
+H.test("T12: single active companion stores through its matching shell and preserves its record", function()
+    local p, base, box, capture, previous = swap_scene()
+    H.equal(box:Act(p, "archive_store", { entry_id = previous }), true)
+    H.equal(require("palcraft/registry").Pal(previous), nil) H.equal(capture.inst:IsValid(), false)
+    H.equal(box.entries[2].record.id, previous)
+end)
+H.test("T12: warehouse min/max values chosen in the UI survive v4 save and load", function()
+    local p = S.player() local _, base = S.base(p, 3) local inst = S.box(p, base)
+    local c = inst.components.pal_storage_owner c.reserve, c.limit = 10, 130
+    local data = c:OnSave() local loaded = require("components/pal_storage_owner")(S.entity("treasurechest"))
+    loaded:OnLoad(data) H.equal(loaded.reserve, 10) H.equal(loaded.limit, 130)
+end)

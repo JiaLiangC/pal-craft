@@ -16,7 +16,7 @@ function Portrait:SetSpecies(data)
     local key
     if core[id] then
         local stage = data.stage or "stage1"
-        local grown = stage == "evolved" or stage == "ascended"
+        local grown = not data.everstone and (stage == "evolved" or stage == "ascended")
         key = "pet_" .. id .. (data.shiny and grown and "_shiny" or grown and "_" .. evolved[id] or "_base")
     elseif require("palcraft/strings").Species[id] then key = "pet_" .. (id == "frostfirehound" and "frostfire_hound" or id) end
     local atlas, texture = UI.Resolve(key or "paw")

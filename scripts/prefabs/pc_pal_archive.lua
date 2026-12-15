@@ -39,5 +39,5 @@ local function build()
 end
 
 return Prefab("pc_pal_archive", build, { Asset("ANIM", "anim/pc_archive.zip") },
-    { "boards", "pc_pal_sphere", "pc_ancient_sphere" }),
+    { "boards", "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }),
     MakePlacer("pc_pal_archive_placer", "pc_archive", "pc_archive", "closed", nil, nil, nil, scale)

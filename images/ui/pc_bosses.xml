@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="pc_bosses.tex" />
+  <Elements>
+    <Element name="pc_boss_antlion.tex" u1="0.001220703125" u2="0.125732421875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_antlion_cleared.tex" u1="0.128173828125" u2="0.252685546875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_antlion_silhouette.tex" u1="0.255126953125" u2="0.379638671875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_armored_bearger.tex" u1="0.382080078125" u2="0.506591796875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_armored_bearger_cleared.tex" u1="0.509033203125" u2="0.633544921875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_armored_bearger_silhouette.tex" u1="0.635986328125" u2="0.760498046875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_bearger.tex" u1="0.762939453125" u2="0.887451171875" v1="0.874267578125" v2="0.998779296875" />
+    <Element name="pc_boss_bearger_cleared.tex" u1="0.001220703125" u2="0.125732421875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_bearger_silhouette.tex" u1="0.128173828125" u2="0.252685546875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_beequeen.tex" u1="0.255126953125" u2="0.379638671875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_beequeen_cleared.tex" u1="0.382080078125" u2="0.506591796875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_beequeen_silhouette.tex" u1="0.509033203125" u2="0.633544921875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_celestial_champion.tex" u1="0.635986328125" u2="0.760498046875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_celestial_champion_cleared.tex" u1="0.762939453125" u2="0.887451171875" v1="0.747314453125" v2="0.871826171875" />
+    <Element name="pc_boss_celestial_champion_silhouette.tex" u1="0.001220703125" u2="0.125732421875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_crystal_deerclops.tex" u1="0.128173828125" u2="0.252685546875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_crystal_deerclops_cleared.tex" u1="0.255126953125" u2="0.379638671875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_crystal_deerclops_silhouette.tex" u1="0.382080078125" u2="0.506591796875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_deerclops.tex" u1="0.509033203125" u2="0.633544921875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_deerclops_cleared.tex" u1="0.635986328125" u2="0.760498046875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_deerclops_silhouette.tex" u1="0.762939453125" u2="0.887451171875" v1="0.620361328125" v2="0.744873046875" />
+    <Element name="pc_boss_dragonfly.tex" u1="0.001220703125" u2="0.125732421875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_dragonfly_cleared.tex" u1="0.128173828125" u2="0.252685546875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_dragonfly_silhouette.tex" u1="0.255126953125" u2="0.379638671875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_fuelweaver.tex" u1="0.382080078125" u2="0.506591796875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_fuelweaver_cleared.tex" u1="0.509033203125" u2="0.633544921875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_fuelweaver_silhouette.tex" u1="0.635986328125" u2="0.760498046875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_great_worm.tex" u1="0.762939453125" u2="0.887451171875" v1="0.493408203125" v2="0.617919921875" />
+    <Element name="pc_boss_great_worm_cleared.tex" u1="0.001220703125" u2="0.125732421875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_great_worm_silhouette.tex" u1="0.128173828125" u2="0.252685546875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_ink_blights.tex" u1="0.255126953125" u2="0.379638671875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_ink_blights_cleared.tex" u1="0.382080078125" u2="0.506591796875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_ink_blights_silhouette.tex" u1="0.509033203125" u2="0.633544921875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_klaus.tex" u1="0.635986328125" u2="0.760498046875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_klaus_cleared.tex" u1="0.762939453125" u2="0.887451171875" v1="0.366455078125" v2="0.490966796875" />
+    <Element name="pc_boss_klaus_silhouette.tex" u1="0.001220703125" u2="0.125732421875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_moosegoose.tex" u1="0.128173828125" u2="0.252685546875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_moosegoose_cleared.tex" u1="0.255126953125" u2="0.379638671875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_moosegoose_silhouette.tex" u1="0.382080078125" u2="0.506591796875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_nightmare_werepig.tex" u1="0.509033203125" u2="0.633544921875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_nightmare_werepig_cleared.tex" u1="0.635986328125" u2="0.760498046875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_nightmare_werepig_silhouette.tex" u1="0.762939453125" u2="0.887451171875" v1="0.239501953125" v2="0.364013671875" />
+    <Element name="pc_boss_possessed_varg.tex" u1="0.001220703125" u2="0.125732421875" v1="0.112548828125" v2="0.237060546875" />
+    <Element name="pc_boss_possessed_varg_cleared.tex" u1="0.128173828125" u2="0.252685546875" v1="0.112548828125" v2="0.237060546875" />
+    <Element name="pc_boss_possessed_varg_silhouette.tex" u1="0.255126953125" u2="0.379638671875" v1="0.112548828125" v2="0.237060546875" />
+    <Element name="pc_boss_scrappy_werepig.tex" u1="0.382080078125" u2="0.506591796875" v1="0.112548828125" v2="0.237060546875" />
+    <Element name="pc_boss_scrappy_werepig_cleared.tex" u1="0.509033203125" u2="0.633544921875" v1="0.112548828125" v2="0.237060546875" />
+    <Element name="pc_boss_scrappy_werepig_silhouette.tex" u1="0.635986328125" u2="0.760498046875" v1="0.112548828125" v2="0.237060546875" />
+  </Elements>
+</Atlas>

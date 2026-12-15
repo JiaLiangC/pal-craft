@@ -13,21 +13,21 @@ local function playerFor(id)
 end
 
 M.Bosses = {
-    { id = "deerclops", prefab = "deerclops", tier = 1, name = "独眼巨鹿", medal = "破冬巨鹿", core = "winter", book = "ice_smash" },
+    { id = "deerclops", prefab = "deerclops", tier = 1, name = "独眼巨鹿", medal = "破冬巨鹿", core = "winter", book = "ice_shatter" },
     { id = "moose", prefab = "moose", tier = 1, name = "鹿鸭", medal = "驭雷鹿鸭", core = "spring", book = "thunder_descent" },
-    { id = "antlion", prefab = "antlion", tier = 1, name = "蚁狮", medal = "平沙蚁狮", core = "summer", book = "thorn_recoil" },
-    { id = "bearger", prefab = "bearger", tier = 1, name = "熊獾", medal = "御秋熊獾", core = "autumn", book = "combo_crush" },
-    { id = "dragonfly", prefab = "dragonfly", tier = 2, name = "龙蝇", medal = "屠龙勇士", book = "flame_storm" },
+    { id = "antlion", prefab = "antlion", tier = 1, name = "蚁狮", medal = "平沙蚁狮", core = "summer", book = "thorn_aura" },
+    { id = "bearger", prefab = "bearger", tier = 1, name = "熊獾", medal = "御秋熊獾", core = "autumn", book = "combo_slam" },
+    { id = "dragonfly", prefab = "dragonfly", tier = 2, name = "龙蝇", medal = "屠龙勇士", book = "firestorm" },
     { id = "beequeen", prefab = "beequeen", tier = 2, name = "蜂王", medal = "御蜂先锋", book = "life_bloom" },
     { id = "klaus", prefab = "klaus", tier = 2, name = "克劳斯", medal = "冬夜赠礼", book = "agile_escape" },
     { id = "daywalker2", prefab = "daywalker2", tier = 2, name = "拾荒疯猪", medal = "废料克星" },
     { id = "daywalker", prefab = "daywalker", tier = 3, affinity = "shadow", name = "噩梦猪人", medal = "绝望破壁", book = "despair_hammer" },
     { id = "stalker_atrium", prefab = "stalker_atrium", tier = 3, affinity = "shadow", name = "远古织影者", medal = "斩影之证", book = "shadow_curtain" },
-    { id = "shadowthrall", prefab = "shadowthrall", tier = 3, affinity = "shadow", name = "墨荒三煞", medal = "墨荒清道夫", book = "void_assault" },
+    { id = "shadowthrall", prefab = "shadowthrall", tier = 3, affinity = "shadow", name = "墨荒三煞", medal = "墨荒清道夫", book = "void_raid" },
     { id = "worm_boss", prefab = "worm_boss", tier = 3, affinity = "shadow", name = "巨大洞穴蠕虫", medal = "深渊征服者", book = "abyss_devour" },
-    { id = "alterguardian_phase3", prefab = "alterguardian_phase3", tier = 4, affinity = "lunar", name = "天体英雄", medal = "摘星者", book = "enlightenment_beam" },
-    { id = "mutateddeerclops", prefab = "mutateddeerclops", tier = 4, affinity = "lunar", name = "晶化巨鹿", medal = "碎晶破冬", book = "crystal_frost_burst" },
-    { id = "mutatedbearger", prefab = "mutatedbearger", tier = 4, affinity = "lunar", name = "装甲熊獾", medal = "撼月重甲", book = "lunar_quake" },
+    { id = "alterguardian_phase3", prefab = "alterguardian_phase3", tier = 4, affinity = "lunar", name = "天体英雄", medal = "摘星者", book = "enlightened_beam" },
+    { id = "mutateddeerclops", prefab = "mutateddeerclops", tier = 4, affinity = "lunar", name = "晶化巨鹿", medal = "碎晶破冬", book = "crystal_burst" },
+    { id = "mutatedbearger", prefab = "mutatedbearger", tier = 4, affinity = "lunar", name = "装甲熊獾", medal = "撼月重甲", book = "lunar_stomp" },
     { id = "mutatedwarg", prefab = "mutatedwarg", tier = 4, affinity = "lunar", name = "附身座狼", medal = "月夜猎手", book = "lunar_shelter" },
     { id = "malbatross", prefab = "malbatross", tier = 2, optional = true, name = "邪天翁", medal = "逐浪者", book = "agile_escape" },
     { id = "crabking", prefab = "crabking", tier = 2, optional = true, name = "帝王蟹", medal = "破浪先锋", book = "agile_escape" },
@@ -81,6 +81,7 @@ function M.RecordBossKill(boss_prefab, killer_userid, participating_pals)
             for _, id in ipairs(data.medals) do if id == boss.id then awarded = true break end end
             if not awarded then data.medals[#data.medals + 1] = boss.id end
             pal.components.pal_companion:ApplyRecord(data)
+            require("palcraft/pal_growth").AddXp(pal, 30, "milestone")
         end
     end
     local first = s.boss_global[boss.id] == nil
@@ -266,13 +267,8 @@ function M.AdoptStray(stray_inst, player, empty_sphere)
     if entry.busy or entry.expires <= day() or not entry.wish_met then return false, "MEET_WISH_FIRST" end
     if not capture or capture.record or capture.binding or capture._flight or not capture:IsHeldBy(player) then return false, "EMPTY_SPHERE_REQUIRED" end
     entry.busy = true
-    local career = require("palcraft/career_data").New(entry.species, "adopted")
-    local data = { version = 4, id = entry.id, species = entry.species, owner = player.userid,
-        nickname = require("palcraft/species").Get(entry.species).name, health = 1, hunger = 100, mood = 100,
-        shiny = entry.shiny, level = 1, xp = 0, xp_today = 0, xp_day = day(), stage = "first",
-        form = entry.species, everstone = false, nature = "gentle", abilities = entry.abilities,
-        skills = {}, learned_skills = {}, bond = { trust = 25 }, medals = {}, career = career }
-    local clean = require("palcraft/record").Validate(data)
+    local clean = require("palcraft/record").New(entry.species, player.userid, { id = entry.id, origin = "adopted",
+        roll = { nature = "gentle", abilities = entry.abilities, shiny = entry.shiny } })
     if not clean then entry.busy = nil return false, "INVALID_RECORD" end
     local ok = pcall(capture.SetRecord, capture, clean)
     if not ok or not capture.record then entry.busy = nil return false, "SPHERE_FAILED" end
@@ -283,11 +279,11 @@ function M.AdoptStray(stray_inst, player, empty_sphere)
 end
 
 M.TributeCategories = {
-    forestry = { name = "林木箱", cost = { log = 40 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
-    cuisine = { name = "料理箱", cost = { meatballs = 10 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
+    timber = { name = "林木箱", cost = { log = 40 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
+    meals = { name = "料理箱", cost = { meatballs = 10 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
     honey_ore = { name = "蜂蜜矿石箱", cost = { honey = 10, rocks = 20 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
 }
-M.TributeBooks = { "work_chant", "logistics_haul", "pickup", "sample_sorting" }
+M.TributeBooks = { "work_chant", "bulk_haul", "tidy_pickup", "sample_sort" }
 local function weekly(userid)
     local s = society()
     if not s then return nil end
@@ -349,6 +345,11 @@ function M.SubmitTribute(player, crate_inst)
     if book and (not reward.SetSkillBook or not reward:SetSkillBook(M.TributeBooks[math.random(#M.TributeBooks)], 1, "tribute")) then reward:Remove() data.busy = nil return false, "BOOK_UNAVAILABLE" end
     week.count, week.categories[data.category] = week.count + 1, true
     s.tribute_redeemed[data.id], s.tribute_crates[data.id], data.submitted = true, nil, true
+    for pal in registry.Owned(player.userid) do
+        if alive(pal) and pal:GetDistanceSqToInst(baseinst) <= baseinst.components.pal_base_terminal.radius ^ 2 then
+            require("palcraft/pal_growth").AddXp(pal, 30, "milestone")
+        end
+    end
     crate_inst:Remove()
     reward.Transform:SetPosition(king.Transform:GetWorldPosition())
     player.components.inventory:GiveItem(reward)
@@ -432,11 +433,15 @@ function M.TriggerDuoHandshake(pal_a, pal_b)
                 s.duos[data.owner] = s.duos[data.owner] or {}
                 s.duos[data.owner][duo.id] = true
             end
+            for _, pair in ipairs({ { pal_a, b.id }, { pal_b, a.id } }) do
+                pair[1].components.pal_genetics.career.partner = pair[2]
+                if pair[1].components.pal_career then pair[1].components.pal_career.profile.buddy = pair[2] end
+            end
             if duo.id == "golden_loggers" then
                 for _, pal in ipairs({ pal_a, pal_b }) do pal.components.pal_companion:AddMood(4) end
             end
             pal_a:PushEvent("pal_duo_handshake", { id = duo.id, name = duo.name, partner = pal_b })
-            if pal_a.components.talker then pal_a.components.talker:Say(duo.name .. "！") end
+            if pal_a.components.pal_career then pal_a.components.pal_career:Emote(duo.name .. "！", true) end
             return true, duo.id
         end
     end
@@ -484,7 +489,7 @@ function M.MentorTeach(mentor_inst, apprentice_inst, skill_id)
         if not apprentice_inst.components.pal_companion:ApplyRecord(b) then return false, "SKILL_INCOMPATIBLE" end
         lesson.complete = true
         local growth = logistics.Optional("pal_growth")
-        if growth and growth.AddXp then growth.AddXp(apprentice_inst, 20, "mentor") end
+        if growth and growth.AddXp then growth.AddXp(apprentice_inst, 20, "milestone") end
     end
     return true, lesson.count
 end
@@ -582,10 +587,9 @@ function M.Install(env)
         if not TheWorld or not TheWorld.ismastersim or not inst:HasTag("preparedfood") then return end
         local save, load = inst.OnSave, inst.OnLoad
         inst.OnSave = function(item, data)
-            local saved, refs
-            if save then saved, refs = save(item, data) end
-            saved = saved or {} saved.pal_camp_aroma = item._pal_camp_aroma == true
-            return saved, refs
+            local refs = save and save(item, data)
+            data.pal_camp_aroma = item._pal_camp_aroma == true
+            return refs
         end
         inst.OnLoad = function(item, saved)
             if load then load(item, saved) end

@@ -45,7 +45,6 @@ function PalNursery:Parents()
     if not ingredient or not advanced and ingredient.prefab ~= "honey" or logistics.Quantity(ingredient) < (advanced and 1 or 3) then return blocked("第3格放蜂蜜3份或蜂王浆1份") end
     local guaranteed = catalyst and catalyst.prefab == "opalpreciousgem" or false
     if guaranteed and (not advanced or not frostpair(a, b)) then return blocked("彩虹宝石只用于火冰犬高级孵化") end
-    if guaranteed and self:Misses(self.recipient or a.owner) >= 9 then return blocked("本次已经保底，请取回彩虹宝石") end
     if sa.family == "bird" and (not catalyst or catalyst.prefab ~= "tallbirdegg") then return blocked("鸟类需要高脚鸟蛋") end
     if sa.family == "lavae" and (not catalyst or catalyst.prefab ~= "lavae_egg") then return blocked("火龙蝇需要龙蝇蛋") end
     if catalyst and not guaranteed and sa.family ~= "bird" and sa.family ~= "lavae" then return blocked("请取回不需要的催化物") end
@@ -122,7 +121,7 @@ function PalNursery:Begin(player)
     local first, second = self:Selected(a, 1), advanced and self:Selected(b, 2)
     if first then abilities[#abilities + 1] = first end
     if second and second ~= first then abilities[#abilities + 1] = second end
-    local learned, inherited, skillpool = {}, nil, {}
+    local inherited, skillpool = nil, {}
     for _, parent in ipairs({ a, b }) do
         for k, v in pairs(parent.learned_skills or {}) do
             local id = type(k) == "number" and v or v and k
@@ -133,14 +132,19 @@ function PalNursery:Begin(player)
     local skillids = {}
     for id in pairs(skillpool) do skillids[#skillids + 1] = id end
     table.sort(skillids)
-    if #skillids > 0 and math.random() < 0.5 then inherited = skillids[math.random(#skillids)] learned[1] = inherited end
-    local career = require("palcraft/career_data").New(species_id, "born")
-    local offspring = { version = 4, id = career.id, species = species_id, owner = recipient,
-        nickname = require("palcraft/species").Get(species_id).name, health = 1, hunger = 100, mood = 100,
+    local offspring = require("palcraft/record").New(species_id, recipient, { origin = "born", roll = {
         shiny = math.random() < (a.shiny and b.shiny and 0.10 or (a.shiny or b.shiny) and 0.05 or 1 / 200),
-        stage = "baby", form = species_id, everstone = false, level = 1, xp = 0, xp_today = 0,
-        xp_day = TheWorld.state.cycles or 0, nature = math.random() < 0.5 and a.nature or b.nature,
-        abilities = abilities, skills = {}, learned_skills = learned, bond = { trust = 25 }, medals = {}, career = career }
+        nature = math.random() < 0.5 and a.nature or b.nature, abilities = abilities } })
+    local skills = require("palcraft/pal_skills")
+    if offspring and #skillids > 0 then
+        for _, id in ipairs(skillids) do
+            if skills.Compatible(offspring, id) then
+                inherited = id
+                if id ~= offspring.skills[1] then offspring.learned_skills[#offspring.learned_skills + 1] = id end
+                break
+            end
+        end
+    end
     offspring = require("palcraft/record").Validate(offspring)
     if not offspring then logistics.Rollback(escrow) self.busy = nil return false, "INVALID_OFFSPRING" end
     self.offspring, self.parents_locked, self.inherited_skill = offspring, { a.id, b.id }, inherited
@@ -149,7 +153,8 @@ function PalNursery:Begin(player)
     logistics.ConsumeEscrow(escrow)
     if mutation then society:RecordMutation(recipient, species_id == "frostfirehound") end
     self.busy = nil
-    self:Schedule(advanced and 480 or 480, 480)
+    local duration = advanced and require("palcraft/tuning").INCUBATION_ADVANCED_TIME or require("palcraft/tuning").INCUBATION_BASIC_TIME
+    self:Schedule(duration, duration)
     self:Refresh()
     return true
 end

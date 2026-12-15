@@ -1,0 +1,55 @@
+local S = require("support")
+return function()
+    local Widget = Class(function(self, name)
+        self.name, self.children, self.inst, self.enabled = name, {}, S.entity("widget"), true
+    end)
+    function Widget:AddChild(child) child.parent = self self.children[#self.children + 1] = child return child end
+    function Widget:KillAllChildren() self.children = {} end
+    function Widget:Kill() self.inst.valid = false end
+    function Widget:SetPosition(x, y, z) self.position = Vector3(x, y, z) end
+    function Widget:GetPosition() return self.position or Vector3(0, 0, 0) end
+    function Widget:SetText(value) self.text = value end
+    Widget.SetString = Widget.SetText
+    function Widget:GetString() return self.text or "" end
+    function Widget:SetTruncatedString(value) self.text = value end
+    function Widget:SetOnClick(fn) self.onclick = fn end
+    function Widget:Enable() self.enabled = true end
+    function Widget:Disable() self.enabled = false end
+    function Widget:Show() self.shown = true end
+    function Widget:Hide() self.shown = false end
+    function Widget:SetFocus() TheFrontEnd.focus = self end
+    function Widget:SetTooltip(text) self.tooltip = text end
+    function Widget:OnControl() return false end
+    function Widget:OnUpdate() end
+    function Widget:OnDestroy() end
+    local atlases = {}
+    function Widget:SetTexture(atlas, texture)
+        if atlas:find("pc_", 1, true) then
+            if not atlases[atlas] then local file = assert(io.open(atlas)) atlases[atlas] = file:read("*a") file:close() end
+            assert(atlases[atlas]:find('name="' .. texture .. '"', 1, true), "Missing UI texture " .. atlas .. ": " .. texture)
+        end
+        self.atlas, self.texture = atlas, texture
+    end
+    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour", "SetSize", "SetRegionSize",
+        "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
+        "SetTint", "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
+    local Image = Class(Widget, function(self, atlas, texture) Widget._ctor(self, "image") self:SetTexture(atlas, texture) end)
+    local Text = Class(Widget, function(self, font, size, text) Widget._ctor(self, "text") self.text = text end)
+    package.loaded["widgets/widget"], package.loaded["widgets/screen"] = Widget, Widget
+    package.loaded["widgets/image"], package.loaded["widgets/imagebutton"] = Image, Image
+    package.loaded["widgets/text"], package.loaded["widgets/textedit"] = Text, Text
+    TheFrontEnd = { GetFocusWidget = function(self) return self.focus end, GetActiveScreen = function(self) return self.active or ThePlayer.HUD end,
+        PushScreen = function(self, screen) self.active = screen end, PopScreen = function(self) self.active = nil end }
+    TheInput = { position = Vector3(640, 360, 0), GetScreenPosition = function(self) return self.position end,
+        GetWorldPosition = function() return Vector3(0, 0, 0) end, GetWorldEntityUnderMouse = function(self) return self.target end }
+    for _, name in ipairs({ "AddKeyDownHandler", "AddKeyUpHandler", "AddMouseButtonHandler" }) do
+        TheInput[name] = function(_, key, fn) return { key = key, fn = fn, Remove = function(self) self.removed = true end } end
+    end
+    TheSim.GetScreenSize = function() return 1280, 720 end
+    TheSim.GetScreenPos = function() return 640, 360 end
+    ANCHOR_MIDDLE, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP, ANCHOR_BOTTOM = 0, 1, 2, 3, 4
+    SCALEMODE_PROPORTIONAL, KEY_ESCAPE, MOUSEBUTTON_LEFT = 1, 27, 1
+    ThePlayer = S.player() ThePlayer.HUD = Widget("hud") ThePlayer.HUD.controls = Widget("controls")
+    ThePlayer.replica.inventory = ThePlayer.components.inventory
+    return Widget
+end

@@ -28,11 +28,7 @@ local PalCompanion = Class(function(self, inst)
     inst:ListenForEvent("death", function()
         local society = TheWorld.components.pal_society
         if society then require("palcraft/revival").Remember(society, inst) end
-        local gear = logistics.Optional("pal_gear")
-        if gear and gear.Unequip then
-            local dropped = gear.Unequip(inst)
-            if type(dropped) == "table" and dropped.components then require("palcraft/items").Drop(dropped, inst) end
-        end
+        if inst.components.pal_bond then inst.components.pal_bond:DropAll() end
         if inst.components.pal_worker then inst.components.pal_worker:CancelJob("fallen") end
         self:Bind(nil)
     end)
@@ -117,7 +113,8 @@ function PalCompanion:ApplyRecord(data)
     local validator = logistics.Optional("record")
     local clean = validator and validator.Validate and validator.Validate(logistics.Copy(data))
     if not clean or clean.version ~= 4 then return false, "INVALID_RECORD" end
-    self._record, self.owner = logistics.Copy(clean), clean.owner
+    if not validator.ApplyTo(self.inst, clean) then return false, "INVALID_RECORD" end
+    self.owner = clean.owner
     registry.IndexOwner(self.inst, self.owner)
     registry.IndexCareer(self.inst, clean.id)
     local c = self.inst.components
@@ -129,8 +126,6 @@ function PalCompanion:ApplyRecord(data)
         c.pal_sanity.hunger, c.pal_sanity.mood = clean.hunger, clean.mood
         if c.pal_sanity.Sync then c.pal_sanity:Sync() end
     end
-    if c.pal_bond and c.pal_bond.OnLoad and type(clean.bond) == "table" then c.pal_bond:OnLoad(logistics.Copy(clean.bond)) end
-    if c.pal_career and c.pal_career.Apply and type(clean.career) == "table" then c.pal_career:Apply(logistics.Copy(clean.career)) end
     local stats = logistics.Optional("pal_growth")
     if stats and stats.GetStats then
         local values = stats.GetStats(self.inst)
@@ -145,35 +140,22 @@ function PalCompanion:ApplyRecord(data)
     return true
 end
 function PalCompanion:GetRecord(health_override)
-    if not self._record then return nil end
-    local saved, c = logistics.Copy(self._record), self.inst.components
-    saved.version, saved.owner = 4, self.owner
-    saved.health = health_override or (c.health and math.max(0.001, c.health:GetPercent()) or saved.health)
-    if c.pal_sanity then saved.hunger, saved.mood = c.pal_sanity.hunger or saved.hunger, c.pal_sanity.mood or saved.mood end
-    if c.pal_bond and c.pal_bond.OnSave then saved.bond = logistics.Copy(c.pal_bond:OnSave()) end
-    if c.pal_career and c.pal_career.GetData then saved.career = logistics.Copy(c.pal_career:GetData()) end
-    return saved
+    return require("palcraft/record").FromInst(self.inst, health_override)
 end
 function PalCompanion:AddMood(amount)
-    if not self._record then return end
     local needs = self.inst.components.pal_sanity
-    local mood = needs and needs.mood or self._record.mood
+    local mood = needs and needs.mood or 100
     mood = math.max(0, math.min(100, (mood or 100) + amount))
-    self._record.mood = mood
     if needs then needs.mood = mood if needs.Sync then needs:Sync() end end
 end
 function PalCompanion:AddBond(kind, amount)
-    if not self._record then return false end
     local today = TheWorld.state.cycles or 0
-    self._record.bond = self._record.bond or { trust = 25 }
-    local b = self._record.bond
     local daily = self._bond_daily
     if not daily or daily.day ~= today then daily = { day = today, fed = 0, petted = 0 } self._bond_daily = daily end
     local key, cap = kind == "feed" and "fed" or "petted", kind == "feed" and 6 or 3
     if kind == "feed" or kind == "pet" then amount = math.min(amount, math.max(0, cap - (daily[key] or 0))) daily[key] = (daily[key] or 0) + amount end
-    b.trust = math.max(0, math.min(100, (b.trust or 25) + amount))
     local bond = self.inst.components.pal_bond
-    if bond and bond.OnLoad then bond:OnLoad(logistics.Copy(b)) end
+    if bond then bond:Add(amount) end
     return amount > 0
 end
 function PalCompanion:OnSave()

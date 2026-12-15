@@ -2,3 +2,5 @@ dist/
 .DS_Store
 luac.out
 art_raw/
+__pycache__/
+*.pyc

@@ -408,7 +408,7 @@ function M.WakeAndCommit(base_inst, now_time)
     for prefab, count in pairs(totals) do logistics.Record(base, "received", prefab, count) end
     if ok then
         local growth = logistics.Optional("pal_growth")
-        if growth and growth.AddXp then for id, meals in pairs(state.food) do local worker = workerReady(base, id) if worker then growth.AddXp(worker.inst, math.min(120, meals * 2), "offscreen") end end end
+        if growth and growth.AddXp then for id, meals in pairs(state.food) do local worker = workerReady(base, id) if worker then growth.AddXp(worker.inst, math.min(45, meals * 2), "contribution") end end end
     end
     base.offscreen_summary = { days = state.elapsed / 480, halves = state.halves, received = totals,
         food = logistics.Copy(state.food), committed = ok, reason = ok and state.reason or tostring(err) }

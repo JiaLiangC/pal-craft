@@ -83,8 +83,9 @@ local function fn()
         item.owner, item.core_built = event and event.builder and event.builder.userid, true
         item.components.workable:SetWorkLeft(6) sync(item)
     end)
-    inst.OnSave = function(item)
-        return { version = 4, durability = item.durability, core_built = item.core_built, pending_regrow = item.pending_regrow, owner = item.owner }
+    inst.OnSave = function(item, data)
+        data.version, data.durability, data.core_built = 4, item.durability, item.core_built
+        data.pending_regrow, data.owner = item.pending_regrow, item.owner
     end
     inst.OnLoad = function(item, saved)
         if saved and saved.version == 4 then

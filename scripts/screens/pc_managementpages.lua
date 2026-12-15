@@ -106,7 +106,7 @@ function pages.facilities(self, data)
             local selected
             for _, entry in ipairs(candidates) do if entry.id == draft[field] then selected = entry end end
             local trait_field = "trait" .. index
-            local traits = selected and selected.traits or {}
+            local traits = selected and selected.abilities or {}
             local trait = S.Traits[draft[trait_field]]
             self:Button("inheritTrait" .. index, trait and "遗传：" .. trait.name or "点选遗传特性", x, -69, 340, 29,
                 #traits > 0 and not nursery.locked and function()

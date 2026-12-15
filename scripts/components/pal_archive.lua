@@ -12,7 +12,7 @@ local Archive = Class(function(self, inst)
 end)
 
 local function valid_ball(name)
-    return name == "pc_pal_sphere" or name == "pc_ancient_sphere"
+    return require("palcraft/tuning").SPHERES[name] ~= nil
 end
 
 local function clean(raw)
@@ -34,6 +34,7 @@ local function inventory_balls(player, visit)
     local inventory = player.components.inventory
     local function scan(slots)
         for _, item in pairs(slots or {}) do
+            if item:IsValid() and item.prefab == "pc_sphere_bag" and item.components.container then scan(item.components.container.slots) end
             local capture = item.components.pal_capture
             if item:IsValid() and valid_ball(item.prefab) and capture and capture.record and not capture._flight
                 and not capture._busy and not item.components.inventoryitem.islockedinslot
@@ -51,16 +52,11 @@ local function inventory_balls(player, visit)
 end
 
 local function summary(key, data, entry, prefab)
-    local career = data.career or {}
-    local bond = data.bond or {}
-    return {
-        id = key, species = data.species, name = career.nickname or species.Get(data.species).name,
-        traits = data.traits, health = math.floor(data.health * 100 + .5),
-        hunger = math.floor(data.hunger), sanity = math.floor(data.sanity),
-        xp = bond.xp or 0, trust = bond.trust, tool = bond.tool, charm = bond.charm,
-        favorite = entry ~= nil and entry.favorite == true, locked = entry ~= nil and entry.locked == true,
-        stored = entry ~= nil, ancient = prefab == "pc_ancient_sphere",
-    }
+    local row = require("palcraft/snapshot").Pal(data)
+    row.entry_id, row.stored = key, entry ~= nil
+    row.favorite, row.locked = entry and entry.favorite == true, entry and entry.locked == true
+    row.lock_reason = row.locked and "请先解除收藏锁定" or nil
+    return row
 end
 
 function Archive:Snapshot(player, message)
@@ -72,20 +68,41 @@ function Archive:Snapshot(player, message)
             list[#list + 1] = summary(entry.id, data, entry, entry.prefab)
         end
     end
-    local unavailable = #self.entries - #list
     inventory_balls(player, function(item, id, data)
         list[#list + 1] = summary(id, data, nil, item.prefab)
     end)
-    return { id = self.id, entries = list, capacity = self.capacity, count = #self.entries, blocked = self.blocked ~= nil,
-        message = self.blocked and "此存档版本暂不支持，原资料已保留。"
-            or (unavailable > 0 and "部分记录暂不兼容，已原样保留。" or message) }
+    local registry = require("palcraft/registry")
+    for pet in registry.Owned(player.userid) do
+        local data = pet.components.pal_companion:GetRecord()
+        if data then local row = require("palcraft/snapshot").Pal(data, pet) row.active = true list[#list + 1] = row end
+    end
+    local baseinst = require("palcraft/access").BaseFor(self.inst, player.userid)
+    local base, squads = baseinst and baseinst.components.pal_base_terminal, {}
+    for slot = 1, 3 do
+        local team = base and base.squads[player.userid] and base.squads[player.userid][slot]
+        squads[slot] = { name = team and team.name, members = team and require("palcraft/logistics").Copy(team.ids) or {},
+            can_swap = team ~= nil and #team.ids <= base:FollowerLimit() }
+    end
+    return { version = 4, id = self.id, base_id = base and base.id, entries = list, capacity = self.capacity,
+        count = #self.entries, squads = squads, message = message }
 end
 
 local function deposit(self, player, id)
     if #self.entries >= self.capacity then return false, "藏位已满，请先取回一只箱内伙伴。" end
+    local pet = require("palcraft/registry").Pal(id)
+    if pet and pet.components.pal_companion.owner == player.userid then
+        if require("palcraft/recall").Manifest(pet) > 0 then return false, "先卸下货物再存入收藏箱。" end
+        local sphere = require("palcraft/sphere_bag").Find(player, function(item)
+            local link = item.components.pal_capture.binding
+            return link and link.id == id
+        end)
+        if not sphere then return false, "请携带这位伙伴绑定的空球。" end
+        local ok, reason = sphere.components.pal_capture:Recall(player, pet)
+        if not ok then return false, reason end
+    end
     local ball
-    inventory_balls(player, function(item, key)
-        if id == key then ball = item end
+    inventory_balls(player, function(item, key, data)
+        if id == key or id == data.id then ball = item end
     end)
     if not ball then return false, "装载球已移动，或不属于你。" end
     local raw = ball.components.pal_capture.record
@@ -120,7 +137,7 @@ end
 local function update(self, player, operation, id)
     if operation == "deposit" then return deposit(self, player, id) end
     for i, entry in ipairs(self.entries) do
-        if entry.id == id then
+        if entry.id == id or entry.record.id == id then
             local data = clean(entry.record)
             if not valid_ball(entry.prefab) or not data or data.owner ~= player.userid then
                 return false, "伙伴球资料不兼容，原记录已保留。"
@@ -142,8 +159,18 @@ end
 function Archive:Act(player, operation, id)
     if not self:CanUse(player) then return false, "请靠近自己建造的收藏箱。" end
     if self.busy then return false, "收藏箱正在存取，请稍后再试。" end
-    if self.blocked then return false, "此存档版本暂不支持，原资料已保留。" end
-    if type(id) ~= "string" or #id > 64 then return false, "请刷新并重新选择装载球。" end
+    if operation == "squad_save" or operation == "squad_swap" then
+        local baseinst = require("palcraft/access").BaseFor(self.inst, player.userid)
+        local base = baseinst and baseinst.components.pal_base_terminal
+        if not base or type(id) ~= "table" then return false, "COLLECTION_CAMP_REQUIRED" end
+        local management = require("palcraft/management")
+        if operation == "squad_save" then return management.SaveSquad(base, player, id.slot, id.members) end
+        return management.ApplySquad(base, player, id.slot)
+    end
+    if type(id) == "table" then id = id.entry_id end
+    if type(id) ~= "string" or #id > 96 then return false, "请刷新并重新选择装载球。" end
+    if operation == "archive_store" then operation = "deposit"
+    elseif operation == "archive_take" then operation = "withdraw" end
     self.busy = true
     local ok, result, message = pcall(update, self, player, operation, id)
     self.busy = nil
@@ -155,14 +182,13 @@ function Archive:Act(player, operation, id)
 end
 
 function Archive:OnSave()
-    return self.blocked or { version = 1, owner = self.owner, id = self.id, serial = self.serial,
+    return { version = 4, owner = self.owner, id = self.id, serial = self.serial,
         entries = cooldown.Archive(self.entries, cooldown.SaveRecord) }
 end
 
 function Archive:OnLoad(saved)
     if type(saved) ~= "table" then return end
-    if saved.version ~= 1 or not catalog.ValidID(saved.id) or type(saved.entries) ~= "table" then
-        self.blocked = saved
+    if saved.version ~= 4 or not catalog.ValidID(saved.id) or type(saved.entries) ~= "table" then
         return
     end
     self.id, self.owner = saved.id, saved.owner
@@ -171,14 +197,16 @@ function Archive:OnLoad(saved)
         local number = type(entry) == "table" and type(entry.id) == "string" and tonumber(entry.id:match("^case%-(%d+)$"))
         if type(index) ~= "number" or index < 1 or index > self.capacity or math.floor(index) ~= index
             or not number or number > 1000000000 or seen[entry.id] or not valid_ball(entry.prefab) then
-            self.blocked = saved
             return
         end
         count, seen[entry.id], serial = count + 1, true, math.max(number, serial)
     end
-    if count ~= #saved.entries or count > self.capacity then self.blocked = saved return end
+    if count ~= #saved.entries or count > self.capacity then return end
     self.serial = math.max(serial, math.floor(tonumber(saved.serial) or 0))
-    self.entries = cooldown.Archive(saved.entries, cooldown.LoadRecord)
+    self.entries = {}
+    for _, entry in ipairs(cooldown.Archive(saved.entries, cooldown.LoadRecord)) do
+        if clean(entry.record) and entry.record.owner == self.owner then self.entries[#self.entries + 1] = entry end
+    end
 end
 
 return Archive

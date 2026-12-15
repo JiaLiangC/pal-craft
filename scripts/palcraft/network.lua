@@ -122,6 +122,8 @@ local function dispatch(player, action, request)
         player._pc_ui_preferences = prefs
         if action == "dnd" then prefs.mode = request.args.mode
         elseif action == "mute_pal" then prefs.muted[request.args.id] = request.args.muted or nil end
+        local society = TheWorld.components.pal_society
+        if society then society.notifications[player.userid] = { mode = prefs.mode, muted = require("palcraft/logistics").Copy(prefs.muted) } end
         return { preferences = prefs }
     elseif service == "archive" then
         local box = player._pc_archive_open
@@ -135,6 +137,15 @@ local function dispatch(player, action, request)
         if not ok then return nil, reason end
         return archive:Snapshot(player)
     elseif service == "quick" then
+        if action == "release" then
+            local sphere = require("palcraft/sphere_bag").Find(player, function(item)
+                local c = item.components.pal_capture
+                return c.record and c.record.id == request.pal_id and c.record.owner == player.userid
+            end)
+            if not sphere then return nil, "SPHERE_REQUIRED" end
+            local ok, why = sphere.components.pal_capture:Release(player)
+            return ok and { message = "伙伴已放出" } or nil, why
+        end
         local pet = require("palcraft/registry").Pal(request.pal_id)
         if not pet then return nil, "请靠近场上的伙伴。" end
         return { message = require("palcraft/quick").Handle(player, pet, action, request.args, request.base_id) }
@@ -155,6 +166,30 @@ local function open_result(message)
     local frontend = G.TheFrontEnd
     if not frontend then return end
     if message.capture_preview then require("widgets/pccompanionmark").CapturePreview(message.capture_preview) end
+    if message.captured then
+        local record = message.captured
+        require("widgets/pccompanionmark").Captured(record.species, record.nickname, record)
+    end
+    if message.evolution_preview then
+        local preview, choices, dialog = message.evolution_preview, {}
+        for _, form in ipairs(preview.forms) do
+            local selected = form
+            choices[#choices + 1] = { text = form.name, cb = function()
+                frontend:PopScreen(dialog)
+                M.Request("evolve", { pal_id = preview.pal_id }, { branch = selected.id, catalyst_guid = preview.item_guid })
+            end }
+        end
+        for _, faction in ipairs(preview.ascensions) do
+            local selected = faction
+            choices[#choices + 1] = { text = faction == "shadow" and "暗影升华" or "月亮升华", cb = function()
+                frontend:PopScreen(dialog)
+                M.Request("ascend", { pal_id = preview.pal_id }, { faction = selected, catalyst_guid = preview.item_guid })
+            end }
+        end
+        choices[#choices + 1] = { text = "取消", cb = function() frontend:PopScreen(dialog) end }
+        dialog = require("screens/redux/popupdialog")("进化预览", "确认后消耗对应材料，伙伴原地变身。", choices)
+        frontend:PushScreen(dialog)
+    end
     local screen = frontend:GetActiveScreen()
     local snapshot = message.snapshot
     if snapshot and snapshot.closed then
@@ -221,6 +256,7 @@ function M.Install(env)
                 elseif result.id and (result.pals or result.entries or result.closed) then response.snapshot = result end
                 response.open = result.open
                 response.capture_preview = result.capture_preview
+                response.evolution_preview = result.evolution_preview
             end
             response.focus_pal = request.pal_id
             if not response.ok and not response.message then response.message = S.Messages.UNAVAILABLE end
@@ -289,6 +325,11 @@ function M.Install(env)
             log:SetVAnchor(G.ANCHOR_TOP)
             controls.pc_eventlog = log
         end
+        M.Subscribe(controls, function(message)
+            if message.snapshot and message.snapshot.district_links then
+                controls.pc_district_lines:SetLinks(message.snapshot.district_links, message.snapshot.district_discovered, nil)
+            end
+        end)
         controls.inst:DoTaskInTime(0, function()
             if not G.ThePlayer then return end
             controls.inst:ListenForEvent("pc_event", function(_, entry) log:Push(entry) end, G.ThePlayer)

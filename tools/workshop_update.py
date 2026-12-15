@@ -11,7 +11,7 @@ install = Path(os.environ["DST_INSTALL_DIRECTORY"])
 metadata = (content / "modinfo.lua").read_text()
 version = re.search(r'^version\s*=\s*"([0-9.]+)"', metadata, re.M).group(1)
 assert (content / "modmain.lua").is_file()
-for name in ("pc_pal_sphere", "pc_ancient_sphere", "pc_pal_ration", "pc_pal_toolkit", "pc_pal_spiritfeed"):
+for name in ("pc_sphere_shadow", "pc_sphere_bait", "pc_sphere_dusk", "pc_sphere_heavy", "pc_sphere_void", "pc_sphere_brilliant", "pc_pal_ration"):
     assert (content / "anim" / (name + ".zip")).is_file(), name
 item = 3854783159
 lib = c.CDLL(str(install / "bin64/lib64/libsteam_api.so"))
@@ -48,8 +48,8 @@ try:
         description = (Path(__file__).resolve().parents[1] / "workshop/description.txt").read_bytes().strip()
         assert 1000 < len(description) < 8000 and description.decode().startswith("暗影工坊")
         assert fn("ISteamUGC_SetItemDescription", boolean, ptr, ul, chars)(ugc, update, description)
-    note = (f"{version} 模组更名为「暗影工坊 Pal-Craft」，更新中英文简介。玩法和存档不变。\n"
-            "Renamed the mod to Shadow Workshop (Pal-Craft) and updated the description. Gameplay and saves are unchanged.")
+    note = (f"{version} 全新蓝图：27 物种、成长与进化、单槽装备、营地街区、离屏结算与 v4 独立存档。\n"
+            "New blueprint implementation with 27 species, growth, evolution, single-slot gear and v4 saves.")
     call = fn("ISteamUGC_SubmitItemUpdate", ul, ptr, ul, chars)(ugc, update, note.encode())
     assert call
     failed, result = boolean(), Submitted()

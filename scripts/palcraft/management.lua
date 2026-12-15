@@ -42,6 +42,22 @@ local function upgradeSnapshot(base, player)
         end
         if count < required then quote.missing[prefab] = required - count end
     end
+    if quote.alternatives and #quote.alternatives > 0 then
+        local enough = false
+        for _, alternative in ipairs(quote.alternatives) do
+            local found = true
+            for prefab, required in pairs(alternative) do
+                local count = 0
+                for _, source in ipairs(sources) do count = count + (source.base and logistics.Available(base, source.inst, prefab)
+                    or require("palcraft/items").Count(source.component, prefab)) end
+                found = found and count >= required
+            end
+            enough = enough or found
+        end
+        if not enough then quote.missing.boss_drop = 1 end
+    end
+    quote.available = not quote.max and quote.boss_ready and quote.technology_ready and next(quote.missing) == nil
+    quote.reason = not quote.available and (not quote.boss_ready and quote.boss_hint or not quote.technology_ready and "需要靠近对应科技站" or "请备齐升级材料") or nil
     return quote
 end
 function M.BuildCampSnapshot(base_inst, player)
@@ -121,7 +137,7 @@ function M.BuildCampSnapshot(base_inst, player)
     end
     snapshot.routes = require("palcraft/work_plan").Areas(base)
     snapshot.season = { name = TheWorld.state.season, days_remaining = TheWorld.state.remainingdaysinseason }
-    return snapshot
+    return require("palcraft/snapshot").Camp(snapshot, base, player)
 end
 function M.Snapshot(base, message, player)
     local result = M.BuildCampSnapshot(base, player)
@@ -160,29 +176,59 @@ function M.ApplySquad(base, player, slot)
     if not logistics.CanManage(base, player) or base.squad_busy then return false, "NO_PERMISSION_OR_BUSY" end
     local squad = base.squads[player.userid] and base.squads[player.userid][slot]
     local archive = nearbyArchive(base, player)
-    if not squad or not archive or #squad.ids > base:FollowerLimit() then return false, "SQUAD_UNAVAILABLE" end
-    local desired, staged, outgoing, original = {}, {}, {}, {}
-    local cooldown = logistics.Optional("cooldown")
-    for _, id in ipairs(squad.ids) do desired[id] = true end
-    local campcount = 0
-    for pet in pairs(base.workers) do if pet:IsValid() and not desired[pet.components.pal_companion:GetRecord().id] then campcount = campcount + 1 end end
+    if not squad or not archive or not archive:CanUse(player) or #squad.ids == 0 or #squad.ids > base:FollowerLimit() then return false, "SQUAD_UNAVAILABLE" end
+    local cooldown, record = require("palcraft/cooldown"), require("palcraft/record")
+    local staged, outgoing, desired, originals, busy = {}, {}, {}, {}, {}
+    local function locked(id)
+        for _, lock in pairs(TheWorld.components.pal_society.breeding_locks) do
+            for _, parent in ipairs(lock.parents or {}) do if parent == id then return true end end
+        end
+        return false
+    end
+    for _, id in ipairs(squad.ids) do
+        if desired[id] or locked(id) then return false, "DUPLICATE_OR_NURSERY_LOCKED" end
+        desired[id] = true
+    end
     for pet in registry.Owned(player.userid) do
         local worker, data = pet.components.pal_worker, pet.components.pal_companion:GetRecord()
-        if worker and data and not desired[data.id] and not worker.standby and (worker.followonly or not worker.base) then
-            if pet.components.combat.target then return false, "LEAVE_COMBAT_FIRST" end
+        if data and worker and not desired[data.id] and not worker.standby and (worker.followonly or not worker.base) then
+            if locked(data.id) or pet.components.combat.target or cooldown.RecallReason(pet.components.pal_companion) then return false, "LEAVE_COMBAT_OR_COOLDOWN_FIRST" end
             if pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return false, "BRING_TEAM_HOME" end
-            outgoing[#outgoing + 1], campcount = pet, campcount + 1
+            local cargo = require("palcraft/recall").Manifest(pet)
+            if cargo > 0 then return false, "UNLOAD_CARGO_FIRST" end
+            local sphere = require("palcraft/sphere_bag").Find(player, function(item)
+                local c = item.components.pal_capture
+                return not c._busy and not c._flight and not c.record
+                    and c:Matches({ id = data.id, shell_id = data.career.shell_id }, player.userid)
+            end)
+            if not sphere then return false, "BOUND_SPHERE_REQUIRED" end
+            local holder = sphere.components.inventoryitem.owner
+            outgoing[#outgoing + 1] = { pet = pet, data = data, sphere = sphere,
+                source = holder and (holder.components.container or holder.components.inventory) }
         end
     end
-    if campcount > base:WorkerLimit() then return false, "CAMP_FULL" end
+    base.squad_busy = true
     local function cleanup()
         for _, row in ipairs(staged) do
             if row.newpet and row.newpet:IsValid() then row.newpet:Remove() end
             if row.newsphere and row.newsphere:IsValid() then row.newsphere:Remove() end
-            if row.capture then row.capture._busy = nil end
+            if row.changed and not row.newsphere then row.capture:SetRecord(row.data) end
         end
+        for pet, state in pairs(originals) do
+            local worker = pet.components.pal_worker
+            if worker.base then worker.base.components.pal_base_terminal.workers[pet] = nil end
+            worker.base, worker.followonly, worker.standby = state.base, state.followonly, state.standby
+            if state.base then state.base.components.pal_base_terminal.workers[pet] = true end
+            if pet._pal_followonly then pet._pal_followonly:set(state.followonly == true) end
+            pet.components.pal_companion:RefreshOwner()
+        end
+        for _, row in ipairs(outgoing) do
+            if row.detached and row.sphere:IsValid() and not row.source:GiveItem(row.sphere) then require("palcraft/items").Drop(row.sphere, player) end
+        end
+        for c in pairs(busy) do c._busy = nil end
         base.squad_busy = nil
     end
+    local taken = 0
     for _, id in ipairs(squad.ids) do
         local pet = registry.Pal(id)
         if pet then
@@ -191,83 +237,86 @@ function M.ApplySquad(base, player, slot)
             staged[#staged + 1] = { pet = pet }
         else
             local sphere = findInventory(player, function(item)
-                local capture = item.components.pal_capture
-                return capture and not capture._busy and not capture._flight and capture.record and capture.record.id == id and capture.record.owner == player.userid
+                local c = item.components.pal_capture
+                return c and not c._busy and not c._flight and c.record and c.record.id == id and c.record.owner == player.userid
             end)
-            local entry, index
+            local entry
             if not sphere then
-                for i, candidate in ipairs(archive.entries or {}) do
-                    if candidate.record and candidate.record.id == id and candidate.record.owner == player.userid and not candidate.locked then entry, index = candidate, i break end
+                for _, candidate in ipairs(archive.entries) do
+                    if candidate.record.id == id and candidate.record.owner == player.userid and not candidate.locked then entry = candidate break end
                 end
             end
-            local data = logistics.Copy(sphere and sphere.components.pal_capture.record or entry and entry.record)
-            if not data or data.version ~= 4 then cleanup() return false, "PAL_NOT_AVAILABLE" end
-            if cooldown and cooldown.ReleaseReason and cooldown.ReleaseReason(data) then cleanup() return false, "RELEASE_COOLDOWN" end
-            local row = { data = data, sphere = sphere, entry = entry, index = index }
+            local data = record.Validate(sphere and sphere.components.pal_capture.record or entry and entry.record)
+            if not data or cooldown.ReleaseReason(data) then cleanup() return false, "RECORD_OR_RELEASE_COOLDOWN" end
+            local row = { data = data, sphere = sphere, entry = entry }
             staged[#staged + 1] = row
-            if not sphere then
-                row.newsphere = SpawnPrefab(entry.prefab or "pc_pal_sphere")
-                sphere, row.sphere = row.newsphere, row.newsphere
-                if not sphere or not sphere.components.pal_capture or player.components.inventory:CanAcceptCount(sphere, 1) < 1 then cleanup() return false, "MAKE_ROOM_FOR_SPHERES" end
+            if entry then
+                taken = taken + 1
+                row.newsphere = SpawnPrefab(entry.prefab)
+                row.sphere = row.newsphere
             end
-            row.capture = sphere.components.pal_capture row.capture._busy = true
-            local species = require("palcraft/species").Get(data.species)
-            row.newpet = species and SpawnPrefab(species.prefab)
+            if not row.sphere or not row.sphere.components.pal_capture then cleanup() return false, "SPHERE_UNAVAILABLE" end
+            row.capture = row.sphere.components.pal_capture
+            row.capture._busy, busy[row.capture] = true, true
+            row.newpet = SpawnPrefab(require("palcraft/species").Get(data.species).prefab)
             if not row.newpet or not row.newpet.components.pal_companion then cleanup() return false, "SPAWN_FAILED" end
             row.newpet.components.pal_worker.standby = true
             local point = player:GetPosition()
-            if not require("palcraft/rules").SafeGround(point.x, point.y, point.z) then cleanup() return false, "UNSAFE" end
+            if not require("palcraft/rules").SafeGround(point.x + 2, point.y, point.z) then cleanup() return false, "UNSAFE" end
             row.newpet.Transform:SetPosition(point.x + 2, point.y, point.z)
         end
     end
-    base.squad_busy = true
-    for _, row in ipairs(staged) do if row.capture then row.capture._busy = true end end
-    local removed = {}
+    if #archive.entries - taken + #outgoing > archive.capacity then cleanup() return false, "ARCHIVE_FULL" end
+    -- Detach outgoing empty shells reversibly. Their inventory slots can hold
+    -- incoming shells, including a full backpack or a full nine-slot sphere bag.
     local ok, failure = pcall(function()
+        for _, row in ipairs(outgoing) do
+            if not row.source or row.source:RemoveItem(row.sphere, true) ~= row.sphere then error("BOUND_SPHERE_MOVED") end
+            row.detached = true
+            local c = row.sphere.components.pal_capture
+            c._busy, busy[c] = true, true
+        end
         for _, row in ipairs(staged) do
-            if row.entry then
-                for i = #archive.entries, 1, -1 do
-                    if archive.entries[i] == row.entry then table.remove(archive.entries, i) removed[#removed + 1] = row.entry break end
-                end
-            end
             if row.capture then
-                local shell = require("palcraft/career_data").ID("shell")
-                row.data.career = row.data.career or {} row.data.career.shell_id = shell
-                row.capture:SetRecord(nil, { id = row.data.id, owner = row.data.owner, species = row.data.species, nickname = row.data.nickname, shell_id = shell })
+                row.data.career.shell_id = require("palcraft/career_data").ID("shell")
                 if not row.newpet.components.pal_companion:ApplyRecord(row.data) then error("INVALID_RECORD") end
                 row.pet = row.newpet
-                if row.newsphere and not player.components.inventory:GiveItem(row.newsphere) then error("SPHERE_INVENTORY_FULL") end
+                row.changed = true
+                assert(row.capture:SetRecord(nil, { id = row.data.id, owner = row.data.owner, species = row.data.species,
+                    nickname = row.data.nickname, shell_id = row.data.career.shell_id }))
+                if row.newsphere then
+                    local delivered = false
+                    for _, old in ipairs(outgoing) do
+                        if not old.reused and old.source:GiveItem(row.newsphere) then old.reused, delivered = true, true break end
+                    end
+                    if not delivered and not player.components.inventory:GiveItem(row.newsphere) then error("SPHERE_INVENTORY_FULL") end
+                end
             end
-        end
-        for _, pet in ipairs(outgoing) do
-            local worker = pet.components.pal_worker
-            original[pet] = { base = worker.base, followonly = worker.followonly, standby = worker.standby }
-            worker:CancelJob() worker.base, worker.followonly, worker.standby = base.inst, false, false
-            base.workers[pet] = true pet.components.pal_companion:RefreshOwner()
         end
         for _, row in ipairs(staged) do
             local pet, worker = row.pet, row.pet.components.pal_worker
-            if not row.newpet then original[pet] = { base = worker.base, followonly = worker.followonly, standby = worker.standby } end
-            if worker.base and worker.base:IsValid() then worker.base.components.pal_base_terminal.workers[pet] = nil end
+            if not row.newpet then originals[pet] = { base = worker.base, followonly = worker.followonly, standby = worker.standby } end
+            if worker.base then worker.base.components.pal_base_terminal.workers[pet] = nil end
             worker:CancelJob() worker:ExitRoutine()
             worker.base, worker.followonly, worker.standby, worker.scavenge, worker.quick = nil, true, false, nil, nil
             if pet._pal_followonly then pet._pal_followonly:set(true) end
+            pet.components.pal_companion.recall_after = GetTime() + cooldown.AFTER_RELEASE
             pet.components.pal_companion:RefreshOwner()
         end
     end)
-    if not ok then
-        for pet, state in pairs(original) do
-            local worker = pet.components.pal_worker
-            if worker.base then worker.base.components.pal_base_terminal.workers[pet] = nil end
-            worker.base, worker.followonly, worker.standby = state.base, state.followonly, state.standby
-            if state.base then state.base.components.pal_base_terminal.workers[pet] = true end
-            pet.components.pal_companion:RefreshOwner()
-        end
-        for _, row in ipairs(staged) do if row.capture and not row.newsphere then row.capture:SetRecord(row.data) end end
-        for _, entry in ipairs(removed) do archive.entries[#archive.entries + 1] = entry end
-        cleanup() return false, tostring(failure)
+    if not ok then cleanup() return false, tostring(failure) end
+    -- All fallible allocation and inventory work succeeded before removing any
+    -- existing companion or committing collection entries.
+    for _, row in ipairs(staged) do
+        if row.entry then for i = #archive.entries, 1, -1 do if archive.entries[i] == row.entry then table.remove(archive.entries, i) break end end end
     end
-    for _, row in ipairs(staged) do if row.capture then row.capture._busy = nil end end
+    for _, row in ipairs(outgoing) do
+        row.data.release_at = GetTime() + cooldown.AFTER_RECALL
+        archive.serial = archive.serial + 1
+        archive.entries[#archive.entries + 1] = { id = "case-" .. archive.serial, prefab = row.sphere.prefab, record = row.data }
+        row.pet:Remove() row.sphere:Remove()
+    end
+    for c in pairs(busy) do c._busy = nil end
     base.squad_busy = nil
     base.active_squad = base.active_squad or {} base.active_squad[player.userid] = slot
     return true
@@ -358,7 +407,6 @@ local function handle(base, player, op, palid, value)
         local name = require("palcraft/place_names").Clean(value)
         if not name then return "请输入有效昵称" end
         local data = pet.components.pal_companion:GetRecord() data.nickname = name
-        if data.career then data.career.nickname = name end
         return pet.components.pal_companion:ApplyRecord(data) and "昵称已更新" or "昵称无效"
     elseif op == "home_assign" then
         local home = registry.Station(value)
@@ -376,8 +424,7 @@ local function handle(base, player, op, palid, value)
         local item = findInventory(player, function(candidate) return op == "gear_equip" and candidate.prefab == value or op == "skill_learn" and candidate._pal_skill_book and candidate._pal_skill_book.skill_id == value end)
         local ok, why = require("palcraft/quick").HeldInteract(player, pet, item, true, base.inst) return ok and "已同步伙伴技能与装备" or why
     elseif op == "gear_unequip" then
-        local gear = logistics.Optional("pal_gear")
-        local ok, why = gear and gear.Unequip and gear.Unequip(pet) return ok and "已卸下装备" or why
+        local ok, why = pet.components.pal_bond:Unequip(player) return ok and "已卸下装备" or why
     elseif op == "mentor_register" then local ok, why = world.RegisterMentor(player.userid, pet, value == "shared") return ok and "师傅已登记" or why
     elseif op == "mentor_remove" then world.RegisterMentor(player.userid, pet, nil) return "已解除师傅登记"
     elseif op == "mentor_pause" then
@@ -404,5 +451,17 @@ function M.Handle(player, baseid, operation, palid, value)
     snapshot.result = ok and result or nil
     if not ok then print("[Pal-Craft] management: " .. tostring(message)) end
     return snapshot
+end
+function M.HandleUI(player, action, request)
+    return require("palcraft/ui_actions").Handle(player, action, request)
+end
+function M.OpenProfile(player, pet, work)
+    local baseinst = access.BaseFor(pet, player.userid)
+    local snapshot
+    if baseinst then snapshot = M.BuildCampSnapshot(baseinst, player)
+    else snapshot = { version = 4, id = "field-" .. player.userid, pals = {
+        require("palcraft/snapshot").Pal(pet.components.pal_companion:GetRecord(), pet, player) }, stations = {}, level = 1 } end
+    return require("palcraft/network").Reply(player, { version = 4, request_id = 0, ok = true,
+        open = work and "management" or "profile", focus_pal = pet.components.pal_genetics.id, snapshot = snapshot })
 end
 return M

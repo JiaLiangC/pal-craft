@@ -24,7 +24,7 @@ local PalSociety = Class(function(self, inst)
                 local x, y, z = player.Transform:GetWorldPosition()
                 local found = TheSim:FindEntities(x, y, z, 30, nil, { "INLIMBO", "FX", "DECOR" })
                 for i = 1, math.min(512, #found) do
-                    local def = species.FromWild(found[i].prefab)
+                    local def = species.FromWild(found[i].prefab, found[i])
                     if def then loop.MarkSpeciesSeen(player.userid, def.id) end
                 end
             end
@@ -37,7 +37,13 @@ function PalSociety:ObservePlayer(player)
     local killed = function(_, event) require("palcraft/pal_world_loop").ObserveBossDeath(event and event.victim, player) end
     player:ListenForEvent("onattackother", hit)
     player:ListenForEvent("killed", killed)
-    self._player_listeners[player] = { hit = hit, killed = killed }
+    local inspect = function(_, event)
+        local target = event and event.target
+        local def = target and require("palcraft/species").FromWild(target.prefab, target)
+        if def then require("palcraft/pal_world_loop").MarkSpeciesSeen(player.userid, def.id) end
+    end
+    player:ListenForEvent("oninspectother", inspect)
+    self._player_listeners[player] = { hit = hit, killed = killed, inspect = inspect }
 end
 function PalSociety:RecordLoss(id)
     if type(id) ~= "string" or self.losses[id] then return end
@@ -118,6 +124,7 @@ function PalSociety:OnRemoveFromEntity()
         if player:IsValid() then
             player:RemoveEventCallback("onattackother", callbacks.hit)
             player:RemoveEventCallback("killed", callbacks.killed)
+            player:RemoveEventCallback("oninspectother", callbacks.inspect)
         end
     end
     self._player_listeners = {}

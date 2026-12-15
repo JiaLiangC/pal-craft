@@ -1,11 +1,11 @@
 local logistics = require("palcraft/logistics")
 local M = { ELECTRIC_INTERRUPT_COOLDOWN = 4 }
 M.Skills = {
-    "work_chant", "double_axe", "replant", "rock_hammer", "ore_scent", "logistics_haul", "urgent_dash", "fresh_saddle",
-    "pickup", "chef_flame", "frugal_cooking", "frost_extinguish", "honey_care", "sample_sorting",
-    "pack_pounce", "shadow_fang", "flame_combo", "flame_storm", "cold_breath", "ice_smash", "thunder_interrupt", "thunder_descent",
-    "horn_intercept", "rock_shield", "thorn_recoil", "combo_crush", "web_ambush", "honey_first_aid", "life_bloom", "agile_escape",
-    "shadow_curtain", "despair_hammer", "void_assault", "abyss_devour", "enlightenment_beam", "crystal_frost_burst", "lunar_quake", "lunar_shelter",
+    "work_chant", "timber_combo", "replant", "rock_smash", "ore_scent", "bulk_haul", "rush_delivery", "fresh_saddle",
+    "tidy_pickup", "hearth_cook", "frugal_recipe", "frost_firefight", "honey_tend", "sample_sort",
+    "pack_pounce", "shadow_fang", "flame_combo", "firestorm", "cold_breath", "ice_shatter", "thunder_interrupt", "thunder_descent",
+    "horn_intercept", "rock_shell", "thorn_aura", "combo_slam", "web_ambush", "honey_aid", "life_bloom", "agile_escape",
+    "shadow_curtain", "despair_hammer", "void_raid", "abyss_devour", "enlightened_beam", "crystal_burst", "lunar_stomp", "lunar_shelter",
 }
 M.SkillNames = {}
 local names = { "干劲号子", "连斧破木", "顺手补种", "重锤碎石", "矿脉嗅觉", "大宗驮运", "急单飞奔", "保鲜鞍囊", "顺手归拢", "灶火掌勺", "精打细算", "冰霜灭火", "蜜香照料", "样品整理",
@@ -58,9 +58,8 @@ function M.Treat(pet, patient, spa)
     local paired = false
     if patient.components.pal_worker then patient.components.pal_worker:NoteActivity("heal", spa) paired = duo.TriggerDuoHandshake(pet, patient) end
     local bonus = base.district_cache and base.district_cache.bonuses.rest_recovery or 0
-    local healer = logistics.Optional("pal_traits")
-    local effect = healer and healer.GetEffect and tonumber(healer.GetEffect(pet, "healing")) or 0
-    health:DoDelta(health.maxhealth * 0.15 * (1 + (effect or 0) + bonus) * (paired and 1.15 or 1), true, "pal_care")
+    local effect = require("palcraft/pal_growth").GetStats(pet).healing
+    health:DoDelta(health.maxhealth * 0.15 * effect * (1 + bonus) * (paired and 1.15 or 1), true, "pal_care")
     base:MarkActivity("healed", spa, pet)
     return true
 end
@@ -89,9 +88,9 @@ function M.WorkMultiplier(pet, kind)
                 and other.components.pal_worker.working and has(other, "work_chant") then return 1.18 end
         end
     end
-    if kind == "mine" and has(pet, "rock_hammer") then return 1.20 end
-    if (kind == "smelt" or kind == "kindle") and has(pet, "chef_flame") then return 1.20 end
-    if (kind == "haul" or kind == "deliver") and has(pet, "logistics_haul") then return 1.25 end
+    if kind == "mine" and has(pet, "rock_smash") then return 1.20 end
+    if (kind == "smelt" or kind == "kindle") and has(pet, "hearth_cook") then return 1.20 end
+    if (kind == "haul" or kind == "deliver") and has(pet, "bulk_haul") then return 1.25 end
     return 1
 end
 local function traceElement(pet, target, element)
@@ -137,8 +136,8 @@ function M.Trigger(pet, skill_id, target)
 end
 function M.OnSkillExecuted(pet, id, target)
     if not target or not target.IsValid or not target:IsValid() then return end
-    if id == "flame_combo" or id == "flame_storm" then M.OnElementHit(pet, target, "fire")
-    elseif id == "cold_breath" or id == "ice_smash" then M.OnElementHit(pet, target, "ice")
+    if id == "flame_combo" or id == "firestorm" then M.OnElementHit(pet, target, "fire")
+    elseif id == "cold_breath" or id == "ice_shatter" then M.OnElementHit(pet, target, "ice")
     elseif id == "thunder_interrupt" or id == "thunder_descent" then M.OnElementHit(pet, target, "lightning") end
     if id == "web_ambush" then target._pal_web_partner, target._pal_web_until = pet, GetTime() + 4 end
     if id == "pack_pounce" and target._pal_web_partner and (target._pal_web_until or 0) > GetTime() then
@@ -259,7 +258,7 @@ function M.Cook(pet, pot, dt)
     if stewer.StartCooking then stewer:StartCooking(pet) end
     if stewer:IsCooking() or stewer.IsDone and stewer:IsDone() then
         logistics.Record(base, "used", "smallmeat", 1) logistics.Record(base, "used", "berries", 3)
-        if has(pet, "frugal_cooking") and math.random() < 0.2 then
+        if has(pet, "frugal_recipe") and math.random() < 0.2 then
             local saved = SpawnPrefab("berries")
             if saved then
                 local returned = false
@@ -284,12 +283,10 @@ function M.Tick(pet, near, owner)
     local id = pet.pal_species and pet.pal_species.id
     local cargo = worker:Cargo()
     local urgent = cargo and (cargo.prefab == "pc_pal_ration" or cargo.prefab == "healingsalve" or cargo.prefab == "bandage" or cargo.prefab == "moonglass_charged")
-    local speed = urgent and has(pet, "urgent_dash") and 1.25 or 1
+    local speed = urgent and has(pet, "rush_delivery") and 1.25 or 1
     if urgent and worker.base then speed = speed * (1 + require("palcraft/pal_district").GetBonus(worker.base, "urgent_speed")) end
     if pet.components.locomotor and pet.components.locomotor.SetExternalSpeedMultiplier then pet.components.locomotor:SetExternalSpeedMultiplier(pet, "pal_delivery", speed) end
-    local gear = logistics.Optional("pal_gear")
-    local mods = gear and gear.GetModifiers and gear.GetModifiers(pet) or {}
-    local preserve = tonumber(mods.perish_rate) or (has(pet, "fresh_saddle") and 0.5 or 1)
+    local preserve = require("palcraft/pal_growth").GetStats(pet).perish
     if preserve < 1 and not pet.components.preserver then pet:AddComponent("preserver") end
     if pet.components.preserver then pet.components.preserver:SetPerishRateMultiplier(preserve) end
     if worker.followonly and near and owner and (id == "mole" or id == "bat" or id == "cave_bat") then
@@ -300,7 +297,7 @@ function M.Tick(pet, near, owner)
             end
         end
     end
-    if has(pet, "pickup") and worker.working and worker:HasRoom() then
+    if has(pet, "tidy_pickup") and worker.working and worker:HasRoom() then
         local x, y, z = pet.Transform:GetWorldPosition()
         for _, item in ipairs(TheSim:FindEntities(x, y, z, 16, { "_inventoryitem" }, { "INLIMBO" })) do if worker:Pickup(item) then break end end
     end

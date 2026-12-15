@@ -224,7 +224,7 @@ function M.GetVisualScale(inst)
     if g.everstone then return s.career and s.career.visual_stage == "cub" and 0.72 or 1 end
     return scales[g.stage] or 1
 end
-function M.GetStats(inst)
+function M.GetStats(inst, work_role)
     local def, g = definition(inst), M.State(inst)
     if not def then return nil end
     local level = math.max(1, math.min(20, g.level or M.LevelForXp(g.xp or 0)))
@@ -241,6 +241,7 @@ function M.GetStats(inst)
     end
     local index = level >= 12 and (g.stage == "evolved" or g.stage == "ascended") and 3 or (level >= 5 and 2 or 1)
     local pack = mode == "combat" and (def.combat_pack or def.pack) or (def.work_pack or def.pack)
+    role = work_role or role
     local work = skills.GetWorkModifiers(inst, role)
     local health_base, damage_base = def.health * (1 + (level - 1) * 0.015), def.damage * (1 + (level - 1) * 0.01)
     local element = f and f.element or def.element

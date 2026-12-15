@@ -1,6 +1,6 @@
 local definitions = {
     { name = "pc_pal_ration", bank = "pc_pal_ration", icon = "pc_ration", custom = true, edible = true },
-    { name = "pc_tribute_crate", bank = "bundle", icon = "bundle", sealed = true },
+    { name = "pc_tribute_crate", bank = "pc_prop_pigking_crate", icon = "pc_prop_pigking_crate", sealed = true },
     { name = "pc_ley_essence", bank = "goldnugget", icon = "goldnugget", tint = { 0.4, 1, 0.7, 1 } },
     { name = "pc_season_core_spring", bank = "rocks", icon = "rocks", tint = { 0.45, 1, 0.45, 1 } },
     { name = "pc_season_core_summer", bank = "rocks", icon = "rocks", tint = { 1, 0.5, 0.2, 1 } },
@@ -34,6 +34,7 @@ for _, entry in ipairs(definitions) do
         if not TheWorld.ismastersim then return inst end
         inst:AddComponent("inspectable") inst:AddComponent("inventoryitem")
         if definition.custom then inst.components.inventoryitem.atlasname = require("palcraft/forgeui").atlas end
+        if definition.sealed then inst.components.inventoryitem.atlasname = "images/inventoryimages/pc_items.xml" end
         inst.components.inventoryitem:ChangeImageName(definition.icon)
         if not definition.sealed and not definition.book then inst:AddComponent("stackable") inst.components.stackable.maxsize = 40 end
         if definition.edible then
@@ -58,6 +59,10 @@ for _, entry in ipairs(definitions) do
             inst.SetSkillBook = function(item, skill_id, tier, source)
                 if type(skill_id) ~= "string" or #skill_id > 80 or type(tier) ~= "number" or tier < 1 or tier > 4
                     or tier ~= math.floor(tier) or type(source) ~= "string" then return false end
+                local catalog = require("palcraft/pal_skills")
+                local definition = catalog.Skills[skill_id]
+                local book = catalog.Books["pc_skillbook_" .. skill_id]
+                if not definition or not book or tier ~= book.tier then return false end
                 if source == "tribute" then
                     local allowed = false
                     for _, id in ipairs(require("palcraft/pal_world_loop").TributeBooks) do if id == skill_id then allowed = true end end
@@ -72,9 +77,9 @@ for _, entry in ipairs(definitions) do
                 return book and "技能书：" .. (require("palcraft/field_skills").SkillNames[book.skill_id] or "伙伴技能") .. " · 第" .. book.tier .. "阶，手持点伙伴学习" or "空白技能书"
             end
         end
-        inst.OnSave = function(item)
-            return { version = 4, tribute = require("palcraft/logistics").Copy(item._pal_tribute),
-                book = require("palcraft/logistics").Copy(item._pal_skill_book), aroma = item._pal_camp_aroma == true }
+        inst.OnSave = function(item, data)
+            data.version, data.tribute = 4, require("palcraft/logistics").Copy(item._pal_tribute)
+            data.book, data.aroma = require("palcraft/logistics").Copy(item._pal_skill_book), item._pal_camp_aroma == true
         end
         inst.OnLoad = function(item, saved)
             if not saved or saved.version ~= 4 then return end

@@ -27,7 +27,7 @@ function M.NightDue(worker)
     if not state.isnight and not state.isdusk then return false end
     if worker.standby or worker.returning or worker.quick or worker.pending_base_id then return false end
     local pet, c = worker.inst, worker.inst.components
-    local exception = pet.pal_species.ecology.nocturnal or c.pal_genetics:Has("perpetual")
+    local exception = pet.pal_species.ecology.nocturnal or c.pal_genetics:Has("night_owl")
     if worker.followonly and (exception or worker.follow_tonight == state.cycles) then return false end
     if exception and c.pal_career and c.pal_career.profile.shift == "night" then return false end
     return M.Base(worker) ~= nil
@@ -50,8 +50,7 @@ local function mealDistance(pet, station, base)
     local needs, career = c.pal_sanity, c.pal_career
     for _, food in pairs(container.slots) do
         local values = needs:FoodValues(food)
-        if values and (needs.stage ~= "broken" or (values.sanity or 0) >= 15)
-            and (not career or career:FoodQuality(food) >= base.rations or needs.hunger < 30 or needs.stage == "broken") then
+        if values and (not career or career:FoodQuality(food) >= base.rations or needs.hunger < 30) then
             if career and food.prefab == career.profile.favorite then return pet:GetDistanceSqToInst(station) * .5 end
             edible = true
         end

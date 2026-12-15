@@ -11,12 +11,6 @@ end)
 function PalBrain:OnStart()
     self.bt = BT(self.inst, PriorityNode({
         WhileNode(function()
-            return self.inst.components.pal_sanity:IsShadow()
-        end, "Destroy base", PalWork(self.inst, true)),
-        WhileNode(function()
-            return self.inst.components.pal_upkeep ~= nil and self.inst.components.pal_upkeep.data.deserted
-        end, "Leave the camp", PalWork(self.inst, "desert")),
-        WhileNode(function()
             return rules.CanFight(self.inst, self.inst.components.combat.target)
         end, "Assist owner", ChaseAndAttack(self.inst, 8, 16)),
         WhileNode(function()
@@ -38,8 +32,6 @@ function PalBrain:OnStart()
             local worker = inst.components.pal_worker
             if worker.standby then return nil end
             local base = worker.base
-            if worker:Level("guard") > 0 and base ~= nil and base:IsValid()
-                and not require("palcraft/readiness").CanPatrol(inst) then return base end
             local station = inst.components.pal_career ~= nil and inst.components.pal_career:GetStation() or nil
             if station ~= nil then return station end
             if base ~= nil and base:IsValid() then return base end

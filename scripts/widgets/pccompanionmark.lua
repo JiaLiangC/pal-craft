@@ -34,7 +34,7 @@ function Mark:OnUpdate()
     local sx, sy = TheSim:GetScreenPos(x, y + (inst.pal_species and inst.pal_species.mark_height or 2), z)
     self:SetPosition(sx, sy)
     local role = net(inst, "_pc_role", net(inst, "_pc_activity", "paw"))
-    local faction = net(inst, "_pc_faction", "")
+    local faction = net(inst, "_pal_faction", "")
     local role_icons = { rest = "bed", sleep = "bed", follow = "paw", carry = "haul", idle = "paw", combat = "guard" }
     role = role_icons[role] or (S.Roles[role] and role or "paw")
     local asset = faction == "lunar" and "attribute_lunar" or faction == "shadow" and "attribute_shadow" or role
@@ -44,7 +44,7 @@ function Mark:OnUpdate()
         self.icon:SetSize(19, 19)
         self.asset = asset
     end
-    if net(inst, "_pc_shiny", false) then self.star:Show() else self.star:Hide() end
+    if net(inst, "_pal_shiny", false) then self.star:Show() else self.star:Hide() end
     local health = net(inst, "_pc_health", 100)
     if self.last_health ~= health then
         self.health:KillAllChildren()
@@ -84,8 +84,8 @@ function M.Captured(id, name, record)
     local face = toast:AddChild(require("widgets/pcportrait")({ species_id = id, shiny = record.shiny, stage = record.stage }, 107, 118))
     face:SetPosition(-174, 0)
     UI.Label(toast, "捕捉成功！ " .. (name or S.Species[id] or "新伙伴") .. " Lv.1", 23, 57, 48, 354, 34, UI.colors.teal)
-    UI.Label(toast, (S.Personalities[record.personality] or "稳重") .. " · 初亲密 25 · 已收入九格球袋", 15, 55, 16, 355, 27)
-    local trait = S.Traits[(record.traits or {})[1]]
+    UI.Label(toast, (S.Personalities[record.nature] or "稳重") .. " · 初亲密 25 · 已收入九格球袋", 15, 55, 16, 355, 27)
+    local trait = S.Traits[(record.abilities or {})[1]]
     UI.Label(toast, trait and trait.name .. "：" .. trait.effect or "一段新旅程开始了。", 15, 55, -14, 355, 38, UI.colors.muted)
     local skill = S.Skills[(record.skills or {})[1]]
     UI.Label(toast, skill and skill.name .. "：" .. skill.effect or "手持食物左键喂一口，空手右键展开指令。", 14, 55, -48, 355, 35, UI.colors.muted)
@@ -117,7 +117,7 @@ end)
 function CaptureHint:OnUpdate()
     local player = ThePlayer
     local item = player and player.replica.inventory and player.replica.inventory:GetActiveItem()
-    local kind = item and (item.prefab or ""):match("^pc_sphere_(%w+)$")
+    local kind = item and S.SphereArt[item.prefab]
     local target = TheInput:GetWorldEntityUnderMouse()
     if not S.Spheres[kind] or not target or target:HasTag("pal_companion") or not player.HUD
         or TheFrontEnd:GetActiveScreen() ~= player.HUD then self:Hide() self.target = nil return end

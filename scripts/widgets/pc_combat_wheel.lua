@@ -103,7 +103,7 @@ function Wheel.Install(controls, env)
     wheel:SetVAnchor(ANCHOR_MIDDLE)
     wheel:SetScaleMode(SCALEMODE_PROPORTIONAL)
     local key = env.GetModConfigData("combat_wheel_key") or KEY_V
-    if type(key) == "string" then key = env.GLOBAL["KEY_" .. string.upper(key)] or KEY_V end
+    if type(key) == "string" then key = env.GLOBAL[key] or env.GLOBAL["KEY_" .. string.upper(key)] or KEY_V end
     wheel:BindKey(key)
     controls.pc_combat_wheel = wheel
     return wheel

@@ -84,20 +84,16 @@ function M.HeldInteract(player, pet, item, confirmed, base_inst)
     local remote = base and logistics.CanManage(base, player) and pet and pet.components.pal_worker
         and (pet.components.pal_worker.base == base_inst or pet:GetDistanceSqToInst(base_inst) <= base.radius ^ 2)
     if not owned(player, pet) or not remote and pet:GetDistanceSqToInst(player) > 6 ^ 2 then return false, "NO_PERMISSION" end
-    if item.components.edible then return require("components/pal_feeder").Feed(pet, item, player) end
+    if item:HasTag("pal_gear") or item:HasTag("pal_skillbook") then
+        return require("components/pal_capture").UseItemOn(player, pet, item)
+    end
     if item._pal_skill_book then
         local book = item._pal_skill_book
         if book.tier > 1 and not require("palcraft/pal_world_loop").HasDefeated(player.userid, book.source) then return false, "BOSS_PROGRESS_REQUIRED" end
         local skills = logistics.Optional("pal_skills")
         if not skills or not skills.LearnFromBook then return false, "SKILLS_UNAVAILABLE" end
-        local ok, reason = skills.LearnFromBook(pet, book.skill_id)
+        local ok, reason = skills.LearnFromBook(pet, "pc_skillbook_" .. book.skill_id)
         if ok then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
-        return ok, reason
-    end
-    local gear = logistics.Optional("pal_gear")
-    if item:HasTag("pal_gear") and gear and gear.Equip then
-        local ok, reason = gear.Equip(pet, item.prefab, require("palcraft/pal_world_loop").GetBossProgress(player.userid))
-        if ok and item:IsValid() then item:Remove() end
         return ok, reason
     end
     local capture = item.components.pal_capture
@@ -114,31 +110,27 @@ function M.HeldInteract(player, pet, item, confirmed, base_inst)
         capture:SetRecord(nil, { id = data.id, shell_id = shell, owner = data.owner, nickname = data.nickname, species = data.species })
         return true
     end
-    local growth = logistics.Optional("pal_growth")
-    if growth and growth.CanEvolve and growth.Evolve then
-        local ok, form = growth.CanEvolve(pet, { catalyst = item.prefab, world = TheWorld.state })
-        if ok then
-            if not confirmed then pet:PushEvent("pal_evolution_preview", { form = form, catalyst = item.prefab }) return true, "PREVIEW" end
-            local evolved, reason = growth.Evolve(pet, type(form) == "table" and form.id or form, item.prefab)
-            if evolved then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
-            return evolved, reason
-        end
-        if item.prefab == "horrorfuel" or item.prefab == "purebrilliance" then
-            local affinity = item.prefab == "horrorfuel" and "shadow" or "lunar"
-            local progress = require("palcraft/pal_world_loop").GetBossProgress(player.userid)
-            local ascend, reason = growth.CanAscend and growth.CanAscend(pet, affinity, progress)
-            if not ascend then return false, reason end
-            if not confirmed then pet:PushEvent("pal_ascension_preview", { affinity = affinity }) return true, "PREVIEW" end
-            local done = growth.Ascend and growth.Ascend(pet, affinity)
-            if done then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
-            return done
-        end
+    local preview = require("components/pal_capture").PreviewEvolution(player, pet, item)
+    if preview and (#preview.forms > 0 or #preview.ascensions > 0) then
+        preview.pal_id, preview.item_guid = pet.components.pal_genetics.id, item.GUID
+        require("palcraft/network").Reply(player, { version = 4, request_id = 0, ok = true, evolution_preview = preview })
+        return true, "PREVIEW"
     end
-    return false, "NO_DIRECT_ACTION"
+    return pet.components.pal_sanity:Feed(item, player, true)
 end
 function M.Handle(player, pet, op, value, baseid)
     if not allowed(player, pet, baseid) then return "请靠近自己的伙伴或所属监工台" end
     local worker = pet.components.pal_worker
+    if op == "recall" then
+        local ball = require("palcraft/sphere_bag").Find(player, function(item)
+            local link = item.components.pal_capture.binding
+            return link and link.id == pet.components.pal_genetics.id
+        end)
+        if not ball then return "请先用空球补绑" end
+        local _, manifest = require("palcraft/recall").Manifest(pet)
+        local ok, why = ball.components.pal_capture:Recall(player, pet, type(value) == "table" and value.unload and manifest or nil)
+        return ok and "伙伴已回球，货物留在脚下" or why
+    end
     if op == "scavenge" then local ok, reason = worker:StartScavenge() return ok and "跟着拾荒：主人10格工作圈，遇敌后退" or reason
     elseif op == "follow" then local ok, reason = worker:SetFollowOnly(true) return ok and "已随行" or reason
     elseif op == "stay" then worker:SetStandby(true) return "原地待命"
@@ -160,22 +152,17 @@ function M.Handle(player, pet, op, value, baseid)
         pet.components.pal_companion:AddBond("pet", 1) pet:PushEvent("pal_petted", { player = player }) return "轻轻摸摸"
     elseif op == "bag" then
         if pet:GetDistanceSqToInst(player) > 6 ^ 2 then return "请靠近伙伴" end
-        if not pet.components.container then pet:AddComponent("container") pet.components.container:WidgetSetup("pc_pal_beefalo") end
-        local inventory = pet.components.inventory
-        local transfer = {}
-        for _, item in pairs(inventory.itemslots) do transfer[#transfer + 1] = item end
-        for _, item in ipairs(transfer) do
-            local part = inventory:RemoveItem(item, true)
-            if part and not pet.components.container:GiveItem(part) and part:IsValid() then inventory:GiveItem(part) end
-        end
+        if not pet.components.container then pet:AddComponent("container") end
+        pet.components.container:WidgetSetup("pc_pal_pack_" .. require("palcraft/pal_growth").GetStats(pet).pack)
         pet.components.container:Open(player) return nil
-    elseif op == "details" or op == "work_plan" then pet:PushEvent("pal_open_view", { player = player, view = op }) return nil end
+    elseif op == "details" or op == "work_plan" then return require("palcraft/management").OpenProfile(player, pet, op == "work_plan") end
     return "请选择四象限菜单中的操作"
 end
 function M.Snapshot(player, pet, terminal)
     if not owned(player, pet) then return { closed = true } end
     local data, worker = pet.components.pal_companion:GetRecord(), pet.components.pal_worker
-    return { id = data.id, name = data.nickname, species = data.species, record = data, quadrants = logistics.Copy(M.Quadrants),
+    return { id = data.id, name = data.nickname, species_id = data.species, level = data.level, shiny = data.shiny, record = data, quadrants = logistics.Copy(M.Quadrants),
+        following = worker.followonly == true, fighting = pet.components.combat.target ~= nil, cargo_count = require("palcraft/items").InventoryCount(pet),
         scavenge = worker.scavenge == true, status = worker.status, status_text = worker.status_text,
         followers = registry.CountFollowing(player.userid), slots = worker:FollowerLimit(), home = terminal and terminal.id,
         bag = true, last_plan = logistics.Copy(worker.last_plan), blocked = {} }

@@ -14,7 +14,6 @@ local PalSanity = Class(function(self, inst)
     self._task = inst:DoPeriodicTask(2, function() self:Tick(2) end)
 end)
 local function clamp(n) return math.max(0, math.min(100, n)) end
-function PalSanity:IsShadow() return false end
 function PalSanity:Crisis()
     if self.hunger <= 0 then return "hungry" end
     if self.hunger < 30 or self.mood < 20 then return "warning" end
@@ -26,7 +25,7 @@ function PalSanity:CanAct()
 end
 function PalSanity:Sync()
     if self.inst._pal_hunger then self.inst._pal_hunger:set(math.floor(self.hunger)) end
-    local field = self.inst._pal_mood or self.inst._pal_sanity
+    local field = self.inst._pal_mood
     if field then field:set(math.floor(self.mood)) end
     if self.inst._pal_state then self.inst._pal_state:set(0) end
 end
@@ -86,7 +85,7 @@ function PalSanity:Feed(item, doer, manual)
     local g = c.pal_genetics
     if g and g.career.favorite == prefab then favorite = true end
     local nourished = values.hunger > 0 and self.hunger < 100
-    local aroma = item.pal_aroma == true or item:HasTag("pal_aroma")
+    local aroma = item._pal_camp_aroma == true or item:HasTag("pal_camp_aroma")
     local food = require("palcraft/items").TakeOne(item)
     if not food then return false end
     food:Remove()
@@ -100,7 +99,7 @@ function PalSanity:Feed(item, doer, manual)
     return true
 end
 function PalSanity:Tick(dt)
-    if self.invalid then return end
+    if self.invalid or self.inst:IsAsleep() then return end
     local c = self.inst.components
     if c.health and c.health:IsDead() then return end
     if self.sleeping and self.sleep_progress ~= nil then self:UpdateSleep(TheWorld.state.isnight and TheWorld.state.timeinphase or 1) end
@@ -120,6 +119,7 @@ function PalSanity:Tick(dt)
     if profile.heat_food and (ctx.temperature >= 50 or ctx.near_heat) then self.hunger = clamp(self.hunger + tuning.HUNGER_PER_DAY * days) end
     self.mood = clamp(self.mood + change * days)
     self:Sync()
+    require("palcraft/activity_log").Needs(self.inst)
 end
 function PalSanity:Apply(saved)
     if type(saved) ~= "table" or type(saved.hunger) ~= "number" or saved.hunger ~= saved.hunger or saved.hunger < 0 or saved.hunger > 100

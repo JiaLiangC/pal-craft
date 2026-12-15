@@ -23,11 +23,7 @@ function M.Target(doer, target)
     end
     local companion = target.components.pal_companion
     if companion ~= nil then
-        if target.components.pal_sanity ~= nil and target.components.pal_sanity:IsShadow() then
-            return false, "INVALID"
-        end
-        local deserter = target.components.pal_upkeep ~= nil and target.components.pal_upkeep.data.deserted
-        if not deserter and companion.owner ~= doer.userid then
+        if companion.owner ~= doer.userid then
             return false, "NOT_OWNER"
         end
     elseif species.FromWild(target.prefab) == nil then
@@ -59,12 +55,9 @@ function M.CanFight(inst, target)
     local companion = inst.components.pal_companion
     local leader = companion:GetOwnerPlayer()
     local sanity = inst.components.pal_sanity
-    if sanity ~= nil and sanity:IsShadow() then
-        return not inst.components.health:IsDead() and target ~= nil and target:IsValid()
-            and target:HasTag("player") and M.AlivePlayer(target)
-            and inst:GetDistanceSqToInst(target) < 20 ^ 2 and inst.components.combat:CanTarget(target)
-    end
     if sanity ~= nil and not sanity:CanAct() then return false end
+    local stats = require("palcraft/pal_growth").GetStats(inst)
+    if stats and stats.mode ~= "combat" then return false end
     local worker = inst.components.pal_worker
     if worker ~= nil and worker.standby then return false end
     local base = worker ~= nil and worker.base or nil
@@ -75,13 +68,8 @@ function M.CanFight(inst, target)
     local retaliation = target ~= nil and companion._retaliation == target and GetTime() <= (companion._retaliation_until or 0)
     if worker and (worker.in_routine or worker.rest_left) and not retaliation then return false end
     if guard then
-        local readiness = require("palcraft/readiness")
         if retaliation then
             anchor, leash = inst, 8
-        elseif not readiness.CanPatrol(inst) then return false
-        elseif stationed then
-            local area, radius = readiness.Anchor(inst)
-            if area ~= nil then anchor, leash = area, radius end
         end
     end
     local preference = inst.pal_species ~= nil and inst.pal_species.ecology or nil

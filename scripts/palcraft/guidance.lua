@@ -41,7 +41,7 @@ function M.Install(env)
         local function built(p, event)
             local product = event and (event.item or event.inst)
             if not product then return end
-            local hint = ({pc_pal_sphere = "sphere", pc_ancient_sphere = "sphere", pc_dark_terminal = "base",
+            local hint = ({pc_pal_sphere = "sphere", pc_bait_sphere = "sphere", pc_night_sphere = "sphere", pc_heavy_sphere = "sphere", pc_void_sphere = "sphere", pc_lunar_sphere = "sphere", pc_dark_terminal = "base",
                 pc_pal_workpost = "sign", pc_pal_supply_crate = "storage", treasurechest = "storage", dragonflychest = "storage"})[product.prefab]
             if hint then M.Show(p, hint) end
         end

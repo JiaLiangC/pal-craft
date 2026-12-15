@@ -40,11 +40,6 @@ local function layouts()
             skin = "leather", icon = "sphere_full", title = "伙伴球袋", width = 390, height = 442,
             slots = grid({ -90, 0, 90 }, { 81, -3, -87 }), trim = "slot_brass",
         },
-        pc_pal_beefalo = {
-            skin = "leather", icon = "cargo", title = "随行驮包", width = 510, height = 450,
-            slots = grid({ -147, 0, 147 }, { 83, 3, -77 }), trim = "slot_leather",
-            button = button("全部取出", 96, -161, withdraw),
-        },
         pc_flesh_nursery = {
             skin = "nest", icon = "nursery", title = "血肉孵化巢", width = 604, height = 450,
             slots = { Vector3(-218, 46, 0), Vector3(-108, 46, 0),
@@ -56,20 +51,12 @@ local function layouts()
             skin = "furnace", icon = "smelt", title = "伙伴熔炉", width = 572, height = 430,
             slots = grid({ -212, -132, -52 }, { 74, -6, -86 }), trim = "slot_iron",
         },
-        pc_pal_workshop = {
-            skin = "panel", icon = "workshop", title = "自动补给台", width = 596, height = 430,
-            slots = grid({ 65, 145, 225 }, { 74, -6, -86 }), trim = "slot_brass",
-        },
         pc_pal_feeder = {
             skin = "leather", icon = "feeder", title = "伙伴食槽", width = 514, height = 358,
             slots = { Vector3(-168, 37, 0), Vector3(-84, 37, 0), Vector3(0, 37, 0),
                 Vector3(84, 37, 0), Vector3(168, 37, 0), Vector3(-126, -45, 0),
                 Vector3(-42, -45, 0), Vector3(42, -45, 0), Vector3(126, -45, 0) },
             trim = "slot_brass",
-        },
-        pc_pal_storage = {
-            skin = "panel", icon = "storage", title = "伙伴分类箱", width = 386, height = 434,
-            slots = grid({ -94, 0, 94 }, { 78, -6, -90 }), trim = "slot_iron",
         },
         pc_pal_supply_crate = {
             skin = "panel", icon = "supply", title = "伙伴补给仓", width = 540, height = 428,
@@ -99,14 +86,18 @@ function M.Install()
         containers.params[name] = { widget = widget, type = "chest", itemtestfn = itemtest }
     end
     register("pc_sphere_bag", function(_, item)
-        return item:HasTag("pal_sphere") and not (item._pal_inflight and item._pal_inflight:value())
+        return require("palcraft/tuning").SPHERES[item.prefab] ~= nil and item:HasTag("pal_sphere")
+            and item.components.container == nil and not (item._pal_inflight and item._pal_inflight:value())
     end)
-    register("pc_pal_storage", function(_, item) return not item:HasTag("irreplaceable") end)
-    register("pc_pal_beefalo")
+    for count = 1, 12 do
+        local name, slots = "pc_pal_pack_" .. count, {}
+        for i = 1, count do slots[i] = Vector3(((i - 1) % 4 - 1.5) * 84, (1 - math.floor((i - 1) / 4)) * 84, 0) end
+        specs[name] = { skin = "leather", icon = "cargo", title = "随身驮包", width = 460, height = 430,
+            slots = slots, trim = "slot_leather", button = button("全部取出", 0, -158, withdraw) }
+        register(name, function(_, item) return not item:HasTag("pal_sphere") and item.components.container == nil
+            and not item:HasTag("backpack") end)
+    end
     register("pc_pal_supply_crate", function(_, item) return not item:HasTag("pal_sphere") and not item:HasTag("irreplaceable") end)
-    local workshop_items = { berries = true, seeds = true, rocks = true, twigs = true, flint = true,
-        petals = true, nightmarefuel = true, pc_pal_ration = true, pc_pal_toolkit = true, pc_pal_spiritfeed = true }
-    register("pc_pal_workshop", function(_, item) return workshop_items[item.prefab] == true end)
     register("pc_pal_feeder", function(_, item)
         if require("palcraft/ecology").IsSpecialFood(item.prefab) then return true end
         for _, tag in ipairs({ "edible_MEAT", "edible_VEGGIE", "edible_GENERIC", "edible_GOODIES", "edible_SEEDS", "edible_INSECT", "preparedfood" }) do
@@ -115,7 +106,7 @@ function M.Install()
         return false
     end)
     local furnace_items = { rocks = true, charcoal = true, moonglass = true, thulecite_pieces = true,
-        cutstone = true, moonrocknugget = true, thulecite = true }
+        cutstone = true, moonrocknugget = true, thulecite = true, nightmarefuel = true, livinglog = true, pc_ley_essence = true }
     register("pc_pal_furnace", function(_, item) return furnace_items[item.prefab] == true end)
     register("pc_flesh_nursery", function(container, item, slot)
         local filled = item:HasTag("pal_sphere") and item._pal_filled ~= nil and item._pal_filled:value()

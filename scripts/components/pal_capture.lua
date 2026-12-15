@@ -15,7 +15,8 @@ end
 local function master() return not TheWorld or TheWorld.ismastersim ~= false end
 local function profile(pet)
     local c = pet.components
-    return c.pal_career and c.pal_career.profile or c.pal_genetics
+    local g = c.pal_genetics
+    return g and { id = g.id, shell_id = g.career.shell_id }
 end
 local function validBinding(link)
     return type(link) == "table" and record.ValidID(link.id) and record.ValidID(link.shell_id)
@@ -175,6 +176,9 @@ function PalCapture:Land(timedout)
                     if target.components.inventory then target.components.inventory:DropEverything() end
                     if target.components.container then target.components.container:DropEverything() end
                     target:Remove()
+                    require("palcraft/pal_world_loop").MarkSpeciesSeen(doer.userid, data.species)
+                    local network = require("palcraft/network")
+                    if network.Reply then network.Reply(doer, { version = 4, request_id = 0, ok = true, captured = data }) end
                     self.inst:PushEvent("pal_captured", { owner = doer, record = data, duration = 1.5 })
                 end
             else tell(doer, "这次挣脱了。") end
@@ -219,6 +223,7 @@ function PalCapture:Adopt(doer, target, food)
     if target.components.inventory then target.components.inventory:DropEverything() end
     if target.components.container then target.components.container:DropEverything() end
     target:Remove()
+    require("palcraft/pal_world_loop").MarkSpeciesSeen(doer.userid, data.species)
     self._busy = nil
     self.inst:PushEvent("pal_adopted", { owner = doer, record = data })
     return true
@@ -255,15 +260,15 @@ function PalCapture:Release(doer)
         pet.Transform:SetPosition(pos.x, 0, pos.z)
         local worker = pet.components.pal_worker
         worker.standby = true
-        if not record.ApplyTo(pet, data) then error("invalid record") end
+        if not pet.components.pal_companion:ApplyRecord(data) then error("invalid record") end
         local placed
         if base then placed, failure = worker:SetFollowOnly(false, base) end
         if not placed then placed, failure = worker:SetFollowOnly(true) end
         if not placed then error("placement unavailable") end
         pet.components.pal_companion:RefreshOwner()
         pet.components.pal_companion.recall_after = GetTime() + cooldown.AFTER_RELEASE
-        local p = profile(pet)
-        p.shell_id = require("palcraft/career_data").ID("sphere")
+        local p = { shell_id = require("palcraft/career_data").ID("sphere") }
+        pet.components.pal_genetics.career.shell_id = p.shell_id
         if not self:SetRecord(nil, { id = data.id, shell_id = p.shell_id, nickname = data.nickname, owner = data.owner, species = data.species }) then error("binding unavailable") end
     end)
     if not ok then

@@ -24,8 +24,13 @@ end
 function M.CleanCareer(source)
     if source == nil then return {} end
     if type(source) ~= "table" or source.version ~= nil then return nil end
+    local allowed = { partner = true, buddy = true, mentor = true, apprentice = true, shell_id = true,
+        created_day = true, rescues = true, meal_day = true, demonstrations = true, shared_mentor = true,
+        cautious = true, mode = true, synergy_cooldown = true, skill_cooldowns = true, origin = true,
+        favorite = true, visual_stage = true, xp_budget = true, journal = true }
+    for key in pairs(source) do if not allowed[key] then return nil end end
     local result = {}
-    for _, key in ipairs({ "partner", "buddy", "mentor", "apprentice" }) do
+    for _, key in ipairs({ "partner", "buddy", "mentor", "apprentice", "shell_id" }) do
         if source[key] ~= nil then if not M.ValidID(source[key]) then return nil end result[key] = source[key] end
     end
     for _, key in ipairs({ "created_day", "rescues", "meal_day" }) do
@@ -90,7 +95,11 @@ function M.CleanCareer(source)
     end
     return result
 end
+local fields = {}
+for key in ("version id species owner nickname health hunger mood shiny everstone tail level xp xp_today xp_day nature bond rift_affinity stage form abilities skills learned_skills career medals gear release_at"):gmatch("%S+") do fields[key] = true end
 function M.Validate(data)
+    if type(data) ~= "table" then return nil end
+    for key in pairs(data) do if not fields[key] then return nil end end
     if type(data) ~= "table" or data.version ~= 4 or not species.Get(data.species) or not M.ValidID(data.id)
         or not text(data.owner, 128) or not text(data.nickname, 64, true)
         or not finite(data.health, 0, 1) or data.health == 0 or not finite(data.hunger, 0, 100) or not finite(data.mood, 0, 100)
@@ -191,7 +200,8 @@ function M.ApplyTo(inst, data)
     end
     if c.pal_career and c.pal_career.profile then
         local p = c.pal_career.profile
-        p.id, p.nickname, p.favorite = clean.id, clean.nickname, clean.career.favorite or p.favorite
+        p.id, p.nickname, p.favorite, p.nature = clean.id, clean.nickname, clean.career.favorite or p.favorite, clean.nature
+        p.buddy = clean.career.partner
         registry.IndexCareer(inst, clean.id)
         if inst._pal_identity then inst._pal_identity:set(clean.id) end
         if inst._pal_nickname then inst._pal_nickname:set(clean.nickname) end

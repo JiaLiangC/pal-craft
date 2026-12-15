@@ -31,7 +31,7 @@ local function category(item)
     return item.components.edible ~= nil and "food" or "other"
 end
 local function validNumber(value)
-    for _, n in ipairs(limits) do if value == n then return n end end
+    if type(value) == "number" and value == value and value % 1 == 0 and value >= 0 and value <= 9999 then return value end
 end
 function M.DefaultAuto(inst) return inst.prefab == "pc_pal_supply_crate" end
 function M.Restore(component, saved)

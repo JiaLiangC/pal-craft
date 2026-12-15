@@ -25,13 +25,9 @@ local qa = { player = player, base = build("pc_dark_terminal", 4, 0),
     post = build("pc_pal_workpost", 5, -3), home = build("pc_pal_bed", 6, 3),
     feeder = build("pc_pal_feeder", 5, 3) }
 give("pc_pal_ration", 40)
-give("pc_pal_toolkit", 10)
-give("pc_pal_spiritfeed", 10)
 qa.ball = give("pc_pal_sphere")
-qa.ball.components.pal_capture:SetRecord({ version = 3, species = "grassgekko", owner = player.userid,
-    health = 0.42, hunger = 82, sanity = 76, tail = true, traits = { "nimble", "planar" },
-    career = require("palcraft/career_data").New("grassgekko", "captured") })
-qa.identity = qa.ball.components.pal_capture.record.career.id
+qa.ball.components.pal_capture:SetRecord(assert(require("palcraft/record").New("grassgekko", player.userid, { health = .42 })))
+qa.identity = qa.ball.components.pal_capture.record.id
 qa.empty = give("pc_pal_sphere")
 qa.base.components.pal_base_terminal:Scan()
 PalCraftClientServerQA = qa

@@ -10,8 +10,8 @@ function M.Install(env)
         env.RegisterInventoryItemAtlas(M.atlas, "pc_sphere_" .. id .. ".tex")
         env.RegisterInventoryItemAtlas(M.atlas, "pc_sphere_" .. id .. "_full.tex")
     end
-    for _, id in ipairs(S.GearOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_gear_" .. id .. ".tex") end
-    for _, id in ipairs(S.SkillOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_skillbook_" .. id .. ".tex") end
+    for _, id in ipairs(S.GearOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_gear_" .. S.GearArt[id] .. ".tex") end
+    for _, id in ipairs(S.SkillOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_skillbook_" .. S.SkillArt[id] .. ".tex") end
     env.RegisterInventoryItemAtlas(M.atlas, "pc_prop_pigking_crate.tex")
     for _, id in ipairs(S.SpeciesOrder) do
         env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_buddy_" .. id .. ".zip")
@@ -22,13 +22,11 @@ function M.Install(env)
         end
     end
     for _, id in ipairs(spheres) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_sphere_" .. id .. ".zip") end
-    for _, id in ipairs(S.GearOrder) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_gear_" .. id .. ".zip") end
+    for _, id in ipairs(S.GearOrder) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_gear_" .. S.GearArt[id] .. ".zip") end
     for level = 1, 5 do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_dark_terminal_lv" .. level .. ".zip") end
     for _, id in ipairs({ "pc_pal_bed_upgraded", "pc_archive", "pc_prop_pigking_crate", "pc_prop_cargo_logs", "pc_prop_work_axe", "pc_prop_work_pickaxe", "pc_prop_work_trowel" }) do
         env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/" .. id .. ".zip")
     end
-    -- This existing mod entrypoint owns client UI/RPC installation as well as art.
-    require("palcraft/network").Install(env)
 end
 function M.Apply(item, kind, _, filled)
     if not require("palcraft/strings").Spheres[kind] then return false end
@@ -41,7 +39,7 @@ end
 function M.ApplyGear(item, id)
     if not require("palcraft/strings").Gear[id] or not item.components.inventoryitem then return false end
     item.components.inventoryitem.atlasname = M.atlas
-    item.components.inventoryitem:ChangeImageName("pc_gear_" .. id)
+    item.components.inventoryitem:ChangeImageName("pc_gear_" .. require("palcraft/strings").GearArt[id])
     return true
 end
 return M

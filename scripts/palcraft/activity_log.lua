@@ -1,6 +1,17 @@
 local catalog = require("palcraft/career_data")
 local M = {}
 local namespace, serial = nil, 0
+function M.CanNotify(pet, urgent)
+    local owner = pet.components.pal_companion and pet.components.pal_companion.owner
+    local player
+    for _, candidate in ipairs(AllPlayers or {}) do if candidate.userid == owner then player = candidate break end end
+    local settings = player and player._pc_ui_preferences
+        or TheWorld.components.pal_society and TheWorld.components.pal_society.notifications[owner]
+    if not settings then return true end
+    local g = pet.components.pal_genetics
+    return settings.mode ~= "silent" and not (g and settings.muted[g.id])
+        and (settings.mode ~= "urgent" or urgent == true)
+end
 
 local causes = {
     pal_starvation = "饿死", hunger = "饿死", starvation = "饿死",
@@ -70,10 +81,10 @@ end
 local warnings = {
     no_food = "找不到食物，检查食槽", storage_full = "无法交货，检查收货箱",
     blocked = "道路受阻，检查入口", shortage = "补给不足，检查补给箱",
-    maintenance = "缺维护材料", raw_materials = "缺少生产原料",
+    raw_materials = "缺少生产原料",
     no_home = "找不到空窝", home_far = "住所太远", protected = "树木在禁伐区",
     out_of_zone = "目标超出工作范围", wood_target = "木材已够，暂停伐木",
-    broken = "理智崩溃，尽快安抚", no_target = "范围内没有工作目标",
+    no_target = "范围内没有工作目标",
 }
 
 function M.Status(career, code)
@@ -95,10 +106,10 @@ function M.Needs(pet)
         send(pet, "warn", level == 2 and "已经断粮，尽快喂食" or "饿了，检查食槽")
     end
     needs.log_hunger = level
-    if needs.sanity < 20 and not needs.log_sanity then
-        needs.log_sanity = true
-        send(pet, "warn", "理智过低，安排休息或安抚")
-    elseif needs.sanity >= 30 then needs.log_sanity = nil end
+    if needs.mood < 20 and not needs.log_mood then
+        needs.log_mood = true
+        send(pet, "warn", "心情低落，安排睡觉或温泉休息")
+    elseif needs.mood >= 30 then needs.log_mood = nil end
     local low = c.health.currenthealth <= c.health.maxhealth * .25
     if low and not needs.log_health and (not pet._pc_hits or GetTime() - pet._pc_hits.time > 5) then
         send(pet, "warn", "生命不足四分之一，尽快救治")
@@ -107,7 +118,7 @@ function M.Needs(pet)
     elseif c.health.currenthealth > c.health.maxhealth * .35 then needs.log_health = nil end
 end
 
-local alerts = { strike = true, deserted = true, shadow = true, loss = true }
+local alerts = { loss = true }
 function M.Journal(pet, event, detail)
     if event == "death" then
         send(pet, "death", detail or "死因不明")

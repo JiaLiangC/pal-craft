@@ -19,6 +19,7 @@ function PalWorker:SetStatus(state, text, action)
     self.status, self.status_text, self.fix_action = state, text, action
     local career = self.inst.components.pal_career
     if career and career.SetStatus then career:SetStatus(state, text) end
+    if state == "wood_target" then require("palcraft/pal_growth").AddXp(self.inst, 0, { type = "time", completed = true }) end
 end
 function PalWorker:CanTakeOrder()
     local c = self.inst.components
@@ -112,12 +113,7 @@ function PalWorker:SetStandby(value)
     return true
 end
 function PalWorker:FollowerLimit()
-    local owner, limit = self.inst.components.pal_companion.owner, 1
-    for baseinst in registry.Bases() do
-        local base = baseinst:IsValid() and baseinst.components.pal_base_terminal
-        if base and base:IsMember(owner) then limit = math.max(limit, base:FollowerLimit()) end
-    end
-    return limit
+    return registry.FollowerLimit(self.inst.components.pal_companion.owner)
 end
 function PalWorker:SetFollowOnly(enabled, requested_base)
     local owner, destination = self.inst.components.pal_companion.owner, nil
@@ -261,23 +257,14 @@ function PalWorker:LeisureStep()
     return true
 end
 function PalWorker:Cargo()
-    for _, slots in ipairs({ self.inst.components.inventory and self.inst.components.inventory.itemslots or {}, self.inst.components.container and self.inst.components.container.slots or {} }) do
-        for _, item in pairs(slots) do if item:IsValid() and item ~= self.work_tool then return item end end
-    end
+    for _, item in pairs(self.inst.components.inventory.itemslots) do if item:IsValid() and item ~= self.work_tool then return item end end
 end
 function PalWorker:LoadCount()
     local count = items.InventoryCount(self.inst)
-    for _, item in pairs(self.inst.components.container and self.inst.components.container.slots or {}) do count = count + logistics.Quantity(item) end
     return count
 end
 function PalWorker:Capacity()
-    local def = self.inst.pal_species or {}
-    local count = def.ecology and def.ecology.carry or 20
-    local gear = logistics.Optional("pal_gear")
-    local modifiers = gear and gear.GetModifiers and gear.GetModifiers(self.inst) or {}
-    local traits = logistics.Optional("pal_traits")
-    local bonus = traits and traits.GetEffect and traits.GetEffect(self.inst, "carry") or 0
-    return math.floor(count * (1 + (tonumber(modifiers.carry) or 0) + (tonumber(bonus) or 0)))
+    return require("palcraft/pal_growth").GetStats(self.inst).cargo
 end
 function PalWorker:HasRoom() return self:LoadCount() < self:Capacity() end
 function PalWorker:CanBatch() return self:HasRoom() end
@@ -365,7 +352,7 @@ function PalWorker:Complete()
             local x, _, z = target.Transform:GetWorldPosition()
             local prefab = target.prefab
             local amount = math.max(1, self:Level(kind))
-            if kind == "chop" and self.axe_target ~= target and require("palcraft/field_skills").Has(self.inst, "double_axe") then amount, self.axe_target = amount + 2, target end
+            if kind == "chop" and self.axe_target ~= target and require("palcraft/field_skills").Has(self.inst, "timber_combo") then amount, self.axe_target = amount + 2, target end
             completed = workLoot(self, target, amount)
             local finished = not target:IsValid() or target:HasTag("stump") or c.workable and not c.workable:CanBeWorked()
             if kind == "mine" and finished and require("palcraft/field_skills").Has(self.inst, "ore_scent") and math.random() < 0.15 then
@@ -373,7 +360,7 @@ function PalWorker:Complete()
                 if bonus and not self.inst.components.inventory:GiveItem(bonus) then items.Drop(bonus, self.inst) end
             end
             if kind == "chop" and base and finished then
-                if target:IsValid() and c.workable and c.workable:GetWorkAction() == ACTIONS.DIG and require("palcraft/field_skills").Has(self.inst, "double_axe") then workLoot(self, target, c.workable:GetWorkLeft()) end
+                if target:IsValid() and c.workable and c.workable:GetWorkAction() == ACTIONS.DIG and require("palcraft/field_skills").Has(self.inst, "timber_combo") then workLoot(self, target, c.workable:GetWorkLeft()) end
                 if require("palcraft/field_skills").Replant(base, self.inst, prefab, x, z) then require("palcraft/field_skills").Cooperate(self.inst, "replant", base.inst) end
             end
             if kind == "chop" and completed and not finished then self.progress = 0 return true end
@@ -414,7 +401,7 @@ function PalWorker:Complete()
         end
         self.inst.components.pal_companion:AddBond("work", 2)
         local growth = logistics.Optional("pal_growth")
-        if growth and growth.AddXp then growth.AddXp(self.inst, 2, "work") end
+        if growth and growth.AddXp then growth.AddXp(self.inst, 2, "contribution") end
         self.inst:PushEvent("pal_work_completed", { kind = kind, target = target })
     end
     if target:IsValid() then target._pal_work_cooldown = GetTime() + ((kind == "tend" or kind == "water") and 30 or 1) end
@@ -456,12 +443,7 @@ function PalWorker:Step(dt)
     self.working = true
     if sg and sg.currentstate.name ~= "work" then sg:GoToState("work") end
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
-    local speed = 1
-    local traits = logistics.Optional("pal_traits")
-    if traits and traits.GetEffect then speed = speed + (tonumber(traits.GetEffect(self.inst, "work")) or 0) end
-    local gear = logistics.Optional("pal_gear")
-    if gear and gear.GetModifiers then speed = speed + (tonumber((gear.GetModifiers(self.inst) or {}).work) or 0) end
-    speed = math.min(2.2, speed * require("palcraft/field_skills").WorkMultiplier(self.inst, job.kind))
+    local speed = require("palcraft/pal_growth").GetStats(self.inst, job.kind).work
     if base and (job.kind == "deliver" or job.outpost) then speed = math.min(2.2, speed * (1 + require("palcraft/pal_district").GetBonus(base, "loading_speed"))) end
     if job.kind == "kindle" then return require("palcraft/field_skills").Cook(self.inst, target, dt * speed)
     elseif job.kind == "smelt" then

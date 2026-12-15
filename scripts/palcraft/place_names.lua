@@ -1,5 +1,5 @@
 local M = {}
-local kinds = { pc_pal_workpost = "岗位牌", pc_pal_storage = "分类箱",
+local kinds = { pc_pal_workpost = "岗位牌",
     pc_pal_supply_crate = "补给箱", treasurechest = "木箱", dragonflychest = "龙鳞箱" }
 
 function M.Clean(value)

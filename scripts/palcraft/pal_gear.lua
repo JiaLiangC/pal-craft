@@ -30,7 +30,7 @@ add("pc_dreadstone_collar", "绝望石护领", 4, "SHADOWFORGING_TWO", { { "drea
     { bosses_all = { "daywalker" } })
 add("pc_void_fang", "虚空獠牙徽章", 4, "SHADOWFORGING_TWO", { { "horrorfuel", 3 }, { "voidcloth", 2 } },
     "普攻 +12 位面暗影伤，克月亮 +20%，暗影阵营", { planar_damage = 12, faction = "shadow", faction_bonus = 0.2 },
-    { bosses_all = { "stalker_atrium", "shadowthrall_hands", "shadowthrall_wings", "shadowthrall_horns" } })
+    { bosses_all = { "stalker_atrium", "shadowthrall" } })
 add("pc_lunar_blade", "亮茄魔刃徽章", 4, "LUNARFORGING_TWO", { { "purebrilliance", 3 }, { "lunarplant_husk", 2 } },
     "普攻 +12 位面月伤，亮茄弹射，克暗影 +20%，月亮阵营", { planar_damage = 12, faction = "lunar", faction_bonus = 0.2, ricochet = true },
     { bosses_all = { "alterguardian_phase3", "lunarthrall_plant" } })
@@ -39,13 +39,14 @@ add("pc_lunar_collar", "辉煌护甲项圈", 4, "LUNARFORGING_TWO", { { "purebri
     { bosses_all = { "alterguardian_phase3", "lunarthrall_plant" } })
 add("pc_lunar_saddle", "辉煌保鲜鞍囊", 4, "LUNARFORGING_TWO", { { "moonglass_charged", 4 }, { "lunarplant_husk", 2 }, { "beefalowool", 4 } },
     "货舱 +40%，食材腐败与注能月亮碎片融化 -80%", { cargo = 1.4, perish = 0.2, melt = 0.2, faction = "lunar" },
-    { bosses_any = { "lunar_rift", "mutateddeerclops", "mutatedbearger", "mutatedwarg" }, bosses_all = { "moon_hail" } })
+    { bosses_all = { "alterguardian_phase3" }, bosses_any = { "lunar_rift", "mutateddeerclops", "mutatedbearger", "mutatedwarg" } })
 
 -- Progress is an authority-owned map, or { bosses = map }; entries are true or kill counts.
 function M.HasProgress(progress, id)
     local map = type(progress) == "table" and (progress.bosses or progress) or {}
     local value = map[id]
     return value == true or (type(value) == "number" and value > 0)
+        or (type(value) == "table" and type(value.count) == "number" and value.count > 0)
 end
 function M.Meets(progress, all, any)
     for _, id in ipairs(all or {}) do if not M.HasProgress(progress, id) then return false, id end end
@@ -60,9 +61,7 @@ function M.ProgressFor(inst)
     local companion = inst.components and inst.components.pal_companion
     local owner = companion and companion:GetOwnerPlayer() or inst
     if owner and owner.pal_boss_progress then return owner.pal_boss_progress end
-    local society = TheWorld and TheWorld.components and TheWorld.components.pal_society
-    if society and society.GetBossProgress then return society:GetBossProgress(owner and owner.userid or inst.owner) end
-    return {}
+    return require("palcraft/pal_world_loop").GetBossProgress(companion and companion.owner or owner and owner.userid or inst.owner)
 end
 function M.IsUnlocked(gear_id, boss_progress)
     local d = M.Gear[gear_id]

@@ -106,6 +106,33 @@ local messages = {
 }
 for key, text in pairs(messages) do M.Messages[key] = text end
 M.SupplyStatus = { idle = "已经备足", crafting = "正在备货", disabled = "已暂停", no_base = "请先授权营地", missing_materials = "还缺原料", output_full = "收货箱满了", locked = "需要科技或 Boss 进度" }
+-- Art manifest identifiers stay stable; gameplay uses the authoritative catalogs.
+M.SphereArt = { pc_pal_sphere = "shadow", pc_bait_sphere = "bait", pc_night_sphere = "dusk",
+    pc_heavy_sphere = "heavy", pc_void_sphere = "void", pc_lunar_sphere = "brilliant" }
+M.GearArt, M.SkillArt, M.BossArt = {}, {}, {}
+local gear_ids = { "pc_work_gear", "pc_large_pack", "pc_warm_bell", "pc_shield_collar", "pc_fang_badge", "pc_lucky_clover",
+    "pc_dragon_collar", "pc_queen_crown", "pc_precision_gear", "pc_dreadstone_collar", "pc_void_fang", "pc_lunar_blade", "pc_lunar_collar", "pc_lunar_saddle" }
+local skill_ids = { "work_chant", "timber_combo", "replant", "rock_smash", "ore_scent", "bulk_haul", "rush_delivery", "fresh_saddle", "tidy_pickup", "hearth_cook", "frugal_recipe", "frost_firefight", "honey_tend", "sample_sort",
+    "pack_pounce", "shadow_fang", "flame_combo", "firestorm", "cold_breath", "ice_shatter", "thunder_interrupt", "thunder_descent", "horn_intercept", "rock_shell", "thorn_aura", "combo_slam", "web_ambush", "honey_aid", "life_bloom", "agile_escape",
+    "shadow_curtain", "despair_hammer", "void_raid", "abyss_devour", "enlightened_beam", "crystal_burst", "lunar_stomp", "lunar_shelter" }
+local old_gear, old_skills = M.Gear, M.Skills
+M.Gear, M.Skills = {}, {}
+for i, id in ipairs(gear_ids) do M.GearArt[id], M.Gear[id] = M.GearOrder[i], old_gear[M.GearOrder[i]] end
+for i, id in ipairs(skill_ids) do M.SkillArt[id], M.Skills[id] = M.SkillOrder[i], old_skills[M.SkillOrder[i]] end
+M.GearOrder, M.SkillOrder = gear_ids, skill_ids
+local boss_ids = { "deerclops", "moose", "antlion", "bearger", "dragonfly", "beequeen", "klaus", "daywalker2",
+    "daywalker", "stalker_atrium", "shadowthrall", "worm_boss", "alterguardian_phase3", "mutateddeerclops", "mutatedbearger", "mutatedwarg" }
+local old_bosses = M.Bosses
+M.Bosses = {}
+for row, list in ipairs(M.BossRows) do
+    for col = 2, 5 do
+        local id, art = boss_ids[(row - 1) * 4 + col - 1], list[col]
+        M.BossArt[id], M.Bosses[id], list[col] = art, old_bosses[art], id
+    end
+end
+for _, entry in pairs(M.Gear) do
+    if entry.boss then for id, art in pairs(M.BossArt) do if art == entry.boss then entry.boss = id break end end end
+end
 
 function M.Say(doer, key)
     if doer and doer.components.talker then doer.components.talker:Say(M.Messages[key] or M.Messages.INVALID) end
@@ -117,14 +144,14 @@ function M.Install(strings)
         strings.NAMES[upper], strings.RECIPE_DESC[upper], strings.RECIPE_DESC[id] = name, description, description
         strings.CHARACTERS.GENERIC.DESCRIBE[upper] = description
     end
-    for id, name in pairs(M.Species) do item("pc_" .. id, name .. "伙伴", "一起生活、干活与冒险的伙伴。") end
-    for id, name in pairs(M.Spheres) do item("pc_sphere_" .. id, name, "在原版制作栏打造，手持左键投球，消耗 5 点理智。") end
-    for id, data in pairs(M.Gear) do item("pc_gear_" .. id, data.name, data.effect .. "；手持左键伙伴直接穿戴。") end
+    for id, name in pairs(M.Species) do item(id == "grassgekko" and "pc_grassgekko" or "pc_pal_" .. id, name .. "伙伴", "一起生活、干活与冒险的伙伴。") end
+    for id, art in pairs(M.SphereArt) do item(id, M.Spheres[art], "在原版制作栏打造，手持左键投球，消耗 5 点理智。") end
+    for id, data in pairs(M.Gear) do item(id, data.name, data.effect .. "；手持左键伙伴直接穿戴。") end
     for id, data in pairs(M.Skills) do item("pc_skillbook_" .. id, data.name .. "技能书", data.effect) end
-    local buildings = { pc_dark_terminal = "暗影监工台", pc_pal_bed = "宠物窝", pc_pal_bed_upgraded = "改善宠物窝", pc_shadow_spa = "温泉", pc_pal_feeder = "自动食槽", pc_flesh_nursery = "孵化巢", pc_pal_furnace = "伙伴熔炉", pc_pal_archive = "伙伴收藏箱", pc_pal_workpost = "野外工作木牌", pc_pal_vein = "远古再生矿脉" }
+    local buildings = { pc_dark_terminal = "暗影监工台", pc_pal_bed = "宠物窝", pc_pal_bed_improved = "改善宠物窝", pc_shadow_spa = "温泉", pc_pal_feeder = "自动食槽", pc_flesh_nursery = "孵化巢", pc_pal_furnace = "伙伴熔炉", pc_pal_archive = "伙伴收藏箱", pc_pal_workpost = "野外工作木牌", pc_pal_vein = "远古再生矿脉", pc_pal_supply_crate = "补给仓" }
     for id, name in pairs(buildings) do item(id, name, "吃饱睡好，一起把营地过好。") end
-    item("pc_prop_pigking_crate", "猪王贡箱", "打包超过保留底线的富余库存，派牛运给真正的猪王换特殊球或基础书；每周三箱，同类一箱。")
-    item("pc_earth_essence", "地脉精华", "矿脉恢复 30 耐久；自动维护不动四季核心和紫宝石。")
+    item("pc_tribute_crate", "猪王贡箱", "打包超过保留底线的富余库存，派牛运给真正的猪王换特殊球或基础书；每周三箱，同类一箱。")
+    item("pc_ley_essence", "地脉精华", "矿脉恢复 30 耐久；自动维护不动四季核心和紫宝石。")
     item("pc_pal_ration", "伙伴饲料", "食槽有饭、窝里睡好，就能安心工作。")
     strings.ACTIONS.PAL_CAPTURE = { GENERIC = "投球捕捉", RECALL = "卸货回球" }
     strings.ACTIONS.PAL_RELEASE = { GENERIC = "放出伙伴", RECALL = "召回伙伴" }

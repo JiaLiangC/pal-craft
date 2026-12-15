@@ -28,16 +28,7 @@ function PalFeeder.Feed(pet, item, player)
     local values = PalFeeder.FoodValues(pet, item)
     local companion, needs = pet.components.pal_companion, pet.components.pal_sanity
     if not values or not companion or not needs or needs.hunger >= 100 or pet.components.health:IsDead() then return false end
-    local aroma = item._pal_camp_aroma or item:HasTag("pal_camp_aroma")
-    local piece = require("palcraft/items").TakeOne(item)
-    if not piece then return false end
-    needs.hunger = math.min(100, needs.hunger + values.hunger)
-    companion:AddMood(values.mood + (aroma and 5 or 0))
-    if values.health > 0 then pet.components.health:DoDelta(values.health, true, "pal_food") end
-    if player then companion:AddBond("feed", 2) end
-    if needs.Sync then needs:Sync() end
-    piece:Remove()
-    return true
+    return needs:Feed(item, player, player ~= nil)
 end
 function PalFeeder:HasFoodFor(pet)
     local container = self.inst.components.container

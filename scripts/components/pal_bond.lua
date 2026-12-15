@@ -29,7 +29,7 @@ function PalBond:Sync()
 end
 function PalBond:Tick(dt)
     local c = self.inst.components
-    if self.invalid or not c.health or c.health:IsDead() then return end
+    if self.invalid or not c.health or c.health:IsDead() or self.inst:IsAsleep() then return end
     local owner = c.pal_companion and c.pal_companion:GetOwnerPlayer()
     local needs = c.pal_sanity
     if owner and rules.AlivePlayer(owner) and self.inst:GetDistanceSqToInst(owner) <= 12 ^ 2

@@ -5,25 +5,7 @@ local function pose(inst, state)
     local worker = inst.components.pal_worker
     local job = worker and (worker.quick or worker.job)
     local kind = job and job.kind
-    if state == "work" and kind and kind ~= "guard" and kind ~= "haul" and inst.pal_species.skills[kind] then
-        return "work_" .. kind
-    end
-    local inventory = inst.components.inventory
-    local logs, loaded = 0, false
-    if inventory then
-        for _, item in pairs(inventory.itemslots) do
-            if item:IsValid() then
-                loaded = true
-                if item.prefab == "log" then
-                    local stack = item.components.stackable
-                    logs = logs + (stack and stack:StackSize() or 1)
-                end
-            end
-        end
-    end
-    if loaded then
-        return state .. (logs >= 4 and "_bundle" or logs > 0 and "_timber" or "_load")
-    end
+    if state == "work" then return (kind == "haul" or kind == "deliver") and inst.pal_species.idle or inst.pal_species.attack end
     return inst.pal_species[state] or state
 end
 
@@ -84,7 +66,7 @@ local states = {
         tags = { "busy", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation("sleep_loop", true)
+            inst.AnimState:PlayAnimation(inst.pal_species.sleep == false and inst.pal_species.idle or "sleep_loop", true)
             inst.components.pal_sanity:BeginSleep()
         end,
         onexit = function(inst)

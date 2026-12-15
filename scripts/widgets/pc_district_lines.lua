@@ -2,12 +2,12 @@ local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local colors = { bonus = { .35, .64, .40, .85 }, hidden = { .80, .64, .31, .82 }, conflict = { .76, .31, .27, .85 } }
 local pairs_by_prefab = {
-    cookpot = { icebox = { "aroma_kitchen", 4 }, pc_pal_storage = { "aroma_kitchen", 4 } },
+    cookpot = { icebox = { "aroma_kitchen", 4 }, treasurechest = { "aroma_kitchen", 4 } },
     beebox = { farm_soil = { "bee_garden", 5 }, flower = { "bee_garden", 5 } },
-    pc_shadow_spa = { pc_pal_bed_upgraded = { "recovery_court", 4 } },
+    pc_shadow_spa = { pc_pal_bed_improved = { "recovery_court", 4 } },
     pc_dark_terminal = { treasurechest = { "logistics_hub", 5 }, dragonflychest = { "logistics_hub", 5 } },
-    pc_pal_furnace = { pc_pal_storage = { "hearth_workshop", 4 }, pc_pal_bed = { "conflict", 2.5 }, pc_pal_bed_upgraded = { "conflict", 2.5 } },
-    pc_pal_workpost = { treasurechest = { "golden_forest", 3 }, dragonflychest = { "golden_forest", 3 } },
+    pc_pal_furnace = { treasurechest = { "hearth_workshop", 4 }, pc_pal_bed = { "conflict", 2.5 }, pc_pal_bed_improved = { "conflict", 2.5 } },
+    pc_pal_workpost = { treasurechest = { "golden_forest", 4 }, dragonflychest = { "golden_forest", 4 } },
 }
 local function position(inst)
     local x, _, z = inst.Transform:GetWorldPosition()

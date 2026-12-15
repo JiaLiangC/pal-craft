@@ -1,0 +1,71 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="pc_items.tex" />
+  <Elements>
+    <Element name="pc_gear_beequeen_crown.tex" u1="0.00244140625" u2="0.06396484375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_bell.tex" u1="0.06884765625" u2="0.13037109375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_brightshade_blade.tex" u1="0.13525390625" u2="0.19677734375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_brilliant_collar.tex" u1="0.20166015625" u2="0.26318359375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_clover.tex" u1="0.26806640625" u2="0.32958984375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_craftsman.tex" u1="0.33447265625" u2="0.39599609375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_dragonscale_collar.tex" u1="0.40087890625" u2="0.46240234375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_dreadstone_collar.tex" u1="0.46728515625" u2="0.52880859375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_fang_badge.tex" u1="0.53369140625" u2="0.59521484375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_lunar_cooler_bag.tex" u1="0.60009765625" u2="0.66162109375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_saddlebag.tex" u1="0.66650390625" u2="0.72802734375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_scrap_cog.tex" u1="0.73291015625" u2="0.79443359375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_shield_collar.tex" u1="0.79931640625" u2="0.86083984375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_gear_void_fang.tex" u1="0.86572265625" u2="0.92724609375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_prop_pigking_crate.tex" u1="0.93212890625" u2="0.99365234375" v1="0.8720703125" v2="0.9951171875" />
+    <Element name="pc_skillbook_abyss_bite.tex" u1="0.00244140625" u2="0.06396484375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_agile_escape.tex" u1="0.06884765625" u2="0.13037109375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_bulk_haul.tex" u1="0.13525390625" u2="0.19677734375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_camp_chef.tex" u1="0.20166015625" u2="0.26318359375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_chain_chop.tex" u1="0.26806640625" u2="0.32958984375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_cold_breath.tex" u1="0.33447265625" u2="0.39599609375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_crystal_burst.tex" u1="0.40087890625" u2="0.46240234375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_despair_hammer.tex" u1="0.46728515625" u2="0.52880859375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_enlightened_beam.tex" u1="0.53369140625" u2="0.59521484375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_fire_storm.tex" u1="0.60009765625" u2="0.66162109375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_flame_combo.tex" u1="0.66650390625" u2="0.72802734375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_fresh_saddle.tex" u1="0.73291015625" u2="0.79443359375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_frost_firefight.tex" u1="0.79931640625" u2="0.86083984375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_frugal_cook.tex" u1="0.86572265625" u2="0.92724609375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_gather_all.tex" u1="0.93212890625" u2="0.99365234375" v1="0.7392578125" v2="0.8623046875" />
+    <Element name="pc_skillbook_heavy_combo.tex" u1="0.00244140625" u2="0.06396484375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_honey_care.tex" u1="0.06884765625" u2="0.13037109375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_honey_heal.tex" u1="0.13525390625" u2="0.19677734375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_ice_smash.tex" u1="0.20166015625" u2="0.26318359375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_iron_charge.tex" u1="0.26806640625" u2="0.32958984375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_life_bloom.tex" u1="0.33447265625" u2="0.39599609375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_moon_shelter.tex" u1="0.40087890625" u2="0.46240234375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_moon_stomp.tex" u1="0.46728515625" u2="0.52880859375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_pack_pounce.tex" u1="0.53369140625" u2="0.59521484375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_replant.tex" u1="0.60009765625" u2="0.66162109375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_rock_breaker.tex" u1="0.66650390625" u2="0.72802734375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_rock_guard.tex" u1="0.73291015625" u2="0.79443359375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_sample_sort.tex" u1="0.79931640625" u2="0.86083984375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_shadow_curtain.tex" u1="0.86572265625" u2="0.92724609375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_shadow_fang.tex" u1="0.93212890625" u2="0.99365234375" v1="0.6064453125" v2="0.7294921875" />
+    <Element name="pc_skillbook_thorn_aura.tex" u1="0.00244140625" u2="0.06396484375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_thunder_call.tex" u1="0.06884765625" u2="0.13037109375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_thunder_interrupt.tex" u1="0.13525390625" u2="0.19677734375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_urgent_delivery.tex" u1="0.20166015625" u2="0.26318359375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_vein_scent.tex" u1="0.26806640625" u2="0.32958984375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_void_assault.tex" u1="0.33447265625" u2="0.39599609375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_web_ambush.tex" u1="0.40087890625" u2="0.46240234375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_skillbook_work_chant.tex" u1="0.46728515625" u2="0.52880859375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_bait.tex" u1="0.53369140625" u2="0.59521484375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_bait_full.tex" u1="0.60009765625" u2="0.66162109375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_brilliant.tex" u1="0.66650390625" u2="0.72802734375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_brilliant_full.tex" u1="0.73291015625" u2="0.79443359375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_dusk.tex" u1="0.79931640625" u2="0.86083984375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_dusk_full.tex" u1="0.86572265625" u2="0.92724609375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_heavy.tex" u1="0.93212890625" u2="0.99365234375" v1="0.4736328125" v2="0.5966796875" />
+    <Element name="pc_sphere_heavy_full.tex" u1="0.00244140625" u2="0.06396484375" v1="0.3408203125" v2="0.4638671875" />
+    <Element name="pc_sphere_shadow.tex" u1="0.06884765625" u2="0.13037109375" v1="0.3408203125" v2="0.4638671875" />
+    <Element name="pc_sphere_shadow_full.tex" u1="0.13525390625" u2="0.19677734375" v1="0.3408203125" v2="0.4638671875" />
+    <Element name="pc_sphere_void.tex" u1="0.20166015625" u2="0.26318359375" v1="0.3408203125" v2="0.4638671875" />
+    <Element name="pc_sphere_void_full.tex" u1="0.26806640625" u2="0.32958984375" v1="0.3408203125" v2="0.4638671875" />
+  </Elements>
+</Atlas>

@@ -73,8 +73,6 @@ end
 
 local function available(inst)
     return inst:IsValid() and not inst.components.health:IsDead()
-        and (inst.components.pal_sanity == nil or not inst.components.pal_sanity:IsShadow())
-        and (inst.components.pal_upkeep == nil or not inst.components.pal_upkeep.data.deserted)
 end
 
 function M.CountFollowing(userid, exclude)
@@ -101,10 +99,10 @@ end
 
 function M.FollowerLimit(userid)
     local tuning = require("palcraft/tuning")
-    local limit = tuning.FOLLOWER_LIMIT
+    local limit = tuning.BASE_LEVELS[1].followers
     for inst in pairs(bases) do
         local base = inst:IsValid() and inst.components.pal_base_terminal or nil
-        if base and userid ~= nil and base.owner == userid then
+        if base and userid ~= nil and (base.owner == userid or base.members and base.members[userid]) then
             local tier = tuning.BASE_LEVELS[base.level]
             if tier then limit = math.max(limit, tier.followers) end
         end

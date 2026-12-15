@@ -38,8 +38,12 @@ function M.AttachNative(window, inst)
         end)
     end)
     UI.Button(root, authorized and "撤销授权仓" or "设为授权仓", 77, 0, 140, 28, function()
-        network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not authorized })
+        network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not (inst._pc_authorized and inst._pc_authorized:value()) })
     end, false, "仅营地成员能授权；原版箱子的开关与取物方式照常。")
+    if window._pc_native_refresh then window.inst:RemoveEventCallback("pc_warehouse_dirty", window._pc_native_refresh, window._pc_native_inst) end
+    window._pc_native_inst = inst
+    window._pc_native_refresh = function() M.AttachNative(window, inst) end
+    window.inst:ListenForEvent("pc_warehouse_dirty", window._pc_native_refresh, inst)
 end
 function M.Install(env)
     env.AddClassPostConstruct("widgets/containerwidget", function(window)
@@ -51,6 +55,7 @@ function M.Install(env)
         end
         window.Close = function(self, ...)
             if self.pc_native_buttons then self.pc_native_buttons:Kill() self.pc_native_buttons = nil end
+            if self._pc_native_refresh then self.inst:RemoveEventCallback("pc_warehouse_dirty", self._pc_native_refresh, self._pc_native_inst) self._pc_native_refresh = nil end
             return close(self, ...)
         end
     end)

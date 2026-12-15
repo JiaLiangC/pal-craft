@@ -114,7 +114,7 @@ end
 local function toggleHauler(base, zone, id, op)
     local pet = catalog.ValidID(id) and registry.Pal(id) or nil
     if pet == nil or not pet:IsValid() or pet.components.health:IsDead() or not access.CanUse(base, pet.components.pal_companion.owner)
-        or pet.components.pal_sanity:IsShadow() then return "找不到可用的伙伴，请先放出伙伴。" end
+        then return "找不到可用的伙伴，请先放出伙伴。" end
     local worker, career = pet.components.pal_worker, pet.components.pal_career
     if worker.base ~= base.inst and (worker.base ~= nil or pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2) then
         return "请让伙伴先回到本营地，再安排搬运。"
