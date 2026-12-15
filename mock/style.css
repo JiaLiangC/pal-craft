@@ -294,6 +294,28 @@ img {
   color: var(--gold);
   margin-left: 7px;
 }
+.overview-link {
+  position: absolute;
+  top: 6%;
+  right: 4%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  background: #141b20ed;
+  color: #ffdfa1;
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px #0005;
+  font-weight: 700;
+}
+.overview-link span {
+  font: 22px/1 Georgia, serif;
+}
+.dashboard:is(:hover, :focus-visible) .overview-link {
+  background: var(--gold);
+  color: var(--ink);
+}
 .stats {
   flex: 1;
   justify-content: space-around;
@@ -816,6 +838,10 @@ dialog p {
   .campTitle {
     font-size: 14px;
     padding: 3px 10px;
+  }
+  .overview-link {
+    font-size: 13px;
+    padding: 3px 9px;
   }
   .dashboard {
     gap: 6px;

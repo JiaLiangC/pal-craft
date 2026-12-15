@@ -57,6 +57,13 @@ async function run() {
     await t.goto(start);
     await visit("A01");
     const body = () => t.locator("#screen").innerText();
+    await t.getByRole("button", { name: "营地概况", exact: true }).click();
+    await screen("A06");
+    await t.keyboard.press("Escape");
+    await screen("A01");
+    await click("我的伙伴");
+    await screen("A02");
+    assert.doesNotMatch(await body(), /营地概况|营地总览/);
     await visit("C04");
     assert.match(await body(), /144\.1%/);
     assert.equal(await t.locator(".ability-line.muted").count(), 1);

@@ -1,5 +1,8 @@
-function scene() {
-  return `<div class="scene">${art("building-terminal", "forge")}${art("building-storage", "crate")}${art("lumber", "lumber")}${art("fire", "bonfire")}<div class="campTitle">灰松营地  <small>Lv.${S.level}</small></div></div>`;
+function scene(overview = false) {
+  const entry = overview
+    ? '<span class="overview-link">营地概况 <span aria-hidden="true">›</span></span>'
+    : "";
+  return `<div class="scene">${art("building-terminal", "forge")}${art("building-storage", "crate")}${art("lumber", "lumber")}${art("fire", "bonfire")}<div class="campTitle">灰松营地  <small>Lv.${S.level}</small></div>${entry}</div>`;
 }
 function menu(items) {
   return grid(items.map(([i, t, h, fn]) => btn(t, fn, i, h, "tile")).join(""));
@@ -291,7 +294,7 @@ function partyActions() {
 }
 Object.assign(pages, {
   A01: () =>
-    `<div class="homeGrid"><button type="button" class="dashboard" title="查看营地总览" ${attr("A06")}>${scene()}${rally()}</button><div class="dashMenu">${menu(
+    `<div class="homeGrid"><button type="button" class="dashboard" aria-label="营地概况" ${attr("A06")}>${scene(true)}${rally()}</button><div class="dashMenu">${menu(
       [
         ["paw", "我的伙伴", "状态与成长", "A02"],
         [
@@ -316,7 +319,7 @@ Object.assign(pages, {
           ? note("请选择目标")
           : v.jobPick
             ? note("选择一位伙伴派工")
-            : btn("营地总览", "A06", "terminal"),
+            : "",
       ) +
       grid(
         list
