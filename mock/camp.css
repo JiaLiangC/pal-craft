@@ -1,109 +1,160 @@
-.party-window {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(245px, 29%);
-  align-items: start;
-  gap: 22px;
+.scene,
+.ground,
+.encounter,
+.wheel {
+  position: relative;
+  background:
+    linear-gradient(#08181e18, #03101359),
+    url(art/camp.webp) center/cover;
+  border: 1px solid var(--rim);
+  border-radius: 5px;
+  isolation: isolate;
 }
-.party-team {
+.scene {
+  height: 242px;
+}
+.scene img {
+  position: absolute;
+  bottom: 8%;
+  height: auto;
+  filter: drop-shadow(2px 5px 6px #080e0c);
+}
+.scene .hut {
+  width: 32%;
+  left: 3%;
+}
+.scene .station {
+  width: 43%;
+  left: 28%;
+  bottom: 14%;
+}
+.scene .crate {
+  width: 27%;
+  right: 3%;
+}
+.scene .bonfire {
+  width: 15%;
+  left: 38%;
+  bottom: 4%;
+  filter: drop-shadow(0 -8px 18px #ff9c2d);
+}
+.scene h2 {
+  position: absolute;
+  top: 6%;
+  background: #12171cef;
+  padding: 5px 16px;
+  border-block: 1px solid var(--rim);
+}
+.entries {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.party-team .petCard {
-  padding: 10px;
-  gap: 7px;
-}
-.party-team .petCard > img {
-  width: 24%;
-  height: auto;
-}
-.party-team .chosen {
-  border-color: var(--gold);
-  background:
-    radial-gradient(ellipse at 15% 55%, #79603580, transparent 85%), #313332;
-  box-shadow:
-    0 0 0 2px #121b1f,
-    inset 0 0 0 3px #201c15,
-    inset 0 0 0 4px #ce995b88;
-}
-.party-commands {
-  background: linear-gradient(145deg, #26323a, #141b20);
-  padding: 16px;
-  border: 1px solid #b99560;
-  box-shadow:
-    0 4px 20px #0d111588,
-    inset 0 0 0 3px #161d23;
-  border-radius: 6px;
-}
-.party-commands h3 {
-  margin-bottom: 2px;
-}
-.party-commands .commands {
-  margin: 10px 0;
-  display: grid;
-  gap: 4px;
-}
-.party-commands .commands button {
+.btn.tile {
+  text-align: left;
   justify-content: start;
-  border: 1px solid transparent;
-  box-shadow: none;
+  gap: 12px;
+  font: 700 19px var(--serif);
+  margin: 0;
+  background: linear-gradient(120deg, #364447, #1e282d);
+  border-color: #78674e;
+}
+.btn.tile:hover {
+  border-color: var(--gold);
+  background: #384944;
+}
+.tile small {
+  font: 13px var(--sans);
+  margin-top: 6px;
+}
+.tile .icon {
+  width: 54px;
+  height: 54px;
+}
+.urgent {
+  background: linear-gradient(90deg, #58442a91, transparent);
+  border-left: 3px solid var(--gold);
+  padding: 10px 15px;
+  margin: 12px 0;
+  color: var(--gold);
+}
+.urgent .btn {
+  border: none;
   background: none;
-  padding: 5px 8px;
+  color: var(--cream);
+  box-shadow: none;
 }
-.party-commands .commands button:is(:focus-visible, :hover) {
-  background: #5a483555;
-  border-color: #c69d63;
+.ground {
+  height: 285px;
+  margin: 12px 0;
+  background-image: linear-gradient(#0c151ccc, #1f291bb8), url(art/camp.webp);
 }
-.party-commands .commands button:is(:focus-visible, :hover)::after {
-  content: "›";
-  margin-left: auto;
-}
-.party-commands > .btn {
+.ground svg {
+  position: absolute;
   width: 100%;
+  height: 100%;
+  stroke-width: 4;
+  filter: drop-shadow(0 2px 3px #000);
 }
-@media (max-width: 980px) {
-  .party-team {
-    grid-template-columns: 1fr;
-    max-height: 435px;
-    overflow: auto;
-    padding: 3px;
-  }
-  .party-team .petCard > img {
-    width: 60px;
-  }
+.good {
+  stroke: #86ed99;
 }
-@media (max-width: 720px) {
-  .party-window {
-    grid-template-columns: 1fr;
-    gap: 10px;
+.mystery {
+  stroke: #f4bf51;
+  stroke-dasharray: 8 5;
+}
+.danger {
+  stroke: #ff786e;
+  stroke-dasharray: 5;
+}
+.ground span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  font-size: 13px;
+  width: 30%;
+  text-shadow: 1px 2px 2px #000;
+}
+.ground span:first-of-type {
+  top: 25%;
+  left: 15%;
+}
+.ground span:nth-of-type(2) {
+  top: 25%;
+  left: 85%;
+}
+.ground span:nth-of-type(3) {
+  top: 81%;
+  left: 15%;
+  color: var(--gold);
+}
+.ground span:last-of-type {
+  top: 50%;
+  left: 51%;
+  color: var(--aqua);
+}
+.ground img {
+  display: block;
+  width: 68px;
+  height: 65px;
+  margin: auto;
+}
+@media (max-width: 560px) {
+  .scene {
+    height: 185px;
   }
-  .party-team {
-    min-width: 0;
-    display: flex;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: thin;
+  .btn.tile {
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+    padding: 9px;
+    font-size: 16px;
   }
-  .party-team .petCard {
-    flex: 0 0 88%;
-    scroll-snap-align: start;
-    min-width: 0;
+  .tile .icon {
+    width: 44px;
+    height: 44px;
   }
-  .party-team .chosen {
-    order: -1;
-  }
-  .party-team .petCard > img {
-    width: 18%;
-  }
-  .party-commands {
-    padding: 12px;
-  }
-  .party-commands .commands {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px;
-  }
-  .party-commands .commands button {
-    background: #222d37;
-    border-color: #79634466;
-    gap: 6px;
+  .tile small {
+    font-size: 12px;
   }
 }

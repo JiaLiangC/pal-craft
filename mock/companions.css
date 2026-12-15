@@ -1,295 +1,68 @@
-.folio {
-  max-width: 860px;
+.eco,
+.trait {
+  display: inline-block;
+  border: 1px solid currentColor;
+  font: 13px/1.6 var(--sans);
+  padding: 1px 7px;
+  border-radius: 3px;
+  color: var(--gold);
+  margin: 3px;
+}
+.eco[data-eco="火焰"] {
+  color: #ff9272;
+}
+.eco[data-eco="寒冰"] {
+  color: #84d8ff;
+}
+.eco[data-eco="自然"] {
+  color: #95d799;
+}
+.eco[data-eco="重甲"] {
+  color: #c9c6b8;
+}
+.eco[data-eco="雷电"] {
+  color: #ffde67;
+}
+.eco[data-eco="暗影"] {
+  color: #e2b5de;
+}
+.shiny {
+  filter: drop-shadow(0 0 7px #e8cd7699) sepia(0.25);
+}
+.pet.btn {
   width: 100%;
-  margin: auto;
-  min-width: 0;
-}
-.folio-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  text-align: center;
-  gap: 8px;
-  overflow-wrap: anywhere;
-}
-.folio-top > .btn {
-  flex: none;
-}
-.folio-top > div {
-  color: var(--soft);
-  font-size: 13px;
-}
-.folio-top h2 {
-  color: var(--cream);
-}
-.folio-identity {
-  display: grid;
-  grid-template-columns: 40% auto;
-  align-items: center;
-  gap: 25px;
-  padding: 0 5%;
-  background: radial-gradient(ellipse at 22% 62%, #b5844444, transparent 38%);
-}
-.folio-art {
-  height: 183px;
-  background: radial-gradient(
-    ellipse 45% 7% at 50% 90%,
-    #0d1013bf,
-    transparent
-  );
-}
-.folio-art img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  animation: breathe 3s ease-in-out infinite;
-  transform-origin: center bottom;
-}
-.folio-tabs .group {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-}
-.folio-content {
-  padding: 12px;
-  background: #151c21a6;
-  min-width: 0;
-}
-.folio-content .group {
-  margin-top: 10px;
-}
-.folio-content .btn {
-  min-width: 0;
-}
-.folio-content .grid .btn {
-  text-align: left;
   justify-content: flex-start;
-}
-.ability-sheet {
-  display: grid;
-  gap: 5px;
-}
-.ability-head,
-.ability-line {
-  display: flex;
-  align-items: center;
-  gap: 14px;
   text-align: left;
-  padding: 8px 14px;
-  width: 100%;
-  border-bottom: 1px solid var(--line);
+  padding: 7px;
 }
-.ability-head {
-  background: linear-gradient(95deg, #384944, #1d3033);
-  border: 1px solid #54766d;
-  border-radius: 5px;
+.pet .portrait {
+  width: 23%;
 }
-.ability-head img {
-  width: 38px;
+.silhouette {
+  filter: brightness(0.15);
 }
-.ability-head strong {
-  font:
-    700 26px Georgia,
-    serif;
-  margin: 0 12px;
-  color: var(--cream);
+.entry img {
+  float: left;
+  margin-right: 10px;
 }
-.ability-head b,
-.ability-line b {
-  color: var(--aqua);
+[data-screen="C03"] .grid:first-of-type .pane,
+[data-screen="C03"] .grid .pane {
+  border-top: 2px solid var(--gold);
 }
-.ability-head .explain {
-  margin-left: auto;
-  color: var(--gold);
-  font-size: 14px;
-  border-bottom: 1px dotted;
+[data-screen="C03"] .grid .pane:nth-child(2) {
+  border-color: var(--aqua);
 }
-.ability-line small {
-  flex: none;
-  color: var(--gold);
-}
-.ability-line div {
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.ability-line span {
-  color: #d0d4c9;
-  font-size: 14px;
-}
-.ability-line b {
-  font-size: 13px;
-  white-space: nowrap;
-}
-.ability-line.skill:hover {
-  background: #313942;
-}
-.ability-line.muted b {
-  color: var(--gold);
-}
-.ability-sheet .group {
-  justify-content: flex-end;
-}
-.skill-compare {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.roll-cards {
-  display: flex;
-  gap: 15px;
-}
-.roll-card.btn {
-  min-height: 156px;
-  flex: 1;
-  padding: 10px;
-  flex-direction: column;
-  border: 1px solid var(--grade, #ccc);
-  background: linear-gradient(180deg, #363438, #232128);
-  color: var(--grade, #eee);
-}
-.roll-card.grade-蓝 {
-  --grade: #98cfea;
-}
-.roll-card.grade-绿 {
-  --grade: #9fc487;
-}
-.roll-card.grade-紫 {
-  --grade: #c1a4df;
-}
-.roll-card.grade-金 {
-  --grade: #f6c56c;
-}
-.roll-card.active {
-  outline: 2px solid var(--aqua);
-  outline-offset: 2px;
-}
-.roll-reveal .roll-card {
-  animation: card-turn 0.38s ease-out both;
-}
-.roll-reveal .roll-card:nth-child(2) {
-  animation-delay: 0.1s;
-}
-.roll-reveal .roll-card:nth-child(3) {
-  animation-delay: 0.2s;
-}
-.growth-result {
-  animation: card-turn 0.36s ease-out;
-}
-@keyframes card-turn {
-  from {
-    opacity: 0.4;
-    transform: perspective(480px) rotateY(65deg);
-  }
-}
-@keyframes breathe {
-  50% {
-    transform: scaleY(0.975);
-  }
-}
-@media (max-width: 720px) {
-  .ability-head,
-  .ability-line {
-    gap: 9px;
-    padding: 6px 4px;
-  }
-  .ability-head img {
-    width: 28px;
-  }
-  .ability-head strong {
-    font-size: 20px;
-    margin: 0 7px 0 0;
-  }
-  .ability-head small {
-    display: block;
-  }
-  .ability-line div {
-    display: grid;
-    gap: 2px;
-    line-height: 1.4;
-  }
-  .ability-line span {
-    font-size: 12px;
-  }
-  .ability-line b,
-  .ability-line small {
-    font-size: 12px;
-  }
-  .ability-sheet .group {
-    justify-content: space-between;
-    gap: 4px;
-    margin: 4px 0;
-  }
-  .ability-sheet .btn {
-    padding: 6px 10px;
+@media (max-width: 800px) {
+  .pet.btn {
+    width: 49%;
     font-size: 13px;
+    flex-wrap: wrap;
   }
-  .ability-sheet .btn img {
-    display: none;
+  .pet .portrait {
+    width: 42px;
+    height: 42px;
   }
-  .skill-compare .pane {
-    padding: 9px;
-    font-size: 13px;
-  }
-  .skill-compare h2,
-  .skill-compare h3 {
-    font-size: 15px;
-    margin-bottom: 4px;
-  }
-  .skill-compare .line {
-    padding: 5px 0;
-  }
-  .folio-top h2 {
-    font-size: 19px;
-  }
-  .folio-top .btn {
-    font-size: 13px;
-    padding: 6px 8px;
-  }
-  .folio-top > div {
+  .pet small {
     font-size: 11px;
-  }
-  .folio-art {
-    height: 132px;
-    padding: 0;
-  }
-  .folio-identity {
-    padding: 0;
-    gap: 6px;
-    grid-template-columns: 36% auto;
-  }
-  .folio-tabs .btn {
-    font-size: 14px;
-    padding: 4px 0;
-  }
-  .folio-content {
-    padding: 7px;
-  }
-  .folio-content .line {
-    padding: 5px 0;
-  }
-  .folio-content .btn {
-    font-size: 13px;
-    padding: 6px 8px;
-  }
-  .roll-cards {
-    gap: 8px;
-  }
-  .roll-card.btn {
-    min-width: 0;
-    padding: 6px;
-    font-size: 13px;
-  }
-  .roll-card.btn small {
-    font-size: 11px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .folio-art img,
-  .roll-reveal .roll-card,
-  .growth-result {
-    animation: none;
   }
 }
