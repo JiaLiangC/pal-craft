@@ -2,7 +2,7 @@
 local M = {}
 local places = require("palcraft/place_names")
 local function stores(base, zone)
-    if zone.builder ~= base.owner or zone.base ~= base.id or zone.unbound
+    if not base:IsMember(zone.builder) or zone.base ~= base.id or zone.unbound
         or zone.inst:GetDistanceSqToInst(base.inst) <= base.radius ^ 2 then return {} end
     return require("palcraft/logistics").FieldStorage(base, zone.inst)
 end
@@ -13,7 +13,7 @@ local function selected(base, zone)
         local policy = inst.components.pal_storage_owner
         -- The sign authorizes this haul only. Never enable general withdrawals
         -- from a vanilla chest if a camp is later built around it.
-        if policy and policy.id == zone.source and (inst.prefab ~= "pc_pal_storage" or policy.auto) then return inst end
+        if policy and policy.id == zone.source then return inst end
     end
 end
 
@@ -38,8 +38,6 @@ function M.Describe(base, zone)
 end
 
 function M.Disable(base, zone)
-    local current = selected(base, zone)
-    if current and current.prefab == "pc_pal_storage" then current.components.pal_storage_owner.auto = false end
     zone.source = nil
 end
 
@@ -75,12 +73,11 @@ function M.Next(base, zone, requested)
     local policy = next_store.components.pal_storage_owner
     M.Disable(base, zone)
     zone.source = policy.id
-    if next_store.prefab == "pc_pal_storage" then policy.auto = true end
     return "采集伙伴会先存进「" .. places.Name(policy) .. "」。点「谁来搬」选伙伴，基地箱旁不用立牌。"
 end
 
 function M.IsDrop(base, pet, target)
-    local zone = require("palcraft/routes").Zone(base, pet)
+    local zone = require("palcraft/logistics").Zone(base, pet)
     return zone ~= nil and not zone:Contains(zone.haulers, pet.components.pal_career.profile.id) and selected(base, zone) == target
 end
 
@@ -118,25 +115,54 @@ function M.Job(base, pet, zone)
 end
 
 function M.Load(base, pet, target)
-    local zone = base and require("palcraft/routes").Zone(base, pet)
+    local zone = base and require("palcraft/logistics").Zone(base, pet)
     local worker = pet.components.pal_worker
     if not zone or not zone:Contains(zone.haulers, pet.components.pal_career.profile.id)
         or not target or selected(base, zone) ~= target or pet:GetDistanceSqToInst(target) > 3 ^ 2
         or not zone:Allows(pet) or worker:Cargo() then return false end
     local item, room = pick(base, pet, zone, target)
     if not item then return false end
-    local amount = math.min(room, require("palcraft/bond_data").Carry(pet) - worker:LoadCount())
+    local amount = math.min(room, worker:Capacity() - worker:LoadCount())
     if amount < 1 then return false end
     local items = require("palcraft/items")
     local parcel = items.TakeAmount(item, amount)
     if not parcel then return false end
     if pet.components.inventory:GiveItem(parcel) then
         worker.batch_started = nil
+        local sourceid = require("palcraft/logistics").ID(target)
+        local handoff = base.handoffs and base.handoffs[sourceid]
+        if handoff and handoff.prefab == parcel.prefab and handoff.remaining > 0 and pet.pal_species.id == "beefalo" then
+            local producer = require("palcraft/registry").Pal(handoff.collector)
+            if producer and producer.components.pal_worker.base == base.inst then
+                handoff.remaining = math.max(0, handoff.remaining - amount)
+                producer.components.pal_worker:NoteActivity("handoff", zone.inst)
+                worker:NoteActivity("handoff", zone.inst)
+                worker.haul_source_id = handoff.collector
+                require("palcraft/pal_world_loop").TriggerDuoHandshake(producer, pet)
+                base:MarkActivity("handoff", zone.inst)
+                producer.components.pal_worker.route_open = true
+            end
+        end
         return true
     end
     if parcel:IsValid() and not parcel.components.inventoryitem.owner
         and not target.components.container:GiveItem(parcel) and parcel:IsValid() then items.Drop(parcel, target) end
     return false
+end
+
+function M.RecordDrop(base, pet, zone, target, prefab, count)
+    if not zone or selected(base, zone) ~= target or count <= 0 then return false end
+    base.handoffs = base.handoffs or {}
+    local id = require("palcraft/logistics").ID(target)
+    local collector = pet.components.pal_companion:GetRecord()
+    if not collector then return false end
+    local entry = base.handoffs[id]
+    if not entry or entry.collector ~= collector.id or entry.prefab ~= prefab then
+        entry = { collector = collector.id, prefab = prefab, remaining = 0 }
+        base.handoffs[id] = entry
+    end
+    entry.remaining = entry.remaining + count
+    return true
 end
 
 return M

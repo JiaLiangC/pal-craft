@@ -5,15 +5,14 @@ local registry = require("palcraft/registry")
 local places = require("palcraft/place_names")
 local M = {}
 
--- Keep existing pc_pal_storage instances usable after retiring their recipe.
-local field_chests = { treasurechest = true, dragonflychest = true, pc_pal_storage = true }
+local field_chests = { treasurechest = true, dragonflychest = true }
 local function warehouseType(name)
-    return field_chests[name] == true or name == "pc_pal_supply_crate"
+    return field_chests[name] == true or name == "pc_pal_supply_crate" or name == "icebox" or name == "saltbox"
 end
 local registered = setmetatable({}, { __mode = "k" })
-local filters = { "all", "wood", "seeds", "ore", "food", "supply", "other", "closed" }
+local filters = { "all", "wood", "seeds", "ore", "food", "supply", "fuel", "other", "closed" }
 local labels = { all = "全部", wood = "木材", seeds = "种子", ore = "矿石", food = "食物",
-    supply = "补给品", other = "杂物", closed = "暂停收货" }
+    supply = "补给品", fuel = "燃料", other = "杂物", closed = "暂停收货" }
 local limits = { 0, 4, 8, 12, 20, 40, 80, 160 }
 local categories = {}
 for category, prefabs in pairs({
@@ -21,7 +20,7 @@ for category, prefabs in pairs({
     seeds = { "pinecone", "acorn", "twiggy_nut", "palmcone_seed", "seeds" },
     ore = { "flint", "rocks", "nitre", "goldnugget", "marble", "cutstone", "moonrocknugget",
         "moonglass", "thulecite", "thulecite_pieces", "ice", "rock_avocado_fruit" },
-    supply = { "pc_pal_ration", "pc_pal_spiritfeed", "pc_pal_toolkit" },
+    supply = { "pc_pal_ration", "pc_ley_essence" },
 }) do
     for _, prefab in ipairs(prefabs) do categories[prefab] = category end
 end
@@ -50,14 +49,37 @@ function M.IsWarehouse(inst)
         and inst.components.container ~= nil
 end
 function M.ID(inst)
+    if inst == nil then return nil end
     local storage = inst.components.pal_storage_owner
     return storage ~= nil and storage.id or nil
+end
+function M.ManagedArea(base, station)
+    local zone = station and station:IsValid() and station.components.pal_workplace
+    return zone and zone.configurable and zone.base == base.id and not zone.unbound and base:IsMember(zone.builder) or false
+end
+function M.Zone(base, pet)
+    local worker = pet.components.pal_worker
+    local career = pet.components.pal_career
+    local station = worker and worker.plan and registry.Station(worker.plan.area)
+        or career and career.GetStation and career:GetStation()
+    return M.ManagedArea(base, station) and station.components.pal_workplace or nil
+end
+function M.Targets(base, zone)
+    if not zone then return base.candidates end
+    if not zone.route_scan or GetTime() >= zone.route_scan then
+        zone.route_targets, zone.route_scan = base:ScanTargets(zone.inst, zone.radius_tiles * 4), GetTime() + 12
+    end
+    return zone.route_targets
+end
+function M.InRange(base, pet, target)
+    local zone = M.Zone(base, pet)
+    return target and target:IsValid() and (zone and zone:Includes(target) or not zone and base.inst:GetDistanceSqToInst(target) <= base.radius ^ 2)
 end
 
 local function fieldStore(base, sign, inst)
     return sign ~= nil and sign:IsValid() and base.owner ~= nil and M.IsWarehouse(inst)
         and field_chests[inst.prefab] == true and not inst:IsInLimbo()
-        and access.Owner(inst) == base.owner and sign:GetDistanceSqToInst(inst) <= 12 ^ 2
+        and access.CanUse(base, access.Owner(inst)) and sign:GetDistanceSqToInst(inst) <= 12 ^ 2
         and access.BaseFor(inst, base.owner) == nil
 end
 function M.FieldStorage(base, sign)
@@ -77,8 +99,8 @@ local function localStore(base, inst)
     if not M.IsWarehouse(inst) or inst:IsInLimbo() or not base.inst:IsValid()
         or base.inst:GetDistanceSqToInst(inst) > base.radius ^ 2 then return false end
     local owner = access.Owner(inst)
-    if owner ~= nil and not access.CanUse(base, owner) then return false end
-    return access.BaseFor(inst, owner or base.owner) == base.inst
+    if owner == nil or not access.CanUse(base, owner) then return false end
+    return access.BaseFor(inst, owner) == base.inst
 end
 function M.Warehouses(base)
     local result, seen = {}, {}
@@ -115,18 +137,22 @@ end
 function M.Available(base, inst, prefab)
     if not M.AllowsWithdrawal(base, inst) then return 0 end
     local storage = inst.components.pal_storage_owner
-    return math.max(0, items.Count(inst.components.container, prefab) - (storage and storage.reserve or 0))
+    local reserved = base.withdrawals and base.withdrawals[M.ID(inst)] or {}
+    return math.max(0, items.Count(inst.components.container, prefab) - (storage and storage.reserve or 0)
+        - ((reserved or {})[prefab] or 0))
 end
 function M.Priority(inst, item)
     local storage = inst.components.pal_storage_owner
     return storage ~= nil and storage.filter == category(item) and 500 or 0
 end
 local function acceptsItem(inst, item)
-    if item == nil or not item:IsValid() or item:HasTag("irreplaceable")
+    if inst == nil or not inst:IsValid() or not inst.components.container
+        or item == nil or not item:IsValid() or item:HasTag("irreplaceable")
         or item:HasTag("pal_sphere") or item.components.container ~= nil then return false, 0 end
     local storage, container = inst.components.pal_storage_owner, inst.components.container
     local filter = storage and storage.filter or "all"
-    if filter ~= "all" and filter ~= category(item) then return false, 0 end
+    if filter ~= "all" and filter ~= category(item)
+        and not (filter == "fuel" and item.components.fuel ~= nil) then return false, 0 end
     local room = item.components.stackable and item.components.stackable:StackSize() or 1
     if storage ~= nil and (storage.limit or 0) > 0 then
         room = math.min(room, storage.limit - items.Count(container, item.prefab))
@@ -170,7 +196,7 @@ function M.CleanLedger(saved)
         local row = saved[i]
         if type(row) == "table" and type(row.day) == "number" and row.day >= 1 and row.day <= 10000000
             and row.day == math.floor(row.day) and (#result == 0 or row.day < result[#result].day) then
-            local clean = { day = row.day }
+            local clean = { day = row.day, complete = row.complete == true, observed_from_start = row.observed_from_start == true }
             for _, key in ipairs(fields) do
                 clean[key] = {}
                 if type(row[key]) == "table" then
@@ -185,22 +211,240 @@ function M.CleanLedger(saved)
     return result
 end
 local function today() return (TheWorld.state.cycles or 0) + 1 end
+function M.TouchDay(base)
+    base.ledger = base.ledger or {}
+    local book, day = base.ledger, today()
+    if book[1] and book[1].day == day then return end
+    local previous = book[1]
+    if previous and previous.day == day - 1 then previous.complete = previous.observed_from_start == true end
+    table.insert(book, 1, { day = day, received = {}, used = {}, produced = {}, complete = false,
+        observed_from_start = previous and previous.day == day - 1 or (TheWorld.state.time or 1) < 0.001 })
+    while #book > 7 do table.remove(book) end
+end
 function M.Record(base, event, prefab, count)
     if base == nil or not validEntry(prefab, count)
         or (event ~= "received" and event ~= "used" and event ~= "produced") then return end
-    local day = today()
-    base.ledger = base.ledger or {}
+    M.TouchDay(base)
     local book = base.ledger
-    if book[1] == nil or book[1].day ~= day then
-        for i = #book, 1, -1 do
-            if book[i].day <= day - 7 or book[i].day > day then table.remove(book, i) end
-        end
-        if book[1] == nil or book[1].day ~= day then
-            table.insert(book, 1, { day = day, received = {}, used = {}, produced = {} })
-        end
-    end
     local totals = book[1][event]
     totals[prefab] = math.min(1000000000, (totals[prefab] or 0) + count)
+end
+
+function M.Copy(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for k, v in pairs(value) do result[k] = M.Copy(v) end
+    return result
+end
+
+function M.Optional(name)
+    local ok, module = pcall(require, "palcraft/" .. name)
+    return ok and module or nil
+end
+
+function M.Quantity(item)
+    return item and item:IsValid() and (item.components.stackable and item.components.stackable:StackSize() or 1) or 0
+end
+
+function M.CanManage(base, player)
+    return base and base.inst and base.inst:IsValid() and player and player:IsValid() and player.userid and access.CanUse(base, player.userid)
+        and (not player.components.health or not player.components.health:IsDead())
+        and not player:HasTag("playerghost") and player:GetDistanceSqToInst(base.inst) <= 12 ^ 2
+end
+
+function M.Category(item) return category(item) end
+
+-- Escrow detaches real items first. Callers can roll back until all outputs exist.
+function M.Extract(sources, cost)
+    local escrow, needed, candidates = {}, M.Copy(cost), {}
+    for _, source in ipairs(sources) do
+        if source.inst and source.inst:IsValid() then
+            for _, item in pairs(source.component.slots or source.component.itemslots or {}) do
+                if needed[item.prefab] then candidates[#candidates + 1] = { source = source, item = item } end
+            end
+        end
+    end
+    for prefab, amount in pairs(needed) do
+        if type(amount) ~= "number" or amount < 0 or amount ~= math.floor(amount) then return nil end
+        local total = 0
+        for _, source in ipairs(sources) do
+            local quota = source.available and source.available(prefab) or source.base and M.Available(source.base, source.inst, prefab)
+                or items.Count({ slots = source.component.slots or source.component.itemslots or {} }, prefab)
+            total = total + quota
+        end
+        if total < amount then return nil end
+    end
+    for _, entry in ipairs(candidates) do
+        local source, item = entry.source, entry.item
+        local wanted = needed[item.prefab] or 0
+        if wanted > 0 then
+            local free = source.available and source.available(item.prefab)
+                or source.base and M.Available(source.base, source.inst, item.prefab) or wanted
+            local amount = math.min(wanted, free, M.Quantity(item))
+            if amount > 0 then
+                local part = items.TakeAmount(item, amount)
+                if not part then M.Rollback(escrow) return nil end
+                escrow[#escrow + 1] = { item = part, source = source }
+                needed[item.prefab] = wanted - amount
+            end
+        end
+    end
+    for _, remaining in pairs(needed) do if remaining > 0 then M.Rollback(escrow) return nil end end
+    return escrow
+end
+
+function M.Rollback(escrow)
+    for _, row in ipairs(escrow or {}) do
+        if row.item:IsValid() then
+            local source = row.source
+            if not source.inst:IsValid() or not source.component:GiveItem(row.item) then items.Drop(row.item, source.inst) end
+        end
+    end
+end
+
+function M.ConsumeEscrow(escrow, base)
+    for _, row in ipairs(escrow or {}) do
+        if row.item:IsValid() then
+            M.Record(base, "used", row.item.prefab, M.Quantity(row.item))
+            row.item:Remove()
+        end
+    end
+end
+
+function M.Sources(base, player)
+    local result = {}
+    for _, box in ipairs(M.Warehouses(base)) do
+        if M.AllowsWithdrawal(base, box) then result[#result + 1] = { inst = box, component = box.components.container, base = base } end
+    end
+    if player and M.CanManage(base, player) and player.components.inventory then
+        result[#result + 1] = { inst = player, component = player.components.inventory }
+        local overflow = player.components.inventory:GetOverflowContainer()
+        if overflow then result[#result + 1] = { inst = overflow.inst, component = overflow } end
+    end
+    return result
+end
+
+function M.Spend(base, player, cost)
+    local escrow = M.Extract(M.Sources(base, player), cost)
+    if not escrow then return false end
+    M.ConsumeEscrow(escrow, base)
+    return true
+end
+
+function M.DailyAverage(base, event, prefab)
+    local day, sum, samples = today(), 0, 0
+    for _, row in ipairs(base.ledger or {}) do
+        if row.complete and row.day < day and row.day >= day - 3 then
+            sum, samples = sum + ((row[event] or {})[prefab] or 0), samples + 1
+        end
+    end
+    return samples == 3 and sum / 3 or nil, samples
+end
+
+function M.OffscreenSources(base)
+    local sources = M.Sources(base)
+    for feeder in registry.Supplies() do
+        if feeder:IsValid() and feeder.components.pal_feeder and access.BaseFor(feeder, access.Owner(feeder)) == base.inst
+            and access.CanUse(base, access.Owner(feeder)) then
+            local box, container = feeder, feeder.components.container
+            sources[#sources + 1] = { inst = box, component = container, available = function(prefab)
+                local policy = box.components.pal_storage_owner
+                return math.max(0, items.Count(container, prefab) - (policy and policy.reserve or 0))
+            end }
+        end
+    end
+    return sources
+end
+
+-- Simulate stack placement across every product sharing a chest. Per-product
+-- capacity checks alone would reserve the same empty slot more than once.
+function M.ValidateDeposits(base, deposits)
+    local groups = {}
+    for _, entry in ipairs(deposits) do
+        local id = entry.destination
+        groups[id] = groups[id] or {}
+        groups[id][entry.prefab] = (groups[id][entry.prefab] or 0) + entry.amount
+    end
+    for id, counts in pairs(groups) do
+        local box = M.Find(base, id)
+        if not box then return false, "收货箱授权已改变" end
+        local container, slots = box.components.container, {}
+        for slot = 1, container:GetNumSlots() do
+            local item = container:GetItemInSlot(slot)
+            if item then slots[slot] = { prefab = item.prefab, count = M.Quantity(item), maximum = item.components.stackable and item.components.stackable.maxsize or 1 } end
+        end
+        local prefabs = {}
+        for prefab in pairs(counts) do prefabs[#prefabs + 1] = prefab end
+        table.sort(prefabs)
+        for _, prefab in ipairs(prefabs) do
+            local probe = SpawnPrefab(prefab)
+            if not probe then return false, "产物不可用" end
+            local ok = M.Accepts(base, box, probe)
+            local policy, wanted = box.components.pal_storage_owner, counts[prefab]
+            if not ok or policy and policy.limit > 0 and items.Count(container, prefab) + wanted > policy.limit then probe:Remove() return false, "收货箱已满或停止收货" end
+            local maximum = probe.components.stackable and probe.components.stackable.maxsize or 1
+            for slot = 1, container:GetNumSlots() do
+                local current = slots[slot]
+                if current and current.prefab == prefab then
+                    local amount = math.min(wanted, current.maximum - current.count)
+                    current.count, wanted = current.count + amount, wanted - amount
+                end
+            end
+            for slot = 1, container:GetNumSlots() do
+                if wanted > 0 and not slots[slot] and container:CanTakeItemInSlot(probe, slot) then
+                    local amount = math.min(wanted, maximum)
+                    slots[slot], wanted = { prefab = prefab, count = amount, maximum = maximum }, wanted - amount
+                end
+            end
+            probe:Remove()
+            if wanted > 0 then return false, "共用仓位不足" end
+        end
+    end
+    return true
+end
+
+function M.SampleAllows(base, box, item)
+    base.storage_samples = base.storage_samples or {}
+    local id = M.ID(box)
+    if not id then return false end
+    local samples = base.storage_samples[id] or {}
+    base.storage_samples[id] = samples
+    for _, stored in pairs(box.components.container.slots) do
+        if not stored:HasTag("pal_sphere") and not stored:HasTag("pal_gear") and not stored.components.container then samples[stored.prefab] = true end
+    end
+    return samples[item.prefab] == true
+end
+
+M.Presets = {
+    pioneer = { log = 80, rocks = 50, meatballs = 10, seeds = 3 },
+    winter = { log = 160, charcoal = 40, meatballs = 20, pc_pal_ration = 40 },
+    expedition = { meatballs = 20, pc_pal_ration = 40, healingsalve = 8 },
+}
+
+function M.SeasonSupply(base, preset, days)
+    local result = { preset = preset or "pioneer", items = {}, sample_days = 3 }
+    days = tonumber(days) or 3
+    days = math.max(1, math.min(100, days))
+    for prefab, target in pairs(M.Presets[result.preset] or M.Presets.pioneer) do
+        local usable, expiring = 0, 0
+        for _, box in ipairs(M.Warehouses(base)) do
+            local available, stale = M.Available(base, box, prefab), 0
+            usable = usable + available
+            for _, item in pairs(box.components.container.slots) do
+                if item.prefab == prefab and item.components.perishable and item.components.perishable:GetPercent() < 0.25 then stale = stale + M.Quantity(item) end
+            end
+            expiring = expiring + math.min(available, stale)
+        end
+        local average, samples = M.DailyAverage(base, "used", prefab)
+        local row = { prefab = prefab, available = usable, expiring = expiring, daily_use = average, samples = samples,
+            status = not average and "样本不足" or average == 0 and "暂无消耗" or "已实测",
+            days = average and average > 0 and usable / average or nil,
+            gap = math.max(0, math.ceil(average and average * days or target) - usable) }
+        result.items[#result.items + 1] = row
+        if row.days and (not result.days or row.days < result.days) then result.days, result.urgent = row.days, prefab end
+    end
+    table.sort(result.items, function(a, b) return a.prefab < b.prefab end)
+    return result
 end
 local function displayName(prefab)
     return STRINGS.NAMES[string.upper(prefab)] or prefab
@@ -218,11 +462,12 @@ local function summarize(counts, limit)
 end
 function M.DescribeBox(base, inst)
     local storage, container = inst.components.pal_storage_owner, inst.components.container
-    local counts, used = {}, 0
+    local counts, used, expiring = {}, 0, 0
     for _, item in pairs(container.slots) do
         if item:IsValid() then
             used = used + 1
             counts[item.prefab] = (counts[item.prefab] or 0) + (item.components.stackable and item.components.stackable:StackSize() or 1)
+            if item.components.perishable and item.components.perishable:GetPercent() < 0.25 then expiring = expiring + M.Quantity(item) end
         end
     end
     local x, _, z = inst.Transform:GetWorldPosition()
@@ -230,7 +475,8 @@ function M.DescribeBox(base, inst)
         location = places.Location(base, inst), custom_name = storage.box_name,
         x = x, z = z, distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(inst)) * 2.5) / 10,
         filter = storage.filter, filter_name = labels[storage.filter], auto = M.AllowsWithdrawal(base, inst),
-        reserve = storage.reserve, limit = storage.limit, used = used, slots = container:GetNumSlots(),
+        reserve = storage.reserve, limit = storage.limit, used = used, slots = container:GetNumSlots(), expiring = expiring,
+        samples = M.Copy(base.storage_samples and base.storage_samples[storage.id] or {}),
         summary = used > 0 and summarize(counts, 4) or "空箱" }
 end
 function M.Snapshot(base)
@@ -259,11 +505,11 @@ end
 function M.Handle(base, player, op, value, id)
     if player == nil or not access.CanUse(base, player.userid) then return "没有这个基地的管理权限。" end
     local inst = M.Find(base, id)
-    if not inst and op ~= "warehouse_auto" and player.userid == base.owner then
+    if not inst and op ~= "warehouse_auto" and base:IsMember(player.userid) then
         for sign in registry.Stations() do
-            if sign:IsValid() and sign.components.pal_workplace.configurable and sign.components.pal_workplace.builder == base.owner
+            if sign:IsValid() and sign.components.pal_workplace.configurable and base:IsMember(sign.components.pal_workplace.builder)
                 and sign:GetDistanceSqToInst(base.inst) > base.radius ^ 2
-                and require("palcraft/routes").Managed(base, sign) then
+                and M.ManagedArea(base, sign) then
                 for _, box in ipairs(M.FieldStorage(base, sign)) do
                     if M.ID(box) == id then inst = box break end
                 end
@@ -297,6 +543,21 @@ function M.Handle(base, player, op, value, id)
         if owner == nil then return "旧箱子没有建造者记录，只收货。自动取用请使用自己的箱子。" end
         storage.auto = not storage.auto
         return storage.auto and "已允许基地自动取用，保留量仍然生效。" or "已禁止自动取用，伙伴仍可按分类送货。"
+    elseif op == "warehouse_samples" then
+        local samples, count = {}, 0
+        if value == "remember" then
+            for _, item in pairs(inst.components.container.slots) do
+                if not item.components.container and not item.components.equippable and not item:HasTag("pal_sphere") and not item:HasTag("pal_gear") then samples[item.prefab] = true end
+            end
+        else
+            for prefab in tostring(value):gmatch("[^,]+") do
+                if not prefab:match("^[%w_]+$") or #prefab > 80 then return "样品名称无效" end
+                count = count + 1 if count > 32 then return "样品最多32种" end
+                samples[prefab] = true
+            end
+        end
+        base.storage_samples = base.storage_samples or {} base.storage_samples[storage.id] = samples
+        return "样品清单已保存，箱子取空后仍记得"
     end
     return "请重新选择仓库操作。"
 end
