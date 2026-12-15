@@ -18,6 +18,9 @@
 | 繁育与收藏 | [H06](08-facilities.md#h06) 取亲代 → [H04](08-facilities.md#h04) 放料 → [H07](08-facilities.md#h07) 选遗传 → [H05](08-facilities.md#h05) 领取 → [C03](03-companions.md#c03) 看幼崽 |
 | 宿敌住得太近 | [D05](04-logistics.md#d05) 建造预览 → [I02](09-management.md#i02) 分配住处 → [I06](09-management.md#i06) 调解换窝 → [F04](06-reports.md#f04) 查看相性 |
 | 发现新组合 | [F02](06-reports.md#f02) 贡献报告 → [E07](05-field.md#e07) 选搭档 → [B09](02-work.md#b09) 同区派工 → [F04](06-reports.md#f04) 发现 → [F06](06-reports.md#f06) 对比变化 |
+| 备战下一季 | [A06](01-camp.md#a06) 看最早告急物资 → [D04](04-logistics.md#d04) 试算天数 → [D06](04-logistics.md#d06) 核对用料 → [D09](04-logistics.md#d09) 跟踪实收 |
+| 经营大型林场 | [A06](01-camp.md#a06) 营地事务 → [F05](06-reports.md#f05) 选项目 → [B10](02-work.md#b10) 选交接 → [D08](04-logistics.md#d08) 查实收 → [F05](06-reports.md#f05) 验收 → [I01](09-management.md#i01) 选专精 |
+| 老伙伴带徒 | [E07](05-field.md#e07) 选徒弟 → [G01](07-growth.md#g01) 看经验来源 → [F02](06-reports.md#f02) 查完成的工作 |
 
 ## 原型约定
 
@@ -196,6 +199,8 @@
 
 | 主蓝图 | 操作 | 原型 |
 |---|---|---|
+| 04、11、12、16 | 提前完工补记、训练回报、经历特长与师徒 | [G01](07-growth.md#g01) [G04](07-growth.md#g04) [E07](05-field.md#e07) [F02](06-reports.md#f02) |
+| 13、14、20、21 | 换季备货、经营项目、区域组合、基地专精、发展史与单位耗粮 | [A06](01-camp.md#a06) [D04](04-logistics.md#d04) [F05](06-reports.md#f05) [D05](04-logistics.md#d05) [I01](09-management.md#i01) [F01](06-reports.md#f01) [F06](06-reports.md#f06) |
 | 22 | 六个首页入口、统一动作菜单、从异常直达、重用上次设置 | [A01](01-camp.md#a01) [A02](01-camp.md#a02) [A03](01-camp.md#a03) [A04](01-camp.md#a04) [A05](01-camp.md#a05) [B01](02-work.md#b01) [B05](02-work.md#b05) |
 | 02、07 | 球状态标记、远程定位、升级驮包、授权补给槽、换职卸货、就近交箱 | [C02](03-companions.md#c02) [C06](03-companions.md#c06) [C07](03-companions.md#c07) [C09](03-companions.md#c09) |
 | 04、07、15 | 成长、选职业、转职、进化、训练、专长、重训、特殊餐 | [G01](07-growth.md#g01) [G02](07-growth.md#g02) [G03](07-growth.md#g03) [G04](07-growth.md#g04) [A04](01-camp.md#a04) |
