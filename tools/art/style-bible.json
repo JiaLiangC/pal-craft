@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "theme": "路线 A · 纯正饥荒手绘木刻风（Don't Starve Together Official Woodcut）",
+  "palette_rules": {
+    "ink_outline": "#1D1B18",
+    "parchment_light": "#EFE1C4",
+    "parchment_base": "#DCC6A0",
+    "shadow_cool": "#2A2E2B",
+    "shadow_warm": "#3E3228",
+    "max_saturation": 0.48,
+    "max_value": 0.86
+  },
+  "presets": {
+    "dst-portrait": {
+      "prefix": "Don't Starve Together official Klei art style, gothic storybook hand-drawn woodcut character sprite, uneven dark charcoal ink outlines (#1D1B18, 3-5px outer weight), warm aged parchment and muted earthy watercolor palette (saturation <= 48%, no neon), subtle cross-hatching shadows, matte paper grain, authentic vanilla Don't Starve Together species-faithful face and eyes (NEVER draw giant blank round white eyeballs with tiny pinpoint pupils — use solid charcoal-black Tim Burton bead/oval eyes without white sclera for pigs, bees, bunnies, cats and small critters; heavy shaggy forehead bangs shadowing small dark eyes for beefalo and heavy beasts; or narrow slanted sharp almond/luminous eyes for hounds, spiders and rift predators; calm composed mouth with zero exaggerated Disney grin and zero sad frown), ",
+      "suffix": ", single centered full-body companion illustration standing naturally, clean silhouette, pure transparent background, no text, no border frame, no 3D render, no glossy plastic, no googly round white eyes, no staring pinpoint pupils, no exaggerated Disney grin, no anime cel-shading"
+    },
+    "dst-shiny-portrait": {
+      "prefix": "Keep the exact character proportions, pose, charcoal ink outline weight (#1D1B18), and Don't Starve Together hand-drawn woodcut style from the reference image. Recolor into a rare vintage shiny variant with distinct muted retro palette (no neon, no glowing plastic) and 2-3 tiny hand-inked antique gold star sparkles near the silhouette: ",
+      "suffix": ", clean transparent background, no text, no border frame"
+    },
+    "dst-gear": {
+      "prefix": "Don't Starve Together official inventory item & wearable accessory art style, bold uneven dark charcoal ink woodcut outline (#1D1B18), muted earthy watercolor fill with cross-hatching shading, weathered craft materials, readable silhouette at small icon size, ",
+      "suffix": ", single centered isolated accessory on pure transparent background, no box frame, no text, no watermark, no 3D render, no glossy highlights"
+    },
+    "dst-sphere": {
+      "prefix": "Don't Starve Together gothic fairytale hand-drawn woodcut capture orb icon, uneven charcoal ink outline (#1D1B18), muted vintage alchemical craftsmanship with cross-hatching, weathered brass/iron/shadow details, ",
+      "suffix": ", single centered spherical orb on pure transparent background, crisp readable icon silhouette, no pedestal, no text, no neon glow, no 3D glass sphere render"
+    },
+    "dst-building": {
+      "prefix": "Don't Starve Together 2D hand-drawn camp structure sprite, front three-quarter storybook view, thick uneven dark charcoal ink outlines (#1D1B18), gothic woodcut cross-hatching shadows, weathered dark timber, mossy stone, and aged cloth tones (low saturation), ",
+      "suffix": ", single centered structure with subtle 25% soft hand-drawn ground shadow directly under the base, pure transparent background, no square grass tile, no text, no 3D render"
+    },
+    "dst-boss": {
+      "prefix": "Don't Starve Together official creature field-guide bust portrait, menacing gothic storybook hand-drawn charcoal woodcut illustration, bold uneven ink outlines (#1D1B18), cross-hatching shadows, muted earthy and wintry dark tones, ",
+      "suffix": ", centered head-and-shoulders boss portrait with dramatic silhouette suitable for silhouette masking, pure transparent background, no circular badge frame, no text"
+    },
+    "dst-ui": {
+      "prefix": "Don't Starve Together official HUD and crafting menu woodcut UI texture, hand-inked dark charcoal borders (#1D1B18), aged warm parchment (#EBDDC0 to #DCC6A0) and weathered dark wood trim, subtle paper grain and cross-hatched corner ornaments, ",
+      "suffix": ", clean flat 2D UI asset centered on pure transparent background, zero text, zero letters, zero numbers, no modern sleek UI gradients"
+    }
+  }
+}

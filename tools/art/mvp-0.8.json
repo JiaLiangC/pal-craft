@@ -1,0 +1,418 @@
+{
+  "name": "pal-craft-mvp-0.8",
+  "description": "0.8 四宠最小可玩美术包（Art MVP）生图清单：4 主力宠（含进化与 Tier-1 异色）、4 常规球、6 第一阶装 + 猪王贡箱、5 核心建筑、四季 4 Boss 头像卡、木刻 UI 套件",
+  "style_file": "style-bible.json",
+  "defaults": {
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "medium",
+    "complexity": "medium",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.08,
+    "pivot_y": 0.5,
+    "meta_out": true
+  },
+  "items": [
+    {
+      "id": "pet_pigman_base",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "out": "pets/pigman_base.png",
+      "prompt": "classic Don't Starve Together pigman companion (stage 1) with calm pleasant neutral face: plain round white eyes with small solid black dot pupils, relaxed straight horizontal mouth line with two small tusks (completely neutral and content — NOT frowning downward, NOT unhappy, NOT wide open smiling), wearing a simple stitched leather companion collar with tiny brass tag, dusty pink skin and brown ragged trousers"
+    },
+    {
+      "id": "pet_pigman_foreman",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/pigman_foreman.png",
+      "prompt": "Keep the exact calm neutral pigman face, simple round dot-pupil eyes, straight relaxed mouth (neither frowning nor grinning), and woodcut line weight from the reference image, evolved into Lv.12 Forest Foreman: wearing a weathered woven wide-brim straw hat with a small pine cone tucked in the band, patched lumberjack vest with a small brass pine-gear emblem, carrying a worn double-bit woodcutting axe over one shoulder"
+    },
+    {
+      "id": "pet_pigman_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/pigman_foreman.png"],
+      "resize": "512x512",
+      "out": "pets/pigman_foreman_shiny.png",
+      "prompt": "Autumn-Gold Frost-Mane Pigman shiny variant: warm golden-wheat fur, deep charcoal-brown mane, antique muted teal vest accent, keeping the exact calm neutral expression"
+    },
+    {
+      "id": "pet_beefalo_base",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/beefalo_base.png",
+      "prompt": "Keep the exact Don't Starve calm neutral woodcut style, charcoal ink weight, and muted palette from the reference image. Draw a classic Don't Starve Together wooly Beefalo companion (stage 1): fluffy shaggy brown fur with soft bangs, gentle open oval eyes with small black pupils (calm and mild — NOT grumpy glare, NOT angry heavy brow), soft straight neutral horizontal mouth line (NOT frowning downward, NOT cartoon grinning), curved pale horns, and a simple hemp rope collar with a small brass bell"
+    },
+    {
+      "id": "pet_beefalo_caravan",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/beefalo_base.png"],
+      "resize": "512x512",
+      "out": "pets/beefalo_caravan.png",
+      "prompt": "Keep the exact calm mild neutral Beefalo face, gentle open eyes, straight neutral mouth (neither frowning nor grinning), and woodcut style from the reference image, evolved into Lv.12 Caravan Leader: outfitted with sturdy timber-framed canvas cargo panniers strapped on both flanks, coiled hemp ropes, tiny roof canopy banner, and twin antique brass bells at the neck"
+    },
+    {
+      "id": "pet_beefalo_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/beefalo_caravan.png"],
+      "resize": "512x512",
+      "out": "pets/beefalo_caravan_shiny.png",
+      "prompt": "Snowfield Silver-Frost Beefalo shiny variant: cool silver-white shaggy wool, muted antique bronze-gold curved horns, dark slate leather straps, keeping the exact sleepy deadpan expression"
+    },
+    {
+      "id": "pet_hound_base",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/hound_base.png",
+      "prompt": "Keep the exact Don't Starve deadpan woodcut style and muted palette from the reference image. Draw a classic Don't Starve Together dark-grey Hound companion (stage 1): angular scruffy silhouette, simple stark white eyes with tiny dot pupils, stoic closed fanged jaw (no cartoon eyebrows or grin), wearing a simple worn leather companion band around its neck"
+    },
+    {
+      "id": "pet_hound_alpha",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/hound_alpha.png",
+      "prompt": "Keep the exact stark deadpan Hound face and woodcut style from the reference image, evolved into Lv.12 Pack Alpha: thicker rugged ruff mane around neck, antique dark-bronze fang collar, calm alert hunter stance"
+    },
+    {
+      "id": "pet_hound_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/hound_alpha.png"],
+      "resize": "512x512",
+      "out": "pets/hound_alpha_shiny.png",
+      "prompt": "Copper-Ash Hound shiny variant: muted rusty bronze-red back fur, smoky ash-grey paws and muzzle, pale vintage gold eyes, keeping the exact deadpan face"
+    },
+    {
+      "id": "pet_bee_base",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/bee_base.png",
+      "prompt": "Keep the exact Don't Starve deadpan woodcut style and muted palette from the reference image. Draw a classic Don't Starve Together plump buzzing Bee companion (stage 1): simple small round black-dot eyes with blank quirky expression (no smile, no eyebrows), muted ochre-yellow and charcoal stripes, papery translucent veined wings, tiny woven honey pouch slung on its side"
+    },
+    {
+      "id": "pet_bee_medic",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/bee_base.png"],
+      "resize": "512x512",
+      "out": "pets/bee_medic.png",
+      "prompt": "Keep the exact blank quirky Bee face and woodcut style from the reference image, evolved into Lv.12 Royal-Jelly Medic Bee: four soft ivory-cream veined wings, subtle muted gold royal-jelly halo above antennae, carrying a small wooden honey-salve jar strapped beneath"
+    },
+    {
+      "id": "pet_bee_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/bee_medic.png"],
+      "resize": "512x512",
+      "out": "pets/bee_medic_shiny.png",
+      "prompt": "Imperial Amber Bee shiny variant: antique muted gold armored stripes, warm translucent amber-tinted wings, dark espresso velvet thorax"
+    },
+    {
+      "id": "sphere_shadow",
+      "category": "spheres",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-sphere",
+      "resize": "256x256",
+      "out": "spheres/sphere_shadow.png",
+      "prompt": "handcrafted gothic Shadow Capture Orb made of riveted dark iron bands and smoked obsidian halves with a faint muted smoky-purple nightmare seam in the center latch"
+    },
+    {
+      "id": "sphere_bait",
+      "category": "spheres",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-sphere",
+      "refs": ["spheres/sphere_shadow.png"],
+      "resize": "256x256",
+      "out": "spheres/sphere_bait.png",
+      "prompt": "Keep the exact sphere shape, charcoal woodcut outline weight, and matte hand-painted feel from the reference orb. Design a Bait Capture Orb crafted from woven warm wood, dried berry-red upper cap, golden honey-wax band and tiny leaf latch"
+    },
+    {
+      "id": "sphere_dusk",
+      "category": "spheres",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-sphere",
+      "refs": ["spheres/sphere_shadow.png"],
+      "resize": "256x256",
+      "out": "spheres/sphere_dusk.png",
+      "prompt": "Keep the exact sphere shape, charcoal woodcut outline weight, and matte hand-painted feel from the reference orb. Design a Night/Cave Capture Orb made of dark slate-blue charcoal shell, wrought-iron crescent band, and tiny muted pale-yellow firefly lantern clasp"
+    },
+    {
+      "id": "sphere_heavy",
+      "category": "spheres",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-sphere",
+      "refs": ["spheres/sphere_shadow.png"],
+      "resize": "256x256",
+      "out": "spheres/sphere_heavy.png",
+      "prompt": "Keep the exact sphere shape, charcoal woodcut outline weight, and matte hand-painted feel from the reference orb. Design a Heavy Capture Orb forged from thick cut grey stone plates, heavy hammered iron bolts, and dull antique brass reinforcement clasp"
+    },
+    {
+      "id": "gear_craftsman",
+      "category": "gear",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "out": "gear/gear_craftsman.png",
+      "prompt": "weathered brass craftsman cogwheel gear accessory with tiny dark iron rivets and subtle worn teeth"
+    },
+    {
+      "id": "gear_saddlebag",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_saddlebag.png",
+      "prompt": "Keep the exact woodcut line weight, cross-hatching, and weathered palette from the reference image. Draw a rugged Large Companion Saddlebag stitched from patched tan canvas, brown leather straps, hemp rope ties, and brass buckles"
+    },
+    {
+      "id": "gear_bell",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_bell.png",
+      "prompt": "Keep the exact woodcut line weight, cross-hatching, and weathered palette from the reference image. Draw a Warm-Heart Brass Bell hung on a braided dark twine cord with a tiny soft muted amber firefly bead"
+    },
+    {
+      "id": "gear_shield_collar",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_shield_collar.png",
+      "prompt": "Keep the exact woodcut line weight, cross-hatching, and weathered palette from the reference image. Draw a Sturdy Shield Collar made of thick dark leather, bolted iron spikes, and riveted marble-grey armor plates"
+    },
+    {
+      "id": "gear_fang_badge",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_fang_badge.png",
+      "prompt": "Keep the exact woodcut line weight, cross-hatching, and weathered palette from the reference image. Draw a Sharp-Fang Crest Badge featuring twin ivory hound fangs mounted on an antique dark-gold shield medallion"
+    },
+    {
+      "id": "gear_clover",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_clover.png",
+      "prompt": "Keep the exact woodcut line weight, cross-hatching, and weathered palette from the reference image. Draw a Lucky Four-Leaf Clover charm tied with twine and a tiny dull gold seed bead, muted mossy olive-green leaves"
+    },
+    {
+      "id": "prop_pigking_crate",
+      "category": "gear",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/prop_pigking_crate.png",
+      "prompt": "Keep the exact woodcut line weight and weathered palette from the reference image. Draw a stout wooden Pig King Tribute Crate bound with thick hemp rope and stamped with a muted antique gold crown wax seal"
+    },
+    {
+      "id": "bldg_terminal_lv1",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/terminal_lv1.png",
+      "prompt": "Shadow Camp Terminal Lv.1: weathered dark timber drafting lectern on a rough stone base, pinned curled parchment map, brass hanging lantern, and a small carved wooden paw post"
+    },
+    {
+      "id": "bldg_terminal_lv3",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/terminal_lv3.png",
+      "prompt": "Keep the exact woodcut line weight and architectural base from the reference terminal, upgraded to Lv.3: reinforced cut-stone pedestal, rotating weathered brass clockwork gears on the side, twin muted ruby and sapphire crystal inlays, and a small tattered banner pole"
+    },
+    {
+      "id": "bldg_bed_basic",
+      "category": "buildings",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/bed_basic.png",
+      "prompt": "Keep the exact woodcut line weight and muted palette from the reference building. Draw a cozy Basic Companion Nest woven from dry straw, rough timber planks, and a patched burlap blanket"
+    },
+    {
+      "id": "bldg_bed_upgraded",
+      "category": "buildings",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-building",
+      "refs": ["buildings/bed_basic.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/bed_upgraded.png",
+      "prompt": "Keep the exact woodcut style from the reference nest, upgraded into an Improved Companion Shelter: snug shingled dark-wood little cabin with thick beefalo-wool bedding inside and a warm dim lantern hung under the eaves"
+    },
+    {
+      "id": "bldg_feeder",
+      "category": "buildings",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/feeder_full.png",
+      "prompt": "Keep the exact woodcut style from the reference building. Draw a covered wooden Companion Auto-Feeder Trough on sturdy legs, filled with rustic meatballs, berries, and hay under a pitched wooden roof"
+    },
+    {
+      "id": "bldg_worksign",
+      "category": "buildings",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/worksign.png",
+      "prompt": "Keep the exact woodcut style from the reference building. Draw a crooked gothic wooden Field Work-Zone Signpost with a blank aged wood board, small iron lantern hook, and crossed axe-and-leaf carved emblem"
+    },
+    {
+      "id": "bldg_spa",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/camp_spa.png",
+      "prompt": "Keep the exact woodcut style from the reference building. Draw a rustic Stone Hot-Spring Bath ringed by mossy stacked boulders, warm muted teal-grey steaming water, bamboo spout pouring water, and a wooden towel rack"
+    },
+    {
+      "id": "boss_deerclops",
+      "category": "bosses",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-boss",
+      "resize": "256x256",
+      "out": "bosses/boss_deerclops.png",
+      "prompt": "Deerclops winter giant beast: towering frosted grey-furred cyclops monster with a single intense pale eye, massive branching frost-covered antlers, jagged winter teeth"
+    },
+    {
+      "id": "boss_moosegoose",
+      "category": "bosses",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_moosegoose.png",
+      "prompt": "Keep the exact gothic woodcut bust portrait style and ink weight from the reference boss. Draw Moose/Goose spring giant: huge shaggy grey-brown feathered goose head with massive branching moose antlers and fierce open beak"
+    },
+    {
+      "id": "boss_antlion",
+      "category": "bosses",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_antlion.png",
+      "prompt": "Keep the exact gothic woodcut bust portrait style and ink weight from the reference boss. Draw Antlion summer desert giant: sandy ochre armored insectoid jaws, jagged mandibles, dusty amber crown horns"
+    },
+    {
+      "id": "boss_bearger",
+      "category": "bosses",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_bearger.png",
+      "prompt": "Keep the exact gothic woodcut bust portrait style and ink weight from the reference boss. Draw Bearger autumn giant: hulking dark-charcoal and cream striped bear-badger beast with ragged fur and fierce scowl"
+    },
+    {
+      "id": "ui_parchment_panel",
+      "category": "ui",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-ui",
+      "resize": "512x512",
+      "out": "ui/parchment_panel.png",
+      "prompt": "rectangular gothic hand-drawn warm aged parchment scroll panel framed in dark riveted wood strips with subtle notched woodcut corners, completely blank empty interior for UI text"
+    },
+    {
+      "id": "ui_radial_ring",
+      "category": "ui",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-ui",
+      "refs": ["ui/parchment_panel.png"],
+      "resize": "512x512",
+      "out": "ui/radial_ring.png",
+      "prompt": "Keep the exact woodcut UI ink border and aged parchment-and-dark-wood texture from the reference UI. Draw a clean symmetrical 4-quadrant circular radial wheel dial ring with empty center hole and four subtle compass divider notches, completely blank sectors with zero icons or text"
+    },
+    {
+      "id": "prop_cargo_logs",
+      "category": "props",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "props/cargo_logs_full.png",
+      "prompt": "Keep the exact woodcut line weight and weathered earthy palette from the reference image. Draw a bundled stack of chopped pine logs and pinecones lashed together with hemp rope for a Beefalo cargo pack"
+    },
+    {
+      "id": "prop_work_axe",
+      "category": "props",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "props/work_axe.png",
+      "prompt": "Keep the exact woodcut line weight and weathered palette from the reference image. Draw a compact hand-held flint-and-iron companion woodcutting axe with twine-wrapped handle"
+    },
+    {
+      "id": "prop_work_pickaxe",
+      "category": "props",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "props/work_pickaxe.png",
+      "prompt": "Keep the exact woodcut line weight and weathered palette from the reference image. Draw a compact companion mining pickaxe with forged iron head and rough dark wood handle"
+    },
+    {
+      "id": "prop_work_trowel",
+      "category": "props",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "props/work_trowel.png",
+      "prompt": "Keep the exact woodcut line weight and weathered palette from the reference image. Draw a rustic hand gardening trowel and small seed pouch tied together with twine for planting crops"
+    },
+    {
+      "id": "ui_medal_ribbon",
+      "category": "ui",
+      "model": "gpt-image-2.6-flare",
+      "style": "dst-ui",
+      "refs": ["ui/parchment_panel.png"],
+      "resize": "256x256",
+      "out": "ui/medal_ribbon_base.png",
+      "prompt": "Keep the exact woodcut ink border and muted vintage palette from the reference UI. Draw a blank antique bronze-and-crimson companion victory ribbon medal base with swallowtail cloth tails and empty center medallion for boss emblems, zero text"
+    }
+  ]
+}

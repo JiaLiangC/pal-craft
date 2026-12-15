@@ -1,68 +1,1156 @@
-.eco,
-.trait {
-  display: inline-block;
-  border: 1px solid currentColor;
-  font: 13px/1.6 var(--sans);
-  padding: 1px 7px;
-  border-radius: 3px;
-  color: var(--gold);
-  margin: 3px;
+.companion-layout {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
 }
-.eco[data-eco="火焰"] {
-  color: #ff9272;
+.roster.paper {
+  padding: 16px 10px;
 }
-.eco[data-eco="寒冰"] {
-  color: #84d8ff;
+.roster .section-heading {
+  padding: 0 7px;
 }
-.eco[data-eco="自然"] {
-  color: #95d799;
+.roster .tabs {
+  padding: 3px;
+  gap: 0;
+  margin-bottom: 8px;
 }
-.eco[data-eco="重甲"] {
-  color: #c9c6b8;
+.roster .tabs button {
+  font-size: 11px;
+  padding: 8px 9px;
+  flex: 1;
 }
-.eco[data-eco="雷电"] {
-  color: #ffde67;
+.roster-list {
+  display: grid;
+  gap: 5px;
+  max-height: 620px;
+  overflow: auto;
+  padding: 4px;
 }
-.eco[data-eco="暗影"] {
-  color: #e2b5de;
-}
-.shiny {
-  filter: drop-shadow(0 0 7px #e8cd7699) sepia(0.25);
-}
-.pet.btn {
-  width: 100%;
+.roster-list > .btn {
   justify-content: flex-start;
+  padding: 8px 6px;
   text-align: left;
-  padding: 7px;
+  background: transparent;
+  border-color: transparent;
+  flex-wrap: nowrap;
+  gap: 9px;
 }
-.pet .portrait {
-  width: 23%;
+.roster-list > .btn.selected {
+  background: #e0d4b2;
+  border-color: #b19b68;
+  box-shadow: none;
 }
-.silhouette {
-  filter: brightness(0.15);
+.roster-avatar {
+  width: 48px;
+  height: 48px;
 }
-.entry img {
-  float: left;
-  margin-right: 10px;
+.roster-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
 }
-[data-screen="C03"] .grid:first-of-type .pane,
-[data-screen="C03"] .grid .pane {
-  border-top: 2px solid var(--gold);
+.roster-info > b {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-[data-screen="C03"] .grid .pane:nth-child(2) {
-  border-color: var(--aqua);
+.roster-info small {
+  font-size: 10px;
+  color: var(--muted);
 }
-@media (max-width: 800px) {
-  .pet.btn {
-    width: 49%;
-    font-size: 13px;
-    flex-wrap: wrap;
+.roster-info > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+}
+.roster-info .element {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.roster-info .element i {
+  width: 5px;
+  height: 5px;
+}
+.roster-tip {
+  font-size: 10px;
+  color: #8a7d61;
+  text-align: center;
+  margin-top: 15px;
+}
+.pet-detail {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+.pet-header {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 23px;
+  padding: 18px;
+}
+.hero-art {
+  position: relative;
+  min-height: 230px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background:
+    repeating-radial-gradient(
+      ellipse at 50% 65%,
+      transparent 0 35px,
+      #a28d581c 36px 37px
+    ),
+    #d8d6b4;
+  border: 1px solid #b7b287;
+}
+.shiny-frame {
+  box-shadow:
+    inset 0 0 30px #e8cf6e40,
+    0 0 0 1px #c5a85e;
+  background-color: #e5d6a8;
+}
+.hero {
+  width: 205px;
+  height: 205px;
+}
+.hero[data-stone="true"] > .pet-image {
+  transform: scale(0.82);
+}
+.worn-gear {
+  position: absolute;
+  width: 32px;
+  height: 32px;
+  right: 14%;
+  bottom: 14%;
+  z-index: 3;
+  filter: drop-shadow(0 2px 1px #382e2850);
+}
+.wheel-pet .worn-gear {
+  width: 23px;
+  height: 23px;
+}
+.lesson-topics {
+  margin-top: 13px;
+}
+.lesson-topics .btn {
+  font-size: 10px;
+}
+.hero .sparkle {
+  font-size: 30px;
+  top: 17px;
+  right: 8px;
+}
+.specimen {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #8b7751;
+}
+.form-label {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #766544;
+}
+.name-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.name-row h2 {
+  font-size: 27px;
+  margin-bottom: 4px;
+}
+.name-row h2 small {
+  font-size: 18px;
+  color: #847145;
+  margin-left: 9px;
+}
+.name-row p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pet-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.pet-tags .tag {
+  font-size: 10px;
+}
+.xp-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #8b7955;
+  margin: 13px 0 5px;
+}
+.vitals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 13px;
+  margin-top: 15px;
+}
+.vital > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.vital b {
+  font-size: 12px;
+}
+.vital small {
+  font-size: 9px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.vital .meter {
+  height: 6px;
+}
+.bond {
+  font-size: 11px;
+  color: #795f42;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 13px;
+}
+.bond small {
+  margin-left: auto;
+  color: #98886b;
+  font-size: 9px;
+}
+.quick-actions {
+  display: flex;
+  gap: 7px;
+  margin-top: 13px;
+  flex-wrap: wrap;
+}
+.quick-actions .btn {
+  font-size: 11px;
+  min-height: 34px;
+  padding: 7px 12px;
+}
+.pet-tabs.paper {
+  padding: 0;
+  overflow: hidden;
+}
+.pet-tabs .tabs {
+  border-radius: 8px 8px 0 0;
+  margin: 0;
+  padding: 7px 12px;
+}
+.pet-tabs .tabs button {
+  font-size: 12px;
+}
+.pet-tab-content {
+  padding: 18px;
+}
+.pet-tab-content > .section-heading h2 {
+  font-size: 18px;
+}
+.skill-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.skill-card {
+  position: relative;
+  min-height: 192px;
+  border: 1px solid #bcb086;
+  border-radius: 7px;
+  background: linear-gradient(145deg, #e3e4c2, #f0e9d3 75%);
+  padding: 13px;
+  overflow: hidden;
+}
+.skill-card.battle {
+  background: linear-gradient(145deg, #e6c4b4, #f0e9d3 75%);
+}
+.skill-card.aura {
+  background: linear-gradient(145deg, #bdd8ce, #f0e9d3 75%);
+}
+.skill-type {
+  display: inline-block;
+  font-size: 10px;
+  background: #6c815c;
+  color: #fff8dc;
+  border-radius: 3px;
+  padding: 3px 7px;
+}
+.battle .skill-type {
+  background: #b1694d;
+}
+.aura .skill-type {
+  background: #52887c;
+}
+.skill-cost {
+  position: absolute;
+  right: 10px;
+  top: 15px;
+  color: #847353;
+  font-size: 9px;
+  max-width: 45%;
+  text-align: right;
+}
+.skill-art {
+  display: block;
+  width: 54px;
+  height: 54px;
+  margin: 11px 0 5px;
+}
+.skill-card h3 {
+  font-size: 18px;
+  margin-bottom: 8px;
+  position: relative;
+  z-index: 1;
+}
+.skill-card p {
+  font-size: 11px;
+  color: #77694c;
+  line-height: 1.8;
+}
+.skill-number {
+  position: absolute;
+  right: 8px;
+  bottom: 30px;
+  font-size: 65px;
+  line-height: 1;
+  color: #7e835214;
+  font-weight: bold;
+}
+.skill-card.locked {
+  background: #e5dbc1;
+  border-style: dashed;
+  color: #8c8169;
+}
+.locked .skill-art {
+  opacity: 0.45;
+}
+.locked .skill-type {
+  background: #b0a78e;
+}
+.locked h3 {
+  font-size: 16px;
+}
+.skill-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 13px 0 20px;
+  flex-wrap: wrap;
+}
+.skill-controls .btn {
+  font-size: 11px;
+  min-height: 34px;
+  padding: 7px 12px;
+}
+.skill-controls small {
+  font-size: 10px;
+  color: #8c8064;
+  margin-left: auto;
+}
+.equipment-card {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+}
+.equipment-current {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 13px;
+}
+.equipment-art {
+  width: 54px;
+  height: 54px;
+}
+.equipment-current h3 {
+  font-size: 17px;
+}
+.equipment-current p {
+  font-size: 11px;
+  color: #8a795a;
+  margin-top: 4px;
+}
+.equipment-current .tag {
+  margin-left: auto;
+  font-size: 10px;
+}
+.gear-options {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.gear-options .btn {
+  flex-direction: column;
+  padding: 8px 3px;
+  gap: 4px;
+  background: #eaddc2;
+  border-color: #c5b595;
+  justify-content: flex-start;
+}
+.gear-options .btn.selected {
+  background: #dbd8b2;
+  border-color: #8e9b65;
+}
+.gear-options img {
+  width: 28px;
+  height: 28px;
+}
+.gear-options b {
+  font-size: 10px;
+}
+.gear-options small {
+  font-size: 8px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.equipment-card > small {
+  font-size: 10px;
+}
+.inline-picker {
+  padding: 15px;
+  background: #e4d7b9;
+  border-radius: 6px;
+  margin-bottom: 15px;
+}
+.inline-picker h3 {
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+.inline-picker > .row + .row {
+  margin-top: 12px;
+}
+.evolution-panel > .section-heading h2 {
+  font-size: 18px;
+}
+.evolution-panel > .section-heading .btn {
+  font-size: 11px;
+  min-height: 32px;
+}
+.evolution-chain {
+  display: grid;
+  grid-template-columns: 1fr 30px 1fr 30px 1fr;
+  align-items: center;
+  gap: 5px;
+  margin: 18px 0;
+}
+.evo-node {
+  border: 1px solid #beb18a;
+  border-radius: 8px;
+  text-align: center;
+  padding: 11px 5px;
+  background: #e9dfc4;
+  min-width: 0;
+}
+.evo-node > span {
+  font-size: 11px;
+  color: #8a7853;
+  font-weight: bold;
+}
+.evo-node > div {
+  height: 102px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.evo-art {
+  width: 96px;
+  height: 96px;
+  transform: scale(var(--pet-scale));
+}
+.evo-node h3 {
+  font-size: 15px;
+  margin: 6px 0;
+}
+.evo-node > small {
+  display: block;
+  color: #887654;
+  font-size: 10px;
+  min-height: 30px;
+  line-height: 1.5;
+}
+.final-node {
+  border: 2px solid #ba9a50;
+  background: #e8dbb6;
+  box-shadow: 0 0 16px #ccac4a20;
+}
+.evo-arrow {
+  color: #b59451;
+  text-align: center;
+  font-size: 27px;
+}
+.route-options {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.route-options .btn {
+  font-size: 11px;
+  min-height: 40px;
+  display: block;
+  text-align: left;
+}
+.route-options small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.evolution-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 16px 0;
+}
+.evolution-action p {
+  font-size: 11px;
+  color: var(--muted);
+}
+.evolution-action .primary {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+.evolution-panel > p {
+  font-size: 10px;
+}
+.trait-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+.trait-card {
+  display: flex;
+  gap: 12px;
+  border: 1px solid #b1ab91;
+  border-left: 4px solid #aaa18e;
+  background: #eee5d1;
+  border-radius: 7px;
+  padding: 15px;
+}
+.trait-card img {
+  width: 35px;
+  height: 35px;
+}
+.trait-card span {
+  font-size: 9px;
+  color: #897858;
+}
+.trait-card h3 {
+  font-size: 17px;
+  margin: 5px 0;
+}
+.trait-card p {
+  font-size: 11px;
+  color: var(--muted);
+}
+.quality-蓝 {
+  border-left-color: #5d96ad;
+}
+.quality-紫 {
+  border-left-color: #92709f;
+}
+.quality-金 {
+  border-left-color: #bd983d;
+}
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.compare-card {
+  border: 1px solid var(--line);
+  background: #eadfc7;
+  border-radius: 7px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.compare-card .portrait {
+  width: 52px;
+  height: 52px;
+}
+.compare-card h3 {
+  font-size: 14px;
+}
+.compare-card p,
+.compare-card small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.mentor-card {
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #c2ad77;
+  border-radius: 8px;
+  background: #e8ddbe;
+}
+.mentor-card h2 {
+  font-size: 18px;
+}
+.mentor-card > p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.mentor-card > .row {
+  margin-top: 13px;
+}
+.mentor-card .btn {
+  font-size: 11px;
+}
+.lesson-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 13px 0;
+}
+.lesson-pair span,
+.lesson-pair > b {
+  font-size: 12px;
+}
+.lesson-status {
+  margin: 9px 0;
+}
+.revival {
+  padding: 12px;
+  margin-top: 12px;
+  background: #e9cfc0;
+  border: 1px solid #c5987d;
+  border-radius: 7px;
+}
+.revival img {
+  width: 25px;
+  height: 25px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.revival p {
+  font-size: 10px;
+  margin: 8px 0;
+}
+.revival .btn {
+  font-size: 11px;
+}
+.pack-content {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 15px 0;
+}
+.evolving .evo-node.final-node {
+  animation: evolve 1.5s ease-out;
+}
+@keyframes evolve {
+  0%,
+  40%,
+  80% {
+    filter: brightness(1.8);
+    box-shadow: 0 0 35px #fff5ba;
   }
-  .pet .portrait {
+  20%,
+  60%,
+  100% {
+    filter: none;
+  }
+}
+@media (max-width: 1050px) and (min-width: 701px) {
+  .companion-layout {
+    grid-template-columns: 210px 1fr;
+  }
+  .pet-header {
+    grid-template-columns: 165px 1fr;
+    gap: 14px;
+  }
+  .hero {
+    width: 160px;
+    height: 160px;
+  }
+  .gear-options {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .vitals {
+    gap: 7px;
+  }
+  .name-row h2 {
+    font-size: 23px;
+  }
+}
+@media (min-width: 1100px) {
+  .roster-list {
+    max-height: 520px;
+  }
+  .pet-header {
+    grid-template-columns: 205px 1fr;
+    gap: 20px;
+    padding: 16px;
+  }
+  .hero-art {
+    min-height: 215px;
+  }
+  .hero {
+    width: 185px;
+    height: 185px;
+  }
+  .pet-summary .eyebrow {
+    display: none;
+  }
+  .name-row h2 {
+    line-height: 1.2;
+    font-size: 26px;
+  }
+  .name-row p {
+    line-height: 1.5;
+  }
+  .pet-tags {
+    margin-top: 7px;
+  }
+  .xp-label {
+    margin-top: 9px;
+  }
+  .vitals {
+    margin-top: 10px;
+  }
+  .bond {
+    margin-top: 8px;
+  }
+  .quick-actions {
+    margin-top: 10px;
+  }
+  .pet-tab-content {
+    padding: 15px 18px;
+  }
+  .skill-card {
+    min-height: 162px;
+    padding: 11px 13px;
+  }
+  .skill-art {
     width: 42px;
     height: 42px;
+    margin: 8px 0 5px;
   }
-  .pet small {
+  .skill-controls {
+    margin: 10px 0 13px;
+  }
+  .equipment-card {
+    padding-top: 13px;
+  }
+  .equipment-current {
+    margin-bottom: 10px;
+  }
+  .equipment-art {
+    width: 43px;
+    height: 43px;
+  }
+  .gear-options .btn {
+    padding: 6px 3px;
+  }
+  .gear-options img {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-width: 700px) {
+  .companion-layout {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .roster.paper {
+    padding: 12px 9px;
+  }
+  .roster .section-heading {
+    margin-bottom: 9px;
+  }
+  .roster .tabs {
+    margin-bottom: 6px;
+  }
+  .roster-list {
+    max-height: 158px;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .roster-list > .btn {
+    padding: 5px 3px;
+    gap: 5px;
+    min-height: 65px;
+  }
+  .roster-avatar {
+    width: 36px;
+    height: 36px;
+  }
+  .roster-info {
+    gap: 3px;
+  }
+  .roster-info > b {
     font-size: 11px;
+  }
+  .roster-info small {
+    font-size: 8px;
+  }
+  .roster-info > span {
+    font-size: 9px;
+    gap: 4px;
+  }
+  .roster-info .element {
+    font-size: 8px;
+  }
+  .roster-tip {
+    display: none;
+  }
+  .pet-header {
+    grid-template-columns: 105px 1fr;
+    gap: 12px;
+    padding: 12px;
+    align-items: start;
+  }
+  .hero-art {
+    min-height: 160px;
+  }
+  .hero {
+    width: 103px;
+    height: 122px;
+  }
+  .hero .sparkle {
+    font-size: 19px;
+    right: 1px;
+    top: 17px;
+  }
+  .specimen {
+    font-size: 7px;
+    top: 8px;
+    left: 8px;
+    letter-spacing: 1px;
+  }
+  .form-label {
+    font-size: 8px;
+    letter-spacing: 0;
+    left: 3px;
+    right: 3px;
+    bottom: 8px;
+  }
+  .pet-summary .eyebrow {
+    font-size: 6px;
+    letter-spacing: 0.8px;
+  }
+  .name-row {
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .name-row h2 {
+    font-size: 20px;
+  }
+  .name-row h2 small {
+    font-size: 13px;
+    margin-left: 1px;
+  }
+  .name-row p {
+    font-size: 9px;
+  }
+  .name-row > .element {
+    font-size: 10px;
+    padding: 2px 5px;
+    gap: 3px;
+  }
+  .name-row > .element i {
+    width: 5px;
+    height: 5px;
+  }
+  .pet-tags {
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .pet-tags .tag {
+    font-size: 8px;
+    padding: 3px 5px;
+  }
+  .xp-label {
+    font-size: 8px;
+    margin-top: 9px;
+    gap: 3px;
+  }
+  .vitals {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-top: 9px;
+  }
+  .vital {
+    display: grid;
+    grid-template-columns: 62px 1fr;
+    gap: 5px;
+    align-items: center;
+  }
+  .vital > div:first-child {
+    font-size: 9px;
+    margin-bottom: 0;
+  }
+  .vital b {
+    font-size: 9px;
+  }
+  .vital small {
+    font-size: 7px;
+  }
+  .vital .meter {
+    height: 5px;
+  }
+  .bond {
+    font-size: 9px;
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+  .bond small {
+    display: none;
+  }
+  .quick-actions {
+    gap: 4px;
+    margin-top: 9px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .quick-actions .btn {
+    padding: 6px 3px;
+    font-size: 9px;
+    min-height: 30px;
+  }
+  .pet-tabs .tabs {
+    padding: 5px;
+    gap: 2px;
+  }
+  .pet-tabs .tabs button {
+    font-size: 11px;
+    padding: 10px 5px;
+  }
+  .pet-tab-content {
+    padding: 13px;
+  }
+  .pet-tab-content > .section-heading h2,
+  .evolution-panel > .section-heading h2 {
+    font-size: 16px;
+  }
+  .pet-tab-content > .section-heading .tag {
+    font-size: 8px;
+  }
+  .skill-grid {
+    gap: 6px;
+  }
+  .skill-card {
+    padding: 8px;
+    min-height: 188px;
+  }
+  .skill-type {
+    font-size: 8px;
+    padding: 3px 4px;
+  }
+  .skill-cost {
+    position: static;
+    display: block;
+    font-size: 8px;
+    max-width: none;
+    text-align: left;
+    min-height: 25px;
+    margin-top: 5px;
+  }
+  .skill-art {
+    width: 36px;
+    height: 36px;
+    margin: 1px 0 7px;
+  }
+  .skill-card h3 {
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 5px;
+  }
+  .skill-card p {
+    font-size: 9px;
+    line-height: 1.8;
+  }
+  .skill-number {
+    font-size: 40px;
+    bottom: 45px;
+    right: 3px;
+  }
+  .locked h3 {
+    font-size: 12px;
+  }
+  .locked .skill-art {
+    margin: 15px 0 10px;
+  }
+  .skill-controls {
+    gap: 6px;
+    margin: 11px 0 16px;
+  }
+  .skill-controls .btn {
+    font-size: 10px;
+    padding: 7px 9px;
+  }
+  .skill-controls small {
+    font-size: 8px;
+    margin-left: 0;
+    flex-basis: 100%;
+    margin-top: 3px;
+  }
+  .equipment-current {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .equipment-art {
+    width: 40px;
+    height: 40px;
+  }
+  .equipment-current .eyebrow {
+    font-size: 8px;
+  }
+  .equipment-current h3 {
+    font-size: 15px;
+  }
+  .equipment-current p {
+    font-size: 10px;
+  }
+  .equipment-current .tag {
+    font-size: 8px;
+    margin-left: 48px;
+    margin-top: -4px;
+  }
+  .gear-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .gear-options .btn {
+    padding: 7px 3px;
+  }
+  .gear-options img {
+    width: 25px;
+    height: 25px;
+  }
+  .gear-options b {
+    font-size: 10px;
+  }
+  .gear-options small {
+    font-size: 8px;
+  }
+  .evolution-chain {
+    grid-template-columns: 1fr 14px 1fr 14px 1fr;
+    gap: 2px;
+    margin: 12px 0;
+  }
+  .evo-node {
+    padding: 9px 3px;
+  }
+  .evo-node > div {
+    height: 77px;
+  }
+  .evo-art {
+    width: 70px;
+    height: 70px;
+  }
+  .evo-node h3 {
+    font-size: 12px;
+    min-height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .evo-node > span {
+    font-size: 9px;
+  }
+  .evo-node > small {
+    font-size: 8px;
+    min-height: 36px;
+  }
+  .evo-arrow {
+    font-size: 18px;
+  }
+  .evolution-panel > .section-heading {
+    gap: 7px;
+  }
+  .evolution-panel > .section-heading h2 {
+    font-size: 14px;
+  }
+  .evolution-panel > .section-heading .btn {
+    font-size: 9px;
+    padding: 5px;
+  }
+  .route-options .btn {
+    font-size: 10px;
+    padding: 7px 9px;
+  }
+  .route-options small {
+    font-size: 8px;
+  }
+  .evolution-action {
+    flex-wrap: wrap;
+  }
+  .evolution-action .primary {
+    width: 100%;
+  }
+  .trait-grid {
+    grid-template-columns: 1fr;
+  }
+  .trait-card {
+    padding: 12px;
+  }
+  .compare-grid {
+    gap: 8px;
+  }
+  .compare-card {
+    flex-direction: column;
+    padding: 10px;
+  }
+  .compare-card h3 {
+    font-size: 12px;
+  }
+  .compare-card .portrait {
+    width: 48px;
+    height: 48px;
+  }
+  .mentor-card {
+    padding: 12px;
+  }
+  .mentor-card .section-heading {
+    flex-wrap: wrap;
+  }
+  .mentor-card h2 {
+    font-size: 16px;
+  }
+  .lesson-pair {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .lesson-pair .portrait {
+    width: 50px;
+    height: 50px;
+  }
+  .lesson-pair span {
+    font-size: 10px;
+  }
+  .lesson-pair > b {
+    font-size: 10px;
+  }
+  .revival {
+    padding: 8px;
+  }
+  .revival b {
+    font-size: 10px;
+  }
+  .revival .btn {
+    padding: 6px 4px;
+    font-size: 9px;
   }
 }

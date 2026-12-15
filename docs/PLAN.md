@@ -1,37 +1,34 @@
 # Pal-Craft 开发计划（总纲）
 
-本项目遵循**「设计总纲与专项规范定稿 → 18 核心原型与演示同步 → 分阶段游戏实现」**的推进顺序。
-- 玩法总纲：[实施蓝图](BLUEPRINT.md) · 专项详细设计目录：[docs/design/](design/README.md) · 阶段工程与验收拆解：[分阶段实施细则](design/roadmap-phases.md)
-- 交互原型：[ASCII 原型索引](ui-ascii/README.md)（18 视图） · 代码边界：[架构](ARCHITECTURE.md) · 已发布版本：[发布信息](RELEASE.md)
+本项目遵循**「纯正饥荒极简设计定稿 → 10 大核心原型与宝可梦/开罗风演示同步 → 分阶段游戏实现」**的推进顺序。
+- 玩法总纲：[实施蓝图](BLUEPRINT.md) · 专项明细目录：[docs/design/](design/README.md) · 阶段验收拆解：[分阶段实施细则](design/roadmap-phases.md)
+- 交互原型：[ASCII 原型索引](ui-ascii/README.md)（10 核心视图） · 代码边界：[架构](ARCHITECTURE.md) · 已发布版本：[发布信息](RELEASE.md)
 
 ## 模块推进总表
 
 | 模块 | 优先级 | 蓝图与专项明细 | ASCII 原型 | HTML 演示 | 游戏实现 |
 |---|---|---|---|---|---|
-| 捕捉、四类情境球、异色偶遇与专属球绑定 | P0 | [§02](BLUEPRINT.md#s2) · [物种明细](design/species-and-evolution.md) | [A01](ui-ascii/01-field.md#a01) [A02](ui-ascii/01-field.md#a02) | 已同步（审计清零） | 待按新版扩展 |
-| Lv.1～20 成长、四大生物进化与无粮耗税训练 | P0 | [§03–04](BLUEPRINT.md#s3) · [物种明细](design/species-and-evolution.md) | [C02](ui-ascii/03-companions.md#c02) | 已同步（基础版） | 待实现 |
-| 12 性格、58 条机制词条与 20 组隐藏组合 | P0 | [§05](BLUEPRINT.md#s5) · [词条招式](design/traits-and-moves.md) | [C01](ui-ascii/03-companions.md#c01) [F02](ui-ascii/06-reports.md#f02) | 已同步（审计清零） | 待重构词条池 |
-| 42 个双槽配招、TM 卷轴与宝石变异催化 | P0 | [§06](BLUEPRINT.md#s6) · [词条招式](design/traits-and-moves.md) | [C03](ui-ascii/03-companions.md#c03) | 已同步（审计清零） | 待实现 |
-| 装备、主动超频铭印与双层维护模型 | P0 | [§07,15–16](BLUEPRINT.md#s7) · [营地经济](design/camp-and-events.md) | [C01](ui-ascii/03-companions.md#c01) [E01](ui-ascii/05-facilities.md#e01) | 已同步（审计清零） | 待按双层规则重构 |
-| 第 1 天随身拾荒、分步派工、原版仓储与离屏结算 | P0 | [§08,14](BLUEPRINT.md#s8) · [派工物流](design/work-and-logistics.md) | [D01](ui-ascii/04-logistics.md#d01) [D02](ui-ascii/04-logistics.md#d02) | 已同步（审计清零） | 已有基础，待对齐 |
-| 3 宠战阵、六大生态克制、主宠协奏与 V 键轮盘 | P0 | [§09–10](BLUEPRINT.md#s9) · [词条招式](design/traits-and-moves.md) | [A03](ui-ascii/01-field.md#a03) [E03](ui-ascii/05-facilities.md#e03) | 已同步（审计清零） | 待实现 |
-| 信赖互动、免打扰与老伙伴/共享名师带徒 | P1 | [§11–12](BLUEPRINT.md#s11) · [信赖联机](design/bond-breeding-and-multiplayer.md) | [A02](ui-ascii/01-field.md#a02) [C04](ui-ascii/03-companions.md#c04) | 已同步（审计清零） | 已有基础，待扩展 |
-| 地面相性连线、6 核心+6 扩展街区与专精 | P0 | [§13](BLUEPRINT.md#s13) · [营地经济](design/camp-and-events.md) | [B02](ui-ascii/02-camp.md#b02) [B03](ui-ascii/02-camp.md#b03) | 已同步（审计清零） | 待实现 |
-| 大世界冒泡、五级名声、周评与换季庆典 | P0 | [§20](BLUEPRINT.md#s20) · [营地经济](design/camp-and-events.md) | [A03](ui-ascii/01-field.md#a03) [B01](ui-ascii/02-camp.md#b01) [F02](ui-ascii/06-reports.md#f02) | 已同步（审计清零） | 待实现 |
-| 经营项目、每周商队贡箱、竞赛日与慕名来访 | P0 | [§21](BLUEPRINT.md#s21) · [营地经济](design/camp-and-events.md) | [F01](ui-ascii/06-reports.md#f01) | 已同步（基础版） | 待实现 |
-| 换季可撑天数预测、生产预设与专业作业线 | P1 | [§14](BLUEPRINT.md#s14) · [派工物流](design/work-and-logistics.md) | [D03](ui-ascii/04-logistics.md#d03) | 已同步（审计清零） | 待实现 |
-| 繁育异色传承、蛋招式与双人联姻 | P1 | [§17](BLUEPRINT.md#s17) · [信赖联机](design/bond-breeding-and-multiplayer.md) | [E02](ui-ascii/05-facilities.md#e02) | 已同步（审计清零） | 已有基础，待扩展 |
-| 四季核心、远古再生矿脉与地脉精华 | P1 | [§19](BLUEPRINT.md#s19) · [营地经济](design/camp-and-events.md) | [E03](ui-ascii/05-facilities.md#e03) | 已同步（审计清零） | 已有基础，待扩展 |
-| 宠物多骨骼、全动作演出、纸娃娃与手绘建筑 | P0 | [§24](BLUEPRINT.md#s24) · [视觉与 UI](design/visual-and-ui.md) | — | — | 待按视觉规范重构 |
-| 游戏内手账宠物 UI、建筑轻浮窗与监工台卷轴 | P0 | [§22,24](BLUEPRINT.md#s22) · [视觉与 UI](design/visual-and-ui.md#v6) | [ASCII 索引](ui-ascii/README.md) | 已同步（18/18） | 待按视觉规范重构 |
+| 捕捉、4 常规球 + 2 裂隙阵营球、异色偶遇与九格球袋 | P0 | [§02](BLUEPRINT.md#s2) · [物种明细](design/species-and-evolution.md) | [A01](ui-ascii/01-field.md#a01) [A02](ui-ascii/01-field.md#a02) | 待同步终版 | 待按新版扩展 |
+| 27 物种（同白值预算）、Lv.1～20 进化、老宠裂隙升华与不变之石 | P0 | [§03–04](BLUEPRINT.md#s3) · [物种明细](design/species-and-evolution.md) | [C01](ui-ascii/03-companions.md#c01) | 待同步终版 | 待实现 |
+| 12 纯气质性格与 20 个宝可梦式特性 | P0 | [§05](BLUEPRINT.md#s5) · [特性技能](design/traits-and-moves.md) | [C01](ui-ascii/03-companions.md#c01) [F01](ui-ascii/06-reports.md#f01) | 待同步终版 | 待重构特性池 |
+| 38 个直观技能（最多带 3 个）与四阶 Boss 技能书 | P0 | [§06](BLUEPRINT.md#s6) · [特性技能](design/traits-and-moves.md) | [C01](ui-ascii/03-companions.md#c01) | 待同步终版 | 待实现 |
+| 1 格携带装备（四阶进度锁）与省心吃睡（零维护税） | P0 | [§07,15–16](BLUEPRINT.md#s7) · [物种明细](design/species-and-evolution.md#5-1-格携带装备四阶进度锁与随身驮包) | [C01](ui-ascii/03-companions.md#c01) [D02](ui-ascii/04-logistics.md#d02) | 待同步终版 | 待重构 |
+| 第 1 天跟着拾荒、极简派工、原版仓库与离屏（`EntitySleep`）结算 | P0 | [§08,14](BLUEPRINT.md#s8) · [派工物流](design/work-and-logistics.md) | [D01](ui-ascii/04-logistics.md#d01) [D02](ui-ascii/04-logistics.md#d02) | 待同步终版 | 已有基础，待对齐 |
+| 3 宠铁三角（`1/1/2/3/3`）、6 属性 + 暗影/月亮阵营与 V 键轮盘 | P0 | [§09–10](BLUEPRINT.md#s9) · [特性技能](design/traits-and-moves.md) | [A03](ui-ascii/01-field.md#a03) [E02](ui-ascii/05-facilities.md#e02) | 待同步终版 | 待实现 |
+| 亲密互动、免打扰、12 组经典搭档与 Lv.20 共享师傅带徒 | P1 | [§11–12](BLUEPRINT.md#s11) · [亲密联机](design/bond-breeding-and-multiplayer.md) | [A02](ui-ascii/01-field.md#a02) [C01](ui-ascii/03-companions.md#c01) | 待同步终版 | 已有基础，待扩展 |
+| 监工台科技直升（Lv.1～5）、营地沙盘与 6 大开罗相性街区 | P0 | [§13](BLUEPRINT.md#s13) · [营地与讨伐](design/camp-and-events.md) | [B01](ui-ascii/02-camp.md#b01) [B02](ui-ascii/02-camp.md#b02) | 待同步终版 | 待实现 |
+| 循香流浪宠、猪王贡箱（防越级）、四阶 Boss 讨伐录与参战勋章 | P0 | [§20–21](BLUEPRINT.md#s20) · [营地与讨伐](design/camp-and-events.md) | [B01](ui-ascii/02-camp.md#b01) [F01](ui-ascii/06-reports.md#f01) | 待同步终版 | 待实现 |
+| 繁育异色传承、双人联姻、暗影/月亮 3 宠换阵与远古再生矿脉 | P1 | [§17,19](BLUEPRINT.md#s17) · [亲密联机](design/bond-breeding-and-multiplayer.md) | [E02](ui-ascii/05-facilities.md#e02) | 待同步终版 | 已有基础，待扩展 |
+| 27 物种原生骨骼、木刻 AI 底图+脚本打包管线与 Tier-1 精修 | P0 | [§24](BLUEPRINT.md#s24) · [视觉与 UI](design/visual-and-ui.md) · [资源清单](design/asset-inventory.md) | — | — | 待搭建 0.8 美术包 |
+| 宝可梦详情卡、木刻羊皮纸卷轴与 4 象限轻浮窗 UI | P0 | [§22,24](BLUEPRINT.md#s22) · [视觉与 UI](design/visual-and-ui.md#v6) | [ASCII 索引](ui-ascii/README.md) | 待同步终版 | 待按视觉规范重构 |
 
-## 六阶段总览（详细拆解与 T01～T11 验收用例见[分阶段实施细则](design/roadmap-phases.md)）
+## 六阶段总览（详细拆解与 T01～T12 验收用例见[分阶段实施细则](design/roadmap-phases.md)）
 
 | 阶段 | 状态 | 核心里程碑 |
 |---|---|---|
-| 阶段 1 · 设计总纲、专项规范与 18 核心原型 | 已完成 | `BLUEPRINT.md`、`docs/design/` 七份全量专项明细与 `docs/ui-ascii/` 18 核心视图全部定稿对齐。 |
-| 阶段 2 · HTML 离线交互演示同步 | 已完成 | `mock/` 18 核心视图同步并通过只读对抗审计全部 P0/P1 修复与 Chrome Playwright 回归。 |
-| 阶段 3 · 四宠垂直切片（0.8） | 待启动 | 猪人/皮弗娄牛/猎犬/蜜蜂打通多骨骼+纸娃娃+手账/轻浮窗 UI、Lv.1～20 进化、配招催化、黄金林场、每周商队贡箱、3 宠战阵与离屏摘要结算闭环（详见 T01～T11）。 |
-| 阶段 4 · 生态与经营深度扩展（0.9） | 待启动 | 6 大核心街区全动画、7 大专精、带徒/共享名师、四季经营项目与完整 70 天循环调优。 |
-| 阶段 5 · 全图鉴 23 物种与远古内容（0.10） | 待启动 | 全 23 物种骨骼与 42 招式、烹饪/钓鱼/农田/分拣、扩展街区（7～12 组）与远古再生矿脉。 |
+| 阶段 1 · 纯正饥荒终版设计、美术方案与 10 大核心原型 | 已完成 | `BLUEPRINT.md`、`docs/design/` 八份专项规范（含全量美术清单与路线 A 木刻风 AI+脚本管线定稿）与 `docs/ui-ascii/` 10 核心视图全部定稿。 |
+| 阶段 2 · 宝可梦 × 开罗风 10 屏 HTML 离线交互演示 | 进行中 | `mock/` 对齐 10 屏纯正饥荒终版与木刻手绘风视觉，通过只读审计与 Chrome Playwright 回归并同步外网演示。 |
+| 阶段 3 · 四宠垂直切片与 0.8 最小可玩美术包（0.8） | 待启动 | 建成 AI 底图 + Python 裁切描边打包管线并交付 **0.8 四宠最小可玩美术包**（猪/牛/犬/蜂 Tier-1 进化与异色 + 4 球 + 6 基础装 + 5 核心建筑 + 10 屏木刻 UI + 四季 4 Boss 卡），打通 Lv.1～20、3 技能、黄金林场、猪王贡箱与离屏轻结算闭环（T01～T12）。 |
+| 阶段 4 · 营地与强敌讨伐扩展（0.9） | 待启动 | 补齐火/冰猎犬 Tier-1 精修（完成主力 6 宠）+ 剩余 4 建筑、6 大相性街区全动画、监工台 Lv.1～4（开 3 宠）、Lv.20 共享师傅、荒野强敌装备/技能书与参战勋章。 |
+| 阶段 5 · 27 物种全图鉴与暗影/月亮双终局（0.10） | 待启动 | 补齐其余 21 物种（含月蛾/沙拉蝾螈/暗影猴/洞穴蝙蝠）与 Tier-2 异色、老宠裂隙升华、双铁匠铺位面装与 8 本终局技能书、裂隙营地防护与远古再生矿脉。 |
 | 阶段 6 · 正式版联机压测与发布（1.0） | 待启动 | 双客户端真实联机、洞穴跨分片迁移、中英双语定稿与工坊授权发布。 |

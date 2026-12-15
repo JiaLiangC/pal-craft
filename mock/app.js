@@ -1,213 +1,183 @@
 "use strict";
 const $ = (id) => document.getElementById(id),
-  dlg = $("overlay"),
-  pages = {},
-  ids = Object.keys(prototypes);
+  dlg = $("overlay");
+const pages = {},
+  ids = Object.keys(prototypes),
+  layers = [];
 let S,
   v = {},
   stack = [],
   actions = [],
   scenarios = [],
   toastTimer,
-  tick;
+  tick,
+  popupOrigin;
 const html = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const art = (name, cls = "icon") =>
-  `<img class="${cls}" alt="" src="art/${name}.webp">`;
+const art = (name, cls = "icon", alt = "") =>
+  `<img class="${cls}" src="art/${name}.webp" alt="${html(alt)}" draggable="false">`;
 const row = (...a) => `<div class="row">${a.join("")}</div>`;
-const grid = (...a) => `<div class="grid">${a.join("")}</div>`;
-const split = (left, right) =>
-  `<div class="split"><aside>${left}</aside><article>${right}</article></div>`;
 const pane = (title, ...a) =>
-  `<section class="pane"><h2>${title}</h2>${a.join("")}</section>`;
-const note = (s) => `<p>${s}</p>`;
-const line = (key, val) =>
-  `<div class="line"><span>${key}</span><b>${val}</b></div>`;
-const meter = (n, max) => `<progress value="${n}" max="${max}"></progress>`;
-function btn(label, fn, cls = "", reason = "", focusId = "") {
-  const action = reason
-    ? () => toast(reason)
-    : typeof fn === "string"
-      ? () => go(fn)
-      : fn;
-  return `<button class="btn ${cls}" data-fn="${actions.push(action) - 1}" ${focusId ? 'data-focus="' + html(focusId) + '"' : ""} ${reason ? `aria-disabled="true" title="${html(reason)}"` : ""}>${label}</button>`;
+  `<section class="paper"><h2>${title}</h2>${a.join("")}</section>`;
+const note = (s) => `<p class="muted">${s}</p>`;
+const tag = (s, cls = "") => `<span class="tag ${cls}">${s}</span>`;
+function btn(label, fn, cls = "", reason = "", key = "") {
+  return `<button class="btn ${cls}" data-fn="${actions.push(reason ? () => toast(reason) : typeof fn === "string" ? () => go(fn) : fn) - 1}" data-focus="${html(key || label.replace(/<[^>]*>/g, ""))}" ${reason ? `aria-disabled="true" title="${html(reason)}"` : ""}>${label}${reason ? `<small class="blocked">${html(reason)}</small>` : ""}</button>`;
 }
-const primary = (label, fn, reason) => btn(label, fn, "primary", reason);
-const change = (fn, msg) => () => {
+const primary = (label, fn, reason = "") => btn(label, fn, "primary", reason);
+const change = (fn, message) => () => {
   fn();
   render();
-  if (msg) toast(msg);
+  if (message) toast(message);
 };
-const set = (key, val) => change(() => (v[key] = val));
-const tabs = (key, list) =>
-  row(
-    ...list.map((label, i) =>
-      btn(label, set(key, i), (v[key] || 0) === i ? "active" : ""),
-    ),
-  );
-const jumpTo = (id, opts) => () => go(id, opts);
-const debug = (label, fn) => scenarios.push([label, fn]);
+const set = (key, val) =>
+  change(() => {
+    v[key] = val;
+  });
+const tabs = (key, labels) =>
+  `<div class="tabs" role="tablist">${labels.map((label, i) => `<button role="tab" aria-selected="${(v[key] || 0) === i}" class="${(v[key] || 0) === i ? "active" : ""}" data-focus="tab-${key}-${i}" data-fn="${actions.push(set(key, i)) - 1}">${label}</button>`).join("")}</div>`;
+const meter = (n, max, cls = "", label = "进度") =>
+  `<div class="meter ${cls}" role="progressbar" aria-label="${label}" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="${max}"><i style="width:${Math.min(100, Math.max(0, (n / max) * 100))}%"></i></div>`;
 function toast(msg) {
   $("toast").textContent = msg;
   $("toast").classList.add("visible");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => $("toast").classList.remove("visible"), 2300);
+  toastTimer = setTimeout(() => $("toast").classList.remove("visible"), 3500);
 }
-function visibleEvent(event) {
-  return !event.ownerOnly || !S.member;
+const focusKey = (el) => el?.dataset.focus || el?.id;
+function restoreFocus(key, root = document) {
+  if (!key) return false;
+  const el = [...root.querySelectorAll("button,input,select")].find(
+    (e) => focusKey(e) === key,
+  );
+  el?.focus({ preventScroll: true });
+  return !!el;
 }
-function bubble(msg, pet, { ownerOnly = false, urgent = false } = {}) {
-  const event = {
-    msg,
-    pet: pet ? S.pets.indexOf(pet) : null,
-    ownerOnly,
-    urgent,
-  };
-  S.events.unshift(event);
-  S.events.length = Math.min(30, S.events.length);
-  if (
-    visibleEvent(event) &&
-    S.quiet !== 2 &&
-    (urgent || (!S.quiet && !pet?.mute))
-  )
-    toast(msg);
-}
-const focusKey = (el) => el?.dataset.focus || el?.textContent;
 function go(id, opts = {}) {
   if (!Object.hasOwn(pages, id)) throw Error("Unknown view " + id);
-  if (v.id) {
-    v.scroll = scrollY;
-    v.focus = focusKey(document.activeElement);
-    stack.push(v);
-  }
+  if (v.id)
+    stack.push({
+      ...v,
+      scroll: scrollY,
+      focus: focusKey(document.activeElement),
+    });
   v = { id, pet: 0, ...opts };
   render(true);
 }
 function home() {
   stack = [];
-  v = {};
-  go("B01");
+  v = { id: "B01", pet: 0 };
+  render(true);
 }
 function back() {
   if (dlg.open) return closePopup();
-  if (v.dismiss) {
-    v.dismiss();
+  if (v.sub) {
+    v.sub = 0;
     render();
     return;
   }
   if (!stack.length) return home();
   v = stack.pop();
   render(true);
-  scrollTo(0, v.scroll);
+  scrollTo(0, v.scroll || 0);
 }
 function render(moved = false) {
   clearTimeout(tick);
-  layers.length = 0;
-  if (dlg.open) dlg.close();
-  const focus = moved ? v.focus : focusKey(document.activeElement);
   if (moved) $("toast").classList.remove("visible");
+  if (S.away && S.away.signature !== offscreenSignature()) {
+    S.away.invalid = true;
+    S.summary = "离屏摘要已失效：路线或仓储发生变更，回营将放弃旧摘要。";
+  }
+  const focus = moved ? v.focus : focusKey(document.activeElement);
+  if (dlg.open) dlg.close();
+  layers.length = 0;
   actions = [];
   scenarios = [];
-  v.dismiss = null;
   const id = v.id,
-    i = ids.indexOf(id),
-    data = prototypes[id];
-  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+    p = prototypes[id];
+  history.replaceState(null, "", "#" + id);
   $("frame").dataset.screen = id;
   $("top").innerHTML =
-    (id === "B01" ? art("terminal", "crest") : btn("‹ 返回", back)) +
-    `<div class="heading"><small>${id}　/　${data.group}</small><h1>${id === "B01" ? "暗影监工台" : data.title}</h1></div>` +
-    row(btn("秋 · 第16天", "D03"), btn("日志", "A03"));
+    `<div class="page-heading">${id === "B01" ? "" : btn("‹ 返回", back, "back")}<div><span class="eyebrow">${id === "B01" ? "A LITTLE HOME IN THE WILD" : "PAL-CRAFT / " + id}</span><h1>${id === "B01" ? "欢迎回家，冒险家。" : p.title}</h1></div></div><span class="season">${art("star")} 秋 · 第16天 <b>距入冬 ${S.winter} 天</b></span>`;
   $("screen").innerHTML = pages[id]();
-  $("foot").innerHTML = btn(`<b>${id}</b>　${data.title}`, catalog);
-  $("pager").innerHTML = row(
-    btn("‹", () => go(ids[(i + ids.length - 1) % ids.length])),
-    `<small>${i + 1} / ${ids.length}</small>`,
-    btn("›", () => go(ids[(i + 1) % ids.length])),
-  );
+  document.querySelectorAll("nav [data-view]").forEach((el) => {
+    el.classList.toggle("active", el.dataset.view === id);
+    el.setAttribute("aria-current", el.dataset.view === id ? "page" : "false");
+  });
   if (moved) scrollTo(0, 0);
-  if (focus)
-    Array.from($("screen").querySelectorAll("button"))
-      .find((b) => focusKey(b) === focus)
-      ?.focus({ preventScroll: true });
+  if (focus) restoreFocus(focus);
+  if (moved && !restoreFocus(focus))
+    $("top").querySelector("button")?.focus({ preventScroll: true });
 }
-const layers = [];
+function popup(title, body) {
+  clearTimeout(tick);
+  if (dlg.open)
+    layers.push({
+      nodes: [...dlg.childNodes],
+      focus: focusKey(document.activeElement),
+      scroll: dlg.scrollTop,
+    });
+  else popupOrigin = focusKey(document.activeElement);
+  dlg.innerHTML = `<div class="dialog-head"><h2 id="dialog-title">${title}</h2>${btn("关闭 ×", closePopup, "small")}</div>${body}`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector("input,button")?.focus();
+}
 function closePopup() {
   const layer = layers.pop();
   if (layer) {
     dlg.replaceChildren(...layer.nodes);
-    layer.focus?.focus({ preventScroll: true });
+    restoreFocus(layer.focus, dlg);
     dlg.scrollTop = layer.scroll;
-  } else dlg.close();
-}
-dlg.addEventListener("close", () => {
-  if (dlg.open) return;
-  layers.length = 0;
-  if (
-    (v.id === "A01" && v.until) ||
-    (v.id === "F02" && v.report === 1 && v.end)
-  )
+  } else {
+    dlg.close();
     render();
-});
-function popup(title, body) {
-  if (dlg.open)
-    layers.push({
-      nodes: [...dlg.childNodes],
-      focus: document.activeElement,
-      scroll: dlg.scrollTop,
-    });
-  clearTimeout(tick);
-  dlg.innerHTML =
-    `<div class="line"><h2>${title}</h2>${btn("关闭", closePopup)}</div>` +
-    body;
-  if (!dlg.open) dlg.showModal();
+    restoreFocus(popupOrigin);
+  }
 }
+dlg.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  closePopup();
+});
 function edit(title, obj, key) {
   popup(
     title,
-    `<form><input required maxlength="12" value="${html(obj[key])}"><button class="btn primary">保存</button></form>`,
+    `<form id="edit-form"><label>新名称<input id="edit-name" required maxlength="16" value="${html(obj[key])}"></label><button class="btn primary">保存名称</button></form>`,
   );
-  const input = dlg.querySelector("input");
-  input.select();
-  input.form.onsubmit = (e) => {
+  $("edit-name").select();
+  $("edit-form").onsubmit = (e) => {
     e.preventDefault();
-    const val = input.value.trim();
-    if (!val || /[<>&]/.test(val)) return toast("请输入有效名称");
-    obj[key] = val;
+    const value = $("edit-name").value.trim();
+    if (!value) return;
+    obj[key] = value;
     render();
   };
 }
+function toolsMenu() {
+  popup(
+    "演示工具",
+    `<div class="tool-menu">${btn("原型目录 · 10 个核心视图", catalog)}${btn("ASCII原图对照", source)}${btn("场景调试与重置", debugTools)}</div>` +
+      note("演示使用本地原画，全程静音。刷新恢复初始数据。"),
+  );
+}
 function catalog() {
   popup(
-    "原型目录 · " + ids.length,
-    '<input id="query" placeholder="搜索编号、功能或按钮"><div id="list"></div>',
+    "原型目录",
+    '<label>查找视图<input id="query" placeholder="编号或功能名称"></label><div id="list" class="catalog"></div>',
   );
   $("query").oninput = () => {
-    const q = $("query").value.trim().toUpperCase();
-    let group = "";
+    const q = $("query").value.toLowerCase();
     $("list").innerHTML =
       ids
-        .filter((id) =>
-          ids.includes(q)
-            ? id === q
-            : (id + Object.values(prototypes[id]).join(" "))
-                .toUpperCase()
-                .includes(q),
+        .filter((id) => (id + prototypes[id].title).toLowerCase().includes(q))
+        .map(
+          (id) =>
+            `<button class="btn" data-view="${id}"><b>${id}</b> ${prototypes[id].title}</button>`,
         )
-        .map((id) => {
-          const p = prototypes[id],
-            head = p.group === group ? "" : `<h3>${p.group}</h3>`;
-          group = p.group;
-          return (
-            head +
-            `<button class="btn" data-view="${id}"><b>${id}</b> ${p.title}</button>`
-          );
-        })
-        .join("") || "没有匹配项";
+        .join("") || note("没有匹配的视图");
   };
   $("query").oninput();
   $("query").focus();
@@ -215,32 +185,35 @@ function catalog() {
 function source() {
   const p = prototypes[v.id];
   popup(
-    v.id + " · " + p.title,
+    v.id + " · ASCII原图对照",
     `<pre>${html(p.art)}</pre>${note(html(p.help))}`,
   );
 }
 function debugTools() {
   popup(
-    "调试 · " + v.id,
-    row(...scenarios.map(([name, fn]) => btn(name, fn))) +
-      note("本次模拟仅保留到刷新。") +
-      row(
-        btn(
-          "补充演示材料",
-          change(() => {
-            for (const key in S.stock) S.stock[key] += 10;
+    "场景调试与重置",
+    `<div class="tool-menu">${scenarios.map(([name, fn]) => btn(name, change(fn))).join("")}${btn(
+      "补充演示材料",
+      change(() => {
+        for (const k in S.stock) S.stock[k] += 10;
+      }),
+    )}${btn("重置全部数据", () =>
+      popup(
+        "重置演示数据？",
+        note("恢复灰松营地和全部本次试玩进度。") +
+          primary("确认重置", () => {
+            S = initial();
+            home();
           }),
-        ),
-        '<button id="reset" class="btn">重置全部数据</button>',
       ),
+    )}</div>`,
   );
-  $("reset").onclick = () =>
-    popup(
-      "重置演示数据？",
-      note("恢复初始营地和物资，清除本次模拟操作。") +
-        primary("确认重置", () => {
-          S = initial();
-          home();
-        }),
-    );
 }
+const debug = (label, fn) => scenarios.push([label, fn]);
+function bubble(msg, p, urgent = false) {
+  const event = { msg, pet: p?.id ?? null, urgent, owner: true };
+  S.events.unshift(event);
+  S.events.length = Math.min(30, S.events.length);
+  if (S.quiet !== 2 && !p?.mute && (!S.quiet || urgent)) toast(msg);
+}
+const ownerOnly = () => (S.member ? "仅基地主人可修改" : "");

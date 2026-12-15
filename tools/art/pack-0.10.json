@@ -1,0 +1,350 @@
+{
+  "name": "pal-craft-pack-0.10",
+  "description": "0.10 全 27 物种图鉴与暗影/月亮双终局美术包（36 项）：其余 17 基础物种 + 4 裂隙新宠、虚空/辉煌 2 终局球、5 件位面携带装备、8 张暗影/月亮终局 Boss 头像卡",
+  "style_file": "style-bible.json",
+  "defaults": {
+    "model": "gpt-image-2.6-flare",
+    "quality": "medium",
+    "complexity": "medium",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.08,
+    "pivot_y": 0.5,
+    "meta_out": true
+  },
+  "items": [
+    {
+      "id": "pet_rabbit",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/rabbit_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style and ink weight from the reference image. Draw a classic Don't Starve brown wild Rabbit companion with long ears, tiny round dot eyes, flat neutral snout, and a tiny twine berry pouch around its neck"
+    },
+    {
+      "id": "pet_grassgekko",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/grassgekko_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Grass Gekko companion: leafy tufted tail, olive-brown gecko body, big calm round dot-pupil eyes, tiny cloth seed satchel"
+    },
+    {
+      "id": "pet_otter",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/otter_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Marauding Otter companion: sleek muted brown-grey fur, whiskered neutral face, small reed woven fish-creel basket strapped across shoulder"
+    },
+    {
+      "id": "pet_penguin",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/penguin_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Pengull companion: plump charcoal-and-cream penguin with plain round dot eyes, orange beak, and a tattered slate-blue wool scarf"
+    },
+    {
+      "id": "pet_rocky",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/beefalo_base.png"],
+      "resize": "512x512",
+      "out": "pets/rocky_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Rock Lobster companion: rugged craggy mossy stone carapace, heavy pincer claws, calm small peering eyes, tiny brass miner tag tied on claw"
+    },
+    {
+      "id": "pet_rook",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/beefalo_base.png"],
+      "resize": "512x512",
+      "out": "pets/rook_base.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference image. Draw a compact companion Clockwork Rook: weathered dark-marble and riveted brass mechanical rhinoceros-chess automaton with calm glowing amber lens eye and small twine harness"
+    },
+    {
+      "id": "pet_spider_warrior",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/spider_warrior_base.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Spider Warrior companion: muted dark-olive and charcoal striped furry spider with calm cluster of plain round white dot eyes and tiny companion twine ankle ribbon"
+    },
+    {
+      "id": "pet_tallbird",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/tallbird_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Tallbird companion: round charcoal-black feathery body on long gangly legs with a single large calm round eye with small black pupil and simple leather ankle band"
+    },
+    {
+      "id": "pet_leif",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/beefalo_base.png"],
+      "resize": "512x512",
+      "out": "pets/leif_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a Mini Treeguard companion: compact walking pine-bark sapling guardian with mossy pine needles on top, calm carved knothole eyes, and small woven watering gourd hung on branch"
+    },
+    {
+      "id": "pet_lavae",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/lavae_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Extra-Adorable Lavae companion: plump muted terracotta-and-charcoal ember grub with small round dot eyes and tiny blackened iron smithing charm"
+    },
+    {
+      "id": "pet_frostfire_hound",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/frostfire_hound_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve hound face and woodcut style from the reference hound. Draw the rare hybrid Frostfire Hound companion: split muted crimson-ember fur on one side and frosted slate-blue fur on the other, subtle steam wisps, twin red-and-blue stone pendant on collar"
+    },
+    {
+      "id": "pet_bunnyman",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/bunnyman_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference pigman. Draw a classic Don't Starve Bunnyman companion: fluffy dusty-cream upright rabbit-folk with long ears, calm round dot eyes, flat neutral mouth, ragged brown trousers, and companion leather collar"
+    },
+    {
+      "id": "pet_mole",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/mole_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Moleworm companion: plump muted earth-brown burrowing mole with pink star-shaped nose, broad digging paws, and tiny brass miner goggles pushed on forehead"
+    },
+    {
+      "id": "pet_crow",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/crow_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Crow companion: scruffy charcoal-black feathers, calm round dot eye, slate beak, carrying a tiny stitched leather courier pouch strapped around chest"
+    },
+    {
+      "id": "pet_butterfly",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/bee_base.png"],
+      "resize": "512x512",
+      "out": "pets/butterfly_base.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference bee. Draw a classic Don't Starve Butterfly companion: papery muted ochre-and-parchment patterned wings with charcoal ink veins, tiny calm round dot eyes, delicate antennae"
+    },
+    {
+      "id": "pet_lightninggoat",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/beefalo_base.png"],
+      "resize": "512x512",
+      "out": "pets/lightninggoat_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference beefalo. Draw a classic Don't Starve Volt Goat companion: shaggy dusty-cream fleece, ridged spiral copper-tinted horns, calm neutral horizontal-pupil eyes, and weathered leather saddle strap"
+    },
+    {
+      "id": "pet_catcoon",
+      "category": "pets",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/catcoon_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a classic Don't Starve Catcoon companion: plump ringed-tail raccoon-cat with dusty grey-brown fur, calm round dot eyes, neutral expression, and a small knotted parcel cloth around neck"
+    },
+    {
+      "id": "pet_moonmoth",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/bee_base.png"],
+      "resize": "512x512",
+      "out": "pets/moonmoth_lunar.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference bee. Draw a Lunar Moon Moth endgame companion: pale frosted sky-blue and parchment veined moth wings with delicate charcoal ink crescent patterns, fluffy white thorax, calm small black-dot eyes, subtle soft moonlight glow"
+    },
+    {
+      "id": "pet_saladmander",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/saladmander_lunar.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a Lunar Saladmander endgame companion: plump leafy dragonfruit-lizard with muted sage-green scales tipped with subtle warm terracotta leaf frills, calm round dot eyes, flat neutral mouth, tiny twine collar"
+    },
+    {
+      "id": "pet_shadow_monkey",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/pigman_base.png"],
+      "resize": "512x512",
+      "out": "pets/shadow_monkey.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a Shadow Splumonkey endgame companion: lanky dark-charcoal cave monkey with smoky muted plum-purple shadow fur wisps, calm pale white dot eyes, curled tail, and tattered shadow-cloth neck scarf"
+    },
+    {
+      "id": "pet_cave_bat",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/cave_bat_shadow.png",
+      "prompt": "Keep the exact calm neutral Don't Starve woodcut style from the reference image. Draw a Shadow Cave Batilisk endgame companion: jagged dark-slate leather wings with charcoal ink cross-hatching, notched bat ears, calm pale dot eyes, subtle smoky plum shadow wisps, tiny iron ankle ring"
+    },
+    {
+      "id": "sphere_void",
+      "category": "spheres",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-sphere",
+      "refs": ["spheres/sphere_shadow.png"],
+      "resize": "256x256",
+      "out": "spheres/sphere_void.png",
+      "prompt": "Keep the exact sphere shape and woodcut outline weight from the reference orb. Design an endgame Shadow Void Capture Orb crafted from dark dreadstone plates, tattered dark-purple shadow-cloth wrappings, and a faint smoky-violet nightmare horror core seam"
+    },
+    {
+      "id": "sphere_brilliant",
+      "category": "spheres",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-sphere",
+      "refs": ["spheres/sphere_shadow.png"],
+      "resize": "256x256",
+      "out": "spheres/sphere_brilliant.png",
+      "prompt": "Keep the exact sphere shape and woodcut outline weight from the reference orb. Design an endgame Lunar Brilliant Capture Orb forged from carved pale moonrock, antique silver crescent bands, and a muted frosted ice-blue pure brilliance core seam"
+    },
+    {
+      "id": "gear_dreadstone_collar",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_shield_collar.png"],
+      "resize": "256x256",
+      "out": "gear/gear_dreadstone_collar.png",
+      "prompt": "Keep the exact woodcut outline weight and collar ring form from the reference image. Draw an endgame Dreadstone Collar made of jagged dark-charcoal dreadstone slabs laced with muted dusty-violet pure horror veins"
+    },
+    {
+      "id": "gear_void_fang",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_fang_badge.png"],
+      "resize": "256x256",
+      "out": "gear/gear_void_fang.png",
+      "prompt": "Keep the exact woodcut outline weight and crest badge form from the reference image. Draw an endgame Void Fang Crest: dark-tattered shadow cloth backing with obsidian shadow-fangs and a muted smoky-purple planar emblem"
+    },
+    {
+      "id": "gear_brightshade_blade",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_fang_badge.png"],
+      "resize": "256x256",
+      "out": "gear/gear_brightshade_blade.png",
+      "prompt": "Keep the exact woodcut outline weight and crest badge form from the reference image. Draw an endgame Brightshade Blade Crest: pale lunar husk petals framing a frosted ice-blue crystalline crescent blade emblem"
+    },
+    {
+      "id": "gear_brilliant_collar",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_shield_collar.png"],
+      "resize": "256x256",
+      "out": "gear/gear_brilliant_collar.png",
+      "prompt": "Keep the exact woodcut outline weight and collar ring form from the reference image. Draw an endgame Brilliant Lunar Armor Collar plated with pale brightshade husk shells and muted ice-blue pure brilliance inlaid rivets"
+    },
+    {
+      "id": "gear_lunar_cooler_bag",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_saddlebag.png"],
+      "resize": "256x256",
+      "out": "gear/gear_lunar_cooler_bag.png",
+      "prompt": "Keep the exact woodcut outline weight and saddlebag silhouette from the reference image. Draw an endgame Brilliant Cryo Saddlebag reinforced with pale brightshade husk panels and frosted ice-blue moon-shard crystal clasps"
+    },
+    {
+      "id": "boss_nightmare_werepig",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_nightmare_werepig.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Nightmare Werepig shadow boss: hulking chained obsidian-and-dreadstone shadow boar monster with smoky dark-violet glowing eyes and cracked stone tusks"
+    },
+    {
+      "id": "boss_fuelweaver",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_fuelweaver.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Ancient Fuelweaver shadow boss: towering skeletal ancient skull crowned with cracked curved dark-bone horns, hollow sockets dripping smoky shadow wisps"
+    },
+    {
+      "id": "boss_ink_blights",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_ink_blights.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Ink Blights shadow rift horror: twisted ragged dark-ink shadow phantom with tattered cloak tendrils and eerie pale slit eyes"
+    },
+    {
+      "id": "boss_great_worm",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_great_worm.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Great Depths Worm cave giant: colossal armored dark-slate subterranean worm jaws ringed with ragged pale teeth and a dangling glowing cave lure"
+    },
+    {
+      "id": "boss_celestial_champion",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_celestial_champion.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Celestial Champion lunar endgame boss: carved cracked pale-moonrock celestial visage with halo of floating frosted ice-blue lunar shards and arcane carved glyphs"
+    },
+    {
+      "id": "boss_crystal_deerclops",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_crystal_deerclops.png",
+      "prompt": "Keep the exact Deerclops silhouette and woodcut ink weight from the reference boss, mutated into Lunar Crystal Deerclops: jagged pale ice-blue lunar crystal spikes erupting from antlers and shoulders, eerie lunar-crystal eye"
+    },
+    {
+      "id": "boss_armored_bearger",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_bearger.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_armored_bearger.png",
+      "prompt": "Keep the exact Bearger silhouette and woodcut ink weight from the reference boss, mutated into Lunar Armored Bearger: heavy jagged moon-crystal armor plates fused across snout and shoulders with pale frosted fissures"
+    },
+    {
+      "id": "boss_possessed_varg",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_possessed_varg.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Possessed Varg lunar rift boss: massive shaggy frost-grey wolf-hound alpha with jagged pale-blue lunar crystals jutting from spine and eerie glowing lunar eyes"
+    }
+  ]
+}

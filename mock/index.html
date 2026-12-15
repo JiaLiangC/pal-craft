@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#101a1f" />
-    <title>暗影监工台 · Pal-Craft</title>
+    <meta name="theme-color" content="#25332e" />
+    <title>灰松营地 · Pal-Craft</title>
     <link rel="icon" href="art/sphere.webp" />
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="camp.css" />
@@ -12,34 +12,32 @@
     <link rel="stylesheet" href="adventure.css" />
   </head>
   <body>
-    <header>
-      <button id="home" aria-label="返回营地">
-        <img src="art/sphere.webp" alt="" />PAL-CRAFT
+    <header class="game-header">
+      <button id="home" class="brand" aria-label="返回营地">
+        <img src="art/sphere.webp" alt="" />PAL<span>CRAFT</span>
       </button>
-      <div class="trace">离线交互演示</div>
-      <nav>
-        <button data-view="A01">野外捕捉</button>
-        <button data-view="A02">球袋</button>
-        <button data-view="A03">指挥</button>
-        <button id="items">物品</button>
-        <button id="catalog">原型目录</button>
-        <button id="source">原图对照</button>
-        <button id="debug" title="场景模拟和重置">调试</button>
+      <nav aria-label="游戏导航">
+        <button data-view="B01">营地首页</button
+        ><button data-view="A01">野外捕捉</button
+        ><button data-view="A02">球袋</button
+        ><button data-view="A03">V键指挥</button
+        ><button id="items">物品包</button>
       </nav>
+      <button id="tools" class="tools">
+        演示工具 <span aria-hidden="true">⌄</span>
+      </button>
     </header>
-    <main>
-      <section id="frame">
-        <div id="top"></div>
-        <div id="screen"></div>
-      </section>
-      <footer>
-        <div id="foot"></div>
-        <div id="pager"></div>
-      </footer>
+    <main id="frame">
+      <div id="top"></div>
+      <div id="screen"></div>
     </main>
-    <dialog id="overlay"></dialog>
-    <div id="toast" role="status"></div>
-    <noscript>请启用 JavaScript 查看交互原型。</noscript>
+    <footer class="game-footer">
+      <span>PAL-CRAFT · 荒野里的小小归处</span
+      ><span>离线试玩 / 全程静音 · Esc 返回</span>
+    </footer>
+    <dialog id="overlay" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <noscript>请启用 JavaScript 开始营地冒险。</noscript>
     <script src="prototypes.js"></script>
     <script src="app.js"></script>
     <script src="items.js"></script>

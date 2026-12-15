@@ -1,275 +1,191 @@
-const fameSteps = [0, 80, 200, 380, 600];
-function reputation() {
-  const i = fameSteps.filter((n) => S.fame >= n).length;
-  return (
-    line(
-      "名声 Lv." +
-        i +
-        " · " +
-        ["初露头角", "远近闻名", "荒野名镇", "传奇营地", "永恒乐园"][i - 1],
-      S.fame + "/" + (fameSteps[i] || "满级"),
-    ) + meter(S.fame, fameSteps[i] || 600)
-  );
-}
-const ownerOnly = () => (S.member ? "仅基地主人可以修改" : "");
 function discover(name) {
   if (S.districts.includes(name)) return;
   S.districts.push(name);
   S.fame += 30;
-  S.history.push("点亮街区 · " + name);
-  bubble("★ " + name + " · 名声 +30");
+  bubble(`★ ${name}点亮了！人气 +30`);
 }
-const guide = () =>
-  btn(
-    "街区图鉴 " + S.districts.length + "/6",
-    jumpTo("F02", { report: 2, book: 1 }),
-  );
-pages.B01 = () => {
-  debug(
-    "模拟收货箱堵塞",
-    change(() => (S.boxes[0].max = S.stock.木头)),
-  );
-  const entries = [
-    ["paw", "我的伙伴", "档案 · 成长与配招", "C01"],
-    ["workpost", "一键派工", "作业 · 木箱交接", "D01"],
-    ["storage", "统一仓储", "箱子 · 样品分拣", "D02"],
-    ["workshop", "基地建设", "相性拼图 · 升级", "B02"],
-    ["ration", "生产计划", "预设 · 换季备货", "D03"],
-    ["book", "营地事务", "项目 · 来访与图鉴", "F01"],
-  ];
-  const dead = S.pets.findIndex((p) => !p.hp);
-  const urgent =
-    dead >= 0
-      ? btn(
-          S.pets[dead].name + " 倒下了 · 办理复活 ›",
-          jumpTo("C01", { pet: dead }),
-        )
-      : woodBlock(1)
-        ? btn(woodBlock(1) + " · 处理堵点 ›", "D02")
-        : S.visitor
-          ? btn(
-              "★ 慕名访客「" + S.visitor + "」正在东口观望 · 立即接待 ›",
-              "F01",
-            )
-          : btn("距入冬 5 天 · 检查储备 ›", "D03");
-  return (
-    grid(
-      `<div class="dashboard"><div class="scene">${art("building-bed", "hut")}${art("building-terminal", "station")}${art("building-storage", "crate")}${art("fire", "bonfire")}<h2>灰松营地 Lv.${S.level} ${S.medal ? "★ 秋季奖牌" : ""}</h2></div>${reputation()}${line("驻守 " + countPlace("营地") + "/" + S.level * 4 + " · 随行 " + countPlace("随行") + " / " + followCap(), "后勤 14/" + S.level * 6)}${line("距入冬 5 天", forecast().summary)}</div>`,
-      `<div class="entries">${entries.map(([img, title, sub, id]) => btn(art(img) + `<span>${title}<small>${sub}</small></span>`, id, "tile")).join("")}</div>`,
-    ) +
-    line(
-      "今日变化　木头入库 +" + S.received + "　肉丸 +" + S.cooked,
-      "已点亮街区 " + S.districts.length + "/6",
-    ) +
-    `<div class="urgent">当前最迫切 ${urgent}</div>` +
-    row(
-      btn("孵化巢", "E02"),
-      btn("收藏换阵", "E03"),
-      btn("补给台", "E01"),
-      btn("周评与图鉴", "F02"),
-      btn("营地规划", "B03"),
-    ) +
-    offscreenPanel()
-  );
-};
-const countPlace = (name) =>
-  S.pets.filter((p) => p.place === name && p.hp).length;
-const buildings = [
-  [
-    "改善宠物窝",
-    "building-bed",
-    "温泉",
-    "building-spa",
-    { 木板: 4, 牛毛: 4, 绳子: 2 },
-  ],
-  ["温泉", "building-spa", "改善宠物窝", "building-bed", { 木板: 4, 石砖: 4 }],
-  ["烹饪锅", "kindle", "冰箱", "ice", { 石头: 6, 木炭: 6 }],
-  ["蜂箱", "apiary", "花田", "plant", { 木板: 2, 蜂蜜: 3 }],
+const districtCards = () =>
+  `<div class="districts">${Object.entries(districts)
+    .map(
+      ([name, [img, condition, benefit]]) =>
+        `<article class="district ${S.districts.includes(name) ? "lit" : ""}">${art(img)}<div><b>${S.districts.includes(name) ? "★" : "◇"} ${name}</b><small>${condition}</small><span>${benefit}</span></div></article>`,
+    )
+    .join("")}</div>`;
+const campEntries = [
+  ["C01", "paw", "我的伙伴", "一张卡，看懂你的搭档"],
+  ["D01", "haul", "派工路线", "去哪里，送到哪"],
+  ["B02", "workshop", "建造街区", "把营地拼成小镇"],
+  ["D02", "storage", "仓库备货", "好好准备下一个季节"],
+  ["F01", "book", "访客与商队", "今天，又有新朋友"],
 ];
-pages.B02 = () => {
-  const i = v.build || 0,
-    [name, img, neighbor, icon, cost] = buildings[i],
-    kitchen = i === 2,
-    garden = i === 3;
-  const risk = v.site === 1,
-    far = v.site === 2;
-  const target = garden ? "蜜蜂花园" : kitchen ? "乡村厨房" : "康复庭院",
-    lit = S.districts.includes(target);
-  const positive = garden
-    ? "四株花与两块田 · 顺路照料"
-    : kitchen
-      ? "食材保鲜 · 营地香气"
-      : "休养恢复 +25%";
-  const need = garden
-    ? "养蜂伙伴采蜜"
-    : kitchen
-      ? "厨师出锅"
-      : "治疗蜂接待伤员";
-  const relocating = name in S.placed;
-  debug("熔炉旁夜间高温", set("site", 1));
-  const map = `<div class="ground ${far ? "far" : ""}">
- <svg viewBox="0 0 400 260" preserveAspectRatio="none" aria-label="地面相性连线">
- ${
-   far
-     ? ""
-     : `<path class="good" d="M60 65 L205 130"><title>${positive}</title></path>
- <path class="mystery" d="M60 210 L205 130"/>`
- }
- ${risk ? '<path class="danger" d="M345 65 L205 130"/>' : ""}</svg>
- <span>${art(icon)}${neighbor}</span><span>${art("building-smelt")}伙伴熔炉</span>
- <span>${art(kitchen ? "firehound" : "bee")}${lit ? "★" : "???"} ${need}</span>
- <span>${art(img)}${S.placed[name] === (v.site || 0) ? "已建" : "拟建"} · ${name}</span></div>`;
-  return split(
-    pane(
-      "选择建筑",
-      buildings
-        .map(([n, a], j) =>
-          btn(art(a) + n, set("build", j), i === j ? "active" : ""),
-        )
-        .join(""),
-      note(relocating ? "已建成，可免费移位" : costText(cost)),
-      btn("升级、专精与住宿", "B03"),
-    ),
-    tabs("site", [neighbor + "旁", "熔炉旁", "远处空地"]) +
-      map +
-      (far
-        ? note("相距 6 格，超过 " + (garden ? 5 : 4) + " 格范围")
-        : line("绿线 · 3.2 格", positive) +
-          line(lit ? "★ " + target : "金色 ??? · 2/3", need)) +
-      (risk
-        ? '<p class="red">红色虚线 · 2.5 格，夜间高温扰眠，建议移至' +
-          neighbor +
-          "旁</p>"
-        : "") +
-      row(
-        btn("预览安全位置", set("site", 0)),
-        primary(
-          relocating ? "确认移位" : "确认建造并放置",
-          pay(relocating ? {} : cost, () => {
-            S.placed[name] = v.site || 0;
-            if (!far) discover(target);
-          }),
-          ownerOnly() ||
-            (relocating
-              ? S.placed[name] === (v.site || 0)
-                ? "已在此位置"
-                : ""
-              : shortage(cost)),
-        ),
-        guide(),
-      ) +
-      note(
-        "已点亮　" +
-          S.districts.join(" · ") +
-          (lit && !far ? "　" + districts[target][2] : ""),
-      ),
-  );
+function hotspot(cls, id, img, label, sub, petIds, lit = false) {
+  return `<div class="hotspot ${cls} ${lit ? "lit" : ""}">${btn(`${lit ? '<span class="halo-star">★</span>' : ""}${art(img, "building")}<strong>${label}</strong><small>${sub}</small>`, () => go(id, id === "E02" ? { sub: 0 } : {}), "hotspot-button")}<div class="workers">${petIds.map((i) => btn(avatar(S.pets[i], "tiny"), () => go("C01", { pet: i }), "worker", "", "worker-" + i)).join("")}</div></div>`;
+}
+pages.B01 = () => {
+  debug("营地升至 5★（体验三宠战阵）", () => {
+    S.level = 5;
+    S.fame = 600;
+  });
+  const prompt = S.away
+    ? [
+        "你的伙伴还在忙碌，回营收下这次成果。",
+        () => {
+          returnToCamp();
+          render();
+        },
+        "回营收货",
+      ]
+    : S.pets.some((p) => p.hp <= 0)
+      ? [
+          "小灰在休养，去详情卡为它办理复活。",
+          () => go("C01", { pet: S.pets.findIndex((p) => p.hp <= 0) }),
+          "去照料",
+        ]
+      : !S.recruited
+        ? ["慕名访客「霜牙」正在东口观望。", () => go("F01"), "立即接待"]
+        : ["仓库准备好了么？冬天还有 5 天就到。", () => go("D02"), "查看备货"];
+  return `<section class="camp-status paper"><div><span class="eyebrow">HOME, SWEET CAMP</span><h2>灰松营地 <span class="gold">${"★".repeat(S.level)}${"☆".repeat(5 - S.level)}</span></h2><div class="fame"><span>营地人气 ${S.fame} / ${fameSteps[S.level] || 600}</span>${meter(S.fame, fameSteps[S.level] || 600, "gold", "营地人气")}</div></div><div class="camp-counts"><b>驻守 <em>${residents().length}<small>/${caps[S.level - 1]}</small></em></b><b>随行 <em>${followers().length}<small>/${followCap()}</small></em></b><span>吃饱睡好<br><strong>零维护税</strong></span></div></section>
+  <section class="camp-map" aria-label="可视化营地沙盘"><div class="map-caption"><span>灰松镇 · 秋日晴</span><small>点点建筑，看看伙伴在忙什么</small></div><svg class="camp-paths" viewBox="0 0 1100 370" preserveAspectRatio="none" aria-hidden="true"><path d="M120 130 Q380 310 560 240 T990 200 M560 240 Q700 130 710 70"/></svg><span class="map-tree tree-one">♠</span><span class="map-tree tree-two">♠</span><span class="map-tree tree-three">♠</span><div class="campfire">${art("kindle", "fire-art")}<small>有饭、有窝、有伙伴。</small></div>
+  ${hotspot("north", "D01", "building-workshop", "北林木场", "黄金伐木队，交接完成！", [0, 1], S.districts.includes("黄金林场"))}
+  ${hotspot("kitchen", "D02", "building-feeder", "人气厨房", "招牌肉丸，刚刚出锅", [4], S.districts.includes("人气厨房"))}
+  ${hotspot("spring", "B02", "building-spa", "温泉庭院", "忙完了，泡一会儿", [3])}
+  ${hotspot("nest", "E02", "building-nursery", "孵化巢", S.egg ? "小家伙就快出生啦" : "为新的相遇留一盏灯", [])}
+  ${hotspot("gate", "F01", "building-workpost", "东口访客点", S.recruited ? "欢迎下次再来" : "霜牙：闻到好香的料理…", [5])}</section>
+  <div class="reminder"><span>✦ ${prompt[0]}</span>${btn(prompt[2] + " →", prompt[1], "small")}</div>
+  <div class="day-summary"><div>${art("lumber")}<span>今日实收 <b>木头 +${S.received}</b></span>${art("ration")}<span>招牌肉丸 <b>+${S.meals}</b></span><span>街区 <b>${S.districts.length}/6</b></span></div>${btn(S.away ? "离屏摘要 · 待回营" : "离屏摘要 · 就绪", () => popup("离屏 EntitySleep 摘要", offscreenPanel()), "small")}</div>
+  <div class="camp-entries">${campEntries.map(([id, img, title, sub], i) => btn(`${art(img, "entry-art")}<span class="entry-number">0${i + 1}</span><strong>${title}</strong><small>${sub}</small><b class="entry-arrow">↗</b>`, id, "entry-card")).join("")}</div>
+  <div class="camp-bottom">${btn("孵化与收藏 →", "E02", "text-button")}${btn(
+    S.away ? "回营 · 原子入库" : "一键离营 1 天演示",
+    change(() => (S.away ? returnToCamp() : simulateOffscreen(1))),
+    "text-button",
+    ownerOnly(),
+  )}<small>${html(S.summary)}</small></div>`;
 };
-pages.B03 = () => {
-  const forest = !v.spec,
-    spec = forest ? "林业营地" : "美食工坊";
-  const locked = ownerOnly(),
-    cost = { 木板: 6, 石砖: 4 };
-  debug(
-    "切换成员身份",
-    change(() => (S.member = !S.member)),
+const buildings = [
+  ["改善宠物窝", "building-bed", { 木板: 4, 牛毛: 4 }],
+  ["温泉", "building-spa", { 木板: 4, 石砖: 4 }],
+  ["烹饪锅", "building-feeder", { 石头: 6, 木炭: 6 }],
+  ["蜂箱", "apiary", { 木板: 2, 蜂蜜: 3 }],
+];
+function build() {
+  const [name, , cost] = buildings[v.build || 0];
+  if (!S.safe) return toast("先移至安全位，避开高温与宿敌");
+  if (S.buildings.includes(name))
+    return toast(ownerOnly() || "已免费移至安全位");
+  pay(
+    cost,
+    () => {
+      if (!S.buildings.includes(name)) S.buildings.push(name);
+      toast("建造完成！安排伙伴真实运转后点亮街区");
+    },
+    ownerOnly,
   );
-  const role = btn(
-    "切换为" + (S.member ? "主人" : "成员"),
-    change(() => (S.member = !S.member)),
-  );
-  return split(
-    pane(
-      "灰松营地 Lv." + S.level,
-      tabs("tab", ["升级与专精", "住宿与邻里", "班次与成员权限"]),
-      line("当前身份", S.member ? "成员" : "主人"),
-      role,
-      note("主专精 · " + (S.specialty || "未启用")),
-      btn("查看经营项目", "F01"),
+}
+function upgrade() {
+  const next = fameSteps[S.level];
+  if (ownerOnly()) return toast(ownerOnly());
+  if (S.level >= 5 || S.fame < next) return toast("人气还不够，去点亮街区吧");
+  S.level++;
+}
+function construction() {
+  const [name, img, cost] = buildings[v.build || 0];
+  return `<div class="construction"><section class="paper"><h2>想添些什么？</h2><div class="building-list">${buildings.map(([name, img, cost], i) => btn(`${art(img)}<span><b>${name}</b><small>${costText(cost)}</small></span>`, set("build", i), (v.build || 0) === i ? "selected" : "")).join("")}</div></section><section class="paper"><div class="section-heading"><h2>地面相性预览</h2>${tag(S.safe ? "位置安全" : "避开高温扰眠", S.safe ? "positive" : "danger")}</div><div class="ground"><svg viewBox="0 0 600 210" aria-label="绿线相性、金虚线线索、红虚线警告"><path class="good-line" d="M100 65 L300 105"/><path class="hint-line" d="M300 105 L500 50"/><path class="bad-line" d="M300 105 L500 170"/><text x="170" y="64">3.2 格 · 恢复 +25%</text><text x="370" y="52">??? 缺治疗蜂</text><text x="380" y="152">${S.safe ? "已避开 2.5 格" : "2.5 格 · 高温"}</text></svg><div class="ground-node spa-node">${art("building-spa")}<span>温泉</span></div><div class="ground-node bed-node">${art(img)}<span>${name}</span></div><div class="ground-node bee-node">${art("bee")}<span>康复庭院线索</span></div><div class="ground-node furnace-node">${art("building-smelt")}<span>熔炉</span></div></div>${row(
+    btn(
+      "移至安全位 · 免费",
+      change(() => {
+        S.safe = true;
+      }),
+      "",
+      ownerOnly(),
     ),
-    v.tab === 1
-      ? pane(
-          "住宿与邻里",
-          row(avatar(S.pets[0]), avatar(S.pets[11])),
-          note(
-            S.swapped
-              ? "已换至西侧空窝 · 相距 5 格"
-              : "宿敌 · 猪人与蜘蛛战士窝距 1.5 格（≤2 格），同寝低吼，建议换窝",
-          ),
-          primary(
-            S.swapped ? "恢复原窝" : "一键互换空窝",
-            change(() => (S.swapped = !S.swapped)),
-            locked,
-          ),
-        )
-      : v.tab === 2
-        ? pane(
-            "班次与成员权限",
-            note("成员可查看排班。主人管理共用仓、建设、项目与专精。"),
-            line("小蛛 · 夜行", S.night ? "夜班" : "日班"),
-            btn(
-              "切换昼夜轮休",
-              change(() => (S.night = !S.night)),
-              "",
-              locked,
-            ),
-          )
-        : pane(
-            "升级与专精",
-            line("驻守上限", S.level * 4 + " 只"),
-            line("随行上限", followCap() + " 只 · Lv.1～5：1/1/2/2/3"),
-            S.level < 5
-              ? line(
-                  "升级后容量",
-                  "驻守 " +
-                    (S.level + 1) * 4 +
-                    " 只 · 随行 " +
-                    followCap(S.level + 1) +
-                    " 只",
-                ) +
-                  note(costText(cost)) +
-                  btn(
-                    "升级至 Lv." + (S.level + 1),
-                    pay(cost, () => S.level++),
-                    "",
-                    locked || shortage(cost),
-                  )
-              : note(
-                  "满级 · 副专精开放 · 3 宠经典铁三角：1 坦 + 1 攻 + 1 辅/控",
-                ),
-            tabs("spec", ["林业营地", "美食工坊"]),
-            note(
-              forest
-                ? "验收大型林场后开放 · 自动轮伐与错峰补栽"
-                : "已完成多种招牌餐 · 自动轮换菜谱，营地香气 100%",
-            ),
-            note("保留建筑与在途货物，旧计划暂停。"),
-            primary(
-              "确认启用主专精",
-              change(() => {
-                if (S.secondary === spec) S.secondary = S.specialty;
-                S.specialty = spec;
-              }),
-              locked || (forest && !S.project ? "先验收大型林场" : ""),
-            ),
-            S.level === 5
-              ? row(
-                  "副专精 · " + (S.secondary || "未启用"),
-                  btn(
-                    "确认启用副专精",
-                    change(() => (S.secondary = spec)),
-                    "",
-                    locked ||
-                      (!S.specialty
-                        ? "请先选择主专精"
-                        : spec === S.specialty
-                          ? "不能与主专精重复"
-                          : forest && !S.project
-                            ? "先验收大型林场"
-                            : ""),
-                  ),
-                )
-              : "",
-          ),
+    primary(
+      S.buildings.includes(name) ? "已建造 · 可免费移位" : "确认建造",
+      change(build),
+      ownerOnly() ||
+        (S.buildings.includes(name) ? "" : shortage(cost)) ||
+        (!S.safe ? "请先移至安全位" : ""),
+    ),
+  )}</section></div><div class="section-heading"><h2>六大核心街区</h2>${tag(`已点亮 ${S.districts.length}/6`, "gold")}</div>${districtCards()}`;
+}
+function campUpgrades() {
+  const track = caps
+    .map(
+      (cap, i) =>
+        `<article class="paper ${i + 1 === S.level ? "current" : ""}"><b class="gold">${"★".repeat(i + 1)}</b><h3>${["荒野小营", "热闹营地", "活力小镇", "荒野名镇", "传奇乐园"][i]}</h3><p>驻守 <b>${cap}</b> · 随行 <b>${followCap(i + 1)}</b></p><small>人气 ${fameSteps[i]}${i + 1 === S.level ? " · 当前" : ""}</small></article>`,
+    )
+    .join("");
+  const directions = ["林业营地", "美食工坊", "农牧庄园", "守护要塞"]
+    .map((name, i) =>
+      btn(
+        `${art(["forest", "kindle", "plant", "guard"][i])}<b>${name}</b><small>${["自动轮伐补栽", "招牌菜 100% 带香气", "田块接力提速", "营地遇袭响应"][i]}</small>`,
+        change(() => {
+          S.direction = name;
+        }),
+        S.direction === name ? "selected" : "",
+        ownerOnly() || (S.level < 3 ? "升至 3★ 解锁" : ""),
+      ),
+    )
+    .join("");
+  const upgradeButton = primary(
+    S.level === 5 ? "已达传奇乐园" : "升至 " + (S.level + 1) + "★",
+    change(upgrade),
+    ownerOnly() ||
+      (S.level === 5
+        ? "已满星"
+        : S.fame < fameSteps[S.level]
+          ? `还差 ${fameSteps[S.level] - S.fame} 人气`
+          : ""),
+  );
+  return `<div class="star-track">${track}</div>${row(upgradeButton)}${pane("营地主打方向", note("3★ 开放。无损切换，建筑与在途货都保留。"), `<div class="direction-grid">${directions}</div>`)}`;
+}
+function housing() {
+  return `<div class="two-col">${pane(
+    "一起好好住",
+    art("building-bed", "feature-art"),
+    note(
+      S.swapped
+        ? "宿敌已分开，大家都能睡个好觉。"
+        : "猪人与蜘蛛的窝相距不足 2 格，换个空窝就好。",
+    ),
+    btn(
+      "宿敌一键换窝",
+      change(() => {
+        S.swapped = true;
+      }),
+      "",
+      ownerOnly(),
+    ),
+    row(
+      btn(
+        "昼夜轮休：" + (S.nightShift ? "夜班" : "日班"),
+        change(() => {
+          S.nightShift = !S.nightShift;
+        }),
+        "",
+        ownerOnly(),
+      ),
+    ),
+    note("睡满一夜：普通窝恢复 55、改善窝 65、温泉 75；睡眠期间暂停饥饿掉血。"),
+  )}${pane(
+    "营地权限",
+    tag(S.member ? "成员视角" : "主人视角", "gold"),
+    note(
+      "成员可以看排班、借共享师傅、授权双人联姻。建造、升星、仓库与商队由主人管理。",
+    ),
+    btn(
+      S.member ? "切换为主人" : "切换为成员",
+      change(() => {
+        S.member = !S.member;
+      }),
+    ),
+  )}</div>`;
+}
+pages.B02 = () => {
+  debug("补齐 5★ 所需人气", () => {
+    S.fame = 600;
+  });
+  return (
+    tabs("sub", ["相性建造", "营地升星与主打方向", "住宿与权限"]) +
+    [construction, campUpgrades, housing][v.sub || 0]()
   );
 };

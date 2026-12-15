@@ -1,0 +1,186 @@
+{
+  "name": "pal-craft-pack-0.9",
+  "description": "0.9 强敌与主力 6 宠完整美术包（17 项）：火/冰猎犬 Tier-1 精修与异色、剩余 4 类营地建筑、三阶荒野强敌装备（3 件）与荒野强敌 Boss 头像卡（4 张）",
+  "style_file": "style-bible.json",
+  "defaults": {
+    "model": "gpt-image-2.6-flare",
+    "quality": "medium",
+    "complexity": "medium",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.08,
+    "pivot_y": 0.5,
+    "meta_out": true
+  },
+  "items": [
+    {
+      "id": "pet_firehound_base",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/firehound_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve hound face, charcoal woodcut line weight, and body silhouette from the reference hound. Redraw as a Red Fire Hound companion (stage 1): muted brick-red and ember-ochre shaggy fur, dark soot paws and ear tips, simple stitched leather companion collar"
+    },
+    {
+      "id": "pet_firehound_chef",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/firehound_base.png"],
+      "resize": "512x512",
+      "out": "pets/firehound_chef.png",
+      "prompt": "Keep the exact calm neutral Fire Hound face and woodcut style from the reference image, evolved into Lv.12 Hearth Chef: wearing a tiny crumpled parchment chef toque tilted on its head, weathered caramel neckerchief with a small wooden ladle tucked into its collar, richer warm ember ruff mane"
+    },
+    {
+      "id": "pet_firehound_shiny",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/firehound_chef.png"],
+      "resize": "512x512",
+      "out": "pets/firehound_chef_shiny.png",
+      "prompt": "Jade-Flame Glaze Fire Hound shiny variant: deep charcoal-black fur with muted vintage jade-teal flame markings along spine and ruff, pale parchment chef hat"
+    },
+    {
+      "id": "pet_icehound_base",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/hound_base.png"],
+      "resize": "512x512",
+      "out": "pets/icehound_base.png",
+      "prompt": "Keep the exact calm neutral Don't Starve hound face, charcoal woodcut line weight, and body silhouette from the reference hound. Redraw as a Blue Ice Hound companion (stage 1): muted slate-blue and frosted cream shaggy fur, cool grey paws, simple stitched leather companion collar"
+    },
+    {
+      "id": "pet_icehound_warden",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-portrait",
+      "refs": ["pets/icehound_base.png"],
+      "resize": "512x512",
+      "out": "pets/icehound_warden.png",
+      "prompt": "Keep the exact calm neutral Ice Hound face and woodcut style from the reference image, evolved into Lv.12 Frost Patrol Warden: frost-crystal shoulder ruff, small weathered tin water canteen hung on its collar, calm steady stance"
+    },
+    {
+      "id": "pet_icehound_shiny",
+      "category": "pets",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-shiny-portrait",
+      "refs": ["pets/icehound_warden.png"],
+      "resize": "512x512",
+      "out": "pets/icehound_warden_shiny.png",
+      "prompt": "Dusk-Aurora Ice Hound shiny variant: muted smoky plum-lavender frost fur, pale antique silver ice-crystal ruff and tail tip"
+    },
+    {
+      "id": "bldg_nursery",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/camp_nursery.png",
+      "prompt": "Keep the exact Don't Starve woodcut line weight and muted earthy palette from the reference building. Draw a Companion Hatching Nest: woven twig-and-wool warm cradle on mossy stones beneath a small curved driftwood arch with a warm dim brass warming lamp and one speckled mystery egg nestled inside"
+    },
+    {
+      "id": "bldg_archive",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/camp_archive.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference building. Draw a Companion Vault Chest: tall banded dark-timber and iron-riveted storage cabinet with recessed circular orb-holder slots on the front doors and an antique brass paw lock"
+    },
+    {
+      "id": "bldg_furnace",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/camp_furnace.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference building. Draw a Companion Smelting Furnace: squat gothic stacked stone-and-iron chimney kiln with riveted iron grate glowing softly with muted ember coals, bellows on the side, and a small crucible tray"
+    },
+    {
+      "id": "bldg_vein",
+      "category": "buildings",
+      "model": "gpt-image-2.6-sunburst",
+      "style": "dst-building",
+      "refs": ["buildings/terminal_lv1.png"],
+      "pivot_y": 0.88,
+      "resize": "512x512",
+      "out": "buildings/ancient_vein.png",
+      "prompt": "Keep the exact Don't Starve woodcut style from the reference building. Draw an Ancient Regenerating Mineral Vein: jagged ancient ruin stone pillar inlaid with four small muted seasonal core gems (pale blue, amber, olive, rust) and emerging dull gold thulecite crystal seams"
+    },
+    {
+      "id": "gear_dragonscale_collar",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_shield_collar.png"],
+      "resize": "256x256",
+      "out": "gear/gear_dragonscale_collar.png",
+      "prompt": "Keep the exact woodcut outline weight and collar ring form from the reference image. Draw a Dragonscale Armor Collar crafted from overlapping muted crimson-green dragonfly scales, dark iron clasps, and a small dull ruby centerpiece"
+    },
+    {
+      "id": "gear_beequeen_crown",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_beequeen_crown.png",
+      "prompt": "Keep the exact woodcut outline weight and weathered metallic palette from the reference image. Draw a Bee Queen Honey Crown accessory: tiny antique hammered-gold coronet shaped like honeycomb cells with subtle amber royal-jelly droplets"
+    },
+    {
+      "id": "gear_scrap_cog",
+      "category": "gear",
+      "style": "dst-gear",
+      "refs": ["gear/gear_craftsman.png"],
+      "resize": "256x256",
+      "out": "gear/gear_scrap_cog.png",
+      "prompt": "Keep the exact woodcut outline weight and craft texture from the reference gear. Draw a Precision Clockwork Scrap Gear: interlocking twin weathered steel and copper cogs bolted with scavenged springs and riveted plates"
+    },
+    {
+      "id": "boss_dragonfly",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_dragonfly.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Dragonfly desert raid giant: massive scaly muted green-and-ash draconic fly head with glowing amber compound eyes, jagged mandibles, and smoky ember nostrils"
+    },
+    {
+      "id": "boss_beequeen",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_beequeen.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Bee Queen giant monarch: regal fierce giant bumblebee head wearing a crooked golden honeycomb crown, jagged stinger collar, translucent veined wings framing behind"
+    },
+    {
+      "id": "boss_klaus",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_klaus.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Klaus winter feast giant: ragged weathered red fur-trimmed winter hood, heavy chain-locked antlers, shadowy glowing eyes beneath shaggy white brows"
+    },
+    {
+      "id": "boss_scrappy_werepig",
+      "category": "bosses",
+      "style": "dst-boss",
+      "refs": ["bosses/boss_deerclops.png"],
+      "resize": "256x256",
+      "out": "bosses/boss_scrappy_werepig.png",
+      "prompt": "Keep the exact gothic woodcut boss bust style and ink weight from the reference boss. Draw Scrappy Werepig junkyard giant: hulking scarred wild boar-werepig head wearing patched rusty scrap-metal helmet plates, bolted jaw guard, and tattered goggles"
+    }
+  ]
+}
