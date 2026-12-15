@@ -115,12 +115,14 @@ function Archive:OpenProfile()
     self.profile_root = self.root:AddChild(Widget("ArchiveDetail"))
     UI.Frame(self.profile_root, 0, 0, 680, 477)
     self.profile = self.profile_root:AddChild(require("widgets/pccompanionprofile")(self.selected, function(action, args)
-        network.Request(action == "work" and "open_management" or action, { pal_id = self.selected.id, base_id = self.snapshot.base_id, facility_id = self.snapshot.id }, args)
+        local teacher = args and args.teacher_id
+        if args then args.teacher_id = nil end
+        network.Request(action == "work" and "open_management" or action, { pal_id = teacher or self.selected.id, base_id = self.snapshot.base_id, facility_id = self.snapshot.id }, args)
     end))
     self.profile:SetPal(self.selected, self.snapshot)
     local entry = self.selected
-    UI.Button(self.profile_root, entry.active and "存回收藏箱" or "单只取出", -132, -217, 248, 31,
-        not entry.lock_reason and function() self:Send(entry.active and "archive_store" or "archive_take", { entry_id = entry.id }) end or nil, false, entry.lock_reason)
+    UI.Button(self.profile_root, entry.stored == true and "单只取出" or "存回收藏箱", -132, -217, 248, 31,
+        not entry.lock_reason and function() self:Send(entry.stored == true and "archive_take" or "archive_store", { entry_id = entry.id }) end or nil, false, entry.lock_reason)
     UI.Button(self.profile_root, "返回收藏箱", 151, -217, 248, 31, function() self.profile_root:Kill() self.profile_root, self.profile = nil, nil end)
 end
 function Archive:OnControl(control, down)

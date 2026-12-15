@@ -22,7 +22,10 @@ function pages.base(self, data)
     end
     local reminder = data.priority_notice
     self:Button("priority", reminder and reminder.text or "营地安稳，去看看伙伴吧。", 0, -98, 828, 39,
-        function() self:Navigate(reminder and reminder.page or "pals") end, reminder ~= nil)
+        function()
+            if reminder and reminder.pal_id then self.selected_pal = reminder.pal_id end
+            self:Navigate(reminder and reminder.page or "pals")
+        end, reminder ~= nil)
     self:Label("today", data.today_text or "成果会随着伙伴的真实劳作记在这里。", 17, -95, -144, 640, C.muted)
     self:Button("upgrade", "建造与升级", 328, -145, 158, 34, goto_page(self, "upgrade"))
     self:Button("summary", "离屏摘要", -316, -185, 180, 31, goto_page(self, "summary"))
@@ -54,7 +57,7 @@ function pages.pals(self, data, pal)
         local entry = list[start + i - 1]
         if entry then
             local y = 146 - (i - 1) * 53
-            self:Button("roster" .. i, (entry.shiny and "★ " or "") .. (entry.name or S.Species[entry.species_id] or "伙伴") .. " Lv." .. (entry.level or 1), -335, y, 174, 48,
+            self:Button("roster" .. i, (entry.downed and "倒下 · " or entry.shiny and "★ " or "") .. (entry.name or S.Species[entry.species_id] or "伙伴") .. " Lv." .. (entry.level or 1), -335, y, 174, 48,
                 function() self.selected_pal = entry.id self:Render() end, entry.id == pal.id, nil, entry.status)
         end
     end
@@ -64,7 +67,12 @@ function pages.pals(self, data, pal)
             local current
             for _, entry in ipairs(self.snapshot.pals or {}) do if entry.id == self.selected_pal then current = entry end end
             if not current then return end
-            if action == "work" then self:Navigate("jobs", current) else self:Send(action, current.id, args) end
+            if action == "work" then self:Navigate("jobs", current)
+            else
+                local id = args and args.teacher_id or current.id
+                if args then args.teacher_id = nil end
+                self:Send(action, id, args)
+            end
         end))
         widget:SetPosition(95, 0)
         return widget

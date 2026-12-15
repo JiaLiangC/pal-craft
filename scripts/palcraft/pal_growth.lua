@@ -12,7 +12,7 @@ local gear = require("palcraft/pal_gear")
 local skills = require("palcraft/pal_skills")
 M.XpThresholds = { 0, 25, 60, 105, 160, 220, 285, 355, 435, 525, 625, 735, 845, 955, 1065, 1175, 1285, 1390, 1495, 1600 }
 M.XpBudgets = { time = 45, contribution = 45, milestone = 30 }
-local scales = { cub = 0.72, stage1 = 1, morphed = 1.05, evolved = 1.12, ascended = 1.12 }
+local scales = { cub = 0.72, stage1 = 1, morphed = 1.05, evolved = 1.12, ascended = 1.15 }
 local function finite(n) return type(n) == "number" and n == n and math.abs(n) < math.huge end
 function M.LevelForXp(xp)
     if not finite(xp) then return 1 end
@@ -56,7 +56,7 @@ function M.AddXp(inst, amount, source)
     g.xp, g.level = (g.xp or 0) + gain, M.LevelForXp((g.xp or 0) + gain)
     if g.level >= 5 and (g.stage == "cub" or g.stage == "stage1") then g.stage = "morphed" end
     skills.UnlockDefaults(inst)
-    if g.level >= 12 and g.stage == "morphed" then M.Evolve(inst, nil, { natural_only = true }) end
+    if g.level >= 12 and g.stage == "morphed" and #definition(inst).forms == 1 then M.Evolve(inst, nil, { natural_only = true }) end
     if g.level > previous then emit(inst, "pal_level_up", { previous = previous, level = g.level, mentor = g.level == 20 }) end
     refresh(inst)
     return gain, g.level

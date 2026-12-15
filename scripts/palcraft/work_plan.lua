@@ -49,8 +49,11 @@ function M.Apply(base, player, pet, payload)
     local destination = plan.destination
     if destination and destination ~= "" and not logistics.Find(base, destination) then return blocked("上次收货箱被拆了，请选新的收货箱", 4, "warehouse") end
     if zone and plan.oldbox and (zone.destination or "") ~= plan.oldbox then return blocked("收货箱刚刚变更，请重新选择", 4, "warehouse") end
+    local mode = plan.role == "guard" and "combat" or plan.role == "auto" and pet.pal_species.default_mode or "work"
+    if mode == "work" and pet.pal_species.cargo <= 0 then return blocked("伙伴不具备生活工种", 2) end
     local ok, failure = worker:SetFollowOnly(false, base.inst)
     if not ok then return blocked(failure == "BASE_FULL" and "营地岗位已满，先升级监工台" or "请先回到营地", 1) end
+    if require("palcraft/pal_growth").GetStats(pet).mode ~= mode then require("palcraft/pal_skills").SetMode(pet, mode) end
     local career = pet.components.pal_career
     if career then
         career.profile.duty_role, career.profile.duty_mode = plan.role == "auto" and nil or plan.role, plan.role == "auto" and "auto" or "only"

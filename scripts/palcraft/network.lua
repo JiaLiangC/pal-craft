@@ -29,6 +29,7 @@ M.Actions = {
     tribute_deliver = { "management", { crate_id = "id", carrier_id = "id" } },
     wanderer_adopt = { "management", { visitor_id = "id", method = "adopt", item_guid = "guid?" } },
     mentor_share = { "management", { pupil_id = "id", skill_id = "id", shared = "bool" } },
+    mentor_authorize = { "management", { shared = "bool" } },
     squad_save = { "archive", { slot = "squad", members = "team" } },
     squad_swap = { "archive", { slot = "squad" } },
     archive_store = { "archive", { entry_id = "id" } }, archive_take = { "archive", { entry_id = "id" } },

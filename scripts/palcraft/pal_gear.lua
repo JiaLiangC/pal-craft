@@ -57,10 +57,9 @@ function M.Meets(progress, all, any)
     return true
 end
 function M.ProgressFor(inst)
-    if inst.pal_boss_progress then return inst.pal_boss_progress end
     local companion = inst.components and inst.components.pal_companion
     local owner = companion and companion:GetOwnerPlayer() or inst
-    if owner and owner.pal_boss_progress then return owner.pal_boss_progress end
+    if owner and owner.userid then return require("palcraft/boss_progress").Sync(owner) end
     return require("palcraft/pal_world_loop").GetBossProgress(companion and companion.owner or owner and owner.userid or inst.owner)
 end
 function M.IsUnlocked(gear_id, boss_progress)

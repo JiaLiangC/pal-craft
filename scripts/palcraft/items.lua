@@ -1,4 +1,18 @@
 local M = {}
+function M.Visit(component, visit, include_overflow)
+    if not component then return end
+    local seen = {}
+    local function scan(source)
+        for _, item in pairs(source.slots or source.itemslots or {}) do
+            if item:IsValid() and not seen[item] then seen[item] = true visit(item, source) end
+        end
+        local active = source.GetActiveItem and source:GetActiveItem() or source.activeitem
+        if active and active:IsValid() and not seen[active] then seen[active] = true visit(active, source) end
+    end
+    scan(component)
+    local overflow = include_overflow ~= false and component.GetOverflowContainer and component:GetOverflowContainer()
+    if overflow then scan(overflow) end
+end
 
 function M.TakeOne(item)
     if item == nil or not item:IsValid() then return nil end
@@ -43,22 +57,20 @@ function M.InventoryCount(inst)
     return count
 end
 
-function M.Count(container, prefab)
+function M.Count(container, prefab, include_overflow)
     local count = 0
-    for _, item in pairs(container.slots) do
-        if item:IsValid() and item.prefab == prefab then
+    M.Visit(container, function(item)
+        if item.prefab == prefab then
             count = count + (item.components.stackable ~= nil and item.components.stackable:StackSize() or 1)
         end
-    end
+    end, include_overflow)
     return count
 end
 
 function M.Consume(container, prefab, count)
     if M.Count(container, prefab) < count then return false end
     local candidates = {}
-    for _, item in pairs(container.slots) do
-        if item.prefab == prefab then candidates[#candidates + 1] = item end
-    end
+    M.Visit(container, function(item) if item.prefab == prefab then candidates[#candidates + 1] = item end end)
     for _, item in ipairs(candidates) do
         while count > 0 and item:IsValid() do
             local single = M.TakeOne(item)

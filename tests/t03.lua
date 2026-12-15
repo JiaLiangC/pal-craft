@@ -14,7 +14,7 @@ H.test("T03: daily XP has three budgets totaling 120, early completion tops up t
     H.equal(#pet.components.pal_genetics.skills, 2)
 end)
 H.test("T03: natural evolution reaches Lv20 at 1600 XP without food inflation", function()
-    local pet = S.pet("pigman") local hunger = growth.GetStats(pet).hunger
+    local pet = S.pet("rabbit") local hunger = growth.GetStats(pet).hunger
     for day = 0, 20 do
         TheWorld.state.cycles = day
         for _, source in ipairs({ "time", "contribution", "milestone" }) do growth.AddXp(pet, 1000, source) end

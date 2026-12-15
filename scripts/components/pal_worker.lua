@@ -32,11 +32,13 @@ function PalWorker:CanWork()
     if self.standby or self.returning or self.followonly or self.scavenge or self.pending_base_id or self.in_routine then return false end
     if self.inst.IsAsleep and self.inst:IsAsleep() then return false end
     if not self:CanTakeOrder() then return false end
+    if require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" and not (self.plan and self.plan.role == "guard") then return false end
     if c.pal_sanity and (c.pal_sanity.hunger or 100) <= 0 then return false end
     if self:NeedsRecovery() then return false end
     return not (self.inst.sg and self.inst.sg:HasStateTag("frozen"))
 end
 function PalWorker:Assign(job)
+    if job and job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then return false end
     self:CancelJob()
     if not job or not job.target or not job.target:IsValid() then return false end
     if job.kind == "fish" then
@@ -149,6 +151,9 @@ function PalWorker:StartScavenge()
     if not useful then return false, "生活伙伴才能跟着拾荒" end
     local ok, reason = self:SetFollowOnly(true)
     if not ok then return false, reason end
+    if require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then require("palcraft/pal_skills").SetMode(self.inst, "work") end
+    if not self.inst.components.container then self.inst:AddComponent("container") end
+    self.inst.components.container:WidgetSetup("pc_pal_pack_" .. require("palcraft/pal_growth").GetStats(self.inst).pack)
     self.scavenge, self.quick = true, { kind = "scavenge" }
     self:SetStatus("scavenging", "跟着拾荒：主人周围10格，遇敌后退")
     return true
@@ -266,7 +271,17 @@ end
 function PalWorker:Capacity()
     return require("palcraft/pal_growth").GetStats(self.inst).cargo
 end
-function PalWorker:HasRoom() return self:LoadCount() < self:Capacity() end
+function PalWorker:HasRoom()
+    if self.scavenge then
+        local pack = self.inst.components.container
+        for slot = 1, pack:GetNumSlots() do
+            local item = pack:GetItemInSlot(slot)
+            if not item or item.components.stackable and not item.components.stackable:IsFull() then return true end
+        end
+        return false
+    end
+    return self:LoadCount() < self:Capacity()
+end
 function PalWorker:CanBatch() return self:HasRoom() end
 function PalWorker:CanPickup(target)
     local c = target and target:IsValid() and target.components
@@ -276,12 +291,31 @@ function PalWorker:CanPickup(target)
 end
 function PalWorker:Pickup(target)
     if not self:CanPickup(target) or not self:HasRoom() then return false end
-    local count = math.min(logistics.Quantity(target), self:Capacity() - self:LoadCount())
+    local destination = self.scavenge and self.inst.components.container or self.inst.components.inventory
+    local count = self.scavenge and destination:CanAcceptCount(target, logistics.Quantity(target))
+        or math.min(logistics.Quantity(target), self:Capacity() - self:LoadCount())
+    if count < 1 then self:SetStatus("storage_full", "随身驮包已满，打开驮包取货", "bag") return false end
     local part = items.TakeAmount(target, count)
     if not part then return false end
-    if self.inst.components.inventory:GiveItem(part) then return true end
+    if destination:GiveItem(part) then return true end
     if part:IsValid() then items.Drop(part, self.inst) end
     return false
+end
+function PalWorker:StowScavenge()
+    if not self.scavenge then return end
+    local pack, pending = self.inst.components.container, {}
+    for _, item in pairs(self.inst.components.inventory.itemslots) do if item ~= self.work_tool then pending[#pending + 1] = item end end
+    for _, item in ipairs(pending) do
+        local count = pack:CanAcceptCount(item, logistics.Quantity(item))
+        if count > 0 then
+            local part = items.TakeAmount(item, count)
+            if part and not pack:GiveItem(part) then items.Drop(part, self.inst) end
+        end
+        if item:IsValid() and self.inst.components.inventory:GetItemSlot(item) then
+            items.Drop(item, self.inst)
+            self:SetStatus("storage_full", "随身驮包已满，余物留在脚下", "bag")
+        end
+    end
 end
 function PalWorker:Unload(base, target)
     local cargo = self:Cargo()
@@ -393,6 +427,7 @@ function PalWorker:Complete()
         if c.burnable then c.burnable:Extinguish() end
         if c.propagator then c.propagator:StopSpreading() end
     end
+    self:StowScavenge()
     if completed then
         if kind ~= "deliver" and kind ~= "haul" and kind ~= "tribute" then self.productive_role = kind end
         if kind ~= "deliver" and kind ~= "apiary" then
@@ -405,12 +440,13 @@ function PalWorker:Complete()
         self.inst:PushEvent("pal_work_completed", { kind = kind, target = target })
     end
     if target:IsValid() then target._pal_work_cooldown = GetTime() + ((kind == "tend" or kind == "water") and 30 or 1) end
-    self:CancelJob(completed and nil or "blocked")
+    if completed then self:CancelJob() else self:CancelJob("blocked") end
     return completed
 end
 function PalWorker:Step(dt)
     local job = self.job
     if not job then return false end
+    if job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then self:CancelJob("mode_changed") return false end
     require("palcraft/field_skills").Tick(self.inst, true, self.inst.components.pal_companion:GetOwnerPlayer())
     if self.inst.IsAsleep and self.inst:IsAsleep() then self:CancelJob() return false end
     if not job.target:IsValid() or GetTime() > self.deadline or self.inst.components.health:IsDead()

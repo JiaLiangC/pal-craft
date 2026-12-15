@@ -150,6 +150,8 @@ local poses = {
 }
 local ordered, wild = {}, { leif_sparse = "leif", moonbutterfly = "moonmoth", fruitdragon = "saladmander", bat = "cave_bat" }
 for id, d in pairs(species) do
+    d.wild_prefab = not d.bred_only and ({ moonmoth = "moonbutterfly", saladmander = "fruitdragon", shadow_monkey = "monkey", cave_bat = "bat" })[id] or nil
+    if not d.bred_only then d.wild_prefab = d.wild_prefab or id end
     d.native_stategraph, d.assets = native[id][1], native[id][2]
     if poses[id] then d.idle, d.walk, d.run, d.attack = unpack(poses[id]) end
     if id == "saladmander" then d.hot_build = "fruit_dragon_ripe_build" end

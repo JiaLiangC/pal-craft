@@ -65,10 +65,13 @@ function S.entity(prefab, x, z)
     end
     e.Transform = { GetWorldPosition = function() return e.x, e.y, e.z end,
         SetPosition = function(_, a, b, c) e.x, e.y, e.z = a, b, c end,
-        SetScale = function(_, a) e.scale = a end, SetFourFaced = noop, SetSixFaced = noop, SetRotation = noop }
+        SetScale = function(_, a) e.scale = a end, SetFourFaced = noop, SetSixFaced = noop, SetRotation = function(_, value) e.rotation = value end }
     e.AnimState = { SetBank = function(_, v) e.bank = v end, SetBuild = function(_, v) e.build = v end,
         PlayAnimation = function(_, v) e.animation = v end, PushAnimation = noop, Show = noop, Hide = noop,
         SetMultColour = function(_, ...) e.tint = { ... } end, SetFinalOffset = noop,
+        BuildHasSymbol = function(_, symbol) return symbol == "body" or symbol == "wing" end,
+        SetSymbolMultColour = function(_, symbol, ...) e.symbol_tints = e.symbol_tints or {} e.symbol_tints[symbol] = { ... } end,
+        SetAddColour = function(_, ...) e.glow = { ... } end, SetLightOverride = function(_, value) e.light_override = value end,
         IsCurrentAnimation = function(_, v) return e.animation == v end }
     e.DynamicShadow = { SetSize = noop }
     e.entity = setmetatable({ SetPristine = function() e.pristine = true end, AddLight = function()
@@ -76,11 +79,13 @@ function S.entity(prefab, x, z)
     end }, { __index = function() return noop end })
     return e
 end
-function S.inventory(inst, slots)
-    local c = { inst = inst, itemslots = {}, slots = {}, maxslots = slots or 40 }
+function S.inventory(inst, slots, isinventory)
+    local c = { inst = inst, maxslots = slots or 40 }
+    if isinventory then c.itemslots = {} else c.slots = {} end
+    local function storage() return c.itemslots or c.slots end
     function c:GetNumSlots() return self.maxslots end
-    function c:GetItemInSlot(slot) return self.slots[slot] end
-    function c:GetItemSlot(item) for key, value in pairs(self.slots) do if value == item then return key end end end
+    function c:GetItemInSlot(slot) return storage()[slot] end
+    function c:GetItemSlot(item) for key, value in pairs(storage()) do if value == item then return key end end end
     function c:GetActiveItem() return self.activeitem end
     function c:GetOverflowContainer() return self.overflow end
     function c:CanTakeItemInSlot(item, slot) return not self.itemtestfn or self.itemtestfn(self, item, slot) end
@@ -88,7 +93,7 @@ function S.inventory(inst, slots)
         if self.full then return 0 end
         local room = 0
         for i = 1, self.maxslots do
-            local stored = self.slots[i]
+            local stored = storage()[i]
             if not stored and self:CanTakeItemInSlot(item, i) then room = room + (item.components.stackable and item.components.stackable.maxsize or 1)
             elseif stored and stored.prefab == item.prefab and stored.components.stackable and item.components.stackable then
                 room = room + stored.components.stackable.maxsize - stored.components.stackable.count
@@ -99,18 +104,18 @@ function S.inventory(inst, slots)
     function c:GiveItem(item, slot)
         if not item or not item:IsValid() or self.full then return false end
         if not slot then
-            for i = 1, self.maxslots do if not self.slots[i] and self:CanTakeItemInSlot(item, i) then slot = i break end end
+            for i = 1, self.maxslots do if not storage()[i] and self:CanTakeItemInSlot(item, i) then slot = i break end end
         end
-        if not slot or self.slots[slot] or not self:CanTakeItemInSlot(item, slot) then return false end
+        if not slot or storage()[slot] or not self:CanTakeItemInSlot(item, slot) then return false end
         if item.components.inventoryitem.owner then item.components.inventoryitem:RemoveFromOwner(true) end
-        self.slots[slot], self.itemslots[slot] = item, item
+        storage()[slot] = item
         item.components.inventoryitem.owner = inst
         inst:PushEvent("itemget", { item = item, slot = slot })
         return true
     end
     function c:RemoveItem(item)
-        for slot, stored in pairs(self.slots) do
-            if item == stored then self.slots[slot], self.itemslots[slot] = nil, nil
+        for slot, stored in pairs(storage()) do
+            if item == stored then storage()[slot] = nil
                 item.components.inventoryitem.owner = nil inst:PushEvent("itemlose", { item = item }) return item end
         end
         if self.activeitem == item then self.activeitem = nil item.components.inventoryitem.owner = nil return item end
@@ -119,7 +124,7 @@ function S.inventory(inst, slots)
         return require("palcraft/items").Count(self, id) >= count
     end
     function c:ConsumeByName(id, count)
-        local pending = {} for _, item in pairs(self.slots) do if item.prefab == id then pending[#pending + 1] = item end end
+        local pending = {} require("palcraft/items").Visit(self, function(item) if item.prefab == id then pending[#pending + 1] = item end end)
         for _, item in ipairs(pending) do
             local n = math.min(count, require("palcraft/logistics").Quantity(item))
             if n > 0 then
@@ -130,7 +135,7 @@ function S.inventory(inst, slots)
         end
     end
     function c:DropEverything()
-        local pending = {} for _, item in pairs(self.slots) do pending[#pending + 1] = item end
+        local pending = {} for _, item in pairs(storage()) do pending[#pending + 1] = item end
         for _, item in ipairs(pending) do self:RemoveItem(item) item.Transform:SetPosition(inst.Transform:GetWorldPosition()) end
     end
     function c:Open(player) self.opener = player return self.canbeopened ~= false end
@@ -143,7 +148,7 @@ function S.inventory(inst, slots)
     return c
 end
 function S.native(inst, name)
-    if name == "inventory" or name == "container" then return S.inventory(inst, name == "container" and 9 or 40) end
+    if name == "inventory" or name == "container" then return S.inventory(inst, name == "container" and 9 or 40, name == "inventory") end
     if name == "inventoryitem" then return { inst = inst, canbepickedup = true,
         GetGrandOwner = function(self)
             local owner = self.owner
@@ -152,7 +157,10 @@ function S.native(inst, name)
         end,
         RemoveFromOwner = function(self)
             local owner = self.owner
-            return owner and (owner.components.container or owner.components.inventory):RemoveItem(inst, true)
+            if not owner then return nil end
+            local inv, pack = owner.components.inventory, owner.components.container
+            if inv and (inv:GetItemSlot(inst) or inv.activeitem == inst) then return inv:RemoveItem(inst, true) end
+            return pack and pack:RemoveItem(inst, true)
         end, ChangeImageName = function(self, id) self.imagename = id end } end
     if name == "health" then return { currenthealth = 100, maxhealth = 100,
         IsDead = function(self) return self.currenthealth <= 0 end, IsInvincible = function(self) return self.invincible end,

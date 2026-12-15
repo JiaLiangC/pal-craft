@@ -4,6 +4,49 @@ local species = require("palcraft/species")
 local growth = require("palcraft/pal_growth")
 local skills = require("palcraft/pal_skills")
 local gear = require("palcraft/pal_gear")
+function M.Mentor(inst, player)
+    local worker = inst.components.pal_worker
+    local base = worker and worker.base and worker.base.components.pal_base_terminal
+    local g, society = inst.components.pal_genetics, TheWorld.components.pal_society
+    local registered = society and society.mentors[g.id]
+    local result = { can_teach = g.growth.level == 20, shared = registered and registered.shared == true or false,
+        can_share = g.growth.level == 20 and inst.components.pal_companion.owner == player.userid and base ~= nil,
+        available = false, choices = {}, borrowed = {}, progress = 0, total = 3 }
+    if not base then result.reason = "请让师徒驻守同一营地" return result end
+    local function knows(pet, skill)
+        for _, id in ipairs(pet.components.pal_genetics.learned_skills) do if id == skill then return true end end
+        return false
+    end
+    local function add(teacher, pupil)
+        local tg, pg = teacher.components.pal_genetics, pupil.components.pal_genetics
+        local authorized = society.mentors[tg.id]
+        if tg.growth.level ~= 20 or pg.growth.level >= 20 or pupil.components.pal_companion.owner ~= player.userid
+            or teacher == pupil or teacher.components.pal_worker.base ~= worker.base or pupil.components.pal_worker.base ~= worker.base
+            or teacher.components.health:IsDead() or pupil.components.health:IsDead()
+            or teacher.components.pal_companion.owner ~= player.userid and not (authorized and authorized.shared and not authorized.paused) then return end
+        local role = teacher.components.pal_worker.plan and teacher.components.pal_worker.plan.role or teacher.pal_species.primary
+        if pupil.components.pal_worker:Level(role) <= 0 then return end
+        for _, id in ipairs(tg.learned_skills) do
+            if skills.Compatible(pupil, id) and not knows(pupil, id) then
+                local lesson = society.lessons[pg.id] and society.lessons[pg.id][id]
+                local progress = lesson and lesson.mentor == tg.id and lesson.count or 0
+                local row = { teacher_id = tg.id, teacher_name = tg.nickname, pupil_id = pg.id, pupil_name = pg.nickname,
+                    skill_id = id, progress = progress, shared = teacher.components.pal_companion.owner ~= player.userid }
+                result.choices[#result.choices + 1] = row
+                if row.shared then result.borrowed[#result.borrowed + 1] = copy(row) end
+                result.progress = math.max(result.progress, progress)
+            end
+        end
+    end
+    if result.can_teach then
+        for pupil in pairs(base.workers) do if pupil:IsValid() then add(inst, pupil) end end
+    else
+        for teacher in pairs(base.workers) do if teacher:IsValid() then add(teacher, inst) end end
+    end
+    result.available = #result.choices > 0
+    result.reason = not result.available and "需要同营 Lv.20 师傅、本人徒弟与尚未学会的同工种技能" or nil
+    return result
+end
 function M.Pal(data, inst, player)
     local stats = growth.GetStats(inst or data)
     local row = { id = data.id, species_id = data.species, name = data.nickname, nature = data.nature,
@@ -23,6 +66,7 @@ function M.Pal(data, inst, player)
     table.sort(row.roles)
     for _, id in ipairs(g.learned_skills) do if skills.Compatible(inst, id) then row.skill_choices[#row.skill_choices + 1] = { id = id } end end
     if not player then return row end
+    row.mentor = M.Mentor(inst, player)
     for _, slots in ipairs({ player.components.inventory.itemslots, { player.components.inventory:GetActiveItem() },
         player.components.inventory:GetOverflowContainer() and player.components.inventory:GetOverflowContainer().slots or {} }) do
         for _, item in pairs(slots) do
@@ -74,6 +118,16 @@ function M.Camp(snapshot, base, player)
         local pet = require("palcraft/registry").Pal(entry.id)
         local row = M.Pal(entry.record, pet, player)
         for key, value in pairs(row) do entry[key] = value end
+    end
+    for _, entry in ipairs(snapshot.revival or {}) do
+        local row = M.Pal(entry.record)
+        row.downed, row.health, row.owned = true, 0, true
+        row.revival = { state = entry.state, remaining = entry.remaining, seconds = entry.seconds, cost = copy(entry.cost),
+            cost_text = require("palcraft/balance").CostText(entry.cost), can_claim = entry.can_claim, claim_reason = entry.claim_reason }
+        row.status = "倒下 · " .. (entry.state == "lost" and "等待开始复活" or entry.state == "healing" and "恢复中" or "可领回原球")
+        if not snapshot.priority_notice then snapshot.priority_notice = {
+            text = row.name .. " · " .. row.status, page = "pals", pal_id = row.id } end
+        snapshot.pals[#snapshot.pals + 1] = row
     end
     for _, box in ipairs(logistics.Warehouses(base)) do
         local row, storage = logistics.DescribeBox(base, box), box.components.pal_storage_owner
@@ -128,6 +182,9 @@ function M.Camp(snapshot, base, player)
         local row = copy(entry)
         row.name, row.species_id, row.days_left = species.Get(entry.species).name, entry.species, math.max(0, entry.expires - TheWorld.state.cycles)
         row.can_visit, row.can_adopt = true, true
+        local meal = world.FindMeal(player)
+        row.meal_guid, row.meal_name = meal and meal.GUID, meal and meal.prefab
+        row.can_adopt = entry.wish_met == true or meal ~= nil
         snapshot.wanderers[#snapshot.wanderers + 1] = row
     end
     for _, entity in pairs(Ents or {}) do

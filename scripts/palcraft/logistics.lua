@@ -259,9 +259,9 @@ function M.Extract(sources, cost)
     local escrow, needed, candidates = {}, M.Copy(cost), {}
     for _, source in ipairs(sources) do
         if source.inst and source.inst:IsValid() then
-            for _, item in pairs(source.component.slots or source.component.itemslots or {}) do
+            items.Visit(source.component, function(item)
                 if needed[item.prefab] then candidates[#candidates + 1] = { source = source, item = item } end
-            end
+            end, false)
         end
     end
     for prefab, amount in pairs(needed) do
@@ -269,7 +269,7 @@ function M.Extract(sources, cost)
         local total = 0
         for _, source in ipairs(sources) do
             local quota = source.available and source.available(prefab) or source.base and M.Available(source.base, source.inst, prefab)
-                or items.Count({ slots = source.component.slots or source.component.itemslots or {} }, prefab)
+                or items.Count(source.component, prefab, false)
             total = total + quota
         end
         if total < amount then return nil end

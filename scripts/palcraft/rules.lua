@@ -26,7 +26,7 @@ function M.Target(doer, target)
         if companion.owner ~= doer.userid then
             return false, "NOT_OWNER"
         end
-    elseif species.FromWild(target.prefab) == nil then
+    elseif species.FromWild(target.prefab, target) == nil then
         return false, "UNSUPPORTED"
     elseif target.components.follower ~= nil and target.components.follower.leader ~= nil then
         return false, "NOT_OWNER"

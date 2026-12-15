@@ -79,9 +79,12 @@ function PalGenetics:RefreshStats()
     setnet(inst, "_pal_bond", math.floor(self.bond))
     setnet(inst, "_pal_gear", self.gear or "")
     setnet(inst, "_pal_faction", stats.faction or "")
+    setnet(inst, "_pal_rift_affinity", self.growth.rift_affinity or "")
+    setnet(inst, "_pal_hot", inst._pal_heated == true)
     setnet(inst, "_pc_health", math.ceil(c.health:GetPercent() * 100))
     if inst.ApplyPalAppearance then inst:ApplyPalAppearance({ species = self.species, stage = self.growth.stage, form = self.growth.form,
-        everstone = self.growth.everstone, shiny = self.shiny, scale = growth.GetVisualScale(inst), gear = self.gear, faction = stats.faction }) end
+        everstone = self.growth.everstone, shiny = self.shiny, scale = growth.GetVisualScale(inst), gear = self.gear,
+        heated = inst._pal_heated == true, rift_affinity = self.growth.rift_affinity, faction = stats.faction }) end
     if inst.RefreshPalGear then inst:RefreshPalGear() end
 end
 function PalGenetics:InstallCombat()

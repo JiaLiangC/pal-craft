@@ -335,6 +335,7 @@ def run(args):
         atlas(ui, stage / "images/pc_forge", 2048)
         atlas(ui, stage / "images/ui/pc_ui_atlas", 2048)
         build_sphere_icons.build(images, stage)
+        build_sphere_icons.validate(stage)
         build_pets.build(images, pivots, stage)
         build_world.build(images, pivots, stage)
         if not args.check_only:

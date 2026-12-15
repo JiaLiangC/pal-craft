@@ -86,7 +86,9 @@ function M.Make(data)
         inst._pal_nature = net_string(inst.GUID, data.prefab .. ".nature", "pal_dirty")
         inst._pal_stage = net_string(inst.GUID, data.prefab .. ".stage", "pc_gear_dirty")
         inst._pal_form = net_string(inst.GUID, data.prefab .. ".form", "pc_gear_dirty")
-        inst._pal_faction = net_string(inst.GUID, data.prefab .. ".faction", "pal_dirty")
+        inst._pal_faction = net_string(inst.GUID, data.prefab .. ".faction", "pc_gear_dirty")
+        inst._pal_rift_affinity = net_string(inst.GUID, data.prefab .. ".rift_affinity", "pc_gear_dirty")
+        inst._pal_hot = net_bool(inst.GUID, data.prefab .. ".hot", "pc_gear_dirty")
         inst._pal_shiny = net_bool(inst.GUID, data.prefab .. ".shiny", "pc_gear_dirty")
         inst._pal_everstone = net_bool(inst.GUID, data.prefab .. ".everstone", "pc_gear_dirty")
         inst._pal_visual_scale = net_byte(inst.GUID, data.prefab .. ".visual_scale", "pc_gear_dirty")
@@ -101,24 +103,21 @@ function M.Make(data)
                 .. " Lv." .. math.max(1, item._pal_level:value())
         end
         inst.entity:SetPristine()
-        inst.ApplyPalAppearance = function(item, appearance)
-            local scale = appearance.scale or data.scale or 1
-            item.Transform:SetScale(scale, scale, scale)
-            item.AnimState:SetBuild(data.hot_build and item._pal_heated and data.hot_build or data.build)
-            if appearance.shiny then item.AnimState:SetMultColour(.85, 1, .65, 1)
-            elseif data.tint then item.AnimState:SetMultColour(unpack(data.tint))
-            else item.AnimState:SetMultColour(1, 1, 1, 1) end
-        end
+        inst.ApplyPalAppearance = require("palcraft/appearance").Apply
         if TheNet ~= nil and not TheNet:IsDedicated() then
             require("widgets/pccompanionmark").Attach(inst)
             inst.RefreshPalGear = refreshgear
-            inst:ListenForEvent("pc_gear_dirty", function(item)
+            local function refreshappearance(item)
                 local encoded = item._pal_visual_scale:value()
                 local scale = encoded > 0 and encoded / 100 or 1
-                item:ApplyPalAppearance({ scale = scale, shiny = item._pal_shiny:value() })
+                local affinity, faction = item._pal_rift_affinity:value(), item._pal_faction:value()
+                item:ApplyPalAppearance({ scale = scale, shiny = item._pal_shiny:value(), stage = item._pal_stage:value(),
+                    form = item._pal_form:value(), everstone = item._pal_everstone:value(), heated = item._pal_hot:value(),
+                    rift_affinity = affinity ~= "" and affinity or nil, faction = faction ~= "" and faction or nil })
                 refreshgear(item)
-            end)
-            inst:DoTaskInTime(0, refreshgear)
+            end
+            inst:ListenForEvent("pc_gear_dirty", refreshappearance)
+            inst:DoTaskInTime(0, refreshappearance)
         end
         if not TheWorld.ismastersim then return inst end
 
@@ -191,7 +190,7 @@ function M.Make(data)
             if fx then fx.Transform:SetPosition(inst.Transform:GetWorldPosition()) end
         end)
         inst:DoTaskInTime(0, function()
-            inst:ApplyPalAppearance({ scale = growth.GetVisualScale(inst), shiny = inst.components.pal_genetics.shiny })
+            inst.components.pal_genetics:RefreshStats()
         end)
         inst:ListenForEvent("freeze", function() inst.components.pal_worker:CancelJob() end)
         inst:ListenForEvent("gotosleep", function() inst.components.pal_worker:CancelJob() end)

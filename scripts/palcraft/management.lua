@@ -38,7 +38,7 @@ local function upgradeSnapshot(base, player)
         local count = 0
         for _, source in ipairs(sources) do
             count = count + (source.base and logistics.Available(base, source.inst, prefab)
-                or require("palcraft/items").Count({ slots = source.component.slots or source.component.itemslots or {} }, prefab))
+                or require("palcraft/items").Count(source.component, prefab, false))
         end
         if count < required then quote.missing[prefab] = required - count end
     end
@@ -49,7 +49,7 @@ local function upgradeSnapshot(base, player)
             for prefab, required in pairs(alternative) do
                 local count = 0
                 for _, source in ipairs(sources) do count = count + (source.base and logistics.Available(base, source.inst, prefab)
-                    or require("palcraft/items").Count(source.component, prefab)) end
+                    or require("palcraft/items").Count(source.component, prefab, false)) end
                 found = found and count >= required
             end
             enough = enough or found
@@ -207,6 +207,9 @@ function M.ApplySquad(base, player, slot)
                 source = holder and (holder.components.container or holder.components.inventory) }
         end
     end
+    local spawning = 0
+    for _, id in ipairs(squad.ids) do if not registry.Pal(id) then spawning = spawning + 1 end end
+    if registry.Count(player.userid) - #outgoing + spawning > require("palcraft/tuning").COMPANION_LIMIT then return false, "COMPANION_LIMIT" end
     base.squad_busy = true
     local function cleanup()
         for _, row in ipairs(staged) do

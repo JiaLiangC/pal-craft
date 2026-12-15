@@ -24,7 +24,9 @@ local function environment()
     env.playerposts = {}
     env.AddPlayerPostInit = function(fn) env.playerposts[#env.playerposts + 1] = fn end
     env.playerpost = function(inst) for _, fn in ipairs(env.playerposts) do fn(inst) end end
-    env.AddComponentPostInit = function(id, fn) env.builderpost = fn end
+    env.builderposts = {}
+    env.AddComponentPostInit = function(id, fn) if id == "builder" then env.builderposts[#env.builderposts + 1] = fn end end
+    env.builderpost = function(builder) for _, fn in ipairs(env.builderposts) do fn(builder) end end
     env.AddClassPostConstruct = function(id, fn) env.classes[id] = fn end
     env.AddModRPCHandler = function(_, id, fn) env.rpc[id], MOD_RPC.palcraft[id] = fn, id end
     env.AddClientModRPCHandler = function(_, id, fn) env.clientrpc[id], CLIENT_MOD_RPC.palcraft[id] = fn, id end
@@ -264,3 +266,4 @@ H.test("T12: warehouse min/max values chosen in the UI survive v4 save and load"
     local data = c:OnSave() local loaded = require("components/pal_storage_owner")(S.entity("treasurechest"))
     loaded:OnLoad(data) H.equal(loaded.reserve, 10) H.equal(loaded.limit, 130)
 end)
+return { environment = environment, swap_scene = swap_scene }

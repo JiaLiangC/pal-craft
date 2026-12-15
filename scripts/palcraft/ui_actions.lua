@@ -24,6 +24,22 @@ function M.Handle(player, action, request)
     local pet = request.pal_id and registry.Pal(request.pal_id)
     local base = request.base_id and management.Authorize(player, request.base_id)
     if not base then local inst = access.BaseFor(player, player.userid) base = inst and inst.components.pal_base_terminal end
+    if action == "mentor_share" then
+        local pupil = registry.Pal(args.pupil_id)
+        if not pet or not pupil or pupil.components.pal_companion.owner ~= player.userid
+            or not base or not logistics.CanManage(base, player) or pet.components.pal_worker.base ~= base.inst
+            or pupil.components.pal_worker.base ~= base.inst then return nil, "PUPIL_OWNER_OR_CAMP_REQUIRED" end
+        if pet.components.pal_companion.owner == player.userid then
+            local ok, why = world.RegisterMentor(player.userid, pet, args.shared)
+            if not ok then return nil, why end
+        else
+            local mentor = TheWorld.components.pal_society.mentors[request.pal_id]
+            if not mentor or not mentor.shared or mentor.paused then return nil, "MENTOR_NOT_SHARED" end
+        end
+        local ok, why = world.MentorTeach(pet, pupil, args.skill_id)
+        if not ok then return nil, why end
+        return { snapshot = management.BuildCampSnapshot(base, player), message = "安全示范已记录" }
+    end
     if not pet and action == "open_profile" then
         local sphere = require("palcraft/sphere_bag").Find(player, function(item)
             local data = item.components.pal_capture.record
@@ -117,11 +133,8 @@ function M.Handle(player, action, request)
         elseif action == "work_repeat" and base then
             local text = require("palcraft/work_plan").Continue(base, player, pet)
             return { snapshot = management.BuildCampSnapshot(base, player), message = text }
-        elseif action == "mentor_share" then
-            local pupil = registry.Pal(args.pupil_id)
-            local ok, why = world.RegisterMentor(player.userid, pet, args.shared)
-            if ok then ok, why = world.MentorTeach(pet, pupil, args.skill_id) end
-            return result(ok, why)
+        elseif action == "mentor_authorize" then
+            return result(world.RegisterMentor(player.userid, pet, args.shared))
         end
     end
     if not base or not logistics.CanManage(base, player) then return nil, "NO_CAMP_PERMISSION" end
@@ -172,16 +185,30 @@ function M.Handle(player, action, request)
         local s = TheWorld.components.pal_society
         local visitor, entity = s.strays[base.id], s.stray_entities[base.id]
         if not visitor or visitor.id ~= args.visitor_id or not near(player, entity) then return nil, "VISITOR" end
+        local sphere = require("palcraft/sphere_bag").Find(player, function(item)
+            local c = item.components.pal_capture return not c.record and not c.binding and not c._flight and not c._busy
+        end)
+        if not sphere then return nil, "EMPTY_SPHERE_REQUIRED" end
         if args.method == "meal" then
-            if not world.MeetStrayWish(entity, player, held(player, args.item_guid)) then return nil, "HOT_MEAL_REQUIRED" end
+            if not visitor.wish_met then
+                local meal = args.item_guid and held(player, args.item_guid) or not args.item_guid and world.FindMeal(player)
+                if not world.IsMeal(player, meal) then return nil, "HOT_MEAL_REQUIRED" end
+                local owner = meal.components.inventoryitem.owner
+                local source = owner and (owner.components.container or owner.components.inventory)
+                local piece = require("palcraft/items").TakeOne(meal)
+                if not piece then return nil, "MEAL_CHANGED" end
+                visitor.wish_met = true
+                local ok, why = world.AdoptStray(entity, player, sphere)
+                if ok then piece:Remove() return result(true) end
+                visitor.wish_met = false
+                if not source or not source:GiveItem(piece) then require("palcraft/items").Drop(piece, player) end
+                return nil, why
+            end
         else
             local greeted = false
             for pal in registry.Owned(player.userid) do if world.MeetStrayWish(entity, player, pal) then greeted = true break end end
             if not greeted then return nil, "SAME_SPECIES_VISIT_REQUIRED" end
         end
-        local sphere = require("palcraft/sphere_bag").Find(player, function(item)
-            local c = item.components.pal_capture return not c.record and not c.binding and not c._flight
-        end)
         return result(world.AdoptStray(entity, player, sphere))
     elseif action == "nursery_start" then
         local nursery

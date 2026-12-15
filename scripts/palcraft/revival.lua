@@ -73,6 +73,7 @@ function M.Snapshot(base, player)
             local state = not entry.deadline and "lost" or remaining > 0 and "healing" or "ready"
             result[#result + 1] = { id = id, name = entry.record.nickname, level = entry.record.level, species = entry.record.species,
                 state = state, seconds = quote.seconds, remaining = remaining, cost = quote.cost, position = logistics.Copy(entry.position),
+                record = logistics.Copy(entry.record), downed = true,
                 can_claim = state == "ready" and originalSphere(player, entry.record) ~= nil,
                 claim_reason = "携带原先绑定的空球，在倒下的世界层领取" }
         end

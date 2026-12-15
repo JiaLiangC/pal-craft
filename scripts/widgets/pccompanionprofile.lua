@@ -8,7 +8,9 @@ local function idof(value) return type(value) == "table" and value.id or value e
 local Profile = Class(Widget, function(self, pal, submit)
     Widget._ctor(self, "PalCompanionProfile")
     self.submit = submit or function(action, args)
-        require("palcraft/network").Request(action, { pal_id = self.pal.id }, args)
+        local teacher = args and args.teacher_id
+        if args then args.teacher_id = nil end
+        require("palcraft/network").Request(action, { pal_id = teacher or self.pal.id }, args)
     end
     self.tab, self.drawer_page = 1, 1
     self.content = self:AddChild(Widget("ProfileCard"))
@@ -72,12 +74,23 @@ function Profile:Header()
     end
     if #medals == 0 then UI.Label(parent, "参战勋章会刻在这里", 13, -21, 32, 220, 22, C.muted) end
     if #medals > 4 then self:Button("全部 " .. #medals, 164, 32, 130, 25, function() self:OpenDrawer("medals") end) end
-    local shortcuts = pal.downed and { { "复活伙伴", "revive" } } or { { "派工", "work" }, { pal.following and "待命" or "跟随", pal.following and "stay" or "follow" }, { "喂食", "feed" }, { "驮包", "bag" } }
+    local recovery = pal.revival or {}
+    local revival_label = recovery.state == "ready" and "领回原球" or recovery.state == "healing" and "复活中" or "开始复活"
+    local shortcuts = pal.downed and { { revival_label, "revive" } } or { { "派工", "work" }, { pal.following and "待命" or "跟随", pal.following and "stay" or "follow" }, { "喂食", "feed" }, { "驮包", "bag" } }
     for i, action in ipairs(shortcuts) do
         local usable = not self.snapshot.entries or pal.active
+        if pal.downed then usable = recovery.state == "lost" or recovery.state == "ready" and recovery.can_claim end
         self:Button(action[1], -226 + (i - 1) * 151, 0, 142, 28, usable and function() self:Send(action[2]) end or nil,
             not usable and "先从收藏箱取出这位伙伴。" or nil)
     end
+end
+function Profile:Revival()
+    local recovery = self.pal.revival
+    local state = recovery.state == "lost" and "等待支付材料" or recovery.state == "healing" and "正在恢复" or "可领回原球"
+    UI.Label(self.content, "倒下伙伴 · " .. state, 25, 0, -66, 570, 40, C.red)
+    UI.Label(self.content, "复活材料：" .. recovery.cost_text, 21, 0, -109, 570, 36)
+    UI.Label(self.content, "倒计时 " .. math.ceil(recovery.remaining) .. " 秒 · 完整保留成长与勋章", 18, 0, -151, 570, 36, C.teal)
+    UI.Label(self.content, recovery.claim_reason, 16, 0, -186, 570, 36, C.muted)
 end
 function Profile:Skills()
     local pal, parent = self.pal, self.content
@@ -138,6 +151,8 @@ function Profile:Mentor()
     local mentor = pal.mentor or {}
     self:Button("Lv.20 共享师傅教招", -150, -166, 294, 31, mentor.available and function() self:OpenDrawer("mentor") end or nil, mentor.reason or "Lv.20 师傅在营地教招，支持成员共享。")
     UI.Bar(parent, -150, -194, 280, mentor.progress or 0, mentor.total or 1, C.teal)
+    if mentor.can_share then self:Button(mentor.shared and "共享师傅：开" or "共享师傅：关", 155, -195, 280, 27,
+        function() self:Send("mentor_authorize", { shared = not mentor.shared }) end) end
 end
 function Profile:Drawer()
     local pal, kind = self.pal, self.drawer
@@ -189,8 +204,8 @@ function Profile:Drawer()
     elseif kind == "mentor" then
         for _, choice in ipairs((pal.mentor or {}).choices or {}) do
             local skill = S.Skills[choice.skill_id]
-            if skill then rows[#rows + 1] = { caption = choice.pupil_name .. " 学「" .. skill.name .. "」", tip = choice.reason,
-                action = function() self:Send("mentor_share", { pupil_id = choice.pupil_id, skill_id = choice.skill_id, shared = true }) end } end
+            if skill then rows[#rows + 1] = { caption = choice.teacher_name .. " → " .. choice.pupil_name .. "「" .. skill.name .. "」 " .. choice.progress .. "/3", tip = choice.reason,
+                action = function() self:Send("mentor_share", { teacher_id = choice.teacher_id, pupil_id = choice.pupil_id, skill_id = choice.skill_id, shared = true }) end } end
         end
     end
     local pages = math.max(1, math.ceil(#rows / 3))
@@ -214,6 +229,7 @@ function Profile:Render()
     self.focus_buttons = {}
     self.content:KillAllChildren()
     self:Header()
+    if self.pal.downed then self:Revival() return end
     for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, -33, 195, 28, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab) end
     if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
     if self.drawer then self:Drawer() end

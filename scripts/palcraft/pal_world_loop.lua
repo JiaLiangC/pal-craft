@@ -40,6 +40,8 @@ M.RiftObjectives = { lunarthrall_plant = { id = "lunarthrall_plant", prefab = "l
 bossByID.lunarthrall_plant = M.RiftObjectives.lunarthrall_plant
 
 function M.GetBossProgress(userid)
+    local player = playerFor(userid)
+    if player then return require("palcraft/boss_progress").Sync(player) end
     local s = society()
     return logistics.Copy(s and s.boss_personal[userid] or {})
 end
@@ -88,10 +90,12 @@ function M.RecordBossKill(boss_prefab, killer_userid, participating_pals)
     s.boss_global[boss.id] = s.boss_global[boss.id] or { first_day = day(), count = 0, heroes = heroes }
     s.boss_global[boss.id].count = s.boss_global[boss.id].count + 1
     for userid in pairs(owners) do
-        s.boss_personal[userid] = s.boss_personal[userid] or {}
+        s.boss_personal[userid] = M.GetBossProgress(userid)
         local entry = s.boss_personal[userid][boss.id] or { first_day = day(), count = 0, heroes = logistics.Copy(heroes) }
         entry.count = entry.count + 1
         s.boss_personal[userid][boss.id] = entry
+        local player = playerFor(userid)
+        if player then require("palcraft/boss_progress").Sync(player) end
     end
     return true, { first = first, heroes = heroes, owners = owners, boss = boss.id }
 end
@@ -138,6 +142,8 @@ function M.ObserveBossDeath(target, killer)
                 local entry = s.boss_personal[userid][boss.id] or { first_day = day(), count = 0, heroes = result.heroes }
                 entry.count = entry.count + 1
                 s.boss_personal[userid][boss.id] = entry
+                local player = playerFor(userid)
+                if player then require("palcraft/boss_progress").Sync(player) end
             end
         end
         if boss.core then
@@ -145,10 +151,11 @@ function M.ObserveBossDeath(target, killer)
             if item then item.Transform:SetPosition(target.Transform:GetWorldPosition()) end
         end
         if boss.book then
-            local book = SpawnPrefab("pc_skill_book")
+            local definition = require("palcraft/pal_skills").Books["pc_skillbook_" .. boss.book]
+            local book = definition and SpawnPrefab("pc_skill_book")
             if book then
-                book:SetSkillBook(boss.book, boss.tier == 1 and 2 or boss.tier == 2 and 3 or 4, boss.id)
-                book.Transform:SetPosition(target.Transform:GetWorldPosition())
+                if book:SetSkillBook(boss.book, definition.tier, boss.id) then book.Transform:SetPosition(target.Transform:GetWorldPosition())
+                else book:Remove() end
             end
         end
     end
@@ -192,7 +199,10 @@ function M.TrySpawnStray(base_inst, current_day)
     end
     if not attraction or math.random() >= 0.15 then return false, "NO_VISITOR" end
     local pool = {}
-    for id, seen in pairs(s.species_seen[base.owner] or {}) do if seen then pool[#pool + 1] = id end end
+    for id, seen in pairs(s.species_seen[base.owner] or {}) do
+        local def = require("palcraft/species").Get(id)
+        if seen and def and def.wild_prefab then pool[#pool + 1] = id end
+    end
     table.sort(pool)
     if #pool == 0 then return false, "NO_SEEN_SPECIES" end
     local id = pool[math.random(#pool)]
@@ -202,10 +212,7 @@ function M.TrySpawnStray(base_inst, current_day)
     entry = { id = require("palcraft/career_data").ID("stray"), species = id, owner = base.owner,
         arrived = current_day, expires = current_day + 2, wish_met = false,
         shiny = rolled.shiny == true or math.random() < 1 / 50, abilities = rolled.abilities or {} }
-    local wilds = { moonmoth = "moonbutterfly", lunar_moth = "moonbutterfly", shadow_monkey = "monkey", cave_bat = "bat", salamander = "fruitdragon" }
-    local wild = species.wild_prefab or type(species.wild_prefabs) == "table" and species.wild_prefabs[1]
-        or type(species.wild) == "table" and species.wild[1] or wilds[id] or id
-    local stray = SpawnPrefab(wild)
+    local stray = SpawnPrefab(species.wild_prefab)
     if not stray then return false, "SPAWN_FAILED" end
     local x, y, z = base_inst.Transform:GetWorldPosition()
     local angle = math.random() * 2 * math.pi
@@ -213,6 +220,7 @@ function M.TrySpawnStray(base_inst, current_day)
     if not require("palcraft/rules").SafeGround(px, y, pz) then stray:Remove() return false, "NO_SAFE_GROUND" end
     stray.Transform:SetPosition(px, y, pz)
     stray:AddTag("pal_stray")
+    if id == "shadow_monkey" then stray:AddTag("nightmare") end
     stray:AddTag("notarget")
     if stray.components.combat then
         stray.components.combat:SetTarget(nil)
@@ -246,8 +254,7 @@ function M.MeetStrayWish(stray, player, food_or_pal)
     if not entry or not base or not logistics.CanManage(base.components.pal_base_terminal, player)
         or player:GetDistanceSqToInst(stray) > 6 ^ 2 or entry.expires <= day() then return false end
     local food = food_or_pal and food_or_pal.components.edible
-    if food and food_or_pal:HasTag("preparedfood") and food_or_pal.components.inventoryitem
-        and food_or_pal.components.inventoryitem:GetGrandOwner() == player then
+    if food and M.IsMeal(player, food_or_pal) then
         local piece = require("palcraft/items").TakeOne(food_or_pal)
         if not piece then return false end
         piece:Remove()
@@ -255,6 +262,19 @@ function M.MeetStrayWish(stray, player, food_or_pal)
     elseif companion(food_or_pal) and record(food_or_pal).species == entry.species
         and access.CanUse(base, companion(food_or_pal).owner) and food_or_pal:GetDistanceSqToInst(stray) <= 6 ^ 2 then entry.wish_met = true end
     return entry.wish_met
+end
+function M.IsMeal(player, item)
+    return item and item:IsValid() and item:HasTag("preparedfood") and item.components.edible
+        and item.components.inventoryitem and not item.components.inventoryitem.islockedinslot
+        and item.components.inventoryitem:GetGrandOwner() == player
+        and not (item.components.perishable and item.components.perishable:GetPercent() <= 0)
+end
+function M.FindMeal(player)
+    local meal
+    require("palcraft/items").Visit(player.components.inventory, function(item)
+        if not meal and M.IsMeal(player, item) then meal = item end
+    end)
+    return meal
 end
 
 function M.AdoptStray(stray_inst, player, empty_sphere)
@@ -271,7 +291,11 @@ function M.AdoptStray(stray_inst, player, empty_sphere)
         roll = { nature = "gentle", abilities = entry.abilities, shiny = entry.shiny } })
     if not clean then entry.busy = nil return false, "INVALID_RECORD" end
     local ok = pcall(capture.SetRecord, capture, clean)
-    if not ok or not capture.record then entry.busy = nil return false, "SPHERE_FAILED" end
+    if not ok or not capture.record then
+        pcall(require("components/pal_capture").SetRecord, capture, nil)
+        entry.busy = nil
+        return false, "SPHERE_FAILED"
+    end
     s.strays[baseid], s.stray_entities[baseid] = nil, nil
     M.MarkSpeciesSeen(player.userid, entry.species)
     stray_inst:Remove()
@@ -475,6 +499,7 @@ function M.MentorTeach(mentor_inst, apprentice_inst, skill_id)
     for k, v in pairs(a.learned_skills or {}) do if k == skill_id and v or v == skill_id then learned = true end end
     for _, v in ipairs(a.skills or {}) do if v == skill_id then learned = true end end
     if not learned then return false, "MENTOR_SKILL_REQUIRED" end
+    if not require("palcraft/pal_skills").Compatible(apprentice_inst, skill_id) then return false, "SKILL_INCOMPATIBLE" end
     s.lessons[b.id] = s.lessons[b.id] or {}
     local lesson = s.lessons[b.id][skill_id] or { mentor = a.id, count = 0 }
     if lesson.mentor ~= a.id then lesson = { mentor = a.id, count = 0 } end
@@ -503,11 +528,10 @@ function M.CheckRiftDefense(base_inst, world_state)
         local data, w = record(pal), pal.components.pal_worker
         if data and alive(pal) and w and not w.standby then
             w.rift_guard, w.rift_harvest = nil, nil
-            local gear = data.gear
-            local id = type(gear) == "table" and (gear.id or gear.prefab) or gear
-            local shadow = type(id) == "string" and (id:find("void", 1, true) ~= nil or id:find("despair", 1, true) ~= nil or id:find("shadow", 1, true) ~= nil)
-            local lunar_gear = type(id) == "string" and (id:find("radiant", 1, true) ~= nil or id:find("brilliant", 1, true) ~= nil or id:find("brilliance", 1, true) ~= nil)
-            local brilliant = lunar_gear and (id:find("armor", 1, true) ~= nil or id:find("collar", 1, true) ~= nil)
+            local modifiers = require("palcraft/pal_gear").GetModifiers(pal)
+            local shadow = modifiers.faction == "shadow"
+            local brilliant = modifiers.faction == "lunar" and modifiers.acid_immune == true
+                and (modifiers.planar_defense or 0) > 0
             if world_state.lunar_rift or world_state.lunarrifts then
                 if shadow and w:Level("guard") > 0 then result.guards[#result.guards + 1] = data.id w.rift_guard = true end
                 if w:Level("haul") > 0 or w:Level("gather") > 0 then result.harvesters[#result.harvesters + 1] = data.id w.rift_harvest = true end
@@ -541,29 +565,48 @@ M.BuildingRecipes = {
     { prefab = "pc_pal_vein", tech = "ANCIENT_FOUR", ancient = true, cost = { pc_season_core_spring = 1, pc_season_core_summer = 1,
         pc_season_core_autumn = 1, pc_season_core_winter = 1 }, icon = "vein" },
 }
+function M.CanBuild(player, id, pos)
+    local def
+    for _, recipe in ipairs(M.BuildingRecipes) do if recipe.prefab == id then def = recipe break end end
+    if not def then return true end
+    if not player then return false, "NO_PLAYER" end
+    local base = access.BaseFor(player, player.userid)
+    if def.level and (not base or base.components.pal_base_terminal.level < def.level) then return false, "NEED_CAMP_LEVEL" end
+    if def.ancient then
+        pos = pos or player:GetPosition()
+        local complete = false
+        for _, inst in ipairs(TheSim:FindEntities(pos.x, pos.y or 0, pos.z, 16, nil, { "INLIMBO" })) do
+            if inst:IsValid() and inst.prefab == "ancient_altar" then complete = true break end
+        end
+        if not complete then return false, "NEED_COMPLETE_ANCIENT_ALTAR" end
+    end
+    return true
+end
 function M.Install(env)
     if M._installed then return end
     M._installed = true
     local G, ui = env.GLOBAL or _G, require("palcraft/forgeui")
+    require("palcraft/boss_progress").Install(env)
     if env.AddRecipe2 then
         for _, definition in ipairs(M.BuildingRecipes) do
             local def, ingredients = definition, {}
             for prefab, count in pairs(def.cost) do ingredients[#ingredients + 1] = env.Ingredient(prefab, count) end
             table.sort(ingredients, function(a, b) return a.type < b.type end)
             env.AddRecipe2(def.prefab, ingredients, G.TECH[def.tech], { placer = def.prefab .. "_placer", atlas = ui.atlas, image = ui.tex(def.icon),
-                canbuild = function(recipe, player, pos)
-                    if not player then return false end
-                    local baseinst = access.BaseFor(player, player.userid)
-                    if def.level and (not baseinst or baseinst.components.pal_base_terminal.level < def.level) then return false, "NEED_CAMP_LEVEL" end
-                    if def.ancient and pos then
-                        local altar = false
-                        for _, inst in ipairs(TheSim:FindEntities(pos.x, pos.y or 0, pos.z, 16)) do if inst.prefab == "ancient_altar" then altar = true break end end
-                        if not altar then return false, "NEED_COMPLETE_ANCIENT_ALTAR" end
-                    end
-                    return true
-                end }, { "STRUCTURES" })
+                canbuild = function(_, player, pos) return M.CanBuild(player, def.prefab, pos) end }, { "STRUCTURES" })
         end
     end
+    env.AddComponentPostInit("builder", function(builder)
+        for _, method in ipairs({ "CanBuild", "DoBuild" }) do
+            local name, original = method, builder[method]
+            if original then builder[method] = function(self, id, ...)
+                local pos = name == "DoBuild" and select(1, ...) or nil
+                local ok, reason = M.CanBuild(self.inst, id, pos)
+                if not ok then return false, reason end
+                return original(self, id, ...)
+            end end
+        end
+    end)
     if env.AddPrefabPostInit then
         local observed = {}
         for _, boss in ipairs(M.Bosses) do observed[boss.prefab] = true end

@@ -123,7 +123,9 @@ function PalWorkplace:OnLoad(saved)
     self.base = data.ValidID(saved.base) and saved.base or nil
     self.configurable = self.configurable or saved.configurable == true
     self.role = self.configurable and "area" or data.RoleNames[saved.role] ~= nil and saved.role or self.role
-    self.capacity = saved.capacity == 2 and self.role ~= "cool" and self.role ~= "kindle" and 2 or 1
+    local maxcapacity = self.inst.prefab == "pc_shadow_spa" and 3
+        or (self.role == "cool" or self.role == "kindle" or self.role == "home") and 1 or 2
+    self.capacity = self.inst.prefab == "pc_shadow_spa" and 3 or math.max(1, math.min(maxcapacity, math.floor(tonumber(saved.capacity) or maxcapacity)))
     self.priority = saved.priority == 1 and 1 or (saved.priority == 3 and 3 or 2)
     self.quality = saved.quality == 2 and 2 or 1
     self.radius_tiles = saved.radius_tiles == 5 and 5 or saved.radius_tiles == 12 and 12 or saved.radius_tiles == 18 and 18 or 8
@@ -140,7 +142,7 @@ function PalWorkplace:OnLoad(saved)
         self[name] = {}
         if type(saved[name]) == "table" then
             for _, id in ipairs(saved[name]) do
-                if data.ValidID(id) and (self.configurable or #self[name] < 2) and not self:Contains(self[name], id) then
+                if data.ValidID(id) and (self.configurable or #self[name] < self.capacity) and not self:Contains(self[name], id) then
                     self[name][#self[name] + 1] = id
                 end
             end
