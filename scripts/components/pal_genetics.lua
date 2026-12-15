@@ -1,40 +1,232 @@
-local traits = require("palcraft/traits")
-
+local traits = require("palcraft/pal_traits")
+local growth = require("palcraft/pal_growth")
+local skills = require("palcraft/pal_skills")
+local gear = require("palcraft/pal_gear")
+local record = require("palcraft/record")
+local function setnet(inst, key, value) if inst[key] then inst[key]:set(value) end end
 local PalGenetics = Class(function(self, inst)
-    self.inst = inst
-    self.traits = {}
+    self.inst, self.species = inst, inst.pal_species.id
+    local roll = traits.RollWild(self.species, require("palcraft/ecology").Context(inst))
+    self.id, self.nickname = record.NewID(), inst.pal_species.name
+    self.nature, self.abilities, self.shiny = roll.nature, roll.abilities, roll.shiny
+    self.traits = self.abilities
+    local day = TheWorld and TheWorld.state.cycles or 0
+    self.growth = { stage = "stage1", form = "base", everstone = false, level = 1, xp = 0, xp_today = 0, xp_day = day }
+    local first_skill = skills.DefaultSkillFor(self.species, "stage1")
+    self.skills, self.learned_skills, self.medals, self.bond = { first_skill }, { first_skill }, {}, 25
+    self.career = { origin = "captured", created_day = day, favorite = inst.pal_species.ecology.foods[1], demonstrations = 0 }
+    self.skill_cooldowns = {}
+    self._init = inst:DoTaskInTime(0, function() self:InstallCombat() self:RefreshStats() end)
+    self._task = inst:DoPeriodicTask(2, function() self:Tick() end)
 end)
-
-function PalGenetics:SetTraits(list)
-    self.traits = assert(traits.Clean(list), "invalid Pal-Craft traits")
-    local move = self:Multiplier("move")
-    self.inst.components.locomotor:SetExternalSpeedMultiplier(self.inst, "pal_genetics", move)
-    local planar = self.inst.components.planardamage
-    if planar ~= nil then
-        planar:SetBaseDamage(self:Has("planar") and 5 or 0)
-    end
+function PalGenetics:SetAbilities(list)
+    local clean = traits.CleanAbilities(list)
+    if not clean then return false, "ABILITIES" end
+    self.abilities, self.traits = clean, clean
+    self:RefreshStats()
+    return true
 end
-
+function PalGenetics:SetTraits(list) return self:SetAbilities(list) end
 function PalGenetics:Has(id)
-    for _, value in ipairs(self.traits) do if value == id then return true end end
+    for _, value in ipairs(self.abilities) do if id == value then return true end end
     return false
 end
-
-function PalGenetics:Multiplier(field)
-    local result = 1
-    for _, id in ipairs(self.traits) do
-        result = result * (traits.Pool[id][field] or 1)
-    end
-    return result
+function PalGenetics:Multiplier(key) return traits.GetEffect(self.inst, key) end
+function PalGenetics:Bonus(key)
+    if key == "planar" or key == "planar_damage" or key == "armor_pierce" or key == "honey_save" or key == "mood_regen" then return traits.GetEffect(self.inst, key) end
+    return 0
 end
-
-function PalGenetics:OnSave() return { traits = self.traits } end
-function PalGenetics:Bonus(field)
-    local result = 0
-    for _, id in ipairs(self.traits) do result = result + (traits.Pool[id][field] or 0) end
-    return result
+function PalGenetics:ApplyRecord(clean)
+    for _, key in ipairs({ "id", "owner", "nickname", "species", "nature", "abilities", "shiny", "skills", "learned_skills", "gear", "medals", "career", "bond", "release_at" }) do self[key] = clean[key] end
+    self.traits, self.growth = self.abilities, {}
+    for _, key in ipairs({ "stage", "form", "everstone", "rift_affinity", "level", "xp", "xp_today", "xp_day" }) do self.growth[key] = clean[key] end
+    self.skill_cooldowns = {}
+    for id, seconds in pairs(self.career.skill_cooldowns or {}) do self.skill_cooldowns[id] = GetTime() + seconds end
+    self.inst._pal_synergy_after = GetTime() + (self.career.synergy_cooldown or 0)
+    self.career.skill_cooldowns, self.career.synergy_cooldown = nil, nil
+    self.invalid = nil
+    self:RefreshStats()
+end
+function PalGenetics:RefreshStats()
+    if self.invalid then return end
+    local inst, c = self.inst, self.inst.components
+    local stats = growth.GetStats(inst)
+    if not stats then return end
+    if c.health and not c.health:IsDead() then
+        local percent = c.health:GetPercent()
+        c.health:SetMaxHealth(stats.health)
+        c.health:SetPercent(percent)
+    end
+    if c.combat then c.combat:SetDefaultDamage(stats.damage) end
+    if c.locomotor then c.locomotor:SetExternalSpeedMultiplier(inst, "pal_genetics", stats.move) end
+    if c.planardamage then c.planardamage:SetBaseDamage(stats.planar_damage) end
+    if stats.planar_defense > 0 and not c.planardefense and inst.AddComponent then inst:AddComponent("planardefense") end
+    if c.planardefense then c.planardefense:SetBaseDefense(stats.planar_defense) end
+    if inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
+    setnet(inst, "_pal_level", stats.level)
+    setnet(inst, "_pal_tool", self.gear or "")
+    setnet(inst, "_pal_charm", "")
+    setnet(inst, "_pal_nature", self.nature)
+    setnet(inst, "_pal_shiny", self.shiny)
+    setnet(inst, "_pal_stage", self.growth.stage)
+    setnet(inst, "_pal_form", self.growth.form)
+    setnet(inst, "_pal_gear", self.gear or "")
+    setnet(inst, "_pal_faction", stats.faction or "")
+    if inst.ApplyPalAppearance then inst:ApplyPalAppearance({ species = self.species, stage = self.growth.stage, form = self.growth.form,
+        everstone = self.growth.everstone, shiny = self.shiny, scale = stats.scale, gear = self.gear, faction = stats.faction }) end
+    if inst.RefreshPalGear then inst:RefreshPalGear() end
+end
+function PalGenetics:InstallCombat()
+    local inst, c = self.inst, self.inst.components
+    local combat = require("palcraft/pal_combat")
+    if self._installed or not c.combat then return end
+    self._installed = true
+    local attacked = c.combat.GetAttacked
+    c.combat.GetAttacked = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
+        if not inst._pal_calculated_damage then
+            local reduction, defense, heavy = combat.Defense(inst)
+            if damage and heavy and damage >= c.health.maxhealth * 0.15 then
+                damage = damage * (1 - heavy.value)
+                inst._pal_combat_buffs[heavy.id].spent = true
+            end
+            damage = damage and damage * (1 - reduction) or damage
+            local base_defense = growth.GetStats(inst).planar_defense
+            if spdamage and spdamage.planar and defense > base_defense then
+                local modified = {}
+                for k, v in pairs(spdamage) do modified[k] = v end
+                modified.planar = math.max(0, modified.planar - (defense - base_defense))
+                spdamage = modified
+            end
+            if stimuli == "electric" then damage = damage and damage * traits.GetEffect(inst, "lightning_damage") end
+            local item = gear.GetModifiers(inst)
+            if stimuli == "fire" and (item.fire_immune or traits.GetEffect(inst, "light_burn_immune") and (damage or 0) <= c.health.maxhealth * 0.02) then damage = 0 end
+            if stimuli == "acid" and (item.acid_immune or inst.pal_species.cleanse) then damage = 0 end
+            for _, buff in pairs(inst._pal_combat_buffs or {}) do
+                if buff.until_time > GetTime() and buff.projectile_dodge and weapon and weapon.HasTag and weapon:HasTag("projectile") then return false end
+            end
+        end
+        return attacked(component, attacker, damage, weapon, stimuli, spdamage, ...)
+    end
+    local calc = c.combat.CalcDamage
+    if calc then
+        c.combat.CalcDamage = function(component, target, weapon, multiplier, ...)
+            if not target or weapon then return calc(component, target, weapon, multiplier, ...) end
+            if growth.GetStats(inst).mode ~= "combat" then return 0, nil end
+            local _, parts = combat.ComputeDamage(inst, target, inst.pal_species.damage)
+            return parts.raw_physical * (multiplier or 1), parts.raw_planar > 0 and { planar = parts.raw_planar } or nil
+        end
+    end
+    inst:ListenForEvent("attacked", function(_, event) combat.OnAttacked(inst, event) end)
+    inst:ListenForEvent("onhitother", function(_, event)
+        local target = event and event.target
+        if target and inst.pal_species.night_lifesteal then
+            local ctx = require("palcraft/ecology").Context(inst)
+            if ctx.night or ctx.cave then c.health:DoDelta((event.damage or 0) * inst.pal_species.night_lifesteal, true, "pal_bat_drain") end
+        end
+        if target and gear.GetModifiers(inst).ricochet and not inst._pal_ricochet then
+            inst._pal_ricochet = true
+            for _, enemy in ipairs(combat.EnemiesNear(inst, target, 3)) do
+                if enemy ~= target then
+                    local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage * 0.3)
+                    combat.DealDamage(inst, enemy, parts)
+                    break
+                end
+            end
+            inst._pal_ricochet = nil
+        end
+    end)
+end
+function PalGenetics:Tick()
+    local inst, c = self.inst, self.inst.components
+    if self.invalid or not c.health or c.health:IsDead() then return end
+    local combat = require("palcraft/pal_combat")
+    self:WatchOwner()
+    local ctx = require("palcraft/ecology").Context(inst)
+    if inst.pal_species.temperature_forms then
+        local heated = ctx.temperature >= 50 or ctx.near_heat == true
+        if inst._pal_heated ~= heated then
+            inst._pal_heated = heated
+            inst:PushEvent("pal_temperature_form", { heated = heated, form = heated and "hot" or "cool" })
+        end
+    end
+    if inst.pal_species.cleanse then
+        for _, ally in ipairs(combat.Allies(inst, 4)) do combat.Cleanse(ally, true) end
+    end
+    combat.UpdateOrder(inst)
+    local item = gear.GetModifiers(inst)
+    if item.regeneration and c.health:GetPercent() < 1 then c.health:DoDelta(item.regeneration * 2, true, "pal_gear_regen") end
+    local stats = growth.GetStats(inst)
+    if inst.Light then
+        local light = stats.ecology.light and (inst.pal_species.permanent_light or ctx.night or ctx.cave)
+        inst.Light:Enable(light == true)
+    end
+    if stats.mode == "combat" and not (inst.pal_combat_order and inst.pal_combat_order.type == "retreat") then
+        for _, id in ipairs(self.skills) do
+            local d = skills.Skills[id]
+            if d.category ~= "life" and d.trigger ~= "passive" and skills.TriggerSkill(inst, id, c.combat and c.combat.target) then break end
+        end
+    end
+    self:RefreshStats()
+end
+function PalGenetics:OnSave()
+    local data = record.FromInst(self.inst)
+    if not data then
+        data = { version = 4, id = self.id, species = self.species, owner = self.owner or "unbound", nickname = self.nickname,
+            health = 1, hunger = 100, mood = 100, nature = self.nature, abilities = self.abilities, shiny = self.shiny,
+            skills = self.skills, learned_skills = self.learned_skills, gear = self.gear, bond = self.bond, medals = self.medals,
+            tail = true, career = self.career }
+        for key, value in pairs(self.growth) do data[key] = value end
+        data = record.Validate(data)
+    end
+    return data
 end
 function PalGenetics:OnLoad(data)
-    if data ~= nil and traits.Clean(data.traits) ~= nil then self:SetTraits(data.traits) end
+    local clean = record.Validate(data)
+    if not clean then self.invalid = true return end
+    self:ApplyRecord(clean)
+    self.inst:DoTaskInTime(0, function() self:RefreshStats() end)
+end
+function PalGenetics:OnRemoveFromEntity()
+    if self._synergy_owner then
+        self.inst:RemoveEventCallback("onhitother", self._owner_attack, self._synergy_owner)
+        self.inst:RemoveEventCallback("attacked", self._owner_attacked, self._synergy_owner)
+    end
+    if self._init then self._init:Cancel() end
+    if self._task then self._task:Cancel() end
+end
+function PalGenetics:WatchOwner()
+    local companion = self.inst.components.pal_companion
+    local owner = companion and companion:GetOwnerPlayer()
+    if owner == self._synergy_owner then return end
+    if self._synergy_owner then
+        self.inst:RemoveEventCallback("onhitother", self._owner_attack, self._synergy_owner)
+        self.inst:RemoveEventCallback("attacked", self._owner_attacked, self._synergy_owner)
+    end
+    self._synergy_owner = owner
+    if not owner then return end
+    local combat = require("palcraft/pal_combat")
+    self._owner_attack = function(_, event)
+        if not event or not event.target then return end
+        local time = GetTime()
+        self._owner_combo = (self._owner_combo_time or 0) + 3 >= time and (self._owner_combo or 0) + 1 or 1
+        self._owner_combo_time = time
+        if self._owner_combo >= 2 then combat.TrySynergy(owner, event.target, "combo") end
+        local weapon = event.weapon
+        if weapon then
+            owner.pal_weapon_element = weapon.pal_element or ({ firestaff = "fire", icestaff = "ice", nightstick = "thunder" })[weapon.prefab]
+            if owner.pal_weapon_element then combat.TrySynergy(owner, event.target, "elemental") end
+        end
+    end
+    self._owner_attacked = function(_, event)
+        if event and (event.damage or 0) >= owner.components.health.maxhealth * 0.15 then combat.TrySynergy(owner, event.attacker, "heavy_hit") end
+        if event and self:Has("loyal_guard") and owner.components.health:GetPercent() < 0.5 and combat.CanTarget(self.inst, event.attacker) then
+            local c = self.inst.components
+            if c.locomotor then c.locomotor:GoToPoint(owner:GetPosition()) end
+            if c.combat then c.combat:SetTarget(event.attacker) end
+            self.inst:PushEvent("pal_loyal_guard", { owner = owner, target = event.attacker })
+        end
+    end
+    self.inst:ListenForEvent("onhitother", self._owner_attack, owner)
+    self.inst:ListenForEvent("attacked", self._owner_attacked, owner)
 end
 return PalGenetics

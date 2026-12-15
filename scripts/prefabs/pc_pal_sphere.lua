@@ -1,74 +1,54 @@
 local species = require("palcraft/species")
+local skills = require("palcraft/pal_skills")
+local capture = require("components/pal_capture")
+local spheres = require("palcraft/tuning").SPHERES
 local dependencies = {}
 for _, id in ipairs(species.Ordered) do dependencies[#dependencies + 1] = species.Get(id).prefab end
-
-local function make(name, tier)
-    local assets = { Asset("ANIM", "anim/" .. name .. ".zip") }
+local function makeSphere(id)
+    local spec = spheres[id]
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
         inst.entity:AddAnimState()
         inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank(name)
-        inst.AnimState:SetBuild(name)
+        inst.AnimState:SetBank("pc_pal_sphere")
+        inst.AnimState:SetBuild("pc_pal_sphere")
         inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("projectile")
         inst:AddTag("pal_sphere")
-        inst.pal_ball_tier, inst.pal_ball_multiplier = tier, tier == 2 and 2.5 or 1
-        inst._pal_filled = net_bool(inst.GUID, name .. ".filled", "pal_sphere_dirty")
-        inst._pal_bound = net_string(inst.GUID, name .. ".bound", "pal_sphere_dirty")
-        inst._pal_inflight = net_bool(inst.GUID, name .. ".inflight", "pal_sphere_dirty")
-        inst._pal_species = net_string(inst.GUID, name .. ".species", "pal_sphere_dirty")
-        inst._pal_label = net_string(inst.GUID, name .. ".label", "pal_sphere_dirty")
+        inst.pal_sphere_spec, inst.pal_ball_type = spec, id
+        inst._pal_filled = net_bool(inst.GUID, id .. ".filled", "pal_sphere_dirty")
+        inst._pal_bound = net_string(inst.GUID, id .. ".bound", "pal_sphere_dirty")
+        inst._pal_inflight = net_bool(inst.GUID, id .. ".inflight", "pal_sphere_dirty")
+        inst._pal_species = net_string(inst.GUID, id .. ".species", "pal_sphere_dirty")
+        inst._pal_label = net_string(inst.GUID, id .. ".label", "pal_sphere_dirty")
         MakeInventoryFloatable(inst, "small", 0.1, 0.8)
         inst.displaynamefn = function(item)
-            local kind = species.Get(item._pal_species:value())
-            local title = STRINGS.NAMES[string.upper(name)]
-            if not item._pal_filled:value() and item._pal_bound:value() == "" then return title .. " · 空" end
-            return kind ~= nil and (item._pal_label:value() .. " · " .. kind.name) or title .. " · 封存"
+            local label = item._pal_label:value()
+            return spec.name .. (label ~= "" and " · " .. label or " · 空")
         end
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
         inst:AddComponent("inspectable")
         inst.components.inspectable.descriptionfn = function(item)
-            local capture = item.components.pal_capture
-            if capture.binding then
-                return item._pal_label:value() .. "。靠近后右键球召回。找不到伙伴时，到监工台查看位置或复活记录。"
-            end
-            local data = capture.record
-            if type(data) ~= "table" then return "拿起后右键野生生物捕捉，或右键自己的伙伴收纳。" end
-            local clean = require("palcraft/record").Validate(data)
-            if clean == nil then return "数据版本不兼容，已保留记录。" end
-            local names, pool = {}, require("palcraft/traits").Pool
-            local balance = require("palcraft/balance")
-            local upkeep = balance.Species(clean.species)
-            for _, id in ipairs(clean.traits) do names[#names + 1] = pool[id].name end
-            return species.Get(clean.species).name .. "；生命 " .. math.floor(clean.health * 100)
-                .. "% · 饱食 " .. math.floor(clean.hunger) .. " · 理智 " .. math.floor(clean.sanity)
-                .. "\n词条：" .. (#names > 0 and table.concat(names, " / ") or "无")
-                .. "\n后勤占用 " .. upkeep.points .. " · 正常收放免费"
-                .. (upkeep.license ~= nil and clean.upkeep.licensed ~= clean.owner
-                    and "\n首次安置：" .. balance.CostText(upkeep.license) or "")
-                .. "\n维护：" .. balance.CostText(upkeep.maintenance)
+            local c = item.components.pal_capture
+            if c.binding then return item._pal_label:value() .. "；靠近伙伴后召回。" end
+            local d = c.record
+            if not d then return "一球一宠。野外投球耗 5 理智；流浪宠可用热饭和平收留。" end
+            local abilities, pool = {}, require("palcraft/pal_traits").Abilities
+            for _, ability in ipairs(d.abilities) do abilities[#abilities + 1] = pool[ability].name end
+            return string.format("%s Lv.%d · 生命 %d%% · 饱食 %d · 心情 %d\n%s · 特性：%s",
+                d.nickname, d.level, math.ceil(d.health * 100), math.floor(d.hunger), math.floor(d.mood),
+                require("palcraft/pal_traits").Natures[d.nature].name, table.concat(abilities, " / "))
         end
         inst:AddComponent("inventoryitem")
         inst.components.inventoryitem.atlasname = "images/pc_forge.xml"
-        inst.UpdatePalShell = function(item, data)
-            local clean = require("palcraft/record").Validate(data)
-            local label = ""
-            if clean ~= nil then
-                local prefix = clean.breakdown ~= nil and "崩溃 · " or (clean.health < 0.5 and "受伤 · " or "")
-                label = prefix .. (clean.career and clean.career.nickname or "伙伴")
-                    .. " Lv." .. require("palcraft/bond_data").Level(clean.bond.xp)
-                    .. "  " .. math.ceil(clean.health * 100) .. "%"
-            end
-            item._pal_label:set(label)
-            item.AnimState:PlayAnimation(data ~= nil and "filled" or "idle", true)
-            require("palcraft/sphere_icons").Apply(item, tier, item._pal_species:value(), data ~= nil)
+        inst.components.inventoryitem:ChangeImageName(id)
+        inst.UpdatePalShell = function(item, d)
+            item._pal_label:set(d and (d.nickname .. " Lv." .. d.level .. (d.shiny and " *" or "")) or "")
+            item.AnimState:PlayAnimation(d and "filled" or "idle", true)
         end
-        inst._pal_bound:set("")
-        inst:UpdatePalShell(nil)
         inst:AddComponent("pal_capture")
         inst:AddComponent("complexprojectile")
         inst.components.complexprojectile:SetHorizontalSpeed(12)
@@ -76,8 +56,42 @@ local function make(name, tier)
         inst.components.complexprojectile.usehigharc = false
         inst.components.complexprojectile:SetLaunchOffset(Vector3(0, 1, 0))
         inst.components.complexprojectile:SetOnHit(function(item) item.components.pal_capture:Land(false) end)
+        inst:UpdatePalShell(nil)
         return inst
     end
-    return Prefab(name, fn, assets, dependencies)
+    return Prefab(id, fn, { Asset("ANIM", "anim/pc_pal_sphere.zip") }, dependencies)
 end
-return make("pc_pal_sphere", 1), make("pc_ancient_sphere", 2)
+local function makeBook(id, spec)
+    local function fn()
+        local inst = CreateEntity()
+        inst.entity:AddTransform()
+        inst.entity:AddAnimState()
+        inst.entity:AddNetwork()
+        MakeInventoryPhysics(inst)
+        inst.AnimState:SetBank("books")
+        inst.AnimState:SetBuild("books")
+        inst.AnimState:PlayAnimation("book_birds")
+        inst:AddTag("pal_skillbook")
+        inst.pal_book_spec = spec
+        MakeInventoryFloatable(inst, "small", 0.1, 0.8)
+        inst.displaynamefn = function() return skills.Skills[spec.skill].name .. "技能书" end
+        inst.entity:SetPristine()
+        if not TheWorld.ismastersim then return inst end
+        inst:AddComponent("inspectable")
+        inst.components.inspectable.descriptionfn = function() return skills.Skills[spec.skill].description end
+        inst:AddComponent("inventoryitem")
+        inst.components.inventoryitem.atlasname = "images/inventoryimages.xml"
+        inst.components.inventoryitem:ChangeImageName("book_birds")
+        inst.UseOnPal = function(item, doer, target) return capture.UseItemOn(doer, target, item) end
+        return inst
+    end
+    return Prefab(id, fn, { Asset("ANIM", "anim/books.zip") })
+end
+local prefabs = {}
+for _, id in ipairs({ "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }) do prefabs[#prefabs + 1] = makeSphere(id) end
+for _, skill_id in ipairs(skills.Ordered) do
+    local id = "pc_skillbook_" .. skill_id
+    prefabs[#prefabs + 1] = makeBook(id, skills.Books[id])
+end
+-- Native catalysts use PalCapture.PreviewEvolution/UseItemOn from the action installer.
+return unpack(prefabs)
