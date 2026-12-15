@@ -41,7 +41,10 @@ pages.A01 = () => {
       (v.until > Date.now() ? "捕获成功！" : "已收录 · " + p.type) +
         (p.star ? " ★ 异色印记" : ""),
       identity(p),
-      line("幼年 · " + p.mood, "已收入九格球袋 " + S.bag.length + "/9"),
+      line(
+        "原生一阶 Lv.1 · " + p.mood,
+        "初始信赖 " + p.trust + " · 已收入九格球袋 " + S.bag.length + "/9",
+      ),
       attributes(p),
       row(
         v.until > Date.now() ? btn("跳过", set("until", 0)) : "",
@@ -55,6 +58,9 @@ pages.A01 = () => {
     pane(
       "野生" + target.type + "　" + badge(target),
       note(heavy ? "高体量 · 受伤" : "正在进食 · 异色仅改变外观"),
+      note(
+        "4 拍心跳捕捉：投球 → 吸入 → 摇晃 → 星环；可快速跳过，不中断移动。捕获为原生一阶 Lv.1，初始信赖 25。",
+      ),
       grid(
         ...balls.map((k, i) =>
           btn(
@@ -82,6 +88,8 @@ pages.A01 = () => {
             delete v.roll;
             if (!v.miss) {
               v.hit = addToBag(target);
+              if (!S.seenSpecies.includes(target.type))
+                S.seenSpecies.push(target.type);
               S.caught = true;
               v.until = Date.now() + 1000;
             }
@@ -98,6 +106,36 @@ pages.A01 = () => {
     ),
   );
 };
+function directInteract(p, kind) {
+  const i = S.pets.indexOf(p);
+  const block =
+    breedingReason(i) ||
+    (!p.hp ? "先复活" : "") ||
+    (kind === "装备" && p.gear ? "已装备工匠齿轮" : "") ||
+    (kind === "食物" && p.hunger === 100 ? "已吃饱" : "");
+  if (block) return toast(block);
+  const item = { 食物: "饲料", 装备: "工匠齿轮", 空球: "暗影捕兽球" }[kind];
+  pay({ [item]: 1 }, () => {
+    if (kind === "食物") {
+      p.hunger = Math.min(100, p.hunger + 20);
+      if ((p.fed || 0) < 6) {
+        p.trust = Math.min(100, p.trust + 1);
+        p.fed = (p.fed || 0) + 1;
+      }
+      p.memory = "主人手持食物左键直喂";
+    } else if (kind === "装备") p.gear = true;
+    else {
+      p.ballBinding++;
+      p.ballLost = false;
+      p.memory = "空球补绑，旧球已失效";
+    }
+  })();
+}
+function scavenge(i) {
+  if (S.hasCamp || combat(S.pets[i]) || dispatchBlock(i)) return;
+  if (movePet(i, "随行", "随身拾荒 · 主人 10 格移动工作圈", { working: true }))
+    S.pets[i].scavenging = true;
+}
 function recallBlock(i) {
   const p = S.pets[i];
   if (!inBag(i) || !p?.hp || p.place === "球内")
@@ -113,7 +151,13 @@ function bagMenu(p) {
   if (v.menu === "bag")
     return pane(
       "驮包 · 随身物品独立存放",
-      line("工作货物", "木头 " + p.cargo),
+      line(
+        "随身驮包",
+        Object.entries(p.pack)
+          .map(([k, n]) => k + " ×" + n)
+          .join(" · ") || "空包",
+      ),
+      line("独立工作货舱", "木头 " + p.cargo),
       btn("返回菜单", set("menu", null)),
     );
   if (v.menu === "recall")
@@ -148,44 +192,110 @@ function bagMenu(p) {
     change(() => {
       movePet(i, k === "跟随" ? "随行" : "营地", k);
     });
-  return row(
-    dispatchLink(p, i),
-    ...["跟随", "待命", "回家"].map((k) =>
+  return (
+    `<div class="quadrants" aria-label="4 象限轻轮盘">` +
+    pane(
+      "① 指令",
+      S.hasCamp || combat(p)
+        ? dispatchLink(p, i)
+        : btn(
+            "第 1 天 · 随身拾荒（主人 10 格移动工作圈）",
+            change(() => scavenge(i)),
+            "",
+            dispatchBlock(i) ||
+              (p.place !== "随行" && countPlace("随行") >= followCap()
+                ? "随行已满"
+                : ""),
+          ),
+      p.scavenging
+        ? note("已开启随身拾荒 · 收获进入随身驮包") +
+            btn(
+              "模拟路边拾荒",
+              change(() => {
+                if (!p.scavenging || !S.fieldWood) return;
+                S.fieldWood--;
+                p.pack.木头 = (p.pack.木头 || 0) + 1;
+                useMove(p, p.core);
+                gainXP(p, "contribution", 1);
+              }),
+              "",
+              S.fieldWood ? "" : "路边资源已采尽",
+            )
+        : "",
+    ) +
+    pane(
+      "② 打开驮包",
+      btn("打开驮包", set("menu", "bag")),
+      note("独立于工作货舱，不嵌套容器"),
+    ) +
+    pane(
+      "③ 互动与手账",
       btn(
-        k,
-        command(k),
-        "",
-        k === "跟随" && countPlace("随行") >= 5 ? "随行已满" : "",
+        "摸摸",
+        change(() => (p.memory = "主人摸了摸头"), "它向你靠近了"),
       ),
-    ),
-    !combat(p)
-      ? btn(
-          "临时 · " + (p.job === "伐木" ? "砍这片" : "捡周边"),
-          change(() => movePet(i, "营地", "临时任务")),
-        )
-      : "",
-    feed(p),
-    btn(
-      "摸摸",
-      change(() => (p.memory = "主人摸了摸头"), "它向你靠近了"),
-    ),
-    btn("打开驮包", set("menu", "bag")),
-    btn("查看档案", jumpTo("C01", { pet: i })),
-    btn(
-      "收回球内",
-      change(() => {
-        const reason = recallBlock(i);
-        if (reason) return toast(reason);
-        v.previewRevision = p.revision;
-        v.menu = "recall";
-      }),
-      "",
-      recallBlock(i),
-    ),
-    battleReason(p) ? note(battleReason(p)) + btn("前往撤回", "A03") : "",
+      btn("查看双页手账 C01", jumpTo("C01", { pet: i })),
+    ) +
+    pane(
+      "④ 跟随 / 待命 / 回家 / 收回球内",
+      row(
+        ...["跟随", "待命", "回家"].map((k) =>
+          btn(
+            k,
+            command(k),
+            "",
+            k === "跟随" &&
+              p.place !== "随行" &&
+              countPlace("随行") >= followCap()
+              ? "随行已满"
+              : "",
+          ),
+        ),
+        btn(
+          "收回球内",
+          change(() => {
+            const reason = recallBlock(i);
+            if (reason) return toast(reason);
+            v.previewRevision = p.revision;
+            v.menu = "recall";
+          }),
+          "",
+          recallBlock(i),
+        ),
+        battleReason(p) ? note(battleReason(p)) + btn("前往撤回", "A03") : "",
+      ),
+    ) +
+    "</div>"
   );
 }
 pages.A02 = () => {
+  debug(
+    "第 1 天 · 未建基地随身拾荒",
+    change(() => {
+      if (
+        S.pets.some(
+          (p, i) =>
+            p.place === "随行" && (breedingReason(i) || battleReason(p)),
+        )
+      )
+        return toast("需先脱战或领取幼崽，再切换第 1 天场景");
+      if (S.hasCamp === true) S.demoCampLevel = S.level;
+      S.hasCamp = false;
+      S.level = 1;
+      S.fieldWood = 8;
+      S.pets.forEach((p, i) => {
+        if (p.place === "随行") movePet(i, "球内", "待命");
+      });
+    }),
+  );
+  debug(
+    "返回已建基地场景",
+    change(() => {
+      if (S.hasCamp) return;
+      S.hasCamp = true;
+      S.level = Math.max(S.level, S.demoCampLevel || 3);
+    }),
+  );
   if (!inBag(v.pet)) {
     if (v.menu) toast("伙伴已离开球袋，操作已取消");
     delete v.menu;
@@ -219,20 +329,80 @@ pages.A02 = () => {
     pane(
       "九格球袋 " + S.bag.length + "/9",
       `<div class="bag">${slots.join("")}</div>`,
+      note("当前随行 " + countPlace("随行") + "/" + followCap()),
       note("悬停查看详情，右键或轻触打开行动菜单。"),
       btn("收藏换阵", "E03"),
     ),
     pet()
       ? pane(
-          "空手右键 · 快捷行动",
+          "空手右键 · 4 象限轻轮盘",
           identity(pet()),
           vitals(pet()),
           note(pet().action + " · " + duty(pet())),
+          pane(
+            "手持物左键直交互 · 零弹窗",
+            row(
+              ...["食物", "装备", "空球"].map((kind) =>
+                btn(
+                  "手持" +
+                    kind +
+                    "左键" +
+                    { 食物: "直喂", 装备: "直穿", 空球: "补绑" }[kind],
+                  () => directInteract(pet(), kind),
+                  "",
+                  breedingReason(v.pet),
+                ),
+              ),
+            ),
+            note("空球补绑后旧球失效；驮包与工作货舱独立。"),
+          ),
           bagMenu(pet()),
         )
       : btn("野外捕捉", "A01"),
   );
 };
+function combatCommand(k) {
+  S.command = k;
+  S.pets.forEach((a, i) => {
+    if (a.place !== "随行" || isBreedingLocked(i)) return;
+    a.action = k;
+    if (k === "集火目标") a.inCombat = true;
+    if (k === "全员紧急撤回") a.inCombat = false;
+  });
+  if (k === "全员紧急撤回" && S.bossWindup) {
+    S.bossWindup = false;
+    bubble("Boss AoE 前摇：全队撤回散开，配合主人走位避开冰砸", null, {
+      ownerOnly: true,
+      urgent: true,
+    });
+  }
+  render();
+}
+function playerAttack() {
+  if (Date.now() - (S.comboStarted || 0) > 5000) {
+    S.comboStarted = Date.now();
+    S.playerHits = 0;
+  }
+  S.playerHits = (S.playerHits || 0) + 1;
+  const ally = S.pets.find(
+    (p) => p.place === "随行" && p.job === "强攻" && p.hp,
+  );
+  if (S.playerHits % 3 === 0 && ally) {
+    if (Date.now() < (S.concertReady || 0)) return;
+    S.concertReady = Date.now() + 12000;
+    ally.inCombat = true;
+    useMove(ally, ally.core);
+    ally.deliveries = (ally.deliveries || 0) + 1;
+    gainXP(ally, "contribution", 3);
+    bubble(
+      "主宠协奏 · 主人 3 连击触发" +
+        ally.name +
+        "协力追击（120% 普攻；共享 12 秒冷却）",
+      ally,
+      { ownerOnly: true },
+    );
+  }
+}
 pages.A03 = () => {
   const dog = S.pets[2],
     p = combat(pet()) ? pet() : dog;
@@ -249,70 +419,100 @@ pages.A03 = () => {
     }),
   );
   const commands = ["护主", "守点", "护送", "全员紧急撤回", "集火目标"];
-  v.command = (k) => {
-    S.command = k;
-    S.pets.forEach((a, i) => {
-      if (a.place !== "随行" || isBreedingLocked(i)) return;
-      a.action = k;
-      if (k === "集火目标") a.inCombat = true;
-      if (k === "全员紧急撤回") a.inCombat = false;
-    });
-    render();
-  };
-  return grid(
-    `<div class="wheel">${commands.map((k, i) => btn(k, () => v.command(k), S.command === k ? "active" : "")).join("")}${btn(
-      "策略 · " + (S.care ? "稳妥" : "常规"),
-      change(() => (S.care = !S.care)),
-    )}</div>`,
-    pane(
-      "紧凑日志 · 最近 3 条",
-      row(
-        btn(
-          "铃铛 · " + ["正常", "仅紧急", "全部静默"][S.quiet],
-          change(() => (S.quiet = (S.quiet + 1) % 3)),
+  v.command = combatCommand;
+  return (
+    note(
+      "默认 V 键呼出（modinfo.lua 可自定义，绝不劫持原版左键） · 随行 " +
+        countPlace("随行") +
+        "/" +
+        followCap() +
+        " 经典战阵 · Lv.5 解锁 1 坦 + 1 攻 + 1 辅/控",
+    ) +
+    grid(
+      `<div class="wheel">${commands.map((k, i) => btn(k, () => v.command(k), S.command === k ? "active" : "")).join("")}${btn(
+        "策略 · " + (S.care ? "稳妥" : "常规"),
+        change(() => (S.care = !S.care)),
+      )}</div>`,
+      pane(
+        "紧凑日志 · 最近 3 条",
+        row(
+          btn(
+            "铃铛 · " + ["正常", "仅紧急", "全部静默"][S.quiet],
+            change(() => (S.quiet = (S.quiet + 1) % 3)),
+          ),
+          btn(
+            p.name + (p.mute ? "取消静音" : "单只静音"),
+            change(() => (p.mute = !p.mute)),
+          ),
         ),
-        btn(
-          p.name + (p.mute ? "取消静音" : "单只静音"),
-          change(() => (p.mute = !p.mute)),
+        ...[
+          ...S.events,
+          {
+            ownerOnly: true,
+            urgent: true,
+            pet: 2,
+            msg:
+              "黑牙 · " +
+              S.sign +
+              (dog.hp ? "遇袭 HP " + dog.hp + "%" : "倒下"),
+            link: btn("定位", jumpTo("C01", { pet: 2 })),
+          },
+          {
+            ownerOnly: false,
+            urgent: false,
+            pet: S.hauler ?? 0,
+            msg:
+              "★ 黄金伐木队 · " +
+              (S.team ? S.team + "与大壮共鸣" : "等待北林交接"),
+            link: S.team ? guide() : btn("前往派工", "D01"),
+          },
+          {
+            ownerOnly: false,
+            urgent: false,
+            pet: null,
+            msg: S.visitor ? "慕名来访 · " + S.visitor : "访客已入伙",
+            link: btn("前往接待", "F01"),
+          },
+        ]
+          .filter(visibleEvent)
+          .slice(0, 3)
+          .map(
+            (event) =>
+              `<div class="compact-event">${line(event.msg, event.link || (event.pet != null ? btn("定位", jumpTo("C01", { pet: event.pet })) : ""))}</div>`,
+          ),
+        btn("展开最近 30 条", set("more", !v.more)),
+        v.more
+          ? S.events
+              .filter(visibleEvent)
+              .map((event) => note((event.urgent ? "！" : "") + event.msg))
+              .join("")
+          : "",
+        note("数字 1～5 快捷指挥 · 当前 " + S.command),
+        row(
+          btn(
+            "场景演示 · 主人普攻（" + (S.playerHits || 0) + "）",
+            change(playerAttack),
+          ),
+          btn(
+            "模拟 Boss AoE 前摇预警",
+            change(() => {
+              S.bossWindup = true;
+              bubble(
+                "Boss AoE 前摇预警：独眼巨鹿蓄力冰砸，请用 V 轮盘撤回！",
+                null,
+                { ownerOnly: true, urgent: true },
+              );
+            }),
+          ),
+        ),
+        S.bossWindup && !S.member
+          ? '<p class="red">Boss 蓄力中 · AoE 保留完整碰撞与硬直，请全员紧急撤回并走位！</p>'
+          : "",
+        note(
+          "Boss 免疫硬控、减速上限 5%；常驻物减上限 50%（守护姿态 65%）、攻速 +30%，60 秒持续贡献 2.0～2.5×。",
         ),
       ),
-      ...[
-        {
-          ownerOnly: true,
-          urgent: true,
-          pet: 2,
-          msg:
-            "黑牙 · " + S.sign + (dog.hp ? "遇袭 HP " + dog.hp + "%" : "倒下"),
-          link: btn("定位", jumpTo("C01", { pet: 2 })),
-        },
-        {
-          ownerOnly: false,
-          urgent: false,
-          pet: S.hauler ?? 0,
-          msg:
-            "★ 黄金伐木队 · " +
-            (S.team ? S.team + "与大壮共鸣" : "等待北林交接"),
-          link: S.team ? guide() : btn("前往派工", "D01"),
-        },
-        {
-          ownerOnly: false,
-          urgent: false,
-          pet: null,
-          msg: S.visitor ? "慕名来访 · " + S.visitor : "访客已入伙",
-          link: btn("前往接待", "F01"),
-        },
-      ]
-        .filter(visibleEvent)
-        .map((event) => line(event.msg, event.link)),
-      btn("展开最近 30 条", set("more", !v.more)),
-      v.more
-        ? S.events
-            .filter(visibleEvent)
-            .map((event) => note((event.urgent ? "！" : "") + event.msg))
-            .join("")
-        : "",
-      note("数字 1～5 快捷指挥 · 当前 " + S.command),
-    ),
+    )
   );
 };
 
@@ -325,20 +525,24 @@ function visitors() {
   const guest = companion(
     S.visitor,
     "冰猎犬",
-    7,
+    1,
     "牵制",
     "寒流吐息",
-    ["碎冰重击"],
+    [],
     "警觉",
     ["猎杀本能", "霜雪厚皮"],
     "球内",
   );
   const ball = balls.find((k) => available(k));
   const cost = { ...(!v.wish ? { 香气冰淇淋: 1 } : {}), [ball || balls[0]]: 1 };
-  const check = () => fullBag() || reserveBlock(cost);
+  const check = () =>
+    !S.seenSpecies.includes(guest.type)
+      ? "遵守图鉴见闻前置：尚未见闻冰猎犬"
+      : fullBag() || reserveBlock(cost);
   return pane(
     "慕名来访 · 东口停留 1.6 天",
     identity(guest),
+    note("遵守图鉴见闻前置（仅已见闻物种）；原生一阶 Lv.1，初始信赖 25。"),
     attributes(guest),
     tabs("wish", ["品尝营地香气料理", "参观乡村厨房"]),
     note("心愿达成后 100% 和平收服 · 零理智消耗"),
@@ -424,10 +628,183 @@ function shop() {
       () => S.clues.push(next),
       next ? "" : "已全部揭晓",
     ) +
-    (S.clues.length ? note(combos[S.clues.at(-1)][0]) : "")
+    (S.clues.length ? note(combos[S.clues.at(-1)][0]) : "") +
+    pane(
+      "工匠礼券 ×3 · 定向定制已解锁 TM",
+      note(
+        "礼券实存 " +
+          S.stock.工匠礼券 +
+          "；四季首领生态高阶 TM 须至少击败对应首领 1 次，未解锁不能定制。",
+      ),
+      ...customOrders.map((order) =>
+        row(
+          primary(
+            "定向定制 " + order.label,
+            pay(
+              { 工匠礼券: 3 },
+              () => {
+                S.tm[order.move] = (S.tm[order.move] || 0) + 1;
+              },
+              () => customBlock(order),
+            ),
+            customBlock(order),
+          ),
+          customBlock(order)
+            ? note(customBlock(order))
+            : note("已解锁，可定制"),
+        ),
+      ),
+    ) +
+    contestDay()
+  );
+}
+const customOrders = [
+  { move: "连斧破木", label: "连斧破木 TM" },
+  { move: "顺手归拢", label: "顺手归拢 TM", project: true },
+  { move: "碎冰重击", label: "碎冰重击 TM · 寒冬首领高阶", boss: "独眼巨鹿" },
+  { move: "生命绽放", label: "生命绽放 TM · 新生首领高阶", boss: "鹿鸭" },
+  { move: "反震荆棘", label: "反震荆棘 TM · 盛夏首领高阶", boss: "蚁狮" },
+  { move: "猎杀之势", label: "猎杀之势 TM · 丰收首领高阶", boss: "熊獾" },
+];
+function customBlock(order) {
+  return (
+    (S.fame < 80 ? "需名声 Lv.2" : "") ||
+    (order.boss && !S.defeatedBosses.includes(order.boss)
+      ? "须先击败" + order.boss + " 1 次"
+      : "") ||
+    (order.project && !S.project ? "需验收大型林场解锁" : "") ||
+    reserveBlock({ 工匠礼券: 3 })
+  );
+}
+const tributeRecipes = {
+  林木贡箱: { 木板: 10, 绳子: 4 },
+  美食贡箱: { 香气冰淇淋: 4 },
+  矿石贡箱: { 石砖: 8, 燧石: 6 },
+  蜂蜡贡箱: { 蜂蜜: 12, 花瓣: 12 },
+};
+function tributeBlock(kind) {
+  return (
+    ownerOnly() ||
+    (S.level < 4 ? "基地 Lv.4 解锁商队驿站" : "") ||
+    (S.tributeWeek >= 3 ? "本周已交 3 箱" : "") ||
+    (S.tributeKinds.includes(kind) ? "同品类每周限 1 箱" : "") ||
+    campBlock(1) ||
+    reserveBlock(tributeRecipes[kind])
+  );
+}
+function deliverTribute(kind) {
+  return pay(
+    tributeRecipes[kind],
+    () => {
+      const fame = Math.min(10, Math.max(0, 120 - S.tributeFame));
+      S.stock.工匠礼券++;
+      S.fame += fame;
+      S.tributeFame += fame;
+      S.tributeWeek++;
+      S.tributeKinds.push(kind);
+      S.tributeReceipt =
+        kind +
+        "送达 · 工匠礼券 ×1 + 名声 +" +
+        fame +
+        (fame ? "" : "（已达 120 终身上限）");
+      S.history.push("第 " + S.week + " 周 · " + S.tributeReceipt);
+    },
+    () => tributeBlock(kind),
+  );
+}
+function nextTributeWeek() {
+  S.week++;
+  S.tributeWeek = 0;
+  S.tributeKinds = [];
+}
+function tribute() {
+  return pane(
+    "每周商队贡箱 · 第 " + S.week + " 周",
+    line(
+      "本周 " + S.tributeWeek + "/3 · 同品类每周限 1 箱",
+      "贡箱终身名声 " + S.tributeFame + "/120",
+    ),
+    note(
+      "遵守仓库保留底线；每箱工匠礼券 ×1 + 名声 +10；不奖励金块。Lv.4 开放，派大壮押送至商队驿站。",
+    ),
+    S.tributeFame >= 120
+      ? note("名声 +0（已达 120 终身上限），继续交箱仍得工匠礼券 ×1")
+      : "",
+    grid(
+      ...Object.entries(tributeRecipes).map(([kind, cost]) =>
+        pane(
+          kind,
+          note(costText(cost)),
+          primary(
+            "派牛押送 · " + kind,
+            deliverTribute(kind),
+            tributeBlock(kind),
+          ),
+        ),
+      ),
+    ),
+    S.tributeReceipt ? note(S.tributeReceipt) : "",
+    btn("升级商队驿站", "B03"),
+  );
+}
+function contestDay() {
+  const id = S.seasonCycle + ":" + S.season;
+  const check = () =>
+    S.seasonProgress < 0.7
+      ? "每季 70% 进度开放"
+      : S.contests.includes(id)
+        ? "本季已完成"
+        : "";
+  return pane(
+    "季节主题竞赛日 · " +
+      S.season +
+      "季 " +
+      Math.round(S.seasonProgress * 100) +
+      "%",
+    note(
+      "每季 70% 进度开放；自愿参赛，忽略无惩罚。春·花田丰收赛 / 夏·极寒保鲜赛 / 秋·伐木竞速赛 / 冬·暖冬厨艺赛。",
+    ),
+    primary(
+      "参加并完成主题竞赛 · 纪念 + 礼券 ×1",
+      change(() => {
+        if (check()) return toast(check());
+        S.contests.push(id);
+        S.stock.工匠礼券++;
+        S.fame += 10;
+        S.history.push(S.season + "季竞赛纪念 · 全队参与完赛");
+      }),
+      check(),
+    ),
+    S.contests.includes(id)
+      ? note("本季纪念已收录 · 工匠礼券 ×1，参与名声 +10；不重复颁奖")
+      : "",
   );
 }
 pages.F01 = () => {
+  debug("跨周重置贡箱订单", change(nextTributeWeek));
+  debug(
+    "贡箱名声触顶 120",
+    change(() => {
+      S.fame += Math.max(0, 120 - S.tributeFame);
+      S.tributeFame = 120;
+    }),
+  );
+  debug(
+    "模拟击败独眼巨鹿解锁高阶 TM",
+    change(() => {
+      if (!S.defeatedBosses.includes("独眼巨鹿"))
+        S.defeatedBosses.push("独眼巨鹿");
+    }),
+  );
+  debug(
+    "补齐贡箱与定制测试物资",
+    change(() => {
+      for (const cost of Object.values(tributeRecipes))
+        for (const [k, n] of Object.entries(cost))
+          S.stock[k] = Math.max(S.stock[k], S.boxes[stockBox(k)].min + n * 4);
+      S.stock.工匠礼券 = 6;
+    }),
+  );
   debug(
     "复核近 7 日北林交接",
     change(() => {
@@ -438,11 +815,16 @@ pages.F01 = () => {
     pane(
       "营地事务",
       reputation(),
-      tabs("section", ["慕名来访", "经营项目", "流浪工匠兑换"]),
+      tabs("section", [
+        "慕名来访",
+        "经营项目",
+        "每周商队贡箱",
+        "流浪工匠与竞赛日",
+      ]),
       note("大型林场 · " + (S.project ? "已验收" : "进行中")),
       btn("周评与图鉴", "F02"),
     ),
-    [visitors, project, shop][v.section || 0](),
+    [visitors, project, tribute, shop][v.section || 0](),
   );
 };
 const knownCombo = (k) =>
@@ -452,15 +834,26 @@ const knownCombo = (k) =>
 function handbook() {
   const book = v.book || 0,
     table = [species, districts, combos, moves, moods, traits][book];
-  const knownMoves = new Set(
-    S.pets.flatMap((p) => [...(p.adult ? [p.core] : []), ...p.library]),
-  );
+  const knownMoves = new Set(S.pets.flatMap((p) => [p.core, ...p.library]));
   return (
+    note(
+      "图鉴覆盖度：物种 " +
+        new Set(S.pets.map((p) => p.type)).size +
+        "/23 · ★异色 " +
+        S.pets.filter((p) => p.star).length +
+        " · 街区 " +
+        S.districts.length +
+        "/6 · 组合 " +
+        Object.keys(combos).filter(knownCombo).length +
+        "/20 · 招式 " +
+        knownMoves.size +
+        "/42；12 性格纯气质、零数值微调。",
+    ) +
     tabs("book", [
       "物种与异色 23",
       "契合街区 6",
       "词条组合 20",
-      "招式 40",
+      "招式 42",
       "性格 12",
       "机制词条 58",
     ]) +
@@ -517,7 +910,15 @@ function celebration() {
       ),
       note("下季焦点 · 火焰迎战独眼巨鹿"),
       btn("收藏换阵", "E03"),
-    ) + pane("营地发展史", S.history.map(note).join(""))
+    ) +
+    pane(
+      "联机全队玩家趣味头衔榜",
+      ...S.playerAwards.map(([name, title]) => line(title, name)),
+      note(
+        "离线场景样本；全队颁奖，记录各玩家的后勤、捕手、建筑、救援与料理贡献。",
+      ),
+    ) +
+    pane("营地发展史", S.history.map(note).join(""))
   );
 }
 pages.F02 = () => {

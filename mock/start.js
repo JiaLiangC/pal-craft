@@ -29,6 +29,11 @@ document.addEventListener("keydown", (e) => {
     e.preventDefault();
     catalog();
   }
+  if (e.key.toLowerCase() === "v" && !e.repeat) {
+    e.preventDefault();
+    if (v.id !== "A03") go("A03");
+    else toast("V 战斗轮盘已呼出");
+  }
   if (v.id === "C01" && ["ArrowRight", "ArrowLeft"].includes(e.key)) {
     e.preventDefault();
     v.arrow(e.key === "ArrowLeft" ? -1 : 1);

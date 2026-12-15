@@ -1,5 +1,6 @@
 function woodBlock(n) {
   const b = S.boxes[0];
+  if (!b.allow) return b.name + "未授权收货";
   if (b.kind !== "木材") return "收货类别不符";
   if (S.stock.木头 + n > b.max) return b.name + "已满";
   return "";
@@ -20,6 +21,7 @@ function handoff() {
   const [pig, ox] = [S.pets[S.hauler], S.pets[1]];
   storeWood(S.relay);
   S.relay = 0;
+  S.relayBatches = (S.relayBatches || 0) + 1;
   ox.action = "交接完成 · 已入库";
   if (
     !campBlock(S.hauler) &&
@@ -75,14 +77,35 @@ function runOrder({ job, north, relay }) {
     return;
   v.orderId = ++S.nextOrderId;
   S.orders[v.pet] = { job, north, relay, orderId: v.orderId };
+  const route = S.offscreenRoutes.find((r) => r.pet === v.pet);
+  if (route) {
+    route.orderId = v.orderId;
+    route.verified = false;
+  }
   v.running = true;
   render();
 }
 function collect() {
   if (!currentOrder() || v.job !== "伐木")
     return toast("派工已失效，请重新开工");
-  const n = Math.min(12, S.plans.木头[1] - S.stock.木头);
+  const route = S.offscreenRoutes.find((r) => r.pet === v.pet);
+  const n = Math.min(
+    12,
+    S.plans.木头[1] - S.stock.木头,
+    route?.remaining ?? Infinity,
+    (route?.tool ?? Infinity) * 4,
+  );
   if (n <= 0 || S.relay || orderBlock(v.relay)) return;
+  pet().deliveries = (pet().deliveries || 0) + n;
+  useMove(pet(), pet().core);
+  if (pet().free) useMove(pet(), pet().free);
+  gainXP(pet(), "work", 4);
+  gainXP(pet(), "contribution", 4);
+  if (route) {
+    route.verified = true;
+    route.remaining -= n;
+    route.tool -= Math.ceil(n / 4);
+  }
   if (v.relay) {
     S.relay = n;
     S.hauler = v.pet;
@@ -249,7 +272,8 @@ pages.D01 = () => {
           : "",
         row(btn("仓储", "D02"), btn("大型林场", "F01")),
       ),
-    )
+    ) +
+    offscreenPanel()
   );
 };
 pages.D02 = () => {
@@ -372,15 +396,239 @@ function reserveBlock(cost) {
 }
 function available(k, i = stockBox(k)) {
   const b = S.boxes[i];
-  return b.allow ? Math.max(0, S.stock[k] - b.min) : 0;
+  return b.allow ? Math.max(0, (S.stock[k] || 0) - b.min) : 0;
+}
+function offscreenSignature() {
+  return JSON.stringify({
+    stock: S.stock,
+    boxes: S.boxes,
+    orders: S.orders,
+    routes: S.offscreenRoutes,
+    plans: S.plans,
+    imprint: S.imprint,
+    relay: S.relay,
+    received: S.received,
+    pets: S.pets.map((p) => [
+      p.place,
+      p.revision,
+      p.working,
+      p.hp,
+      p.inCombat,
+      p.job,
+      p.area,
+      p.cargo,
+    ]),
+  });
+}
+function offscreenRelayBlock(order) {
+  if (!order?.relay) return "";
+  const box = S.boxes[3];
+  return (
+    campBlock(1) ||
+    (!S.pets[1].working ? "运输牛未在岗" : "") ||
+    battleReason(S.pets[1]) ||
+    (!box.allow || box.kind !== "木材" || box.max - box.min <= 0
+      ? "中转箱未授权或有效交接空间不足"
+      : "")
+  );
+}
+function simulateOffscreen(days = 1) {
+  if (ownerOnly() || S.offscreen) return;
+  const stock = { ...S.stock },
+    routes = structuredClone(S.offscreenRoutes);
+  const result = {
+    days,
+    signature: offscreenSignature(),
+    stock,
+    routes,
+    received: 0,
+    stops: [],
+    ticks: 0,
+  };
+  const stopped = new Set();
+  for (let time = 0; time < days; time += 0.5) {
+    result.ticks++;
+    // Shared haulers incur upkeep once per half-day, only after a successful batch.
+    const maintained = new Set();
+    for (const r of routes) {
+      if (stopped.has(r.pet)) continue;
+      const p = S.pets[r.pet],
+        order = S.orders[r.pet],
+        box = S.boxes[0];
+      const stop = (reason) => {
+        stopped.add(r.pet);
+        result.stops.push(p.name + "：" + reason + "，立即截断停算");
+      };
+      const reason =
+        campBlock(r.pet) ||
+        (!r.verified ||
+        r.blocked ||
+        !p.working ||
+        order?.job !== "伐木" ||
+        order.orderId !== r.orderId ||
+        p.area !== order.north
+          ? r.blocked || "路线未经验证或已变更"
+          : "") ||
+        battleReason(p) ||
+        (S.relay ? "尚有在途货物，路线受阻" : "") ||
+        (!box.allow || box.kind !== "木材" ? "收货箱未授权或类别不符" : "");
+      const relayReason = offscreenRelayBlock(order);
+      if (reason || relayReason) {
+        stop(reason || relayReason);
+        continue;
+      }
+      const history = r.history.slice(-3);
+      const rate =
+        history.length === 3
+          ? (history.reduce((a, b) => a + b, 0) / 3) * 0.85
+          : r.baseRate * 0.7;
+      const duration = Math.min(0.5, days - time);
+      const wanted = Math.floor(rate * duration);
+      const room = Math.max(0, Math.min(box.max, S.plans.木头[1]) - stock.木头);
+      if (!room) {
+        stop("仓满或库存达到上限");
+        continue;
+      }
+      const relayRoom = order.relay
+        ? S.boxes[3].max - S.boxes[3].min
+        : Infinity;
+      let n = Math.min(wanted, room, relayRoom, r.remaining, r.tool * 4);
+      if (!n) {
+        stop("成熟树可采余量或工具耐久不足");
+        continue;
+      }
+      const participants = [
+        ...new Set([r.pet, ...(order.relay ? [1] : [])]),
+      ].filter((i) => !maintained.has(i));
+      const upkeep = duration * participants.length;
+      const costs = (amount) => ({
+        饲料: upkeep,
+        松果: Math.ceil(amount / 12),
+        ...(S.imprint ? { 木头: 2 * upkeep, 石头: upkeep, 燧石: upkeep } : {}),
+      });
+      const enough = (cost) =>
+        Object.entries(cost).every(
+          ([k, q]) =>
+            S.boxes[stockBox(k)].allow &&
+            stock[k] - q >= S.boxes[stockBox(k)].min,
+        );
+      while (n > 0 && !enough(costs(n))) n--;
+      if (!n) {
+        stop("缺料或原料触及仓库保留底线（口粮/树种/超频耗材）");
+        continue;
+      }
+      for (const [k, q] of Object.entries(costs(n))) stock[k] -= q;
+      participants.forEach((i) => maintained.add(i));
+      stock.木头 += n;
+      r.remaining -= n;
+      r.tool -= Math.ceil(n / 4);
+      result.received += n;
+      if (n < wanted || stock.木头 >= Math.min(box.max, S.plans.木头[1]))
+        stop(
+          n === relayRoom
+            ? "中转箱有效交接空间不足"
+            : room <= wanted
+              ? "仓满或库存达到上限"
+              : "缺料、工具或成熟树余量不足",
+        );
+    }
+    if (stopped.size === routes.length) break;
+  }
+  S.offscreen = result;
+}
+function returnToCamp() {
+  const result = S.offscreen;
+  if (!result || ownerOnly()) return;
+  const relayReason = result.routes
+    .map((r) => offscreenRelayBlock(S.orders[r.pet]))
+    .find(Boolean);
+  if (relayReason || result.signature !== offscreenSignature()) {
+    S.offscreenSummary =
+      "摘要已取消：" +
+      (relayReason
+        ? relayReason + "，立即截断停算；"
+        : "仓储、授权或派工发生变化，") +
+      "库存与实收均未提交，请重新模拟";
+    S.offscreenError = true;
+  } else {
+    S.stock = result.stock;
+    S.offscreenRoutes = result.routes;
+    S.received += result.received;
+    S.offscreenSummary =
+      "外出 " +
+      result.days +
+      " 天离屏摘要：黄金林场入库木头 +" +
+      result.received +
+      "；" +
+      (result.stops.join("；") || "路线通畅，回营原子入库完成");
+    S.offscreenError = !!result.stops.length;
+    S.history.push(S.offscreenSummary);
+  }
+  S.offscreen = null;
+}
+function offscreenPanel() {
+  const routes = S.offscreenRoutes;
+  return pane(
+    "离屏（EntitySleep）摘要结算",
+    note(
+      "离营超过 60 格后停止实体 AI 与寻路，不保活实体。每 0.5 天结算；近 3 日实测均值 ×0.85（样本不足按基础 ×0.7）；核对授权、原料、树种、工具与成熟树可采余量，仓满或缺料即停。",
+    ),
+    ...routes.map((r) =>
+      line(
+        S.pets[r.pet].name + " · 已登记林场路线",
+        "近三日实收 " +
+          (r.history.join("/") || "样本不足") +
+          " · 可采余量 " +
+          r.remaining +
+          " · 工具耐久 " +
+          r.tool,
+      ),
+    ),
+    row(
+      primary(
+        "模拟离营 1 天（EntitySleep 离屏结算）",
+        change(() => simulateOffscreen(1)),
+        ownerOnly() || (S.offscreen ? "请先回营结算" : ""),
+      ),
+      S.offscreen
+        ? primary(
+            "回营 · 原子写入仓库与实收",
+            change(returnToCamp),
+            ownerOnly(),
+          )
+        : "",
+    ),
+    S.offscreen
+      ? note(
+          "离屏暂存 · 半日摘要 " +
+            S.offscreen.ticks +
+            " 次 · 待入库木头 +" +
+            S.offscreen.received +
+            "（仓库与实收尚未写入）",
+        ) +
+          S.offscreen.stops.map((s) => '<p class="red">' + s + "</p>").join("")
+      : "",
+    S.offscreenSummary
+      ? '<p class="' +
+          (S.offscreenError ? "red" : "") +
+          '">' +
+          S.offscreenSummary +
+          "</p>"
+      : "",
+  );
 }
 function forecast() {
-  const fighters = S.pets.filter((p) => combat(p) && p.place === "随行").length;
+  const followers = S.pets.filter(
+    (p) => combat(p) && p.place === "随行" && p.hp,
+  );
+  const fighters = followers.length;
   const workers = S.pets.filter(
     (p) => p.place === "营地" && p.working && !combat(p) && p.hp,
   ).length;
   const days = S.days || 5,
-    rate = [0, 1.5, 2.25][S.mobilize] * fighters;
+    rate =
+      [0, 1, 1.5][S.mobilize] *
+      followers.reduce((n, p) => n + (p.inCombat ? 2 : 1.5), 0);
   const food = (available("肉丸", 1) * 3 + available("浆果", 1)) / 5;
   const stock = available("战备", 2),
     arms = rate ? stock / rate : Infinity;
@@ -668,6 +916,15 @@ pages.E02 = () => {
   const cost = advanced
     ? { 蜂王浆: 1, ...(gem ? { 彩虹宝石: 1 } : {}) }
     : { 蜂蜜: 3 };
+  const breedingCheck = () =>
+    (S.egg ? "孵化已启动，双亲与后代已锁定" : "") ||
+    (!a.hp || !b.hp ? "双亲需存活" : "") ||
+    battleReason(a) ||
+    battleReason(b) ||
+    (v.marriage && (!v.consentA || !v.consentB)
+      ? "双人联姻需两位玩家分别确认授权"
+      : "") ||
+    shortage(cost);
   debug(
     "下一次变种保底",
     change(() => (S.pity = 9)),
@@ -678,6 +935,11 @@ pages.E02 = () => {
       identity(S.egg),
       attributes(S.egg),
       note("遗传蛋招式 · " + S.egg.egg + "　结果已锁定"),
+      note(
+        "Lv.1 幼崽 · 初始信赖 25 · 归属 " +
+          S.egg.owner +
+          (S.egg.marriage ? " · 双人联姻授权已锁定" : ""),
+      ),
       primary(
         "快进并领取幼崽",
         () => {
@@ -697,6 +959,32 @@ pages.E02 = () => {
   ];
   return (
     tabs("honey", ["高级 · 蜂王浆 ×1", "普通 · 蜂蜜 ×3"]) +
+    pane(
+      "联机 · 双人联姻孵化",
+      note(
+        "同基地两位玩家各出一位亲代，分别确认授权并在启动前约定幼崽归属；启动后原子锁定双亲、材料、后代与归属，读档不重掷。",
+      ),
+      btn(
+        "双人联姻孵化 · " + (v.marriage ? "开" : "关"),
+        set("marriage", !v.marriage),
+      ),
+      v.marriage
+        ? row(
+            btn(
+              "阿明授权火猎犬 · " + (v.consentA ? "已确认" : "未确认"),
+              set("consentA", !v.consentA),
+            ),
+            btn(
+              "小兰授权冰猎犬 · " + (v.consentB ? "已确认" : "未确认"),
+              set("consentB", !v.consentB),
+            ),
+            btn(
+              "幼崽归属 · " + (v.childOwner ? "小兰" : "阿明"),
+              set("childOwner", !v.childOwner),
+            ),
+          )
+        : "",
+    ) +
     grid(
       ...[a, b].map((p, i) =>
         pane(
@@ -727,40 +1015,51 @@ pages.E02 = () => {
       note(costText(cost)),
       primary(
         "开始孵化",
-        pay(cost, () => {
-          const variant =
-            advanced && (gem || S.pity === 9 || Math.random() < 0.1);
-          if (advanced) S.pity = variant ? 0 : S.pity + 1;
-          const role = variant ? "温控" : "牵制";
-          const egg = (variant ? a : b).library.find(
-            (k) =>
-              !incompatibleMove(
-                { job: role, type: variant ? "冰火变种猎犬" : "冰猎犬" },
-                k,
-              ),
-          );
-          S.egg = companion(
-            "小霜" + S.pets.length,
-            variant ? "冰火变种猎犬" : "冰猎犬",
-            1,
-            role,
-            variant ? "双温调律" : "寒流吐息",
-            egg ? [egg] : [],
-            "好奇",
-            selected,
-            "球内",
-            Math.random() < 0.1,
-          );
-          S.egg.egg = egg || "未遗传";
-          S.egg.parents = [S.pets.indexOf(a), S.pets.indexOf(b)];
-          for (const id of S.egg.parents) {
-            S.pets[id].working = false;
-            if (S.orders[id]) S.orders[id].orderId = null;
-          }
-        }),
-        !a.hp || !b.hp
-          ? "双亲需存活"
-          : battleReason(a) || battleReason(b) || shortage(cost),
+        pay(
+          cost,
+          () => {
+            const variant =
+              advanced && (gem || S.pity === 9 || Math.random() < 0.1);
+            if (advanced) S.pity = variant ? 0 : S.pity + 1;
+            const role = variant ? "温控" : "牵制";
+            const egg = (variant ? a : b).library.find(
+              (k) =>
+                !incompatibleMove(
+                  { job: role, type: variant ? "冰火变种猎犬" : "冰猎犬" },
+                  k,
+                ),
+            );
+            S.egg = companion(
+              "小霜" + S.pets.length,
+              variant ? "冰火变种猎犬" : "冰猎犬",
+              1,
+              role,
+              variant ? "双温调律" : "寒流吐息",
+              egg ? [egg] : [],
+              "好奇",
+              selected,
+              "球内",
+              Math.random() <
+                (a.star && b.star
+                  ? 1 / 16
+                  : a.star || b.star
+                    ? 1 / 40
+                    : 1 / 200),
+            );
+            S.egg.egg = egg || "未遗传";
+            S.egg.origin = "幼崽";
+            S.egg.dailyXP = { work: 0, contribution: 0, goal: 0 };
+            S.egg.owner = v.marriage && v.childOwner ? "小兰" : "阿明";
+            S.egg.marriage = !!v.marriage;
+            S.egg.parents = [S.pets.indexOf(a), S.pets.indexOf(b)];
+            for (const id of S.egg.parents) {
+              S.pets[id].working = false;
+              if (S.orders[id]) S.orders[id].orderId = null;
+            }
+          },
+          breedingCheck,
+        ),
+        breedingCheck(),
       ),
     )
   );
@@ -863,7 +1162,7 @@ pages.E03 = () => {
   const jobs = ["全部职业", ...new Set(S.pets.map((p) => p.job))];
   const cards = S.pets.flatMap((p, i) => {
     if (
-      (v.eco && !species[p.type][0].includes(types[v.eco])) ||
+      (v.eco && !ecoOf(p).includes(types[v.eco])) ||
       (v.star && !p.star) ||
       (v.jobFilter && p.job !== jobs[v.jobFilter])
     )
@@ -880,7 +1179,9 @@ pages.E03 = () => {
             ? "先卸货"
             : stored
               ? fullBag(i) ||
-                (combat(p) && countPlace("随行") >= 5 ? "随行已满" : "")
+                (combat(p) && countPlace("随行") >= followCap()
+                  ? "随行已满（上限 " + followCap() + " 只）"
+                  : "")
               : "");
     return [
       pane(
@@ -910,6 +1211,13 @@ pages.E03 = () => {
   });
   return (
     header +
+    note(
+      "当前随行 " +
+        countPlace("随行") +
+        "/" +
+        followCap() +
+        " · 基地 Lv.5 解锁 3 宠铁三角",
+    ) +
     note(
       "冬季 · 火焰克制独眼巨鹿 +20%，重甲抗砸。春雨用雷电 +25%，盛夏用寒冰降温，暗影破盾，自然续航。",
     ) +

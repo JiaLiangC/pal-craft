@@ -54,7 +54,7 @@ pages.B01 = () => {
           : btn("距入冬 5 天 · 检查储备 ›", "D03");
   return (
     grid(
-      `<div class="dashboard"><div class="scene">${art("building-bed", "hut")}${art("building-terminal", "station")}${art("building-storage", "crate")}${art("fire", "bonfire")}<h2>灰松营地 Lv.${S.level} ${S.medal ? "★ 秋季奖牌" : ""}</h2></div>${reputation()}${line("驻守 " + countPlace("营地") + "/" + S.level * 4 + " · 随行 " + countPlace("随行") + "/5", "后勤 14/" + S.level * 6)}${line("距入冬 5 天", forecast().summary)}</div>`,
+      `<div class="dashboard"><div class="scene">${art("building-bed", "hut")}${art("building-terminal", "station")}${art("building-storage", "crate")}${art("fire", "bonfire")}<h2>灰松营地 Lv.${S.level} ${S.medal ? "★ 秋季奖牌" : ""}</h2></div>${reputation()}${line("驻守 " + countPlace("营地") + "/" + S.level * 4 + " · 随行 " + countPlace("随行") + " / " + followCap(), "后勤 14/" + S.level * 6)}${line("距入冬 5 天", forecast().summary)}</div>`,
       `<div class="entries">${entries.map(([img, title, sub, id]) => btn(art(img) + `<span>${title}<small>${sub}</small></span>`, id, "tile")).join("")}</div>`,
     ) +
     line(
@@ -68,7 +68,8 @@ pages.B01 = () => {
       btn("补给台", "E01"),
       btn("周评与图鉴", "F02"),
       btn("营地规划", "B03"),
-    )
+    ) +
+    offscreenPanel()
   );
 };
 const countPlace = (name) =>
@@ -216,15 +217,26 @@ pages.B03 = () => {
         : pane(
             "升级与专精",
             line("驻守上限", S.level * 4 + " 只"),
+            line("随行上限", followCap() + " 只 · Lv.1～5：1/1/2/2/3"),
             S.level < 5
-              ? note(costText(cost)) +
+              ? line(
+                  "升级后容量",
+                  "驻守 " +
+                    (S.level + 1) * 4 +
+                    " 只 · 随行 " +
+                    followCap(S.level + 1) +
+                    " 只",
+                ) +
+                  note(costText(cost)) +
                   btn(
                     "升级至 Lv." + (S.level + 1),
                     pay(cost, () => S.level++),
                     "",
                     locked || shortage(cost),
                   )
-              : note("满级 · 副专精开放"),
+              : note(
+                  "满级 · 副专精开放 · 3 宠经典铁三角：1 坦 + 1 攻 + 1 辅/控",
+                ),
             tabs("spec", ["林业营地", "美食工坊"]),
             note(
               forest
