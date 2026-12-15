@@ -1,42 +1,73 @@
-local registry = require("palcraft/registry")
-local calendar = require("palcraft/calendar")
 local access = require("palcraft/access")
-
 local PalRest = Class(function(self, inst)
-    self.inst = inst
-    self.spa = false
-    inst:ListenForEvent("onbuilt", function(_, data) self.owner = data ~= nil and data.builder ~= nil and data.builder.userid or nil end)
-    self.task = inst:DoPeriodicTask(2, function() self:Tick() end)
+    self.inst, self.spa, self.improved, self.sleepers = inst, false, false, {}
+    inst:ListenForEvent("onbuilt", function(_, event) self.owner = event and event.builder and event.builder.userid end)
+    self.task = inst:DoPeriodicTask(2, function()
+        if not (inst.IsAsleep and inst:IsAsleep()) then self:Tick(2) end
+    end)
+    self._night = function() self:Tick(0) end
+    inst:WatchWorldState("isnight", self._night)
 end)
-
-function PalRest:Tick()
-    -- Night recovery is settled by the sleeping pet, including its station bonus.
-    if TheWorld.state.isnight then return end
-    for pet in registry.Members() do
-        if pet:IsValid() and pet.components.pal_sanity ~= nil
-            and not pet.components.health:IsDead() and pet:GetDistanceSqToInst(self.inst) <= 5 ^ 2 then
-            local sanity = pet.components.pal_sanity
-            local worker = pet.components.pal_worker
-            if not pet.components.combat.target and not sanity:IsShadow() and access.CanShare(self.inst, pet)
-                and (worker.rest_target == self.inst or (worker.rest_target == nil and self.spa and sanity.stage == "broken"))
-                and (pet._pal_rest_tick == nil or GetTime() - pet._pal_rest_tick >= 1.9) then
-                pet._pal_rest_tick = GetTime()
-                local workplace = self.inst.components.pal_workplace
-                local career = pet.components.pal_career
-                local quality = workplace ~= nil and career ~= nil and career:GetHome() == self.inst and workplace.quality or 1
-                local recovery = pet.components.pal_genetics:Multiplier("rest_sanity")
-                if self.spa then sanity:Calm(96 * calendar.ToDays(2) * recovery)
-                elseif not worker.working then sanity:Calm(24 * quality * calendar.ToDays(2) * recovery) end
-                if self.spa and sanity.hunger > 0 then pet.components.health:DoDelta(120 * calendar.ToDays(2), true, "pal_spa") end
+function PalRest:Quality()
+    local workplace = self.inst.components.pal_workplace
+    return self.spa and 75 or (self.improved or workplace and workplace.quality == 2) and 65 or 55
+end
+function PalRest:CanRest(pet)
+    if not pet or not pet:IsValid() or not access.CanShare(self.inst, pet) then return false end
+    if self.sleepers[pet] then return true end
+    local count = 0
+    for other in pairs(self.sleepers) do if other:IsValid() then count = count + 1 end end
+    return count < (self.spa and 3 or 1)
+end
+function PalRest:Claim(pet)
+    if not self:CanRest(pet) then return false end
+    if not self.sleepers[pet] then self.sleepers[pet] = { night = TheWorld.state.cycles or 0, progress = 0,
+        phase = TheWorld.state.isnight and (TheWorld.state.timeinphase or 0) or 0, was_night = TheWorld.state.isnight == true } end
+    local needs = pet.components.pal_sanity
+    if needs then needs.sleeping = true end
+    pet._pal_sleeping = true
+    local data = pet.components.pal_companion:GetRecord()
+    self.resident_species = data and data.species
+    return true
+end
+function PalRest:Release(pet)
+    self.sleepers[pet] = nil
+    pet._pal_sleeping = nil
+    if pet.components.pal_sanity then pet.components.pal_sanity.sleeping = false end
+end
+function PalRest:Tick(dt)
+    local state = TheWorld.state
+    local night = state.isnight == true
+    local baseinst = access.BaseFor(self.inst, self.owner)
+    local bonus = baseinst and require("palcraft/pal_district").GetBonus(baseinst, "rest_recovery") or 0
+    for pet, sleep in pairs(self.sleepers) do
+        if not pet:IsValid() or pet.components.health:IsDead() or pet:GetDistanceSqToInst(self.inst) > 5 ^ 2
+            or pet.components.combat.target or not access.CanShare(self.inst, pet) then self:Release(pet)
+        else
+            local phase = math.max(0, math.min(1, state.timeinphase or 0))
+            local fraction
+            if night then fraction = math.max(0, phase - (sleep.phase or 0)) sleep.phase = phase
+            elseif sleep.was_night then fraction = math.max(0, 1 - (sleep.phase or 0))
+            else fraction = self.spa and dt / 480 or 0 end
+            if fraction > 0 then
+                sleep.progress = sleep.progress + fraction
+                pet.components.pal_companion:AddMood(self:Quality() * fraction * (1 + bonus))
+                local health = pet.components.health
+                health:DoDelta(health.maxhealth * 0.5 * fraction * (1 + bonus), true, "pal_rest")
+                if bonus > 0 then pet._pal_storm_fright = nil end
             end
+            if not night and sleep.was_night then sleep.progress, sleep.phase = 0, 0 end
+            sleep.was_night = night
         end
     end
 end
-
-function PalRest:OnSave() return { owner = self.owner } end
-function PalRest:OnLoad(saved) if type(saved) == "table" then self.owner = saved.owner end end
-
+function PalRest:OnSave() return { version = 4, owner = self.owner, improved = self.improved, resident_species = self.resident_species } end
+function PalRest:OnLoad(saved)
+    if saved and saved.version == 4 then self.owner, self.improved, self.resident_species = saved.owner, saved.improved == true, saved.resident_species end
+end
 function PalRest:OnRemoveFromEntity()
-    if self.task ~= nil then self.task:Cancel() end
+    self.inst:StopWatchingWorldState("isnight", self._night)
+    if self.task then self.task:Cancel() self.task = nil end
+    for pet in pairs(self.sleepers) do self:Release(pet) end
 end
 return PalRest

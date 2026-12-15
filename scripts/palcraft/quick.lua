@@ -1,352 +1,207 @@
-local rules = require("palcraft/rules")
 local registry = require("palcraft/registry")
-local forestry = require("palcraft/forestry")
-local strings = require("palcraft/strings")
-local catalog = require("palcraft/career_data")
-local routes = require("palcraft/routes")
-local access = require("palcraft/access")
-local M = {}
-
+local logistics = require("palcraft/logistics")
+local M = { Quadrants = {
+    { id = "orders", label = "指令", actions = { "scavenge", "follow", "stay", "home", "continue" } },
+    { id = "work", label = "派工", actions = { "work_plan", "station" } },
+    { id = "care", label = "互动", actions = { "feed", "pet", "rest" } },
+    { id = "details", label = "档案与驮包", actions = { "details", "bag" } },
+} }
 local function owned(player, pet)
-    return rules.AlivePlayer(player) and pet and pet:IsValid() and pet.components.pal_companion
-        and pet.components.pal_companion.owner == player.userid and not pet.components.health:IsDead()
-        and not pet.components.pal_sanity:IsShadow()
+    return player and player:IsValid() and not player:HasTag("playerghost") and pet and pet:IsValid()
+        and pet.components.pal_companion and pet.components.pal_companion.owner == player.userid and not pet.components.health:IsDead()
 end
-
-local function near(player, pet)
-    return pet:GetDistanceSqToInst(player) <= 6 ^ 2
-end
-
-local function campFor(player, pet)
-    local inst = pet.components.pal_worker.base
-    if not inst or not inst:IsValid() then inst = access.BaseFor(pet, player.userid) end
-    return inst and access.CanUse(inst, player.userid) and inst.components.pal_base_terminal or nil
-end
-
 local function allowed(player, pet, baseid)
     if not owned(player, pet) then return false end
-    if not baseid or baseid == "" then return near(player, pet) end
-    local base = require("palcraft/management").Authorize(player, baseid)
-    return base ~= nil and (pet.components.pal_worker.base == base.inst
-        or (near(player, pet) and campFor(player, pet) == base))
+    if player:GetDistanceSqToInst(pet) <= 6 ^ 2 then return true end
+    local base = baseid and require("palcraft/management").Authorize(player, baseid)
+    return base and pet.components.pal_worker.base == base.inst or false
 end
-
-local function suitable(pet, target, kind)
-    if not target or not target:IsValid() or target:IsInLimbo() then return false end
-    if kind == "haul" then
-        local item = target.components.inventoryitem
-        if not (item and not item.owner and item.canbepickedup and forestry.IsWood(target)) then return false end
-    else
-        local work = target.components.workable
-        if not work or not work:CanBeWorked() or work:GetWorkAction() ~= ACTIONS.CHOP
-            or not forestry.Mature(target) then return false end
-    end
-    for inst in registry.Bases() do
-        if inst:IsValid() then
-            local base = inst.components.pal_base_terminal
-            if kind == "chop" and forestry.Protected(base, target) then return false end
-            if inst:GetDistanceSqToInst(target) <= base.radius ^ 2
-                and not access.CanUse(base, pet.components.pal_companion.owner) then return false end
+local function safeField(pet, target)
+    for baseinst in registry.Bases() do
+        if baseinst:IsValid() then
+            local base = baseinst.components.pal_base_terminal
+            if target:HasTag("tree") and require("palcraft/forestry").Protected(base, target) then return false end
+            if baseinst:GetDistanceSqToInst(target) <= base.radius ^ 2 and not base:IsMember(pet.components.pal_companion.owner) then return false end
         end
     end
     return true
 end
-
-local function nearest(pet, kind, x, z, radius)
-    local found, distance
-    local tag = kind == "chop" and "CHOP_workable" or "_inventoryitem"
-    for _, target in ipairs(TheSim:FindEntities(x, 0, z, radius, { tag }, { "INLIMBO", "FX", "NOCLICK" })) do
-        local d = target:GetDistanceSqToInst(pet)
-        if (not distance or d < distance) and suitable(pet, target, kind) then found, distance = target, d end
-    end
-    return found
-end
-
-local function blocked(player, pet, kind)
-    local w = pet.components.pal_worker
-    if not near(player, pet) then return "临时工作需要在伙伴身边下令，请先靠近它。" end
-    if (kind ~= "haul" and kind ~= "chop") or w:Level(kind) < 1 then return "这位伙伴不擅长这项工作。" end
-    local ok, reason = w:CanTakeOrder()
-    if not ok then return reason end
-    if w:LoadCount() > 0 then return "伙伴正在运货，请等它卸货后再派临时工作。" end
-    if not w.base and w.standby and registry.CountFollowing(player.userid, pet) >= registry.FollowerLimit(player.userid) then
-        return strings.Messages.FOLLOWER_LIMIT
-    end
-end
-
-local function start(player, pet, kind, area)
-    local reason = blocked(player, pet, kind)
-    if reason then return reason end
-    local x, _, z = player.Transform:GetWorldPosition()
-    local found = nearest(pet, kind, area and area.x or x, area and area.z or z, area and area.radius or 16)
-    if not found then
-        if area then return kind == "chop" and "范围内没有能砍的成熟树。避开禁伐区，换片树林试试。"
-            or "范围内没有可拾取的木头或树种，请重新选择。" end
-        return kind == "chop" and "周围 4 格没有可砍的成熟树。" or "周围 4 格没有木头或树种。"
-    end
-    local w = pet.components.pal_worker
-    w:SetStandby(false)
-    w:InterruptRest()
-    w.quick = { target = found, kind = kind, player = player, deadline = GetTime() + (area and 180 or 45),
-        progress = 0, area = area, felled = 0 }
-    if area and kind == "chop" then return "开始伐木，最多砍 8 棵成熟树。木头留在树旁。" end
-    return kind == "chop" and "就近砍一棵成熟树，木头留在树旁。" or "捡一叠木材或树种，送到你脚边。"
-end
-
 function M.StartAt(player, pet, kind, x, z, tiles)
-    if not owned(player, pet) or not near(player, pet) then return "请靠近自己的伙伴再选范围。" end
-    if (kind ~= "chop" and kind ~= "haul") or type(x) ~= "number" or type(z) ~= "number" or x ~= x or z ~= z
-        or not (tiles == 2 or tiles == 4 or tiles == 6 or tiles == 8) then return "请重新选择工作范围。" end
-    local px, _, pz = player.Transform:GetWorldPosition()
-    if (px - x)^2 + (pz - z)^2 > 24^2 then return "目标中心离你太远，请走到 6 格以内。" end
-    return start(player, pet, kind, { x = x, z = z, radius = tiles * 4 })
+    if not owned(player, pet) or player:GetDistanceSqToInst(pet) > 6 ^ 2 then return "请靠近自己的伙伴" end
+    if kind ~= "chop" and kind ~= "haul" then return "请选择伐木或拾取" end
+    if pet.components.pal_worker:Level(kind) <= 0 then return "伙伴不会这项工作" end
+    local worker = pet.components.pal_worker
+    local ok, reason = worker:SetFollowOnly(true)
+    if not ok then return reason end
+    worker.quick = { kind = kind, x = x, z = z, radius = tiles * 4 }
+    worker.scavenge = false
+    return "已前往选定区域，满载后跟上主人"
 end
-
 function M.Step(pet, dt)
-    local c = pet.components
-    local w, career = c.pal_worker, c.pal_career
-    local task = w.quick
-    if not task then return false end
-    local function finish(text)
-        w.quick, w.working = nil, false
-        c.locomotor:Stop()
-        if pet.sg.currentstate.name == "work" then pet.sg:GoToState("idle") end
-        career:SetStatus(w.followonly and "follow" or "idle", text)
-        if c.talker then c.talker:Say(text) end
-        return false
+    local worker = pet.components.pal_worker
+    local player = pet.components.pal_companion:GetOwnerPlayer()
+    local quick = worker.quick
+    if not player or not quick or pet.components.health:IsDead() then return false end
+    if worker.retreat_until and worker.retreat_until > GetTime() then return true end
+    if pet:GetDistanceSqToInst(player) > 56 ^ 2 then
+        worker:CancelJob() pet.components.locomotor:GoToPoint(player:GetPosition(), nil, true) return true
     end
-    local target = task.cargo and task.player or task.target
-    if GetTime() >= task.deadline or not rules.AlivePlayer(task.player) or task.player.userid ~= c.pal_companion.owner
-        or pet:GetDistanceSqToInst(task.player) > (task.area and 64 or 32) ^ 2 or not c.pal_sanity:CanAct() then
-        if task.cargo and task.cargo:IsValid() and task.cargo.components.inventoryitem.owner == pet then
-            require("palcraft/items").Drop(task.cargo, pet)
-        end
-        return finish("临时指令结束，请检查原地物品。")
+    worker:FindThreat()
+    if worker.retreat_until and worker.retreat_until > GetTime() then return true end
+    if worker.job then return worker:Step(dt) end
+    if not worker:HasRoom() then
+        pet.components.locomotor:GoToPoint(player:GetPosition(), nil, true)
+        worker:SetStatus("resting", "驮包已满，靠近伙伴打开取货", "bag") return true
     end
-    if not task.cargo and not suitable(pet, target, task.kind) then return finish("目标已变，恢复原安排。") end
-    if pet:GetDistanceSqToInst(target) > 2.5 ^ 2 then
-        w.working = false
-        if pet.sg.currentstate.name == "work" then pet.sg:GoToState("idle") end
-        career:SetStatus("commute", task.cargo and "把木材送给你" or "临时指令")
-        if not c.locomotor.dest or task.cargo or task.last_target ~= target then
-            task.last_target = target
-            c.locomotor:GoToPoint(target:GetPosition(), nil, true)
+    local px, _, pz = player.Transform:GetWorldPosition()
+    local x, z, radius = quick.x or px, quick.z or pz, quick.radius or 40
+    local selected, best, kind
+    for _, target in ipairs(TheSim:FindEntities(x, 0, z, radius, nil, { "INLIMBO", "FX", "NOCLICK", "player", "pal_companion" })) do
+        if safeField(pet, target) then
+            local c, action = target.components, nil
+            if worker:CanPickup(target) and quick.kind ~= "chop" then action = "haul"
+            elseif quick.kind ~= "haul" then
+                if c.pickable and c.pickable:CanBePicked() and (target:HasTag("pickable") or target:HasTag("grass") or target:HasTag("sapling")) then action = "gather"
+                elseif worker:Level("chop") > 0 and c.workable and c.workable:GetWorkAction() == ACTIONS.CHOP and require("palcraft/forestry").Mature(target) then action = "chop" end
+            end
+            if action then
+                local distance = pet:GetDistanceSqToInst(target)
+                if not best or distance < best then selected, best, kind = target, distance, action end
+            end
         end
+    end
+    if selected then worker:Assign({ kind = kind, target = selected, field = true }) return true end
+    if pet:GetDistanceSqToInst(player) > 6 ^ 2 then pet.components.locomotor:GoToPoint(player:GetPosition(), nil, true) else pet.components.locomotor:Stop() end
+    return true
+end
+function M.HeldInteract(player, pet, item, confirmed, base_inst)
+    if not item or not item:IsValid() or not item.components.inventoryitem or item.components.inventoryitem:GetGrandOwner() ~= player then return false, "ITEM_NOT_HELD" end
+    if pet and pet:HasTag("pal_stray") then
+        if item.components.pal_capture then return require("palcraft/pal_world_loop").AdoptStray(pet, player, item) end
+        return require("palcraft/pal_world_loop").MeetStrayWish(pet, player, item)
+    end
+    local base = base_inst and base_inst.components.pal_base_terminal
+    local remote = base and logistics.CanManage(base, player) and pet and pet.components.pal_worker
+        and (pet.components.pal_worker.base == base_inst or pet:GetDistanceSqToInst(base_inst) <= base.radius ^ 2)
+    if not owned(player, pet) or not remote and pet:GetDistanceSqToInst(player) > 6 ^ 2 then return false, "NO_PERMISSION" end
+    if item.components.edible then return require("components/pal_feeder").Feed(pet, item, player) end
+    if item._pal_skill_book then
+        local book = item._pal_skill_book
+        if book.tier > 1 and not require("palcraft/pal_world_loop").HasDefeated(player.userid, book.source) then return false, "BOSS_PROGRESS_REQUIRED" end
+        local skills = logistics.Optional("pal_skills")
+        if not skills or not skills.LearnFromBook then return false, "SKILLS_UNAVAILABLE" end
+        local ok, reason = skills.LearnFromBook(pet, book.skill_id)
+        if ok then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
+        return ok, reason
+    end
+    local gear = logistics.Optional("pal_gear")
+    if item:HasTag("pal_gear") and gear and gear.Equip then
+        local ok, reason = gear.Equip(pet, item.prefab, require("palcraft/pal_world_loop").GetBossProgress(player.userid))
+        if ok and item:IsValid() then item:Remove() end
+        return ok, reason
+    end
+    local capture = item.components.pal_capture
+    if capture and not capture.record and not capture.binding and not capture._flight then
+        local data = pet.components.pal_companion:GetRecord()
+        local bag = logistics.Optional("sphere_bag")
+        local existing = bag and bag.Find and bag.Find(player, function(sphere)
+            return sphere.components.pal_capture and sphere.components.pal_capture.binding and sphere.components.pal_capture.binding.id == data.id
+        end)
+        if existing then return false, "ORIGINAL_SPHERE_PRESENT" end
+        local shell = require("palcraft/career_data").ID("shell")
+        data.career = data.career or {} data.career.shell_id = shell
+        if not pet.components.pal_companion:ApplyRecord(data) then return false, "INVALID_RECORD" end
+        capture:SetRecord(nil, { id = data.id, shell_id = shell, owner = data.owner, nickname = data.nickname, species = data.species })
         return true
     end
-    c.locomotor:Stop()
-    if task.cargo then
-        if not task.cargo:IsValid() or task.cargo.components.inventoryitem.owner ~= pet then return finish("货物已移走。") end
-        require("palcraft/items").Drop(task.cargo, task.player)
-        return finish("已送到脚边，恢复原安排。")
-    end
-    if pet.sg:HasStateTag("busy") and not pet.sg:HasStateTag("palworking") then return true end
-    if pet.sg.currentstate.name ~= "work" then pet.sg:GoToState("work") end
-    w.working = true
-    career:Work(task.kind, dt)
-    task.progress = task.progress + dt * career:Efficiency(task.kind)
-    if task.progress < 2 then return true end
-    task.progress = 0
-    if task.kind == "chop" then
-        target.components.workable:WorkedBy(pet, w:Level("chop"))
-        if not target:IsValid() or target:HasTag("stump") then
-            task.felled = task.felled + 1
-            local a = task.area
-            if a and task.felled < 8 then
-                task.target = nearest(pet, "chop", a.x, a.z, a.radius)
-                if task.target then return true end
-            end
-            return finish("砍好了 " .. task.felled .. " 棵，木头在树旁。")
+    local growth = logistics.Optional("pal_growth")
+    if growth and growth.CanEvolve and growth.Evolve then
+        local ok, form = growth.CanEvolve(pet, { catalyst = item.prefab, world = TheWorld.state })
+        if ok then
+            if not confirmed then pet:PushEvent("pal_evolution_preview", { form = form, catalyst = item.prefab }) return true, "PREVIEW" end
+            local evolved, reason = growth.Evolve(pet, type(form) == "table" and form.id or form, item.prefab)
+            if evolved then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
+            return evolved, reason
         end
-    else
-        if not w:Pickup(target) then return finish("装不下了，先卸货。") end
-        task.cargo = w:Cargo()
-        if not task.cargo then return finish("没有捡到木材。") end
-    end
-    return true
-end
-
-local function placement(player, pet, base)
-    local w = pet.components.pal_worker
-    if not base then return "请先带伙伴走到已授权的监工台附近。" end
-    if w.base == base.inst then return end
-    local budget = require("palcraft/economy").Budget(player.userid, base.inst)
-    if budget.workers >= base:WorkerLimit() then return "驻守名额已满，先调走一只伙伴或升级基地。" end
-    local need = require("palcraft/balance").Species(pet.pal_species.id).points
-    local free = math.max(0, base:SupportCapacity() - budget.used)
-    if free < need then return "后勤还差 " .. (need - free) .. " 点，先腾出名额或升级基地。" end
-end
-
-local function assign(player, pet, op, value)
-    local c = pet.components
-    local w, base = c.pal_worker, campFor(player, pet)
-    local reason = placement(player, pet, base)
-    if reason then return reason end
-    local zone
-    if op == "site" then
-        local station = catalog.ValidID(value) and registry.Station(value) or nil
-        if not routes.Managed(base, station) or not station.components.pal_workplace.configurable then
-            return "工作区已变更，请重新选择。"
-        end
-        zone = station.components.pal_workplace
-    elseif op == "clear_area" then
-        local current = routes.Zone(base, pet)
-        if not current or current.id ~= value then return "工作范围已变更，请重新选择。" end
-    elseif op == "escort" then value = "guard"
-    elseif op == "auto" then value = nil end
-    if (op == "duty" or op == "escort") and (not catalog.RoleNames[value] or w:Level(value) < 1) then
-        return "这位伙伴不擅长这项工作。"
-    end
-    local ok, code = w:SetFollowOnly(false, base.inst)
-    if not ok then return strings.Messages[code] or "无法驻守，请检查营地名额。" end
-    local message
-    if zone then
-        ok, message = zone:Assign(pet, false)
-        if ok then message = "工作范围已设为「" .. routes.Name(zone) .. "」。" end
-    elseif op == "clear_area" then
-        ok, message = c.pal_career:ClearArea()
-        if ok then message = "已改回基地范围，分工不变。" end
-    else
-        ok, message = c.pal_career:SetDuty(value, op == "auto" and "auto" or "only")
-        if ok and value == "guard" then
-            c.pal_upkeep.data.escort = op == "escort"
-            pet._pal_escort = nil
-            if op == "escort" then message = "优先护送本营地的搬运伙伴。" end
+        if item.prefab == "horrorfuel" or item.prefab == "purebrilliance" then
+            local affinity = item.prefab == "horrorfuel" and "shadow" or "lunar"
+            local progress = require("palcraft/pal_world_loop").GetBossProgress(player.userid)
+            local ascend, reason = growth.CanAscend and growth.CanAscend(pet, affinity, progress)
+            if not ascend then return false, reason end
+            if not confirmed then pet:PushEvent("pal_ascension_preview", { affinity = affinity }) return true, "PREVIEW" end
+            local done = growth.Ascend and growth.Ascend(pet, affinity)
+            if done then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
+            return done
         end
     end
-    if not ok then return message end
-    routes.Refresh(base, pet)
-    base:Dispatch()
-    if w:NightRestDue() then return message .. "今晚先回家休息，下一班再开工。" end
-    return message .. " " .. c.pal_career:StatusText()
+    return false, "NO_DIRECT_ACTION"
 end
-
-local function ration(player)
-    local inv = player.components.inventory
-    if not inv then return end
-    local bag = inv:GetOverflowContainer()
-    for _, slots in ipairs({ inv.itemslots or {}, bag and bag.slots or {} }) do
-        for _, item in pairs(slots) do
-            if item:IsValid() and item.prefab == "pc_pal_ration" and item.components.inventoryitem:GetGrandOwner() == player then
-                return item
-            end
-        end
-    end
-end
-
 function M.Handle(player, pet, op, value, baseid)
-    if not allowed(player, pet, baseid) then return "请靠近自己的伙伴或所属监工台再下令。" end
-    local w = pet.components.pal_worker
-    if (op == "bag" or op == "follow" or op == "feed" or op == "station") and not near(player, pet) then
-        return "请先走到伙伴身边。"
-    end
-    if op == "bag" and pet.components.container then
-        if pet.components.container:Open(player) == false then return "请靠近后再打开驮包。" end
-        return nil
+    if not allowed(player, pet, baseid) then return "请靠近自己的伙伴或所属监工台" end
+    local worker = pet.components.pal_worker
+    if op == "scavenge" then local ok, reason = worker:StartScavenge() return ok and "跟着拾荒：主人10格工作圈，遇敌后退" or reason
+    elseif op == "follow" then local ok, reason = worker:SetFollowOnly(true) return ok and "已随行" or reason
+    elseif op == "stay" then worker:SetStandby(true) return "原地待命"
+    elseif op == "station" then local ok, reason = worker:SetFollowOnly(false) return ok and "已加入营地，可按四步派工" or reason
+    elseif op == "home" then local ok, reason = worker:ReturnHome() return ok and "已返回营地" or reason
+    elseif op == "rest" then local _, reason = worker:RequestRest() return reason
+    elseif op == "continue" or op == "resume" then
+        local baseinst = worker.base or require("palcraft/access").BaseFor(pet, player.userid)
+        if not baseinst then return "请先加入营地" end
+        return require("palcraft/work_plan").Continue(baseinst.components.pal_base_terminal, player, pet)
     elseif op == "feed" then
-        local food = ration(player)
-        local needs = pet.components.pal_sanity
-        if not food then return "背包里没有伙伴饲料，拿适口食物右键也能投喂。" end
-        if needs.hunger >= 100 then return "已经吃饱了，饲料留到下次吧。" end
-        if not needs:FoodValues(food) or not needs:Feed(food, player, true) then return "不吃这种饲料，请试试喜欢的食物。" end
-        return "已喂一份伙伴饲料。"
-    elseif op == "rest" then
-        local _, message = w:RequestRest()
-        return message
-    elseif op == "site" or op == "clear_area" or op == "duty" or op == "auto" or op == "escort" then
-        return assign(player, pet, op, value)
-    elseif op == "chop" or op == "haul" then
-        return start(player, pet, op)
-    elseif op == "stay" then
-        w:SetStandby(true)
-        return "原地待命。右键伙伴可恢复。"
-    elseif op == "home" then
-        local ok, reason = w:ReturnHome()
-        return ok and "回到监工台后待命。" or reason
-    elseif op == "resume" and w.base and w.base:IsValid() then
-        w:SetStandby(false)
-        return "已恢复基地工作。"
-    elseif op == "station" or op == "follow" or op == "resume" then
-        local ok, reason = w:SetFollowOnly(op ~= "station")
-        if not ok then return strings.Messages[reason] or "附近没有可加入的基地。" end
-        if op == "follow" then w:InterruptRest(true) end
-        return w.followonly and "现在跟着你走。" or "已加入附近基地，右键监工台可派工。"
-    end
-    return "指令无效，请重新选择。"
+        if pet:GetDistanceSqToInst(player) > 6 ^ 2 then return "请走到伙伴身边" end
+        for _, item in pairs(player.components.inventory.itemslots) do
+            if require("components/pal_feeder").Feed(pet, item, player) then return "吃饱了" end
+        end
+        return "请准备适口食物，也可手持食物直接喂"
+    elseif op == "pet" then
+        if pet:GetDistanceSqToInst(player) > 3 ^ 2 then return "请靠近伙伴" end
+        pet.components.pal_companion:AddBond("pet", 1) pet:PushEvent("pal_petted", { player = player }) return "轻轻摸摸"
+    elseif op == "bag" then
+        if pet:GetDistanceSqToInst(player) > 6 ^ 2 then return "请靠近伙伴" end
+        if not pet.components.container then pet:AddComponent("container") pet.components.container:WidgetSetup("pc_pal_beefalo") end
+        local inventory = pet.components.inventory
+        local transfer = {}
+        for _, item in pairs(inventory.itemslots) do transfer[#transfer + 1] = item end
+        for _, item in ipairs(transfer) do
+            local part = inventory:RemoveItem(item, true)
+            if part and not pet.components.container:GiveItem(part) and part:IsValid() then inventory:GiveItem(part) end
+        end
+        pet.components.container:Open(player) return nil
+    elseif op == "details" or op == "work_plan" then pet:PushEvent("pal_open_view", { player = player, view = op }) return nil end
+    return "请选择四象限菜单中的操作"
 end
-
 function M.Snapshot(player, pet, terminal)
-    local c = pet.components
-    local w, career = c.pal_worker, c.pal_career
-    local base = campFor(player, pet)
-    local followers, slots = registry.CountFollowing(player.userid, pet), registry.FollowerLimit(player.userid)
-    local localOnly = not near(player, pet) and "走到伙伴身边才能执行这条指令。" or nil
-    local blockedAtBase = placement(player, pet, base)
-    local duty = career:DutySnapshot()
-    local info = { id = career.profile.id, species = pet.pal_species.id, name = career:Name(),
-        hp = math.ceil(c.health.currenthealth), hunger = math.floor(c.pal_sanity.hunger), sanity = math.floor(c.pal_sanity.sanity),
-        duty = w.standby and "待命" or w.followonly and "随行" or duty.label, zone_id = duty.zone_id,
-        status = career:StatusText(), bag = c.container ~= nil, stationed = w.base ~= nil and w.base:IsValid(),
-        followers = registry.CountFollowing(player.userid), slots = slots, home = terminal and terminal.id,
-        paused = w.standby or w.returning or w.quick ~= nil or w.rest_left ~= nil,
-        sites = {}, blocked = { bag = localOnly, follow = localOnly or (followers >= slots and strings.Messages.FOLLOWER_LIMIT or nil),
-            station = localOnly or blockedAtBase, duty = blockedAtBase, feed = localOnly,
-            rest = c.combat.target and "正在交战，请先脱离危险。" or nil } }
-    if not info.stationed then info.blocked.resume = info.blocked.follow end
-    if not localOnly then
-        local food = ration(player)
-        if c.pal_sanity.hunger >= 100 then info.blocked.feed = "已经吃饱了，留到下次再喂。"
-        elseif not food then info.blocked.feed = "背包缺少伙伴饲料。也可以拿适口食物右键伙伴。"
-        elseif not c.pal_sanity:FoodValues(food) then info.blocked.feed = "这种饲料不适合它，换成喜欢的食物。" end
-    end
-    local x, _, z = player.Transform:GetWorldPosition()
-    for _, kind in ipairs({ "chop", "haul" }) do
-        if w:Level(kind) > 0 then
-            local reason = blocked(player, pet, kind)
-            info.blocked[kind == "chop" and "area" or "collect"] = reason
-            if not reason and not nearest(pet, kind, x, z, 16) then
-                reason = kind == "chop" and "周围 4 格内没有能砍的成熟树，请靠近树林或指定范围。"
-                    or "周围 4 格内没有可拾取的木头或树种。"
-            end
-            info.blocked[kind] = reason
-        end
-    end
-    if base and not blockedAtBase then
-        for _, site in ipairs(routes.Snapshot(base)) do
-            if site.bound then
-                info.sites[#info.sites + 1] = { id = site.id, name = site.name, location = site.location,
-                    distance = site.distance, radius = site.radius_tiles }
-            end
-            if #info.sites >= 48 then break end
-        end
-    end
-    return info
+    if not owned(player, pet) then return { closed = true } end
+    local data, worker = pet.components.pal_companion:GetRecord(), pet.components.pal_worker
+    return { id = data.id, name = data.nickname, species = data.species, record = data, quadrants = logistics.Copy(M.Quadrants),
+        scavenge = worker.scavenge == true, status = worker.status, status_text = worker.status_text,
+        followers = registry.CountFollowing(player.userid), slots = worker:FollowerLimit(), home = terminal and terminal.id,
+        bag = true, last_plan = logistics.Copy(worker.last_plan), blocked = {} }
 end
-
 function M.Install(env)
+    require("palcraft/pal_world_loop").Install(env)
     local ns, json = env.modname, require("json")
-    function M.Open(player, pet, terminal)
+    M.Open = function(player, pet, terminal)
         if not allowed(player, pet, terminal and terminal.id) then return false end
-        local info = M.Snapshot(player, pet, terminal)
-        SendModRPCToClient(CLIENT_MOD_RPC[ns].PC_COMMAND_MENU, player.userid, json.encode(info))
+        SendModRPCToClient(CLIENT_MOD_RPC[ns].PC_COMMAND_MENU, player.userid, json.encode(M.Snapshot(player, pet, terminal)))
         return true
     end
     env.AddModRPCHandler(ns, "PC_ORDER", function(player, id, op, value, baseid)
-        if not rules.AlivePlayer(player) or not require("palcraft/career_data").ValidID(id)
-            or type(op) ~= "string" or #op > 12 or (player._pc_order_next or 0) > GetTime() then return end
-        player._pc_order_next = GetTime() + .25
-        if type(value) ~= "string" or #value > 96 or type(baseid) ~= "string" or #baseid > 96 then return end
+        if not player or type(id) ~= "string" or #id > 128 or type(op) ~= "string" or #op > 32
+            or type(value) ~= "string" or #value > 512 or type(baseid) ~= "string" or #baseid > 128
+            or (player._pc_order_next or 0) > GetTime() then return end
+        player._pc_order_next = GetTime() + 0.25
         local text = M.Handle(player, registry.Pal(id), op, value, baseid)
-        if text and player.components.talker then player.components.talker:Say(text) end
+        if type(text) == "string" and player.components.talker then player.components.talker:Say(text) end
     end)
     env.AddClientModRPCHandler(ns, "PC_COMMAND_MENU", function(payload)
-        if not TheFrontEnd or type(payload) ~= "string" or #payload > 24000 then return end
+        if not TheFrontEnd or type(payload) ~= "string" or #payload > 32000 then return end
         local ok, data = pcall(json.decode, payload)
-        if ok and type(data) == "table" and data.id then
-            TheFrontEnd:PushScreen(require("screens/pcquickorders")(data, function(op, value)
-                SendModRPCToServer(MOD_RPC[ns].PC_ORDER, data.id, op, value or "", data.home or "")
-            end))
-        end
+        if ok and type(data) == "table" and data.id then TheFrontEnd:PushScreen(require("screens/pcquickorders")(data, function(op, value)
+            SendModRPCToServer(MOD_RPC[ns].PC_ORDER, data.id, op, value or "", data.home or "")
+        end)) end
     end)
 end
 return M
