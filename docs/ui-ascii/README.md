@@ -1,12 +1,12 @@
 # Pal-Craft 交互原型实施蓝图
 
-这是[伙伴设计与实施蓝图](../COMPANION-PLAN-0.8.md)的界面部分。共 79 张 ASCII 原型，按玩家操作分为 10 组。每张图都有固定编号，点编号可直接打开。先看[操作覆盖表](COVERAGE.md)，可查现有游戏入口、规划中的玩法和验收场景。
+本目录是[实施蓝图](../BLUEPRINT.md#s22)的界面部分，共 79 张原型，分为 10 组。按[功能和操作](#功能映射)或下方编号查图。各入口的开发状态见[计划](../PLAN.md)，已实现玩法见[玩家指南](../../README.md)。
 
-玩法规则、权限、数值和解锁条件以主蓝图为准。本目录维护入口、界面层级、按钮、状态和返回位置。图中数字、昵称、物品和场景均为示意。部分界面属于后续版本，当前已发布操作请看 [0.7 指南](../GUIDE-0.7.md)。
+美术采用饥荒墨线与暗影工业风，优先展示伙伴大头像、状态、当前动作和可执行的下一步。使用独立格纹区分驮包、仓储、孵化和加工。孵化巢前两格是亲代，后续各格分开显示材料、催化物和后代。普通重复捕获反馈可以跳过。
 
 ## 按流程查看
 
-最新的菜单分层、快捷入口和反馈调整见 [D05 试玩评审原文](HTML-REVIEW-D05.md)与[11 项交互走查及 12 个问题回归清单](COVERAGE.md#d05)。原型编号继续用于定位功能，待重构界面以主蓝图第 0.7 节为准。
+先选对象，再按需展开动作。高级选项收进下一层。返回时保留对象、焦点和滚动位置。
 
 | 想做什么 | 点编号跟着走 |
 |---|---|
@@ -25,7 +25,7 @@
 - 用等宽字体预览。框线为 ASCII，中文占两列，每行连边框 72 列。方括号表示操作或槽位，圆括号表示受限及原因，`>` 表示焦点，`*` 表示当前选择。头像及模型位置用名称代替。
 - 同一图里分隔线以下标为其他状态、其他页或其他对象的部分表示切换后的画面。实际界面按条件只显示当前分支。图中操作不改变原生物品、容器和服务器权限规则。
 - 鼠标悬停或手柄聚焦显示受限原因。取消键、Esc 或上一步先退确认再退一层，保留已选人、页码和有效草稿。服务器回执决定是否成功，历史报告不随现场结果改写。
-- 维护时在对应主题文件追加稳定编号，更新本页、覆盖表和主蓝图中的走查。一个画面只保留一份，重复入口直接链接。新增交互要能从目录找到，能看出成功、失败和返回路径。
+- 维护时在对应主题文件追加稳定编号，同步更新本页的操作索引、功能映射和蓝图对应章节。一个画面只保留一份，重复入口直接链接。新增交互要能从目录找到，能看出成功、失败和返回路径。
 
 ## 分组
 
@@ -128,7 +128,7 @@
 ### 容器、补给台、孵化与收藏
 
 - [H01 原版木箱、龙鳞箱、补给仓与食槽](08-facilities.md#h01)
-- [H02 熔炉和再生矿脉](08-facilities.md#h02)
+- [H02 伙伴熔炉与远古再生矿脉](08-facilities.md#h02)
 - [H03 自动补给台](08-facilities.md#h03)
 - [H04 孵化巢放料和选词条](08-facilities.md#h04)
 - [H05 遗传确认和领取](08-facilities.md#h05)
@@ -150,5 +150,64 @@
 - [J02 空白、受限、提交失败和刷新](10-common.md#j02)
 - [J03 跟随、待命、驻守和休养](10-common.md#j03)
 - [J04 配方、科技与放置](10-common.md#j04)
+
+## 功能映射
+
+编号定位玩家操作，动作名和请求名用于查找实现。各组共用确认与错误处理。
+
+### 仓库已有入口
+
+| 玩家操作 | 原型 | 对应动作、选项或请求 |
+|---|---|---|
+| 世界设置与首次提示 | [J05](10-common.md#j05) | first_tips / capture_base / companion_limit / base_radius |
+| 科技、制球、制作装备物品、预览建造、拆除 | [J04](10-common.md#j04) [D05](04-logistics.md#d05) [J06](10-common.md#j06) | 配方、放置、检查、移除与物品掉落 |
+| 野外捕捉、命中、失败、捡球、叛逃追回 | [C01](03-companions.md#c01) [I03](09-management.md#i03) | PAL_CAPTURE / PAL_CAPTURED |
+| 打开球袋，首次安置、放出、召回、距离、冷却、补绑 | [C02](03-companions.md#c02) [C06](03-companions.md#c06) [C08](03-companions.md#c08) [C09](03-companions.md#c09) | PAL_RELEASE / PC_RECALL_CHOICE / unload / drop / cancel |
+| 拿食物投喂、右键快捷喂食 | [A04](01-camp.md#a04) [C01](03-companions.md#c01) | PAL_FEED / feed |
+| 监工台首页、资源统计、换页、异常与升级 | [A01](01-camp.md#a01) [A06](01-camp.md#a06) [I01](09-management.md#i01) [J02](10-common.md#j02) | PAL_WORK_MODE / PAL_PANEL / PAL_MANAGE / refresh / base_upgrade |
+| 选伙伴、手册详情、属性、适应性、偏好、维护和履历 | [A02](01-camp.md#a02) [C03](03-companions.md#c03) [C04](03-companions.md#c04) [C05](03-companions.md#c05) [E07](05-field.md#e07) | 队伍卡与手册标签 |
+| 打开本人指令、跟随、待命、驻守、恢复、回家、休养 | [A03](01-camp.md#a03) [J03](10-common.md#j03) [I02](09-management.md#i02) | PAL_COMMAND / open_orders / PC_ORDER / follow / stay / station / resume / home / rest / recover |
+| 伙伴背包、拖放、全部取出 | [C07](03-companions.md#c07) [H01](08-facilities.md#h01) | bag / 原生容器 |
+| 临时砍树、拾取、调整选区和确认 | [B07](02-work.md#b07) | chop / haul / area / collect / PC_FIELD_ORDER |
+| 逐层派工、只改范围、改回基地 | [B01](02-work.md#b01) [B02](02-work.md#b02) [B03](02-work.md#b03) [B04](02-work.md#b04) [B05](02-work.md#b05) | work_plan / duty / auto / site / clear_area |
+| 工作区域、绑定、改名、半径、禁伐、解绑、地面标记 | [B06](02-work.md#b06) [B09](02-work.md#b09) [B11](02-work.md#b11) [E04](05-field.md#e04) | route_bind / route_name / radius_set / forest_mode / route_unbind |
+| 自送、木箱交接和更换收货箱 | [B10](02-work.md#b10) [B03](02-work.md#b03) [B04](02-work.md#b04) [D08](04-logistics.md#d08) | route_source / route_dest / route_assign / route_unassign |
+| 现场改名、输入、保存、取消 | [D02](04-logistics.md#d02) [J06](10-common.md#j06) | PC_RENAME_PLACE / PC_RENAME_PROMPT / PC_RENAME_SAVE / warehouse_name |
+| 固定设施、优先、替补、增减编制、派人、解除、清空 | [B08](02-work.md#b08) [B09](02-work.md#b09) [I05](09-management.md#i05) | duty_only / duty_prefer / duty_auto / assign / reserve / unassign / priority_set / capacity / clear / auto_all |
+| 分房、解除住所、改善、排班、恢复 | [I02](09-management.md#i02) [I04](09-management.md#i04) | home_unassign / upgrade / shift / policy / mode / rest / rations |
+| 工作制度、伙食与轮休 | [I04](09-management.md#i04) | policy 的三个选项 |
+| 成员授权、撤销共管与离队记录 | [I03](09-management.md#i03) [J01](10-common.md#j01) | member |
+| 仓库筛选、单品保留量、上限、取用授权 | [D01](04-logistics.md#d01) [D02](04-logistics.md#d02) | warehouse_filter / warehouse_reserve / warehouse_limit / warehouse_auto |
+| 伐木目标、自动补种 | [D04](04-logistics.md#d04) [B08](02-work.md#b08) | wood_target / replant |
+| 原版木箱、龙鳞箱、补给仓、食槽、矿脉、熔炉 | [H01](08-facilities.md#h01) [H02](08-facilities.md#h02) | 容器与世界实体 |
+| 补给台目标、增减、停产、暂停恢复 | [H03](08-facilities.md#h03) [D03](04-logistics.md#d03) | supply_target / supply_more / supply_less / supply_pause |
+| 七天账本与物资用量 | [F03](06-reports.md#f03) | history |
+| 守卫、护送选择、战备方案与开销 | [E01](05-field.md#e01) [E02](05-field.md#e02) | escort / readiness_set / readiness_escort |
+| 伙伴标记、悬停、定位与日志展开、翻页、追踪 | [E03](05-field.md#e03) [E04](05-field.md#e04) | PC_ACTIVITY / locator |
+| 复活、核价、支付、倒计时、领回 | [E05](05-field.md#e05) [J01](10-common.md#j01) [J02](10-common.md#j02) | revive_start / revive_claim |
+| 装卸装备、铭印、满级专长 | [C05](03-companions.md#c05) [G01](07-growth.md#g01) [G04](07-growth.md#g04) | equip / unequip / imprint / specialize |
+| 孵化巢选亲代、催化物、选择遗传、开始、领取 | [H04](08-facilities.md#h04) [H05](08-facilities.md#h05) [H07](08-facilities.md#h07) | PAL_BREED / PAL_INHERIT |
+| 收藏箱搜索、排序、筛选、对比、标星、锁定、存取 | [H06](08-facilities.md#h06) [G08](07-growth.md#g08) | PC_ARCHIVE / PC_ARCHIVE_REQUEST / refresh / favorite / unfavorite / lock / unlock / deposit / withdraw / close |
+| 所有页面返回、权限、错误恢复、确认 | [J01](10-common.md#j01) [J02](10-common.md#j02) | 上一步、取消、刷新、重新选择 |
+
+旧的 role 和 role_set 属于已废弃的木牌换工种请求，不提供入口。priority、route_haul 等旧操作以 [B08](02-work.md#b08) 的优先级和 [B01](02-work.md#b01) 的专职搬运替代。ping 和数据刷新不增加玩家步骤。实际命令入口按 [modmain.lua](../../modmain.lua)、[管理操作](../../scripts/palcraft/management.lua)、[右键交互](../../scripts/palcraft/quick.lua)、[容器](../../scripts/palcraft/containers.lua) 核对。
+
+### 设计扩展与原型
+
+| 主蓝图 | 操作 | 原型 |
+|---|---|---|
+| 22 | 六个首页入口、统一动作菜单、从异常直达、重用上次设置 | [A01](01-camp.md#a01) [A02](01-camp.md#a02) [A03](01-camp.md#a03) [A04](01-camp.md#a04) [A05](01-camp.md#a05) [B01](02-work.md#b01) [B05](02-work.md#b05) |
+| 02、07 | 球状态标记、远程定位、升级驮包、授权补给槽、换职卸货、就近交箱 | [C02](03-companions.md#c02) [C06](03-companions.md#c06) [C07](03-companions.md#c07) [C09](03-companions.md#c09) |
+| 04、07、15 | 成长、选职业、转职、进化、训练、专长、重训、特殊餐 | [G01](07-growth.md#g01) [G02](07-growth.md#g02) [G03](07-growth.md#g03) [G04](07-growth.md#g04) [A04](01-camp.md#a04) |
+| 09、10 | 守点、集火、护送、策略、撤退、自保反馈、战况和状态说明 | [E01](05-field.md#e01) [E02](05-field.md#e02) [E03](05-field.md#e03) [E08](05-field.md#e08) [F02](06-reports.md#f02) [G09](07-growth.md#g09) |
+| 14 | 设施反选伙伴、捕鱼、菜谱、农田、生产预设、上下限、暂停和恢复 | [B09](02-work.md#b09) [D03](04-logistics.md#d03) [D04](04-logistics.md#d04) [D06](04-logistics.md#d06) [D09](04-logistics.md#d09) |
+| 14 | 样品筛选、整理、调度、改箱、暂存、部分交货 | [D07](04-logistics.md#d07) [D08](04-logistics.md#d08) [B03](02-work.md#b03) [B04](02-work.md#b04) [B10](02-work.md#b10) |
+| 11 | 信赖、互动、回应邀约、回忆、赠礼、习惯和全局或单只免打扰 | [E06](05-field.md#e06) [E07](05-field.md#e07) [E09](05-field.md#e09) |
+| 05、16 | 伙伴改名、成长比较、词条状态、职业或装备影响 | [D02](04-logistics.md#d02) [G08](07-growth.md#g08) [C04](03-companions.md#c04) [C05](03-companions.md#c05) [F06](06-reports.md#f06) |
+| 06 | 首次觉醒、槽位强化、普通与高级重铸、定向选择、保底、变异、保留与替换 | [G05](07-growth.md#g05) [G06](07-growth.md#g06) [G07](07-growth.md#g07) [G09](07-growth.md#g09) [G10](07-growth.md#g10) |
+| 12、13 | 摆放预览、宿敌调解、换窝、组合风险和协作 | [D05](04-logistics.md#d05) [I02](09-management.md#i02) [I06](09-management.md#i06) [E07](05-field.md#e07) [F04](06-reports.md#f04) |
+| 20、21 | 周报、贡献、称号、图鉴、随机事件、竞赛、委托与追踪改进 | [F01](06-reports.md#f01) [F02](06-reports.md#f02) [F03](06-reports.md#f03) [F04](06-reports.md#f04) [F05](06-reports.md#f05) [F06](06-reports.md#f06) |
+| 23 | 批量操作、旧档职业减免、重复支付与中断恢复 | [I05](09-management.md#i05) [G02](07-growth.md#g02) [G03](07-growth.md#g03) [G07](07-growth.md#g07) [J01](10-common.md#j01) [J02](10-common.md#j02) |
+| 19 | 四季核心、远古科技、地脉精华和矿脉维护 | [J04](10-common.md#j04) [H02](08-facilities.md#h02) |
 - [J05 模组配置与首次提示](10-common.md#j05)
 - [J06 世界交互与移除设施](10-common.md#j06)

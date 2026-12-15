@@ -2,13 +2,9 @@
 
 《暗影工坊》是《饥荒联机版》的伙伴模组，当前版本 `0.7.0`。想让兔子去摘浆果，或是带头牛下洞帮你背东西？先在科学机器旁做个草绳暗影球。
 
-先看 [0.7 操作指南 / English quick start](docs/GUIDE-0.7.md)。右键监工台派工、绑定野外岗位牌、查收货箱和战备。伙伴手册可选满级专长。
+[创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3854783159) · [新手入门](#新手入门) · [English quick start](#english-quick-start)
 
-开发与验收统一查阅[伙伴设计与实施蓝图](docs/COMPANION-PLAN-0.8.md)。它是项目唯一的玩法设计基准，包含保留的玩法、后续计划、试算数值和待定问题。已发布内容见对应版本的操作指南。
-
-界面实现见 [ASCII 交互原型目录](docs/ui-ascii/README.md)。可按[玩家操作与验收场景](docs/ui-ascii/COVERAGE.md)查找每一步画面、返回路径和异常处理。
-
-本地可直接打开 [交互演示](mock/index.html)，用假数据走完菜单并对照原型。详见 [预览说明](mock/README.md)。
+本页对应仓库中的玩法。工坊 0.7.0 仍使用旧的野外暂存方式，需在木牌旁建伙伴分类箱并指定营地收货箱。仓库版可用原版木箱或龙鳞箱中转。
 
 ## 游戏内容
 
@@ -22,19 +18,102 @@
 | 成长 | 四词条槽、岗位成长、保证父母词条继承、同科育种与有保底的冰火变种 |
 | 存档 | 球内白名单记录、v1 迁移、玩家归属、伙伴需求、孵化剩余时间和加工进度 |
 
-伙伴沿用游戏里的生物动画，头顶的徽记标明当前身份和状态。12 种建筑和 4 件装备使用自制外观。冰火变种沿用冰猎犬模型，能生火，也能制冷。
+## 新手入门
 
-## 基础操作
+在科学机器旁做草绳暗影球。把空球拿到鼠标上，右键野生猪人。捕捉花 5 点理智，目标越虚弱越容易成功。右键背包里装了伙伴的球就能放出来，猪人不用先交维护包。
 
-1. 在科学机器解锁草绳暗影球。拿到鼠标上后，右键允许捕捉的野生生物投掷。每次野生捕捉消耗玩家 5 点理智，失败后球可回收；目标移动可能造成未命中。
-2. 右键捕捉球放出伙伴，靠近后右键同一颗球召回。放出后球上仍有名字和头像。带货时可先卸货，或确认把货物留在地上。
-3. 空手右键伙伴，选择跟随、驻守、原地待命、回家，或让擅长这项工作的伙伴就近砍树、捡木头。
-4. 拿起食物，右键自己的伙伴投喂。食槽自动喂养八世界单位内的伙伴；崩溃时优先使用太妃糖、冰淇淋等高理智料理。
-5. 右键本人或已获授权的监工台打开人事簿，先查看基地瓶颈和补给，再安排伙食、轮休、岗位、替补、班次与住所。主人可升级基地、授权成员和切换制度；概况、熟练度、履历与补给页显示详情。
+放出后，球上仍有伙伴的名字和头像。靠近伙伴，右键它的球召回。原球丢了，拿空球右键伙伴，确认补绑后旧球失效。旧存档里没有绑定的伙伴可以直接用空球收回。科学机器旁用草 6、绳子 2、蜘蛛丝 2 制作九格伙伴球袋，随身右键打开。
 
-每人同层默认最多放出 25 只伙伴。基地一级至五级有 4 / 8 / 12 / 16 / 20 个岗位、6 / 12 / 18 / 24 / 30 点后勤。随行人数按本层最高自有基地等级计算，最多五只。旧世界保留自选总上限。
+右上角「伙伴日志」会提醒你谁遭到了攻击、还剩多少生命，也会报告缺粮、堵路和仓库问题。点标题展开最近 30 条，点一条记录追踪伙伴。点死亡记录会指向倒下的位置。死因也会留在离队档案里。
 
-当前规则见 [0.7 指南](docs/GUIDE-0.7.md)，旧版指南仅作历史参考。
+## 先试一棵树
+
+空手右键伙伴处理眼前的事。点「指定林区」后移动鼠标选择中心，滚轮调范围，左键确认、右键取消。一次最多砍 8 棵成熟树。「指定拾取区」只捡一叠。持续采集请到监工台的「工作」安排岗位。悬停灰色操作查看原因。首次提示可在模组设置中关闭。
+
+空手右键猪人，选「临时任务 → 砍一棵树」。它会找你周围 4 格内的成熟树，木头落在树旁。选「把木材捡来」让它送一叠到你脚边。临时指令做完后，原来的岗位不变。想让它在原地等，就点「原地待命」。要继续走或干活，点「恢复」。
+
+## 天黑以后
+
+普通伙伴黄昏开始回营。饿了先找能吃的东西，再去自己的宠物窝。没有指定住所会找空窝，没空窝就回监工台旁休息。白天继续原来的工作或随行。夜行伙伴、安排夜班的永动机、当晚明确要求随行的伙伴有例外。留在原地的待命指令优先。没有可用基地时不会凭空传送。
+
+监工台分为营地、伙伴、工作、物资和管理。找不到伙伴时进入「伙伴 → 伙伴定位」。收纳提示中的「先卸货」只转移背包装得下的货物，不会把伙伴一起收走。
+
+## 长期供木
+
+鼠标上没有拿东西时，右键自己建的岗位牌、补给仓、木箱或龙鳞箱。角色走近后输入名字，按回车或点「保存」。左键照常开箱。
+
+在监工台的「工作 → 工作区域」选中岗位牌，点「改名」。家里的箱子可以在「物资 → 仓储」改名，选收货箱、暂存箱时也能直接改。改名会保留派工和送货绑定。到「工作 → 工作分配」选中伙伴，点「工作范围」，按名字选牌。没有改名的牌和箱子也有编号，可用「显示位置」核实。
+
+1. 家里放暗影监工台、食槽和木箱。放出猪人。如果它跟着你，右键它，点「加入基地」。
+2. 砍家附近的树，点监工台 → 工作分配 → 猪人 → 伐木 → 基地范围。想让它空闲时做别的工作，在「高级分工」里选「优先」。
+3. 去远处砍：由基地主人在林中建伙伴岗位牌，再回监工台 → 工作区域，绑定这块牌。改名后更容易分清林场和矿场。
+4. 到「工作分配」选猪人、伐木、林场的牌，再选「沿用并派工」或指定收货箱。整片区域共用一个收货箱。猪人能自己扛木头回家。木牌只划范围，换工种不必换牌。
+5. 在「运送方式」里任选一种。默认「采集伙伴自己送」，不需要野外箱子。想分工，基地主人在基地外的木牌旁 3 格内建木箱或龙鳞箱，选中箱名并确认授权，在「谁来搬」里直接点另一只会搬运的伙伴。基地收货箱旁不用立牌，搬运伙伴自动沿用林场。可指定基地收货箱，也可自动入库。没有搬运工或家里满仓时先存到野外箱。改回自送时箱里的货不会被清空。
+
+只有基地主人建的岗位牌才能把工作区延伸到营地外。旧牌没有建造者记录时，需要在林中重建。区域不能跨越地表和洞穴。陆路不通时请调整位置。禁伐区覆盖的树和未成熟的树会被跳过。
+
+伙伴睡满一夜至少回 50 点理智和 50% 最大生命。普通窝、改善过的窝和温泉分别提高到 55%、65% 和 75%。睡半夜就按一半算。夜里睡着仍会饿，醒来后才会受饥饿伤害。
+
+木材目标只算已入库。补种优先用带去的树种，也能使用附近掉落的树种。没有合适的树种或空地就跳过。指定箱满、过滤不符时先查「仓储」，不要反复派工。
+
+## 哪些东西会被拿走
+
+普通箱默认只收货，补给仓默认允许取用。野外箱标明「野外」，选箱授权只允许本区专职搬运取走超过保留量的可运物品，请勿混放私人物资。旧档分类箱保留，已移除制作配方。仓储页可调收货类别、每种物品的保留量和入库上限。保留量以内的物资不供自动生产或战备消耗。玩家主动安置、升级时可用背包材料，日常自动消耗不取玩家背包。去「账本」看最近 7 个游戏日的记录。
+
+## 什么样的守卫养得起
+
+一份战备需要木头 2、石头 1、草 2。放进允许取用的仓库。守卫会预领一份，按实际出勤消耗余量。随行护卫在监工台附近补充，远处不会隔空取货。
+
+| 制度 | 战备消耗 | 备齐后的战力加成 |
+| --- | ---: | ---: |
+| 休整 | 停止主动出勤 | 无 |
+| 常规 | 1 倍 | 10% |
+| 加强 | 1.5 倍 | 20% |
+| 全面动员 | 2.5 倍 | 35%，会累积疲劳 |
+
+普通守卫常规值守、巡逻、随行、实战每个完整游戏日分别消耗 1、1.25、1.5、2 份，精英额外消耗 25%。这些状态按时间分别计费，另需食物。餐食不足看食槽，战备不足看允许取用的仓库。重伤先回营吃饭休养。
+
+## 伙伴找不到了
+
+从营地总览打开伙伴定位。远处先显示快照，靠近后更新实时位置。只列当前世界层自己已释放的伙伴。靠近伙伴后右键专属球召回，货物不会装进球。有货时会先提醒，再次确认后货物落在伙伴脚边。下洞前先卸货、再收球。
+
+一级至五级基地分别可驻守 4、8、12、16、20 只，后勤为 6、12、18、24、30 点。随行按同层自己最高等级的基地计算，最多 5 只。每人同层总上限默认 25 只。旧世界若仍设为 9，可在世界模组设置中修改。
+
+## 培养和孵化
+
+在营地打开「伙伴 → 伙伴手册 → 铭印」，使用材料为这只伙伴打造。1、4、7 级可逐阶提升。守护铭印需要守卫适应性，有战备时提高 50% / 75% / 100% 攻击和 10% / 20% / 30% 减伤。使用原有战备，缺战备时只保留 15% 攻击和 5% 减伤。勤作铭印给计时工作加速 15% / 30% / 45%，载量加 10% / 20% / 30%。每个有效工作日补充木头 2、石头 1、燧石 1，休息不消耗。材料不足时保留基础能力。
+
+收服的 23 种伙伴使用独立墨线外观。新抓到的伙伴可立即放出。放出后 8 秒才能收纳，收纳后 5 秒才能再次放出。战斗中不能收纳，脱战还要等 10 秒。限制按伙伴计算，命中前又发生战斗也会取消收纳。
+
+伙伴手册的成长页可查看 3、5、7 级奖励和满级的专长选择。孵化巢放入两只同科伙伴球和 3 份蜂蜜，普通孵化可选第一亲代的遗传词条。蜂王浆可从双亲各选一条。火猎犬与冰猎犬用蜂王浆孵化仍有 10% 变异机会，第十次保底。也能额外消耗一颗彩虹宝石直接确定变异。
+
+## 伙伴复活
+
+在伙伴倒下的世界层，右键监工台 → 伙伴 → 伙伴复活。只有主人能查看档案。看清材料和等待时间，确认付款后可以离开。倒计时随世界存档保留，完成后优先用随身或球袋里的原球领取。原球遗失时请留一个空位。
+
+普通、稀有、变种的起始价值分别为 0、6、14。每升一级加 1，每条金色词条加 2，永久铭印每阶加 1。每点价值在物种基础耗粮上增加 2%，复活多等 0.05 个游戏日，多用一份木头或石头。普通 1 级无加成伙伴从 0.25 个游戏日起步。高级球还需要金块、蜘蛛丝等材料，变种另需红、蓝宝石。
+
+领回时生命恢复至 50%，等级、词条、铭印和熟练度保留。装备和货物留在倒下的地方，原岗位和住所需要重新分配。只支持本版本记录的普通死亡，旧离队记录、叛逃和暗影化不适用。
+
+## English quick start
+
+Use Companions → Revival at a terminal on the shard where your companion fell. Check the price and time before paying. Levels, rarity, gold traits and imprint ranks raise food costs, revival time and material requirements. Claim the filled sphere with a free inventory slot. The companion returns at half health with its training intact. Loose gear and cargo stay where it fell.
+
+Right-click the same named sphere near your companion to recall it. An empty sphere can replace a lost one after confirmation. A sphere pouch holds nine. Click the companion log at the top right to review attacks, warnings and deaths. Click an entry to track a companion or mark where it died.
+
+New catches can be released immediately. Wait 8 seconds after release to recall, 5 seconds after recall to release, and 10 seconds after combat to recall. These limits follow each individual, not the sphere. The handbook's Imprints tab lets you spend supplies to improve guarding or productive work at levels 1, 4 and 7.
+
+Most companions head home at dusk, use their assigned bed or a free one, and resume at dawn. Night workers and explicit orders can override this routine. Hover over unavailable controls to see what is missing. Right-click a companion for temporary jobs. When recalling a loaded companion, unload first or confirm that cargo can drop at its feet. A full night's sleep restores at least 50 sanity and half of maximum health. Partial sleep counts proportionally.
+
+Catch a pig with a grass sphere, then right-click the filled sphere to release it. No toolkit is needed for a pig. Right-click your companion empty-handed to follow, stay, resume work or chop one mature tree. For regular work, assign logging at the terminal.
+
+For a distant forest, build a work sign there as the camp owner. Link it under Work Areas. In Job Assignment, choose the pig, logging, the sign and a receiving chest. Workers with different jobs can share a sign. A pig can haul its own wood. For a relay, authorize your own vanilla chest or scaled chest outside camp within three tiles of the sign, then pick a hauler directly. The receiving chest at home needs no sign. Keep the route on reachable land in the same shard.
+
+Regular chests receive goods by default. Supply crates allow withdrawals. Set filters and minimum reserves under Storage. Automatic production and guard supplies leave your backpack alone. Check the seven-day ledger for deliveries and consumption.
+
+One guard kit costs two logs, one rock and two cut grass. Stronger readiness policies increase both combat performance and upkeep. Let wounded guards rest and keep food in the trough. Unload cargo before recalling companions or changing shards.
+
+进食时拿起食物右键伙伴。食槽会自动喂养附近符合条件的伙伴。基础饲料只用于进食，不占用编制。私人伙伴收藏箱支持存取、搜索、对比、标星和上锁。
 
 ## 生物与适应性
 
@@ -100,18 +179,14 @@
 
 ## 词条与孵化
 
-词条总池已扩至 56 项，最多四槽、同项不重复，包含先天牛马圣体、摸鱼高手、班味入魂、工位焊死、电子榨菜、社交悍匪、赛博木鱼、一人公司等。每项都有具体效果或条件，沿用原有捕捉与遗传规则。完整效果和网络资料见 [56 项词条手册](docs/TRAITS_CATALOG.md)。词条不增加工种，也不抵消封顶后的供给惩罚。
+当前词条池共 56 项，每个个体最多四条，不能重复。具体效果见伙伴手册。孵化巢与强化封印球在科学二本解锁。普通孵化需一天，高级孵化需三天。鸟类需在第四格放高脚鸟蛋，小火龙蝇需龙蝇蛋。亲代锁定到结束，孵化完成后可取回。孵化开始时确定后代，存档重载不会重新抽取。
 
-孵化巢和强化封印球在科学二本解锁。巢的前两格放入本人的同科伙伴球，第三格放三份蜂蜜进行一天的普通孵化，或放一份蜂王浆进行三天的高级遗传。鸟类第四格额外需要高脚鸟蛋，龙蝇类需要龙蝇蛋。双亲被锁定但不会消耗。
+## 安装与存档
 
-普通孵化保证继承父一首个词条，父一为空时取父二；高级再保证父二首个词条，重复项不新增槽位，仍最多四槽且不新增工种。高级火冰配种有 10% 概率变异，同一玩家、当前世界连续九次未出后，第十胎必出；进度跨孵化巢和重启保留。孵化开始就确定后代，重载不重掷。
+将模组目录置于 DST 游戏安装目录的 `mods/pal-craft/`，确认其中有 `modinfo.lua`。房主、客户端和洞穴服应使用同一版本。不同版本切换前先备份存档，跨分片前收回伙伴。
 
-## 安装与后续验证
+## 开发导航
 
-将目录放入 DST 游戏安装目录的 `mods/pal-craft/`，确认其下直接包含 `modinfo.lua`。所有客户端和地面 / 洞穴服务器均需使用同一版本。进出洞穴前必须收纳伙伴，当前没有自动跨分片随行或跨分片共享出战名额。
+[技术架构](docs/ARCHITECTURE.md) · [开发计划](docs/PLAN.md) · [实施蓝图](docs/BLUEPRINT.md) · [ASCII 原型与操作索引](docs/ui-ascii/README.md) · [发布信息](docs/RELEASE.md)
 
-打包脚本 `tools/package.sh` 只生成开发包，不运行测试。使用 `tools/check.sh` 执行 Lua 5.1 检查与模拟测试；设置 `DST_DATA_DIRECTORY` 为本地游戏的 `data` 目录可额外验证实际动画资源、bank 和方向。按 [游戏验收清单](docs/TESTING.md) 继续完成真实客户端及专服验证。Lua 解释器可通过 `LUA_BIN`、`LUAC_BIN` 指定。
-
-本轮使用本地 Steam 安装目录中的 Linux 专服程序验证，未使用 Docker 或 SteamCMD。画面、输入操作和真实客户端同步仍需要游戏客户端验收。
-
-实现结构见 [架构说明](docs/ARCHITECTURE.md)，交付状态见 [开发状态](docs/STATUS.md)，工坊准备见 [发布清单](docs/RELEASE.md)。
+玩法以实施蓝图为准，完整词条表见[第 5 节](docs/BLUEPRINT.md#s5)。本地打开 [HTML 演示](mock/index.html) 可预览规划中的交互，操作和同步方法见[演示说明](mock/README.md)。
