@@ -1,11 +1,11 @@
 local definitions = {
     { name = "pc_pal_ration", bank = "pc_pal_ration", icon = "pc_ration", custom = true, edible = true },
     { name = "pc_tribute_crate", bank = "pc_prop_pigking_crate", icon = "pc_prop_pigking_crate", sealed = true },
-    { name = "pc_ley_essence", bank = "goldnugget", icon = "goldnugget", tint = { 0.4, 1, 0.7, 1 } },
-    { name = "pc_season_core_spring", bank = "rocks", icon = "rocks", tint = { 0.45, 1, 0.45, 1 } },
-    { name = "pc_season_core_summer", bank = "rocks", icon = "rocks", tint = { 1, 0.5, 0.2, 1 } },
-    { name = "pc_season_core_autumn", bank = "rocks", icon = "rocks", tint = { 1, 0.8, 0.3, 1 } },
-    { name = "pc_season_core_winter", bank = "rocks", icon = "rocks", tint = { 0.4, 0.8, 1, 1 } },
+    { name = "pc_ley_essence", bank = "goldnugget", build = "gold_nugget", icon = "goldnugget", tint = { 0.4, 1, 0.7, 1 } },
+    { name = "pc_season_core_spring", bank = "rocks", anim = "f1", icon = "rocks", tint = { 0.45, 1, 0.45, 1 } },
+    { name = "pc_season_core_summer", bank = "rocks", anim = "f1", icon = "rocks", tint = { 1, 0.5, 0.2, 1 } },
+    { name = "pc_season_core_autumn", bank = "rocks", anim = "f1", icon = "rocks", tint = { 1, 0.8, 0.3, 1 } },
+    { name = "pc_season_core_winter", bank = "rocks", anim = "f1", icon = "rocks", tint = { 0.4, 0.8, 1, 1 } },
     { name = "pc_skill_book", bank = "papyrus", icon = "papyrus", book = true },
 }
 local prefabs = {}
@@ -17,7 +17,7 @@ for _, entry in ipairs(definitions) do
         local inst = CreateEntity()
         inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank(definition.bank) inst.AnimState:SetBuild(definition.bank) inst.AnimState:PlayAnimation("idle", true)
+        inst.AnimState:SetBank(definition.bank) inst.AnimState:SetBuild(definition.build or definition.bank) inst.AnimState:PlayAnimation(definition.anim or "idle", true)
         if definition.tint then inst.AnimState:SetMultColour(unpack(definition.tint)) end
         inst:AddTag("pal_supply_item")
         if definition.edible then inst:AddTag("pal_feed") inst:AddTag("edible_GOODIES") end
@@ -89,6 +89,6 @@ for _, entry in ipairs(definitions) do
         end
         return inst
     end
-    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. definition.bank .. ".zip") }, { "spoiled_food" })
+    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. (definition.build or definition.bank) .. ".zip") }, { "spoiled_food" })
 end
 return unpack(prefabs)

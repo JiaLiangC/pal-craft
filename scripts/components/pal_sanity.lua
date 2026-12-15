@@ -121,6 +121,24 @@ function PalSanity:Tick(dt)
     self:Sync()
     require("palcraft/activity_log").Needs(self.inst)
 end
+function PalSanity:LongUpdate(dt)
+    if self.invalid or self.inst:IsAsleep() or dt <= 0 then return end
+    local x, y, z = self.inst.Transform:GetWorldPosition()
+    local feeders = {}
+    for _, inst in ipairs(TheSim:FindEntities(x, y, z, 8, nil, { "INLIMBO" })) do
+        if inst.components.pal_feeder then feeders[#feeders + 1] = inst end
+    end
+    -- Preserve the ordinary feed threshold during native time jumps, without
+    -- letting an entire skipped day starve a pet before the feeder can run.
+    while dt > 0 and not self.inst.components.health:IsDead() do
+        local step = math.min(5, dt)
+        self:Tick(step)
+        for _, feeder in ipairs(feeders) do
+            if feeder:IsValid() then feeder.components.pal_feeder:FeedNearby() end
+        end
+        dt = dt - step
+    end
+end
 function PalSanity:Apply(saved)
     if type(saved) ~= "table" or type(saved.hunger) ~= "number" or saved.hunger ~= saved.hunger or saved.hunger < 0 or saved.hunger > 100
         or type(saved.mood) ~= "number" or saved.mood ~= saved.mood or saved.mood < 0 or saved.mood > 100 then self.invalid = true return false end

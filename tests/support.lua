@@ -159,7 +159,7 @@ function S.native(inst, name)
             local owner = self.owner
             if not owner then return nil end
             local inv, pack = owner.components.inventory, owner.components.container
-            if inv and (inv:GetItemSlot(inst) or inv.activeitem == inst) then return inv:RemoveItem(inst, true) end
+            if inv then return inv:RemoveItem(inst, true) end
             return pack and pack:RemoveItem(inst, true)
         end, ChangeImageName = function(self, id) self.imagename = id end } end
     if name == "health" then return { currenthealth = 100, maxhealth = 100,

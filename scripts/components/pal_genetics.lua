@@ -63,11 +63,20 @@ function PalGenetics:RefreshStats()
     if inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
     if c.container and c.container.GetNumSlots and c.container:GetNumSlots() ~= stats.pack then
         -- Mode changes can shrink the supply pack; excess supplies stay in the world.
+        c.container:Close()
         for slot = stats.pack + 1, c.container:GetNumSlots() do
             local item = c.container:GetItemInSlot(slot)
             if item then require("palcraft/items").Drop(item, inst) end
         end
-        c.container:WidgetSetup("pc_pal_pack_" .. stats.pack)
+        -- WidgetSetup temporarily unlocks numslots; outside it the property is
+        -- read-only. Permit shrink only after the excess items have been dropped.
+        local setslots = c.container.SetNumSlots
+        if stats.pack < c.container:GetNumSlots() then
+            c.container.SetNumSlots = function(container, count) container.numslots = count end
+        end
+        local success, err = pcall(c.container.WidgetSetup, c.container, "pc_pal_pack_" .. stats.pack)
+        c.container.SetNumSlots = setslots
+        if not success then error(err, 0) end
     end
     setnet(inst, "_pal_level", stats.level)
     setnet(inst, "_pal_nature", self.nature)

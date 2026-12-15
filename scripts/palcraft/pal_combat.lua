@@ -324,6 +324,7 @@ local function party(userid)
 end
 function M.ApplyOrder(owner_userid, order_type, target_or_pos)
     if TheWorld and TheWorld.ismastersim == false then return false, "SERVER_ONLY" end
+    if order_type == "protect" then order_type = "guard" end
     if type(owner_userid) ~= "string" or not ({ guard = true, hold = true, focus = true, retreat = true, cautious = true })[order_type] then return false, "ORDER" end
     local pets = party(owner_userid)
     if #pets == 0 then return false, "NO_FOLLOWERS" end

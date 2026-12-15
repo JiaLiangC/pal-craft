@@ -39,6 +39,12 @@ local PalBaseTerminal = Class(function(self, inst)
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
 end)
 function PalBaseTerminal:Sync() if self.inst._pal_level then self.inst._pal_level:set(self.level) end end
+function PalBaseTerminal:LongUpdate(dt)
+    if self.offscreen and type(dt) == "number" and dt > 0 then
+        self.offscreen.started = self.offscreen.started - dt
+        offscreen.TickOffscreen(self.inst, dt)
+    end
+end
 function PalBaseTerminal:WorkerLimit() return (tuning.BASE_LEVELS and tuning.BASE_LEVELS[self.level] or limits[self.level]).workers end
 function PalBaseTerminal:FollowerLimit() return limits[self.level].followers end
 function PalBaseTerminal:IsMember(userid) return type(userid) == "string" and (self.owner == userid or self.members[userid] == true) end

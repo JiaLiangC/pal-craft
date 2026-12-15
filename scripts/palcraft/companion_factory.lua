@@ -60,7 +60,8 @@ function M.Make(data)
         MakeCharacterPhysics(inst, 1, 0.5)
         inst.AnimState:SetBank(data.bank)
         inst.AnimState:SetBuild(data.build)
-        inst.AnimState:PlayAnimation(data.idle, true)
+        inst.pal_species = data
+        inst.AnimState:PlayAnimation(require("palcraft/animations").Resolve(inst, "idle"), true)
         if data.tint ~= nil then inst.AnimState:SetMultColour(unpack(data.tint)) end
         inst:AddTag("animal")
         inst:AddTag("pal_companion")
@@ -68,7 +69,6 @@ function M.Make(data)
         inst:AddTag("follower")
         inst:AddTag("_container")
         if data.ability ~= nil and data.ability.thermal ~= nil then inst:AddTag("HASHEATER") end
-        inst.pal_species = data
         inst._pal_owner = net_string(inst.GUID, data.prefab .. ".owner", "pal_dirty")
         inst._pal_followonly = net_bool(inst.GUID, data.prefab .. ".followonly", "pal_dirty")
         inst._pal_hunger = net_byte(inst.GUID, data.prefab .. ".hunger", "pal_dirty")

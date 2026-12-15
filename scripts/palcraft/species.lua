@@ -143,9 +143,18 @@ local native = {
 }
 local poses = {
     pigman = { "idle_loop", "walk_loop", "run_loop", "atk" }, rabbit = { "idle", "walk", "run", "hit" },
-    otter = { "idle_loop", "walk_loop", "run_loop", "attack" }, rocky = { "idle_tendrils", "walk_loop", "walk_loop", "atk" },
+    grassgekko = { "idle_loop", "walk_loop", "run_loop", "tail_off" },
+    bunnyman = { "idle_loop", "walk_loop", "run_loop", "atk" },
+    hound = { "idle", "run_loop", "run_loop", "atk" }, firehound = { "idle", "run_loop", "run_loop", "atk" },
+    icehound = { "idle", "run_loop", "run_loop", "atk" }, frostfirehound = { "idle", "run_loop", "run_loop", "atk" },
+    otter = { "idle", "run_loop", "run_loop", "attack" }, rocky = { "idle_tendrils", "walk_loop", "walk_loop", "atk" },
+    penguin = { "idle_loop", "walk", "slide_loop", "atk" },
+    leif = { "idle_loop", "walk_loop", "walk_loop", "atk" }, lavae = { "idle", "walk_loop", "walk_loop", "atk" },
+    mole = { "idle", "walk_loop", "walk_loop", "action" }, crow = { "idle", "hop", "flap_loop", "peck" },
+    rook = { "idle", "walk_loop", "walk_loop", "atk" },
+    spider_warrior = { "idle", "walk_loop", "walk_loop", "warrior_atk" }, tallbird = { "idle", "walk_loop", "walk_loop", "atk" },
     beefalo = { "idle_loop", "walk_loop", "run_loop", "atk" }, lightninggoat = { "idle_loop", "walk", "walk", "atk" },
-    catcoon = { "idle_loop", "walk_loop", "walk_loop", "attack" }, shadow_monkey = { "idle_loop", "run_loop", "run_loop", "attack" },
+    catcoon = { "idle_loop", "walk_loop", "walk_loop", "atk" }, shadow_monkey = { "idle_loop", "walk_loop", "walk_loop", "atk" },
     saladmander = { "idle_loop", "walk_loop", "run_loop", "attack" }, cave_bat = { "fly_loop", "fly_loop", "fly_loop", "atk" },
 }
 local ordered, wild = {}, { leif_sparse = "leif", moonbutterfly = "moonmoth", fruitdragon = "saladmander", bat = "cave_bat" }
@@ -154,6 +163,7 @@ for id, d in pairs(species) do
     if not d.bred_only then d.wild_prefab = d.wild_prefab or id end
     d.native_stategraph, d.assets = native[id][1], native[id][2]
     if poses[id] then d.idle, d.walk, d.run, d.attack = unpack(poses[id]) end
+    if id == "beefalo" or id == "otter" or id == "lavae" or id == "shadow_monkey" then d.facings = 6 end
     if id == "saladmander" then d.hot_build = "fruit_dragon_ripe_build" end
     ordered[#ordered + 1] = id
     if not d.bred_only and id ~= "shadow_monkey" then wild[id] = id end

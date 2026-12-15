@@ -8,10 +8,8 @@ local recipes = {
 }
 local PalFurnace = Class(function(self, inst)
     self.inst, self.progress = inst, 0
-    inst.components.container.itemtestfn = function(_, item)
-        for _, recipe in ipairs(recipes) do if recipe.cost[item.prefab] or recipe.output == item.prefab then return true end end
-        return false
-    end
+    -- The native container freezes itemtestfn after WidgetSetup. Its canonical
+    -- input/output whitelist lives in palcraft/containers with the widget.
 end)
 function PalFurnace:Sources()
     local access = require("palcraft/access")

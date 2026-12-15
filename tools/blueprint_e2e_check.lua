@@ -1,0 +1,875 @@
+-- Real entities only. Run via dst_e2e.sh, never in a player's persistent world.
+assert(TheWorld and TheWorld.ismastersim, "Dedicated master world required")
+assert(TheNet:GetServerName() == "PalCraftQA", "Refusing to run outside the PalCraftQA disposable cluster")
+TheSim:SetTimeScale(4)
+local species = require("palcraft/species")
+local record = require("palcraft/record")
+local growth = require("palcraft/pal_growth")
+local skills = require("palcraft/pal_skills")
+local gear = require("palcraft/pal_gear")
+local loop = require("palcraft/pal_world_loop")
+local items = require("palcraft/items")
+local logistics = require("palcraft/logistics")
+local registry = require("palcraft/registry")
+local society = TheWorld.components.pal_society
+local cases, passed, failed, assertions, serial = {}, 0, 0, 0, 0
+local entities = {}
+local origin = Vector3(0, 0, 0)
+for _, e in pairs(Ents) do
+    if e.prefab == "multiplayer_portal" then origin = e:GetPosition() break end
+end
+-- A flat arena in this throwaway world makes spatial assertions reproducible.
+local tx, ty = TheWorld.Map:GetTileCoordsAtPoint(origin:Get())
+for x = tx - 30, tx + 30 do
+    for y = ty - 30, ty + 30 do TheWorld.Map:SetTile(x, y, WORLD_TILES.GRASS) end
+end
+local function ok(value, message)
+    assertions = assertions + 1
+    assert(value, message or ("assertion at line " .. debug.getinfo(2, "l").currentline))
+    return value
+end
+local function eq(actual, expected, message)
+    ok(actual == expected, (message or "equality") .. ": expected=" .. tostring(expected) .. " actual=" .. tostring(actual))
+end
+local function near(a, b, message) ok(math.abs(a - b) < .001, (message or "numeric equality") .. ": " .. tostring(a) .. " vs " .. tostring(b)) end
+local function wait(seconds) coroutine.yield(seconds or .1) end
+local function spawn(id, x, z)
+    local inst = ok(SpawnPrefab(id), "SpawnPrefab " .. id)
+    entities[#entities + 1] = inst
+    inst.Transform:SetPosition(origin.x + (x or 0), 0, origin.z + (z or 0))
+    return inst
+end
+local function give(holder, id, amount, slot)
+    local inst = spawn(id)
+    if amount and amount > 1 then ok(inst.components.stackable, "stack " .. id):SetStackSize(amount) end
+    local c = holder:HasTag("pal_companion") and holder.components.inventory or holder.components.container or holder.components.inventory
+    ok(c:GiveItem(inst, slot), "GiveItem " .. id)
+    return inst
+end
+local function player()
+    serial = serial + 1
+    local p = spawn("wilson")
+    p.userid = "KU_palcraft_e2e_" .. serial
+    p.components.health:SetInvincible(true)
+    p.components.hunger:Pause()
+    return p
+end
+local function base(p, level)
+    local inst = spawn("pc_dark_terminal")
+    inst:PushEvent("onbuilt", { builder = p })
+    local b = inst.components.pal_base_terminal
+    b.level = level or 1
+    b:Sync()
+    return inst, b
+end
+local function built(p, id, x, z)
+    local e = spawn(id, x, z)
+    e:PushEvent("onbuilt", { builder = p })
+    return e
+end
+local function box(p, x, z, filter)
+    local e = built(p, "treasurechest", x, z)
+    e.components.pal_storage_owner.auto = true
+    e.components.pal_storage_owner.filter = filter or "all"
+    return e
+end
+local function pet(p, id, level, b)
+    local e = spawn(species.Get(id).prefab, 2)
+    local d = ok(record.New(id, p.userid), "new record " .. id)
+    if level and level > 1 then
+        d.xp, d.level = growth.XpThresholds[level], level
+        d.stage = level >= 12 and "evolved" or level >= 5 and "morphed" or "stage1"
+        if level >= 12 then d.form = species.Get(id).forms[1].id end
+        skills.UnlockDefaults(d)
+    end
+    ok(e.components.pal_companion:ApplyRecord(d), "apply " .. id)
+    e.components.pal_companion:RefreshOwner()
+    if b then ok(e.components.pal_worker:SetFollowOnly(false, b.inst), "station " .. id) end
+    return e
+end
+local function ball(p, d, name)
+    local e = give(p, name or "pc_pal_sphere")
+    if d then ok(e.components.pal_capture:SetRecord(d), "fill ball") end
+    return e, e.components.pal_capture
+end
+local function roundtrip(inst)
+    local saved = inst:GetSaveRecord()
+    ok(saved and saved.prefab == inst.prefab, "GetSaveRecord " .. inst.prefab)
+    inst:Remove()
+    local restored = ok(SpawnSaveRecord(saved), "SpawnSaveRecord " .. saved.prefab)
+    entities[#entities + 1] = restored
+    return restored, saved
+end
+local function roll(value, fn)
+    -- Control only RNG, retaining native prefabs, components, storage and physics.
+    local random = math.random
+    math.random = function(a, b) if b then return a elseif a then return 1 else return value end end
+    local result = { pcall(fn) }
+    math.random = random
+    assert(result[1], result[2])
+    return unpack(result, 2)
+end
+local function progress(p, ids)
+    for _, id in ipairs(ids) do ok(loop.RecordBossKill(id, p.userid, {}), "fixture progress " .. id) end
+end
+local function allprogress(p)
+    for _, boss in ipairs(loop.Bosses) do progress(p, { boss.id }) end
+    progress(p, { "lunarthrall_plant" })
+end
+local function test(id, fn) cases[#cases + 1] = { id = id, fn = fn } end
+local function subtest(id, fn)
+    local success, err = pcall(fn)
+    if success then passed = passed + 1 print("E2E_PASS: " .. id)
+    else failed = failed + 1 print("E2E_FAIL: " .. id .. " " .. tostring(err)) end
+end
+
+test("BASELINE recipes and native TECH", function()
+    ok(society, "mod world component")
+    local n = 0
+    local function recipe(id, tech)
+        local tree = ok(TECH[tech], "native TECH." .. tech)
+        local r = ok(AllRecipes[id], "AllRecipes." .. id)
+        for k, v in pairs(tree) do eq(r.level[k], v, id .. " tech " .. k) end
+        for _, part in ipairs(r.ingredients) do ok(Prefabs[part.type], "ingredient " .. part.type) end
+        n = n + 1
+    end
+    for _, id in ipairs(gear.Ordered) do recipe(id, gear.Gear[id].tech) end
+    for id, def in pairs(require("palcraft/tuning").SPHERES) do recipe(id, def.tech) end
+    for _, def in ipairs(loop.BuildingRecipes) do recipe(def.prefab, def.tech) end
+    for id, tech in pairs({ pc_pal_ration = "SCIENCE_ONE", pc_tribute_crate = "SCIENCE_TWO",
+        pc_ley_essence = "SCIENCE_TWO", pc_sphere_bag = "SCIENCE_ONE" }) do recipe(id, tech) end
+    print("E2E_DETAIL: recipes=" .. n .. " build=" .. tostring(APP_VERSION))
+end)
+
+test("T01 capture release day-one pack and retreat", function()
+    local p = player()
+    local wild = spawn("pigman", 3)
+    wild.components.health:SetPercent(.1)
+    local sphere, capture = ball(p)
+    ok(capture:Throw(p, wild), "real projectile throw")
+    sphere.Transform:SetPosition(wild.Transform:GetWorldPosition())
+    roll(0, function() capture:Land(false) end)
+    ok(not wild:IsValid() and capture.record, "capture succeeded")
+    eq(capture.record.level, 1) eq(capture.record.bond, 25)
+    local id = capture.record.id
+    ok(capture:Release(p), "release")
+    local pal = ok(registry.Pal(id), "released pal") entities[#entities + 1] = pal
+    ok(pal.components.pal_worker:StartScavenge(), "scavenge")
+    local log, berries = spawn("log", 3), spawn("berries", 4)
+    local far = spawn("log", 41)
+    ok(pal.components.pal_worker:Pickup(log)) ok(pal.components.pal_worker:Pickup(berries))
+    eq(items.Count(pal.components.container, "log"), 1)
+    eq(items.Count(pal.components.container, "berries"), 1)
+    eq(items.Count(pal.components.inventory, "log"), 0)
+    require("palcraft/quick").Step(pal, .5)
+    ok(not pal.components.pal_worker.job or pal.components.pal_worker.job.target ~= far, "outside ten-tile circle")
+    eq(far.components.inventoryitem.owner, nil)
+    pal.components.container:Open(p)
+    ok(pal.components.container:IsOpenedBy(p), "native accessible container")
+    local enemy = spawn("hound", 3)
+    p:PushEvent("attacked", { attacker = enemy, damage = 1 })
+    ok(pal.components.pal_worker.retreat_until > GetTime(), "scavenger retreats")
+    eq(pal.components.combat.target, nil)
+end)
+
+test("T02 XP cap branch evolution everstone and rifts", function()
+    local p = player()
+    local feeder = built(p, "pc_pal_feeder", 2)
+    give(feeder, "honey", 40)
+    local pal = pet(p, "beefalo")
+    pal.entity:SetCanSleep(false)
+    wait(.2)
+    local g = pal.components.pal_genetics
+    for _, source in ipairs({ "time", "contribution", "milestone" }) do growth.AddXp(pal, 999, source) end
+    eq(g.growth.xp_today, 120) eq(growth.AddXp(pal, 999, "time"), 0)
+    c_skip(1) wait(.5)
+    growth.AddXp(pal, 45, "contribution")
+    eq(g.growth.level, 5) eq(g.growth.stage, "morphed")
+    for _ = 1, 6 do
+        c_skip(1) wait(.5)
+        for _, source in ipairs({ "time", "contribution", "milestone" }) do growth.AddXp(pal, 999, source) end
+        print("E2E_DETAIL: T02 cycle=" .. TheWorld.state.cycles .. " xp=" .. g.growth.xp .. " level=" .. g.growth.level)
+    end
+    ok(g.growth.level >= 12) eq(g.growth.stage, "morphed") eq(g.growth.form, "base")
+    pal.components.pal_bond:Set(80)
+    local packed = {}
+    local pack = pal.components.container
+    for slot, name in ipairs({ "log", "berries", "flint", "twigs" }) do
+        local item = spawn(name)
+        ok(pack:GiveItem(item, slot), "pack before mode shrink") packed[#packed + 1] = item
+    end
+    ok(growth.Evolve(pal, "iron_horn_guard", {}), "choose second branch")
+    eq(g.growth.form, "iron_horn_guard")
+    eq(pack:GetNumSlots(), growth.GetStats(pal).pack)
+    for slot, item in ipairs(packed) do
+        ok(item:IsValid(), "pack shrink preserves items")
+        eq(item.components.inventoryitem.owner, slot <= pack:GetNumSlots() and pal or nil, "excess slots dropped")
+    end
+    local damage, hunger = growth.GetStats(pal).damage, growth.GetStats(pal).hunger
+    ok(growth.SetEverstone(pal, true)) near(growth.GetVisualScale(pal), 1)
+    near(growth.GetStats(pal).damage, damage) near(growth.GetStats(pal).hunger, hunger)
+    for _, row in ipairs({ { "shadow", "horrorfuel", "stalker_atrium" }, { "lunar", "purebrilliance", "alterguardian_phase3" } }) do
+        local old = pet(p, "hound", 20)
+        local item = give(p, row[2])
+        eq(growth.Ascend(old, row[1], item), false, "finale required")
+        progress(p, { row[3] })
+        ok(growth.Ascend(old, row[1], item), "rift ascent")
+        eq(old.components.pal_genetics.growth.rift_affinity, row[1])
+        eq(old.components.pal_genetics.growth.level, 20)
+    end
+end)
+
+test("T03 skills books one-slot gear and rift defense", function()
+    local p = player()
+    local bi, b = base(p, 5)
+    local pal = pet(p, "hound", 20, b)
+    eq(skills.LearnFromBook(pal, "pc_skillbook_enlightened_beam"), false, "finale book gate")
+    allprogress(p)
+    eq(skills.SlotCount(pal), 3)
+    for _, id in ipairs({ "flame_combo", "ice_shatter", "firestorm", "enlightened_beam" }) do
+        local book = give(p, "pc_skill_book")
+        local def = skills.Books["pc_skillbook_" .. id]
+        ok(book:SetSkillBook(id, def.tier, def.bosses_all and def.bosses_all[1] or "e2e"))
+        ok(require("palcraft/quick").HeldInteract(p, pal, book), "held book " .. id)
+        ok(skills.EquipSkill(pal, 1, id), "replace skill " .. id)
+    end
+    eq(items.Count(p.components.inventory, "pc_skill_book"), 0, "learning consumed the books")
+    ok(skills.EquipSkill(pal, 1, "pack_pounce"), "free known-skill replacement")
+    eq(items.Count(p.components.inventory, "pc_skill_book"), 0)
+    local bond = pal.components.pal_bond
+    local hunger = growth.GetStats(pal).hunger
+    for _, id in ipairs({ "pc_fang_badge", "pc_dreadstone_collar", "pc_lunar_collar" }) do
+        local item = give(p, id)
+        ok(bond:Equip(p, id, item), "native gear " .. id)
+        eq(pal.components.pal_genetics.gear, id)
+        near(growth.GetStats(pal).hunger, hunger)
+        local defense = loop.CheckRiftDefense(bi, { lunar_rift = true })
+        if id == "pc_dreadstone_collar" then
+            eq(#defense.guards, 1) eq(pal.components.pal_worker.rift_guard, true)
+            ok(pal.components.planardefense:GetBaseDefense() >= 10)
+        elseif id == "pc_lunar_collar" then
+            eq(#defense.acid_protected, 1) ok(pal:HasTag("acidrainimmune"))
+            ok(pal.components.planardefense:GetBaseDefense() >= 12)
+        end
+    end
+    ok(bond:Unequip(p)) eq(pal.components.pal_genetics.gear, nil)
+    loop.CheckRiftDefense(bi, {}) ok(not pal:HasTag("acidrainimmune"))
+end)
+
+test("T04 six districts and real golden logger handoff", function()
+    local p = player()
+    local bi, b = base(p, 5)
+    b.radius = 48
+    local logger, bull = pet(p, "pigman", 5, b), pet(p, "beefalo", 5, b)
+    local sign = built(p, "pc_pal_workpost", 52)
+    local zone = sign.components.pal_workplace
+    zone.base = b.id
+    local field = box(p, 53)
+    local destination = box(p, 2)
+    zone.source, zone.destination = logistics.ID(field), logistics.ID(destination)
+    ok(zone:Assign(logger, false)) ok(zone:Assign(bull, false))
+    bull.components.pal_career.profile.duty_role = "haul"
+    bull.components.pal_career.profile.duty_mode = "only"
+    zone:SyncHauler(bull.components.pal_career.profile)
+    logger.Transform:SetPosition(origin.x + 52, 0, origin.z)
+    bull.Transform:SetPosition(origin.x + 52, 0, origin.z)
+    give(logger, "log", 6)
+    eq(logger.components.pal_worker:Unload(b, field), 6, "field delivery")
+    ok(require("palcraft/outpost").Load(b, bull, field), "native bull loading")
+    ok(society.duos[p.userid].golden_loggers, "golden loggers recorded")
+    local cook = built(p, "cookpot", 2, 4)
+    built(p, "icebox", 3, 4)
+    box(p, 4, 4, "food") box(p, 5, 4, "fuel") box(p, 6, 4, "ore")
+    local furnace = built(p, "pc_pal_furnace", 5, 6)
+    built(p, "pc_pal_feeder", -3)
+    local spa = built(p, "pc_shadow_spa", -10)
+    built(p, "pc_pal_bed", -11, 2) built(p, "pc_pal_bed_improved", -12)
+    local hive = built(p, "beebox", 5, -10)
+    for i = 1, 4 do spawn("flower", 5 + i, -10) end
+    spawn("farm_soil", 5, -12) spawn("farm_soil", 9, -12)
+    -- Activity events are the same service entry point used by native work jobs.
+    for _, row in ipairs({ { "cooked", cook }, { "apiary", hive }, { "healed", spa },
+        { "delivered", bi }, { "smelted", furnace } }) do b:MarkActivity(row[1], row[2], logger) end
+    b:Scan()
+    local districts = require("palcraft/pal_district").EvaluateBase(bi)
+    for _, row in ipairs(districts.districts) do ok(row.active, "district " .. row.id) end
+    eq(#districts.active, 6)
+end)
+
+test("T05 ten native accelerated days zero upkeep and full-night sleep", function()
+    local p = player()
+    local _, b = base(p, 5)
+    local pal = pet(p, "pigman", 1, b)
+    -- A console-spawned player has no renderer visibility bubble. Keep only
+    -- this on-screen long-run subject awake; T11 leaves sleeping to the engine.
+    pal.entity:SetCanSleep(false)
+    local feeder = built(p, "pc_pal_feeder", 2)
+    for slot = 1, 6 do give(feeder, "honey", 40, slot) end
+    local bed = built(p, "pc_pal_bed", 3)
+    built(p, "pc_shadow_spa", 4)
+    ok(bed.components.pal_workplace:Assign(pal, false))
+    wait(.2)
+    local fed = 0
+    pal:ListenForEvent("pal_fed", function() fed = fed + 1 end)
+    local before = items.Count(feeder.components.container, "honey")
+    local day = TheWorld.net.components.clock:OnSave().cycles
+    local hunger = growth.GetStats(pal).hunger
+    for i = 1, 10 do
+        c_skip(1) wait(.5)
+        ok(not pal.components.health:IsDead(), "alive segment " .. i)
+        ok(pal.components.pal_sanity:CanAct(), "no strike segment " .. i)
+        eq(pal.components.pal_companion.owner, p.userid, "no departure")
+        for _, source in ipairs({ "time", "contribution", "milestone" }) do growth.AddXp(pal, 999, source) end
+        if pal.components.pal_genetics.growth.level >= 12 and pal.components.pal_genetics.growth.stage == "morphed" then
+            ok(growth.Evolve(pal, "forest_foreman", {}), "long-run evolution")
+        end
+        if i == 5 then local item = give(p, "pc_work_gear") ok(pal.components.pal_bond:Equip(p, item.prefab, item)) end
+        near(growth.GetStats(pal).hunger, hunger)
+        eq(pal.components.pal_upkeep, nil)
+    end
+    eq(TheWorld.net.components.clock:OnSave().cycles - day, 10, "10 real world cycles")
+    ok(fed > 0, "native acceleration really feeds")
+    eq(before - items.Count(feeder.components.container, "honey"), fed, "meals equal actual feed events")
+    eq(items.Count(p.components.inventory, "pc_maintenance_pack"), 0)
+    pal.components.pal_worker:CancelJob()
+    pal.components.combat:SetTarget(nil)
+    pal.Transform:SetPosition(bed.Transform:GetWorldPosition())
+    pal.components.pal_sanity.mood = 0
+    pal.components.health:SetPercent(.1)
+    TheWorld:PushEvent("ms_setphase", "night") wait(.1)
+    ok(bed.components.pal_rest:Claim(pal))
+    TheWorld:PushEvent("ms_setphase", "day") wait(.1)
+    bed.components.pal_rest:Tick(0)
+    ok(pal.components.pal_sanity.mood >= 50, "full-night mood >=50")
+    ok(pal.components.health:GetPercent() >= .5, "full-night HP >=50%")
+    print("E2E_DETAIL: T05 days=" .. (TheWorld.state.cycles - day) .. " meals=" .. fed)
+end)
+
+test("T06 seen-species visitors and zero-sanity peaceful adoption", function()
+    local p = player() progress(p, { "alterguardian_phase3" })
+    local bi, b = base(p, 3)
+    local fire = built(p, "firepit", 3)
+    fire.components.fueled:DoDelta(100)
+    local d = TheWorld.state.cycles
+    local stray, reason = roll(0, function() return loop.TrySpawnStray(bi, d) end)
+    eq(stray, false) eq(reason, "NO_SEEN_SPECIES")
+    ok(loop.MarkSpeciesSeen(p.userid, "saladmander"))
+    -- Clear only the daily random-roll marker; keep the real clock and services.
+    society.stray_days[b.id] = nil
+    stray = roll(0, function() return loop.TrySpawnStray(bi, d) end)
+    ok(stray and stray:IsValid(), "native visitor") entities[#entities + 1] = stray
+    eq(stray.prefab, "fruitdragon")
+    p.Transform:SetPosition(stray.Transform:GetWorldPosition())
+    local dish = give(p, "meatballs")
+    ok(loop.MeetStrayWish(stray, p, dish))
+    p.components.sanity:SetPercent(0)
+    local sphere, c = ball(p, nil, "pc_lunar_sphere")
+    roll(.999, function() ok(loop.AdoptStray(stray, p, sphere)) end)
+    eq(c.record.species, "saladmander") eq(c.record.bond, 25)
+    eq(p.components.sanity.current, 0) ok(not stray:IsValid())
+end)
+
+test("T07 four seasons physical supplies and protected reserve", function()
+    local p = player()
+    local _, b = base(p, 3)
+    local chest = box(p, 3)
+    give(chest, "log", 40)
+    local policy = chest.components.pal_storage_owner
+    policy.reserve = 30
+    local current = TheWorld.state.cycles + 1
+    b.ledger = {}
+    for day = current - 1, current - 3, -1 do
+        b.ledger[#b.ledger + 1] = { day = day, complete = true, observed_from_start = true, used = { log = 5 }, received = {} }
+    end
+    local carrier = pet(p, "beefalo", 5, b)
+    give(carrier, "log", 40)
+    local chef = pet(p, "firehound", 5, b)
+    local pot = built(p, "cookpot", 2)
+    local furnace = built(p, "pc_pal_furnace", 3)
+    give(chest, "smallmeat", 1) give(chest, "berries", 3)
+    give(chest, "rocks", 3) give(chest, "charcoal", 1)
+    b:Scan()
+    local seen = {}
+    TheWorld:PushEvent("ms_setseason", "autumn") wait(.1)
+    for _ = 1, 4 do
+        local previous = TheWorld.state.season
+        repeat TheWorld:PushEvent("ms_advanceseason") wait(.1) until TheWorld.state.season ~= previous
+        seen[TheWorld.state.season] = true
+        eq(logistics.Available(b, chest, "log"), 10)
+        local supplies = logistics.SeasonSupply(b, "pioneer", 3)
+        for _, row in ipairs(supplies.items) do
+            if row.prefab == "log" then eq(row.available, 10) near(row.days, 2, "physical stock only") end
+        end
+        eq(logistics.Extract({ { inst = chest, component = chest.components.container, base = b } }, { log = 11 }), nil)
+        eq(loop.PackTributeCrate(p, chest, "timber"), false, "tribute respects floor")
+        eq(items.Count(chest.components.container, "log"), 40)
+        eq(require("palcraft/field_skills").Cook(chef, pot, 100), false, "cooking respects floor")
+        eq(furnace.components.pal_furnace:Work(100, chef), false, "smelting respects floor")
+        eq(items.Count(chest.components.container, "smallmeat"), 1)
+        eq(items.Count(chest.components.container, "berries"), 3)
+    end
+    for _, season in ipairs({ "autumn", "winter", "spring", "summer" }) do ok(seen[season], "season " .. season) end
+end)
+
+test("T08 shared locked breeding ten-attempt pity rainbow and revival", function()
+    local p, q = player(), player()
+    local _, b = base(p, 3) b:SetMember(q.userid, true)
+    local function nursery(rainbow)
+        local inst = built(p, "pc_flesh_nursery", 2)
+        local a = record.New("firehound", p.userid)
+        local d = record.New("icehound", q.userid)
+        a.abilities, d.abilities = { "swift_foot", "glutton" }, { "sturdy", "healer" }
+        local aa, bb = spawn("pc_pal_sphere"), spawn("pc_pal_sphere")
+        ok(aa.components.pal_capture:SetRecord(a)) ok(bb.components.pal_capture:SetRecord(d))
+        ok(inst.components.container:GiveItem(aa, 1)) ok(inst.components.container:GiveItem(bb, 2))
+        give(inst, "royal_jelly", 1, 3)
+        if rainbow then give(inst, "opalpreciousgem", 1, 4) end
+        local n = inst.components.pal_nursery
+        n.selection = { { id = a.id, ability = "glutton" }, { id = d.id, ability = "healer" } }
+        eq(n:Begin(p), false, "both approvals required")
+        ok(n:AuthorizeParent(p, 1, p.userid)) ok(n:AuthorizeParent(q, 2, p.userid))
+        roll(.99, function() ok(n:Begin(p), "authorized hatch") end)
+        eq(n.offspring.abilities[1], "glutton") eq(n.offspring.abilities[2], "healer")
+        return inst, n
+    end
+    for i = 1, 10 do
+        local inst, n = nursery(false)
+        eq(n.offspring.species == "frostfirehound", i == 10, "pity " .. i)
+        local data = logistics.Copy(n.offspring)
+        local restored = roundtrip(inst)
+        wait(.1)
+        eq(DataDumper(restored.components.pal_nursery.offspring, nil, true), DataDumper(data, nil, true), "locked offspring save")
+        eq(restored.components.container.canbeopened, false)
+        restored:Remove()
+    end
+    local _, n = nursery(true) eq(n.offspring.species, "frostfirehound")
+    local sphere, capture = ball(p, record.New("hound", p.userid))
+    ok(capture:Release(p))
+    local pal = ok(registry.Pal(capture.binding.id)) entities[#entities + 1] = pal
+    local grown = pal.components.pal_companion:GetRecord()
+    grown.xp, grown.level, grown.stage, grown.form = 1600, 20, "evolved", "pack_leader"
+    grown.medals = { "dragonfly", "deerclops" } skills.UnlockDefaults(grown)
+    ok(pal.components.pal_companion:ApplyRecord(grown))
+    give(p, "pc_fang_badge") ok(pal.components.pal_bond:Equip(p, "pc_fang_badge"))
+    give(pal, "log", 2)
+    pal.components.health:Kill()
+    local id = grown.id
+    local lost = ok(society.revivals[id], "native death revival record")
+    eq(lost.record.level, 20) eq(lost.record.gear, nil)
+    local drops = {}
+    for _, e in pairs(Ents) do
+        if e.components.inventoryitem and not e.components.inventoryitem.owner and e:GetDistanceSqToInst(pal) < 100 then drops[e.prefab] = true end
+    end
+    ok(drops.pc_fang_badge and drops.log, "gear and cargo dropped")
+    pal:Remove()
+    give(p, "nightmarefuel", 4)
+    require("palcraft/revival").Handle(b, p, "revive_start", id)
+    ok(lost.deadline, "revival paid")
+    -- Expire the real persisted countdown using the native scheduler clock.
+    local remaining = lost.deadline - GetTime()
+    LongUpdate(remaining + 1)
+    TheSim:SetTimeScale(32)
+    wait(remaining + 1)
+    TheSim:SetTimeScale(4)
+    require("palcraft/revival").Handle(b, p, "revive_claim", id)
+    ok(capture.record, "original shell reclaimed")
+    eq(capture.record.level, 20) eq(capture.record.form, "pack_leader")
+    eq(#capture.record.skills, 3) eq(#capture.record.medals, 2) near(capture.record.health, .5)
+    for _, key in ipairs({ "id", "species", "xp", "level", "stage", "form", "abilities", "skills", "learned_skills", "medals" }) do
+        eq(DataDumper(capture.record[key], nil, true), DataDumper(grown[key], nil, true), "revival preserves " .. key)
+    end
+    eq(society.revivals[id], nil)
+end)
+
+test("T09 camp upgrades orders three squads and atomic limit rollback", function()
+    local p = player() allprogress(p)
+    local _, b = base(p)
+    p.components.builder.accessible_tech_trees.SCIENCE = 2
+    p.components.builder.accessible_tech_trees.MAGIC = 3
+    for level, limit in ipairs({ 1, 1, 2, 3, 3 }) do
+        eq(b:FollowerLimit(), limit, "level " .. level)
+        local crew = {}
+        for n = 1, limit + 1 do
+            local candidate = pet(p, "hound", 1, b)
+            crew[#crew + 1] = candidate
+            local joined, reason = candidate.components.pal_worker:SetFollowOnly(true)
+            eq(joined, n <= limit, "enforced followers at level " .. level)
+            if n > limit then eq(reason, "FOLLOWER_LIMIT") end
+        end
+        eq(registry.CountFollowing(p.userid), limit)
+        for _, candidate in ipairs(crew) do candidate:Remove() end
+        if level < 5 then
+            local quote = b:UpgradeQuote(p.userid)
+            for id, n in pairs(quote.materials) do give(p, id, n) end
+            for id, n in pairs(quote.alternatives and quote.alternatives[1] or {}) do give(p, id, n) end
+            ok(b:Upgrade(p), "native upgrade " .. level)
+        end
+    end
+    local a = built(p, "pc_pal_archive", 2).components.pal_archive
+    local teams = {}
+    for slot = 1, 3 do
+        teams[slot] = {}
+        for _, kind in ipairs({ "hound", "rocky", "bee" }) do
+            local d = record.New(kind, p.userid)
+            local sphere = ball(p, d)
+            ok(a:Act(p, "deposit", d.id)) teams[slot][#teams[slot] + 1] = d.id
+            ok(not sphere:IsValid())
+        end
+    end
+    for slot = 1, 3 do ok(a:Act(p, "squad_save", { slot = slot, members = teams[slot] })) end
+    for slot = 1, 3 do
+        ok(a:Act(p, "squad_swap", { slot = slot }), "swap slot " .. slot)
+        for _, id in ipairs(teams[slot]) do
+            local live = ok(registry.Pal(id)) entities[#entities + 1] = live
+            skills.SetMode(live, "combat")
+        end
+        eq(registry.CountFollowing(p.userid), 3)
+        if slot > 1 then
+            for _, id in ipairs(teams[slot - 1]) do ok(not registry.Pal(id), "outgoing removed atomically") end
+        end
+        eq(#a.entries, 6, "outgoing trio stored exactly once")
+        wait(8.1)
+    end
+    local active = registry.Pal(teams[3][1])
+    local combat = require("palcraft/pal_combat")
+    local field = require("palcraft/field_order")
+    skills.SetMode(active, "combat")
+    local target = spawn("hound", 3)
+    for _, order in ipairs({ "protect", "hold", "focus", "retreat" }) do
+        local point = order == "hold" and { x = origin.x + 2, z = origin.z } or order == "focus" and target or nil
+        ok(field.Apply(p, order, point), "V order " .. order)
+    end
+    ok(combat.ApplyOrder(p.userid, "cautious", true)) eq(active.components.pal_genetics.career.cautious, true)
+    active.components.combat:SetTarget(nil) target:Remove()
+    wait(10.1)
+    for _, id in ipairs(teams[3]) do
+        local candidate = registry.Pal(id)
+        candidate.components.combat:SetTarget(nil)
+        ok(candidate.components.pal_worker:SetFollowOnly(false, b.inst))
+    end
+    local tuning = require("palcraft/tuning")
+    local before = tuning.COMPANION_LIMIT
+    tuning.COMPANION_LIMIT = registry.Count(p.userid)
+    local extra = record.New("rabbit", p.userid)
+    ball(p, extra)
+    ok(a:Act(p, "deposit", extra.id))
+    ok(a:Act(p, "squad_save", { slot = 1, members = { teams[3][1], extra.id } }))
+    local success, reason = a:Act(p, "squad_swap", { slot = 1 })
+    tuning.COMPANION_LIMIT = before
+    eq(success, false) eq(reason, "COMPANION_LIMIT")
+    eq(registry.Pal(teams[3][1]), active) ok(not registry.Pal(extra.id))
+    eq(active.components.pal_worker.base, b.inst, "limit rollback preserves assignment")
+end)
+
+test("T10 tribute real boss deaths recipe gates player save and mixed balls", function()
+    local p = player()
+    local _, b = base(p)
+    local builder = p.components.builder
+    builder.freebuildmode = true
+    for _, id in ipairs({ "pc_dragon_collar", "pc_dreadstone_collar", "pc_lunar_collar", "pc_void_sphere", "pc_lunar_sphere",
+        "pc_flesh_nursery", "pc_pal_archive", "pc_pal_vein" }) do
+        eq(builder:CanBuild(id), false, "CanBuild gate " .. id)
+        eq(builder:DoBuild(id, p:GetPosition()), false, "DoBuild gate " .. id)
+    end
+    local hero = pet(p, "hound", 20)
+    for _, id in ipairs({ "pc_dragon_collar", "pc_dreadstone_collar", "pc_lunar_collar" }) do
+        local item = give(p, id)
+        eq(hero.components.pal_bond:Equip(p, id, item), false, "equip gate " .. id)
+        ok(item:IsValid())
+    end
+    for _, id in ipairs({ "deerclops", "dragonfly", "klaus", "stalker_atrium", "alterguardian_phase3" }) do
+        local boss = spawn(id, 5)
+        hero._pal_boss_target = boss
+        boss._pal_last_player = p.userid
+        if boss.components.health:IsInvincible() then boss.components.health:SetInvincible(false) end
+        boss.components.health:Kill()
+        ok(loop.HasDefeated(p.userid, id), "native death progress " .. id)
+        local found = false
+        for _, medal in ipairs(hero.components.pal_genetics.medals) do if medal == id then found = true end end
+        ok(found, "medal " .. id)
+        if id == "klaus" then
+            local book
+            for _, e in pairs(Ents) do if e.prefab == "pc_skill_book" and e._pal_skill_book and e._pal_skill_book.source == "klaus" then book = e break end end
+            eq(ok(book, "Klaus book")._pal_skill_book.skill_id, "agile_escape")
+        end
+        boss:Remove()
+    end
+    local data = p:GetSaveRecord()
+    ok(data.data.pc_boss_progress.bosses.stalker_atrium)
+    local migrated = ok(SpawnSaveRecord(data)) entities[#entities + 1] = migrated
+    migrated.userid = "KU_palcraft_e2e_migrated"
+    society.boss_personal[migrated.userid] = nil
+    ok(require("palcraft/boss_progress").Sync(migrated).stalker_atrium, "player shard authority")
+    migrated:Remove()
+    eq(require("palcraft/bond_install").CanCraft(p, "pc_dragon_collar"), true)
+    local filled, c = ball(p, record.New("pigman", p.userid))
+    local empty = ball(p)
+    builder.freebuildmode = false
+    give(p, "berries", 2) give(p, "honey", 1)
+    builder:UnlockRecipe("pc_bait_sphere")
+    ok(builder:CanBuild("pc_bait_sphere"), "mixed balls build")
+    ok(builder:DoBuild("pc_bait_sphere"), "native recipe consume")
+    ok(filled:IsValid() and c.record, "filled companion shell preserved")
+    ok(not empty:IsValid(), "only empty shell consumed")
+    b.level = 2
+    local king = spawn("pigking", 5)
+    local chest = box(p, 2)
+    for category, def in pairs(loop.TributeCategories) do
+        for id, n in pairs(def.cost) do give(chest, id, n) end
+        local crate = ok(loop.PackTributeCrate(p, chest, category), "pack " .. category)
+        local accepted, reward = loop.SubmitTribute(p, crate)
+        ok(accepted, "submit " .. category) ok(reward ~= "goldnugget")
+        ok(reward == "pc_skill_book" or reward == "pc_bait_sphere" or reward == "pc_night_sphere" or reward == "pc_heavy_sphere", "strict first-tier tribute whitelist")
+        eq(loop.PackTributeCrate(p, chest, category), false, "category weekly cap")
+    end
+    eq(loop.GetTributeWeek(p.userid).count, 3)
+    for _, item in pairs(p.components.inventory.itemslots) do
+        if item._pal_skill_book and item._pal_skill_book.source == "tribute" then eq(item._pal_skill_book.tier, 1) end
+    end
+    ok(king:IsValid())
+end)
+
+test("T11 native sleep half-day conservative atomic settlement", function()
+    local previous_failures = failed
+    local off = require("palcraft/pal_offscreen")
+    local p = player()
+    local bi, b = base(p, 3)
+    local miner = pet(p, "rocky", 5, b)
+    miner:StopBrain()
+    local dest, food = box(p, 3), box(p, 4)
+    give(food, "pc_pal_ration", 40)
+    local w = miner.components.pal_worker
+    w.plan, w.route_open, w.productive_role = { role = "mine", destination = logistics.ID(dest) }, true, "mine"
+    for i = 1, 8 do spawn("rock1", 6 + i) end
+    b:Scan()
+    local routes = b:BuildOffscreenRoutes() ok(#routes > 0, "native generated routes")
+    local day = TheWorld.state.cycles
+    for _, route in ipairs(routes) do
+        b.route_history[route.id] = {}
+        for d = day - 3, day - 1 do table.insert(b.route_history[route.id], { day = d, complete = true, received = 12 }) end
+    end
+    p.Transform:SetPosition(origin.x + 110, 0, origin.z + 110)
+    wait(2)
+    print("E2E_DETAIL: T11 sleeping=" .. tostring(bi:IsAsleep()))
+    ok(bi:IsAsleep(), "native EntitySleep")
+    -- A console fixture can already be asleep before its component is attached.
+    -- Deliver that lifecycle hook after departure; never fake IsAsleep or keep
+    -- the offscreen entity awake. Both paths use the production sleep callback.
+    if not b.offscreen then bi:OnEntitySleep() end
+    ok(b.offscreen, "native OnEntitySleep entered settlement")
+    near(b.offscreen.routes[1].sleep_rate, 12 * .85)
+    local old = items.Count(dest.components.container, "rocks")
+    LongUpdate(240)
+    eq(b.offscreen.halves, 1, "native LongUpdate half day")
+    eq(items.Count(dest.components.container, "rocks"), old, "pending stays off inventory")
+    eq(b.offscreen.materials.pc_pal_ration, 1, "one meal per worker")
+    p.Transform:SetPosition(origin:Get())
+    -- Console players have no native client interest area to wake structures.
+    -- Exercise the same production wake entry point with real pending cargo.
+    bi:OnEntityWake()
+    eq(b.offscreen, nil, "production OnEntityWake committed")
+    ok(items.Count(dest.components.container, "rocks") > old, "real rock loot committed")
+    eq(items.Count(food.components.container, "pc_pal_ration"), 39)
+    eq(off.WakeAndCommit(bi, GetTime()), false, "no replay")
+    local function scene(relay, mixed)
+        local owner = player()
+        local terminal, camp = base(owner, 3)
+        camp.radius = 48
+        local collector = pet(owner, "rocky", 5, camp)
+        collector:StopBrain()
+        local output, meals = box(owner, 3), box(owner, 4)
+        give(meals, "pc_pal_ration", 40)
+        local worker = collector.components.pal_worker
+        worker.plan = { role = "mine", destination = logistics.ID(output) }
+        worker.route_open = true
+        local field, bull
+        if relay then
+            local sign = built(owner, "pc_pal_workpost", 52)
+            local zone = sign.components.pal_workplace zone.base = camp.id
+            field = box(owner, 53)
+            field.components.pal_storage_owner.reserve, field.components.pal_storage_owner.limit = 5, 8
+            zone.source, zone.destination = logistics.ID(field), logistics.ID(output)
+            bull = pet(owner, "beefalo", 5, camp) bull:StopBrain()
+            bull.components.pal_career.profile.duty_role, bull.components.pal_career.profile.duty_mode = "haul", "only"
+            ok(zone:Assign(collector, false)) ok(zone:Assign(bull, false))
+            zone:SyncHauler(bull.components.pal_career.profile)
+            collector.Transform:SetPosition(origin.x + 52, 0, origin.z)
+            bull.Transform:SetPosition(origin.x + 52, 0, origin.z)
+        end
+        for i = 1, 8 do spawn("rock1", (relay and 54 or 6) + i) end
+        if mixed then spawn("rock_moon", 10) end
+        camp:Scan()
+        for _, route in ipairs(camp:BuildOffscreenRoutes()) do
+            local history = {}
+            for d = TheWorld.state.cycles - 3, TheWorld.state.cycles - 1 do history[#history + 1] = { day = d, complete = true, received = 12 } end
+            camp.route_history[route.id] = history
+        end
+        for _, player_inst in ipairs(AllPlayers) do player_inst.Transform:SetPosition(origin.x + 170, 0, origin.z) end
+        ok(off.EnterSleep(terminal, GetTime()), "prepared native routes")
+        return terminal, camp, output, meals, field, bull
+    end
+    subtest("T11/reserve-floor", function()
+        local terminal, camp, output, meals = scene()
+        meals.components.pal_storage_owner.reserve = 40
+        off.TickOffscreen(terminal, 240)
+        eq(camp.offscreen.stopped, true)
+        off.WakeAndCommit(terminal, GetTime())
+        eq(items.Count(meals.components.container, "pc_pal_ration"), 40)
+        eq(items.Count(output.components.container, "rocks"), 0)
+    end)
+    subtest("T11/depot-capacity", function()
+        local terminal, camp, output, meals = scene()
+        output.components.pal_storage_owner.limit = 1
+        off.TickOffscreen(terminal, 240)
+        eq(camp.offscreen.stopped, true)
+        off.WakeAndCommit(terminal, GetTime())
+        eq(items.Count(meals.components.container, "pc_pal_ration"), 40)
+        eq(items.Count(output.components.container, "rocks"), 0)
+    end)
+    subtest("T11/multiple-routes-deduplicate-meal", function()
+        local terminal, camp, output, meals = scene(false, true)
+        ok(#camp.offscreen.routes >= 2, "two real resource groups")
+        ok(off.TickOffscreen(terminal, 240))
+        eq(camp.offscreen.materials.pc_pal_ration, 1)
+        ok(off.WakeAndCommit(terminal, GetTime()))
+        eq(items.Count(meals.components.container, "pc_pal_ration"), 39)
+        ok(items.Count(output.components.container, "rocks") > 0)
+        ok(items.Count(output.components.container, "moonrocknugget") > 0)
+    end)
+    subtest("T11/relay-max-minus-min-and-absent-hauler-rollback", function()
+        local terminal, camp, output, meals, field, bull = scene(true)
+        ok(off.TickOffscreen(terminal, 240))
+        local total = 0 for _, n in pairs(camp.offscreen.pending) do total = total + n end
+        ok(total > 0 and total <= 3, "relay max8-min5")
+        eq(camp.offscreen.materials.pc_pal_ration, 2, "collector and bull meals")
+        bull.components.pal_worker.standby = true
+        eq(off.WakeAndCommit(terminal, GetTime()), false)
+        eq(items.Count(meals.components.container, "pc_pal_ration"), 40)
+        eq(items.Count(output.components.container, "rocks"), 0)
+        eq(items.Count(field.components.container, "rocks"), 0)
+    end)
+    eq(failed, previous_failures, "all T11 safeguards")
+end)
+
+test("T12 inventory all species animations saves balls gear buildings", function()
+    local previous_failures = failed
+    local p = player() allprogress(p)
+    base(p, 5)
+    eq(#species.Ordered, 27) eq(#gear.Ordered, 14)
+    for _, id in ipairs(species.Ordered) do
+        subtest("T12/species/" .. id, function()
+            local pal = pet(p, id, 1)
+            pal:StopBrain()
+            for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "sleep", "wake", "death" }) do
+                for facing = 0, 7 do
+                    pal.Transform:SetRotation(facing * 45)
+                    pal.sg:GoToState(state)
+                    ok(pal.AnimState:GetCurrentAnimationLength() > 0, id .. " state=" .. state .. " facing=" .. facing)
+                end
+            end
+            pal = roundtrip(pal)
+            ok(pal.components.pal_companion:GetRecord(), "species roundtrip " .. id)
+            pal:Remove()
+        end)
+    end
+    for id in pairs(require("palcraft/tuning").SPHERES) do
+        subtest("T12/ball/" .. id, function()
+            local e = spawn(id)
+            for _, anim in ipairs({ "idle", "filled" }) do
+                e.AnimState:PlayAnimation(anim, true)
+                ok(e.AnimState:GetCurrentAnimationLength() > 0, id .. " " .. anim)
+            end
+            roundtrip(e):Remove()
+        end)
+    end
+    for _, id in ipairs(gear.Ordered) do
+        subtest("T12/gear/" .. id, function()
+            local e = spawn(id)
+            ok(e.AnimState:GetCurrentAnimationLength() > 0, "gear idle " .. id)
+            roundtrip(e):Remove()
+        end)
+    end
+    for _, id in ipairs({ "pc_pal_ration", "pc_tribute_crate", "pc_ley_essence", "pc_skill_book",
+        "pc_season_core_spring", "pc_season_core_summer", "pc_season_core_autumn", "pc_season_core_winter" }) do
+        subtest("T12/supply/" .. id, function()
+            local e = spawn(id)
+            ok(e.AnimState:GetCurrentAnimationLength() > 0, "supply pose " .. id)
+            e = roundtrip(e)
+            ok(e.AnimState:GetCurrentAnimationLength() > 0, "saved supply pose " .. id)
+            e:Remove()
+        end)
+    end
+    for _, def in ipairs(loop.BuildingRecipes) do
+        subtest("T12/building/" .. def.prefab, function()
+            local e = built(p, def.prefab, 3)
+            ok(e.AnimState:GetCurrentAnimationLength() > 0, "building idle " .. def.prefab)
+            roundtrip(e):Remove()
+        end)
+    end
+    subtest("T12/spa-three-residents", function()
+        local spa = built(p, "pc_shadow_spa", 3)
+        for _, id in ipairs({ "pigman", "beefalo", "bee" }) do
+            local pal = pet(p, id)
+            ok(spa.components.pal_workplace:Assign(pal, false))
+        end
+        spa = roundtrip(spa)
+        eq(spa.components.pal_workplace.capacity, 3)
+        eq(#spa.components.pal_workplace.residents, 3)
+    end)
+    do
+        built(p, "ancient_altar", 6)
+        local vein = built(p, "pc_pal_vein", 3)
+        eq(vein.core_built, true) eq(vein.durability, 100)
+        vein.components.workable:WorkedBy(p, 10)
+        vein.components.timer:LongUpdate(3 * 480 + 1)
+        wait(.1)
+        eq(vein.durability, 90)
+        for _ = 1, 2 do vein.components.workable:WorkedBy(p, 10) vein.components.timer:LongUpdate(3 * 480 + 1) wait(.1) end
+        eq(vein.durability, 70)
+        local essence = give(p, "pc_ley_essence")
+        ok(vein:Maintain(essence, p)) eq(vein.durability, 100)
+        vein = roundtrip(vein) eq(vein.core_built, true) eq(vein.durability, 100)
+    end
+    subtest("T12/shadow-monkey-native-void-capture", function()
+        local wild = spawn("monkey", 3)
+        wild:AddTag("nightmare")
+        wild.components.health:SetPercent(.1)
+        local sphere, c = ball(p, nil, "pc_void_sphere")
+        ok(c:Throw(p, wild))
+        sphere.Transform:SetPosition(wild.Transform:GetWorldPosition())
+        roll(0, function() c:Land(false) end)
+        eq(ok(c.record).species, "shadow_monkey")
+        ok(not wild:IsValid())
+    end)
+    eq(failed, previous_failures, "all T12 subcases")
+end)
+
+local index = 0
+local function cleanup()
+    for i = #entities, 1, -1 do if entities[i]:IsValid() then entities[i]:Remove() end end
+    entities = {}
+end
+local function nextcase()
+    cleanup()
+    index = index + 1
+    local case = cases[index]
+    if not case then
+        print("E2E_DETAIL: assertions=" .. assertions .. " scenarios=" .. #cases)
+        print("E2E_SUMMARY: passed=" .. passed .. " failed=" .. failed)
+        TheWorld:DoTaskInTime(.2, function() c_shutdown(false) end)
+        return
+    end
+    local co = coroutine.create(case.fn)
+    local function step()
+        local success, delay = coroutine.resume(co)
+        if not success then
+            failed = failed + 1
+            print("E2E_FAIL: " .. case.id .. " " .. tostring(delay))
+        elseif coroutine.status(co) ~= "dead" then TheWorld:DoTaskInTime(delay, step) return
+        else passed = passed + 1 print("E2E_PASS: " .. case.id) end
+        TheWorld:DoTaskInTime(.1, nextcase)
+    end
+    print("E2E_DETAIL: START " .. case.id)
+    step()
+end
+TheWorld:DoTaskInTime(1, nextcase)

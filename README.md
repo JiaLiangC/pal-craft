@@ -52,3 +52,5 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 [实施蓝图](docs/BLUEPRINT.md) · [专项设计](docs/design/README.md) · [架构](docs/ARCHITECTURE.md) · [计划](docs/PLAN.md) · [ASCII 原型](docs/ui-ascii/README.md) · [发布记录](docs/RELEASE.md)
 
 资源管线：`python3 tools/art_pipeline.py --check-only`、`python3 tools/art_pipeline.py`。静态与单元检查：`sh tools/check.sh`，要求 Lua 5.1。`tools/package.sh` 只生成源码包，不隐式运行测试。
+
+真实专服检查：`bash tools/dst_e2e.sh`。默认使用本机 Steam 安装，可用 `DST_DIR` 指定 DST 根目录；其 `mods/pal-craft` 需软链到当前仓库。脚本创建 `/tmp/palcraft-dst-qa` 离线小世界，通过 FIFO 执行 T01～T12，结束或失败均终止专服并删除测试存档，日志保留在 `/tmp/palcraft-dst-e2e.log`（可用 `DST_E2E_LOG` 指定）。已有测试目录会拒绝复用。全程使用无声音的空渲染专服，不启动客户端。测试中的玩家为真实引擎生成的控制台实体，无客户端视区；离屏测试保留引擎睡眠状态并调用生产睡眠/回营入口，跨分片检查使用玩家存档往返。双客户端传输、真实客户端视区切换与实际洞穴迁移仍需另行验收。

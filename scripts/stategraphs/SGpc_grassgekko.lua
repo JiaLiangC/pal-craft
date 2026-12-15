@@ -1,12 +1,13 @@
 require("stategraphs/commonstates")
 local rules = require("palcraft/rules")
+local animations = require("palcraft/animations")
 
 local function pose(inst, state)
     local worker = inst.components.pal_worker
     local job = worker and (worker.quick or worker.job)
     local kind = job and job.kind
-    if state == "work" then return (kind == "haul" or kind == "deliver") and inst.pal_species.idle or inst.pal_species.attack end
-    return inst.pal_species[state] or state
+    if state == "work" then state = (kind == "haul" or kind == "deliver") and "idle" or "attack" end
+    return animations.Resolve(inst, state)
 end
 
 local function play(inst, state)
@@ -56,7 +57,7 @@ local states = {
         tags = { "busy", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.attack)
+            inst.AnimState:PlayAnimation(animations.Resolve(inst, "attack"))
             inst.sg:SetTimeout(1.2)
         end,
         ontimeout = function(inst) inst.sg:GoToState("idle") end,
@@ -66,7 +67,7 @@ local states = {
         tags = { "busy", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.sleep == false and inst.pal_species.idle or "sleep_loop", true)
+            inst.AnimState:PlayAnimation(animations.Resolve(inst, "sleeping"), true)
             inst.components.pal_sanity:BeginSleep()
         end,
         onexit = function(inst)
@@ -91,7 +92,7 @@ local states = {
             if inst.sg.statemem.target ~= nil then
                 inst:FacePoint(inst.sg.statemem.target:GetPosition())
             end
-            inst.AnimState:PlayAnimation(inst.pal_species.attack)
+            inst.AnimState:PlayAnimation(animations.Resolve(inst, "attack"))
             inst.sg:SetTimeout(0.8)
         end,
         timeline = {
@@ -113,19 +114,19 @@ local states = {
     },
 }
 
-CommonStates.AddHitState(states, nil, function(inst) return inst.pal_species.hit or "hit" end)
+CommonStates.AddHitState(states, nil, function(inst) return animations.Resolve(inst, "hit") end)
 CommonStates.AddDeathState(states)
 CommonStates.AddSleepStates(states)
 CommonStates.AddFrozenStates(states)
 
--- Keep the common sleep events for species without dedicated sleep animations.
+-- Keep common state events while playing only poses present in each bank.
 for _, state in ipairs(states) do
-    if state.name == "sleep" or state.name == "sleeping" or state.name == "wake" then
-        local onenter, waking = state.onenter, state.name == "wake"
+    if state.name == "sleep" or state.name == "sleeping" or state.name == "wake" or state.name == "death" then
+        local name, waking = state.name, state.name == "wake"
         state.onenter = function(inst)
-            if inst.pal_species.sleep ~= false then return onenter(inst) end
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(inst.pal_species.idle)
+            inst.AnimState:PlayAnimation(animations.Resolve(inst, name), name == "sleeping")
+            if name == "death" then RemovePhysicsColliders(inst) inst:DropDeathLoot() end
             if waking and inst.components.sleeper ~= nil and inst.components.sleeper:IsAsleep() then
                 inst.components.sleeper:WakeUp()
             end

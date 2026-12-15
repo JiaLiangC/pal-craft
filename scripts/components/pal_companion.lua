@@ -3,6 +3,17 @@ local registry = require("palcraft/registry")
 local cooldown = require("palcraft/cooldown")
 local PalCompanion = Class(function(self, inst)
     self.inst = inst
+    local inventory = inst.components.inventory
+    local remove = inventory and inventory.RemoveItem
+    if remove then
+        -- Native inventoryitem always selects inventory before container. Pets
+        -- have both, so route pack removals (including perish) to the real slot.
+        inventory.RemoveItem = function(component, item, ...)
+            local pack = inst.components.container
+            if item and pack and pack:GetItemSlot(item) then return pack:RemoveItem(item, ...) end
+            return remove(component, item, ...)
+        end
+    end
     registry.Add(inst)
     self._assist = function(_, event)
         local target = event and (event.attacker or event.target)
