@@ -234,9 +234,30 @@ pages.B03 = () => {
             note("保留建筑与在途货物，旧计划暂停。"),
             primary(
               "确认启用主专精",
-              change(() => (S.specialty = spec)),
+              change(() => {
+                if (S.secondary === spec) S.secondary = S.specialty;
+                S.specialty = spec;
+              }),
               locked || (forest && !S.project ? "先验收大型林场" : ""),
             ),
+            S.level === 5
+              ? row(
+                  "副专精 · " + (S.secondary || "未启用"),
+                  btn(
+                    "确认启用副专精",
+                    change(() => (S.secondary = spec)),
+                    "",
+                    locked ||
+                      (!S.specialty
+                        ? "请先选择主专精"
+                        : spec === S.specialty
+                          ? "不能与主专精重复"
+                          : forest && !S.project
+                            ? "先验收大型林场"
+                            : ""),
+                  ),
+                )
+              : "",
           ),
   );
 };

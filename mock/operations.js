@@ -8,12 +8,27 @@ function storeWood(n) {
   S.stock.木头 += n;
   S.received += n;
 }
+function handoffBlock() {
+  const b = S.boxes[3];
+  if (!S.relay) return "中转箱无货";
+  if (!b.allow || b.kind !== "木材") return "中转箱未授权或类别不符";
+  return woodBlock(S.relay) || campBlock(1);
+}
 function handoff() {
+  const reason = handoffBlock();
+  if (reason) return toast(reason);
   const [pig, ox] = [S.pets[S.hauler], S.pets[1]];
   storeWood(S.relay);
   S.relay = 0;
-  pig.action = ox.action = "交接完成 · 已入库";
-  pig.sanity = Math.min(100, pig.sanity + 4);
+  ox.action = "交接完成 · 已入库";
+  if (
+    !campBlock(S.hauler) &&
+    pig.working &&
+    S.orders[S.hauler]?.orderId === S.relayOrderId
+  ) {
+    pig.action = ox.action;
+    pig.sanity = Math.min(100, pig.sanity + 4);
+  }
   ox.sanity = Math.min(100, ox.sanity + 4);
   if (!S.team) {
     S.fame += 10;
@@ -23,23 +38,60 @@ function handoff() {
   discover("黄金林场");
   bubble("★ 黄金伐木队！" + pig.name + "与大壮 · 交接装卸 +25%", pig);
 }
-function runOrder(order) {
-  const p = pet();
-  Object.assign(v, order, { step: 3 });
-  if (!p.hp || p.place === "收藏") return toast("请先复活或取出伙伴");
-  if (order.job === "伐木" && orderBlock(order.relay)) {
-    v.running = false;
-    render();
+function dispatchBlock(i) {
+  const p = S.pets[i];
+  return (
+    breedingReason(i) ||
+    battleReason(p) ||
+    (!p.hp || p.place === "收藏"
+      ? "请先复活或取出伙伴"
+      : combat(p)
+        ? "仅生活伙伴可派工"
+        : "")
+  );
+}
+function currentOrder() {
+  const order = S.orders[v.pet];
+  return (
+    v.running &&
+    !!v.orderId &&
+    !!order &&
+    ["orderId", "job", "north", "relay"].every(
+      (key) => order[key] === v[key],
+    ) &&
+    !campBlock(v.pet) &&
+    pet().working &&
+    pet().job === order.job &&
+    pet().area === order.north
+  );
+}
+function runOrder({ job, north, relay }) {
+  const reason = dispatchBlock(v.pet);
+  if (reason) return toast(reason);
+  Object.assign(v, { step: 3, job, north, relay, running: false });
+  if (job !== pet().job || (job === "伐木" && orderBlock(relay)))
+    return render();
+  if (!movePet(v.pet, "营地", "已出发 · " + job, { working: true, north }))
     return;
-  }
-  S.orders[v.pet] = { ...order };
-  Object.assign(p, {
-    place: "营地",
-    area: order.north,
-    action: "已出发 · " + order.job,
-  });
+  v.orderId = ++S.nextOrderId;
+  S.orders[v.pet] = { job, north, relay, orderId: v.orderId };
   v.running = true;
   render();
+}
+function collect() {
+  if (!currentOrder() || v.job !== "伐木")
+    return toast("派工已失效，请重新开工");
+  const n = Math.min(12, S.plans.木头[1] - S.stock.木头);
+  if (n <= 0 || S.relay || orderBlock(v.relay)) return;
+  if (v.relay) {
+    S.relay = n;
+    S.hauler = v.pet;
+    S.relayOrderId = v.orderId;
+    pet().action = "等待大壮交接";
+  } else {
+    storeWood(n);
+    pet().action = "自送已入库";
+  }
 }
 function orderBlock(relay) {
   const b = S.boxes[3];
@@ -104,6 +156,8 @@ pages.D01 = () => {
                     v.job = a.job;
                     v.step = 1;
                   }),
+                  "",
+                  dispatchBlock(j),
                 ),
               ],
         ),
@@ -132,7 +186,7 @@ pages.D01 = () => {
         primary(
           "确认开工",
           () => runOrder({ job, north: !!v.north, relay: !!relay }),
-          blocked,
+          dispatchBlock(i) || blocked,
         ),
       ),
   ];
@@ -150,6 +204,8 @@ pages.D01 = () => {
               " → " +
               (last.relay ? "木箱交接" : "自送"),
             () => runOrder(last),
+            "",
+            dispatchBlock(i),
           )
         : "",
       choices[step](),
@@ -158,28 +214,16 @@ pages.D01 = () => {
       pane(
         "作业回执",
         identity(p),
-        note(p.action),
-        v.running && job === "伐木"
+        note(
+          v.running && !currentOrder() ? "派工已失效，请重新开工" : p.action,
+        ),
+        currentOrder() && job === "伐木"
           ? full && !S.relay
             ? note("库存达标 · 休息待机")
             : primary(
                 relay ? "模拟采集 · 存入中转箱" : "模拟采集并自送",
-                change(() => {
-                  if (relay) {
-                    S.relay = batch;
-                    S.hauler = i;
-                    p.action = "等待大壮交接";
-                  } else {
-                    storeWood(batch);
-                    p.action = "自送已入库";
-                  }
-                }),
-                blocked ||
-                  (S.relay
-                    ? "先完成交接"
-                    : !p.hp || p.place !== "营地"
-                      ? "请重新派工"
-                      : ""),
+                change(collect),
+                blocked || (S.relay ? "先完成交接" : ""),
               )
           : "",
         blocked
@@ -197,16 +241,7 @@ pages.D01 = () => {
         line(transit.name + " → " + target.name, "在途 " + S.relay + " 根"),
         line("今日实收", S.received + " 根"),
         S.relay
-          ? primary(
-              "大壮搬运 · 完成交接",
-              change(handoff),
-              woodBlock(S.relay) ||
-                (!transit.allow
-                  ? "中转未授权"
-                  : !S.pets[1].hp || S.pets[1].place !== "营地"
-                    ? "请先让大壮回营"
-                    : ""),
-            )
+          ? primary("大壮搬运 · 完成交接", change(handoff), handoffBlock())
           : "",
         S.team
           ? note("★ 黄金伐木队共鸣 · 黄金林场装卸 +25%") +
@@ -322,14 +357,27 @@ pages.D02 = () => {
       ),
   );
 };
-function available(k, i) {
+function stockBox(k) {
+  if (k === "木头") return 0;
+  if (["肉丸", "肉", "蜂蜜", "浆果", "香气冰淇淋"].includes(k)) return 1;
+  return 2;
+}
+function reserveBlock(cost) {
+  for (const [k, n] of Object.entries(cost)) {
+    const box = S.boxes[stockBox(k)];
+    if (!box.allow) return box.name + "未授权取用";
+    if (n > available(k)) return k + "不足或低于保留底线 " + box.min;
+  }
+  return "";
+}
+function available(k, i = stockBox(k)) {
   const b = S.boxes[i];
   return b.allow ? Math.max(0, S.stock[k] - b.min) : 0;
 }
 function forecast() {
   const fighters = S.pets.filter((p) => combat(p) && p.place === "随行").length;
   const workers = S.pets.filter(
-    (p) => p.place === "营地" && p.area && !combat(p) && p.hp,
+    (p) => p.place === "营地" && p.working && !combat(p) && p.hp,
   ).length;
   const days = S.days || 5,
     rate = [0, 1.5, 2.25][S.mobilize] * fighters;
@@ -361,7 +409,8 @@ function forecast() {
 }
 function prediction() {
   const { days, rate, food, stock, arms, need, work, summary } = forecast();
-  const gap = Math.max(0, need - stock);
+  const supply = S.boxes[2];
+  const gap = need ? Math.max(0, supply.min + need - S.stock.战备) : 0;
   return pane(
     "换季试算 · " + summary,
     row(
@@ -398,14 +447,20 @@ function prediction() {
     ),
     note("不计在途和未授权库存。肉丸折 3 份，优先吃临期料理。"),
     row(
-      primary(
-        "追加生产 +" + gap,
-        change(() => {
-          S.plans.战备[1] = Math.max(S.plans.战备[1], S.stock.战备 + gap);
-          v.product = 3;
-        }),
-        gap ? "" : "已满足",
-      ),
+      !supply.allow
+        ? btn("去授权补给仓", jumpTo("D02", { box: 2 }))
+        : primary(
+            "追加生产 +" + gap,
+            change(() => {
+              if (!supply.allow) return toast("请先授权补给仓");
+              S.plans.战备[1] = Math.max(
+                S.plans.战备[1],
+                supply.min + forecast().need,
+              );
+              v.product = 3;
+            }),
+            gap ? "" : "已满足",
+          ),
       btn("关闭超频 / 节流", "E01"),
     ),
   );
@@ -417,18 +472,32 @@ const recipes = {
   饲料: { 浆果: 2 },
   战备: { 木头: 2, 石头: 1, 草: 2 },
 };
+const production = {
+  肉丸: { box: 1, kind: "食材", worker: 6, station: "乡村厨房" },
+  木头: { box: 0, kind: "木材", worker: 0, station: "成熟林区" },
+  饲料: { box: 2, kind: "补给", worker: 6, station: "补给台" },
+  战备: { box: 2, kind: "补给", worker: 1, station: "补给台" },
+};
+function productionBlock(key, n) {
+  const { box, kind, worker } = production[key],
+    b = S.boxes[box];
+  if (!n || S.stock[key] + n > S.plans[key][1]) return "已达上限";
+  if (b.kind !== kind) return b.name + "收货类别须为" + kind;
+  if (S.stock[key] + n > b.max) return b.name + "容量不足";
+  return campBlock(worker);
+}
 function productCard(key) {
   const [lo, hi] = S.plans[key],
-    amount = S.stock[key],
-    n = Math.max(0, Math.min(hi - amount, key === "木头" ? 12 : 5));
+    amount = S.stock[key];
+  const { worker, station, box } = production[key];
+  const n = Math.max(0, Math.min(hi - amount, key === "木头" ? 12 : 5));
   const cost = Object.fromEntries(
-    Object.entries(recipes[key]).map(([k, v]) => [k, v * n]),
+    Object.entries(recipes[key]).map(([k, v]) => [k, n * v]),
   );
   const needs = Object.keys(cost);
-  const auth = needs.some((k) => !S.boxes[k === "木头" ? 0 : 1].allow);
-  const miss = needs.filter(
-    (k) => available(k, k === "木头" ? 0 : 1) < cost[k],
-  );
+  const miss = needs.filter((k) => available(k) < cost[k]);
+  const auth = needs.find((k) => !S.boxes[stockBox(k)].allow);
+  const blocked = productionBlock(key, n);
   const adjust = (i, d) =>
     btn(
       (d > 0 ? "+" : "") + d,
@@ -441,6 +510,7 @@ function productCard(key) {
         : lo + d < 0 || lo + d >= hi
           ? "下限越界"
           : "",
+      "plan-" + key + "-" + i + "-" + d,
     );
   return pane(
     key + " · 实存 " + amount,
@@ -450,33 +520,40 @@ function productCard(key) {
     ),
     line("达到停工", row(adjust(1, -1), String(hi), adjust(1, 1))),
     note(
-      key === "木头"
-        ? "阿福 · 成熟林区"
-        : (key === "肉丸" ? "赤焰 · 乡村厨房" : "自动补给台") +
-            "　" +
-            costText(cost),
+      S.pets[worker].name +
+        " · " +
+        station +
+        " → " +
+        S.boxes[box].name +
+        "　" +
+        costText(cost),
     ),
-    auth
-      ? btn("授权取用", "D02")
-      : miss.length
+    blocked ? note(blocked) + btn("检查仓库", jumpTo("D02", { box })) : "",
+    !blocked && auth
+      ? btn("授权取用", jumpTo("D02", { box: stockBox(auth) }))
+      : !blocked && miss.length
         ? btn(
             "缺料 · 补足 " + miss.join("、"),
             change(() => {
               for (const k of miss)
-                S.stock[k] += cost[k] - available(k, k === "木头" ? 0 : 1);
+                S.stock[k] = S.boxes[stockBox(k)].min + cost[k];
             }),
           )
         : primary(
             n ? "执行一批 " + key + " ×" + n : "达标休息",
-            pay(cost, () => {
-              if (key === "木头") storeWood(n);
-              else S.stock[key] += n;
-              if (key === "肉丸") {
-                S.cooked += n;
-                bubble("乡村厨房 · 营地香气");
-              }
-            }),
-            !n ? "已达上限" : key === "木头" ? woodBlock(n) : "",
+            pay(
+              cost,
+              () => {
+                if (key === "木头") storeWood(n);
+                else S.stock[key] += n;
+                if (key === "肉丸") {
+                  S.cooked += n;
+                  bubble("乡村厨房 · 营地香气", S.pets[worker]);
+                }
+              },
+              () => productionBlock(key, n) || reserveBlock(cost),
+            ),
+            blocked || reserveBlock(cost),
           ),
   );
 }
@@ -604,8 +681,9 @@ pages.E02 = () => {
       primary(
         "快进并领取幼崽",
         () => {
-          const pet = S.pets.push(S.egg) - 1;
-          S.bag.push(pet);
+          if (fullBag()) return toast(fullBag());
+          const pet = addToBag(S.egg);
+          delete S.egg.parents;
           S.egg = null;
           go("C01", { pet });
         },
@@ -633,7 +711,7 @@ pages.E02 = () => {
     pane(
       "★ 异色传承 · 亲代含异色，后代概率提升",
       line("遗传词条", selected.join(" · ")),
-      note("遗传蛋招式 · 有机会继承碎冰重击，变种继承兼容的精打细算"),
+      note("遗传蛋招式 · 有机会继承碎冰重击，变种继承兼容的节衣缩食"),
       advanced
         ? row(
             "冰火变种猎犬 10% · 保底 " + S.pity + "/10",
@@ -653,26 +731,63 @@ pages.E02 = () => {
           const variant =
             advanced && (gem || S.pity === 9 || Math.random() < 0.1);
           if (advanced) S.pity = variant ? 0 : S.pity + 1;
-          const egg = variant ? "精打细算" : "碎冰重击";
+          const role = variant ? "温控" : "牵制";
+          const egg = (variant ? a : b).library.find(
+            (k) =>
+              !incompatibleMove(
+                { job: role, type: variant ? "冰火变种猎犬" : "冰猎犬" },
+                k,
+              ),
+          );
           S.egg = companion(
             "小霜" + S.pets.length,
             variant ? "冰火变种猎犬" : "冰猎犬",
             1,
-            variant ? "温控" : "牵制",
+            role,
             variant ? "双温调律" : "寒流吐息",
-            [egg],
+            egg ? [egg] : [],
             "好奇",
             selected,
             "球内",
             Math.random() < 0.1,
           );
-          S.egg.egg = egg;
+          S.egg.egg = egg || "未遗传";
+          S.egg.parents = [S.pets.indexOf(a), S.pets.indexOf(b)];
+          for (const id of S.egg.parents) {
+            S.pets[id].working = false;
+            if (S.orders[id]) S.orders[id].orderId = null;
+          }
         }),
-        !a.hp || !b.hp ? "双亲需存活" : shortage(cost),
+        !a.hp || !b.hp
+          ? "双亲需存活"
+          : battleReason(a) || battleReason(b) || shortage(cost),
       ),
     )
   );
 };
+function miningBlock(auto) {
+  if (S.durability < 10) return "矿脉休眠";
+  if (
+    auto &&
+    !S.pets.some(
+      (p, i) =>
+        p.type === "石虾" && p.job === "采矿" && p.evolved && !campBlock(i),
+    )
+  )
+    return "需要营地内采矿 III 石虾";
+  return "";
+}
+function mineBatch(auto) {
+  const reason = miningBlock(auto);
+  if (reason) return toast(reason);
+  S.stock.石头 += 8;
+  S.stock.燧石 += 3;
+  S.durability -= 10;
+  if (S.auto && S.durability <= 70 && available("地脉精华") >= 1) {
+    S.stock.地脉精华--;
+    S.durability += 30;
+  }
+}
 function mine() {
   const cost = { 噩梦燃料: 2, 活木: 1, 木炭: 4 };
   const durability = S.durability;
@@ -720,18 +835,16 @@ function mine() {
         change(() => (S.auto = !S.auto)),
       ),
       btn(
-        "采尽并快进 3 天",
-        change(() => {
-          S.stock.石头 += 8;
-          S.stock.燧石 += 3;
-          S.durability -= 10;
-          if (S.auto && S.durability <= 70 && available("地脉精华", 2)) {
-            S.stock.地脉精华--;
-            S.durability += 30;
-          }
-        }),
+        "玩家手采 · 采尽并快进 3 天",
+        change(() => mineBatch(false)),
         "",
-        durability < 10 ? "矿脉休眠" : "",
+        miningBlock(false),
+      ),
+      btn(
+        "自动采矿" + (miningBlock(true) ? " · " + miningBlock(true) : ""),
+        change(() => mineBatch(true)),
+        "",
+        miningBlock(true),
       ),
     ),
   );
@@ -747,13 +860,28 @@ pages.E03 = () => {
   const header = tabs("facility", ["私人收藏箱 · 换阵", "伙伴熔炉与远古矿脉"]);
   if (v.facility) return header + mine();
   const types = ["全部", "火焰", "寒冰", "雷电", "暗影", "自然", "重甲"];
+  const jobs = ["全部职业", ...new Set(S.pets.map((p) => p.job))];
   const cards = S.pets.flatMap((p, i) => {
     if (
       (v.eco && !species[p.type][0].includes(types[v.eco])) ||
-      (v.star && !p.star)
+      (v.star && !p.star) ||
+      (v.jobFilter && p.job !== jobs[v.jobFilter])
     )
       return [];
     const stored = p.place === "收藏";
+    const block = () =>
+      breedingReason(i) ||
+      battleReason(p) ||
+      (p.locked
+        ? "请先解锁"
+        : !p.hp
+          ? "先复活"
+          : p.cargo
+            ? "先卸货"
+            : stored
+              ? fullBag(i) ||
+                (combat(p) && countPlace("随行") >= 5 ? "随行已满" : "")
+              : "");
     return [
       pane(
         titleOf(p) + " · " + p.place,
@@ -763,27 +891,17 @@ pages.E03 = () => {
           btn(
             stored ? "一键取出换阵" : "存入收藏箱",
             change(() => {
-              if (stored) {
-                S.bag.push(i);
-                p.place = combat(p) ? "随行" : "球内";
-              } else {
-                S.bag = S.bag.filter((x) => x !== i);
-                p.place = "收藏";
-              }
-              p.action = p.place === "随行" ? "随行护主" : "待命";
+              const reason = block();
+              if (reason) return toast(reason);
+              const place = stored ? (combat(p) ? "随行" : "球内") : "收藏";
+              movePet(i, place, place === "随行" ? "随行护主" : "待命");
             }),
             "",
-            !p.hp
-              ? "先复活"
-              : p.cargo
-                ? "先卸货"
-                : stored && S.bag.length >= 9
-                  ? "球袋已满"
-                  : stored && combat(p) && countPlace("随行") >= 5
-                    ? "随行已满"
-                    : S.egg && [6, 7].includes(i)
-                      ? "孵化锁定"
-                      : "",
+            block(),
+          ),
+          btn(
+            p.locked ? "解锁" : "锁定",
+            change(() => (p.locked = !p.locked)),
           ),
           btn("档案", jumpTo("C01", { pet: i })),
         ),
@@ -799,6 +917,7 @@ pages.E03 = () => {
       tabs("eco", types),
       btn("★ 异色", set("star", !v.star), v.star ? "active" : ""),
     ) +
+    tabs("jobFilter", jobs) +
     grid(...cards)
   );
 };

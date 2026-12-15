@@ -299,6 +299,283 @@ async function run() {
       assert.equal(await t.locator(".entry").count(), n);
     }
     await reset();
+    const blocked = async (label) => {
+      const button = t
+        .locator("#screen button")
+        .filter({ hasText: label })
+        .first();
+      assert.equal(
+        await button.getAttribute("aria-disabled"),
+        "true",
+        String(label),
+      );
+      // Exercise the handler too, since Playwright won't click an aria-disabled button.
+      await button.evaluate((el) => el.click());
+    };
+    const collection = (name, action) =>
+      t
+        .locator("#screen .pane")
+        .filter({ hasText: name })
+        .getByRole("button", { name: action })
+        .click();
+    const noText = async (pattern) =>
+      assert.doesNotMatch(await t.locator("#screen").innerText(), pattern);
+
+    // A different view can invalidate an open recall preview.
+    await visit("A02");
+    await click("大壮", "收回球内");
+    await visit("E03");
+    await collection("大壮", "存入收藏箱");
+    await esc();
+    await noText(/确认卸货/);
+    await state(
+      () => [S.pets[1].place, S.bag.includes(1), !!v.menu, forecast().workers],
+      ["收藏", false, false, 1],
+    );
+    await visit("C01");
+    await t.click("#debug");
+    await dialog("模拟死亡");
+    await click("开始复活");
+    await t.evaluate(() => {
+      for (const i of [1, 4, 5, 6, 7, 8, 9]) movePet(i, "球内", "待命");
+      render();
+    });
+    await blocked("快进并领回");
+    await state(() => [pet().hp, S.bag.length], [0, 9]);
+    await reset();
+
+    await visit("D01");
+    await click("继续上次工作");
+    await visit("D01");
+    await click("继续上次工作");
+    await esc();
+    await expectText(/派工已失效/);
+    await noText(/模拟采集/);
+    await t.evaluate(() => collect());
+    await state(
+      () => [S.relay, S.stock.木头, v.orderId !== S.orders[0].orderId],
+      [0, 62, true],
+    );
+    await click("继续上次工作", "模拟采集");
+    await visit("D02");
+    await click("中转箱", "石头");
+    await esc();
+    await blocked("完成交接");
+    await t.evaluate(() => handoff());
+    await state(() => [S.relay, S.stock.木头], [12, 62]);
+    await visit("C01");
+    await t.click("#debug");
+    await dialog("模拟死亡");
+    await esc();
+    await t.evaluate(() => {
+      S.boxes[3].kind = "木材";
+      render();
+    });
+    await click("完成交接");
+    await state(
+      () => [S.stock.木头, pet().action, pet().sanity],
+      [74, "等待复活", 92],
+    );
+    await reset();
+    await visit("A02");
+    await click("待命");
+    await state(() => forecast().workers, 1);
+    await click("安排工作", /^伐木$/, "基地范围", "确认开工");
+    await state(() => [forecast().workers, pet().area], [2, false]);
+
+    await reset();
+    await visit("E03");
+    await collection("霜爪", "一键取出换阵");
+    await visit("E02");
+    await click("投入彩虹", "开始孵化");
+    await state(() => [S.egg.parents, S.egg.egg], [[6, 7], "节衣缩食"]);
+    await visit("D01");
+    await blocked("赤焰");
+    await visit("A02");
+    await click("霜爪");
+    await expectText(/孵化锁定/);
+    await noText(/收回球内/);
+    await visit("E03");
+    await state(
+      () => [movePet(6, "收藏", "待命"), movePet(7, "球内", "待命")],
+      [false, false],
+    );
+    await visit("C01");
+    await click("下页", "赤焰");
+    await blocked("安排工作");
+    await visit("E02");
+    await click("快进并领取");
+    await state(
+      () => [
+        isBreedingLocked(6),
+        isBreedingLocked(7),
+        pet().job,
+        pet().library,
+      ],
+      [false, false, "温控", ["节衣缩食"]],
+    );
+    await reset();
+
+    await visit("A02");
+    await click("黑牙", "收回球内");
+    await visit("A03");
+    await click("集火目标");
+    await esc();
+    await blocked("收回球内");
+    await expectText(/战斗中禁止召回/);
+    await noText(/确认卸货/);
+    await visit("A03");
+    await click("全员紧急撤回");
+    await esc();
+    await click("收回球内", "确认卸货");
+    await state(() => S.pets[2].place, "球内");
+    await reset();
+
+    await visit("F01");
+    await t.evaluate(() => {
+      S.boxes[1].min = S.stock.香气冰淇淋;
+    });
+    await click("和平招揽");
+    await state(
+      () => [S.visitor, S.stock.香气冰淇淋, S.stock.暗影捕兽球],
+      ["霜牙", 2, 5],
+    );
+    await click("流浪工匠");
+    await t.evaluate(() => {
+      S.boxes[2].min = 11;
+    });
+    await click("兑换 诱饵球");
+    await state(
+      () => [S.stock.绳子, S.stock.金块, S.stock.诱饵球],
+      [16, 20, 3],
+    );
+    await t.evaluate(() => {
+      S.boxes[0].allow = false;
+      render();
+    });
+    await blocked("兑换 连斧破木");
+    await visit("D03");
+    await click("追加生产");
+    await state(() => S.plans.战备[1], 34);
+    await t.evaluate(() => {
+      S.boxes[2].allow = false;
+      render();
+    });
+    await click("去授权补给仓");
+    await state(() => v.box, 2);
+    await reset();
+    await visit("D03");
+    await t.evaluate(() => {
+      S.boxes[1].max = 8;
+      S.stock.肉 = 5;
+      render();
+    });
+    await blocked("执行一批");
+    await t.evaluate(() => {
+      S.boxes[1].max = 100;
+      simulateDeath(S.pets[6]);
+      render();
+    });
+    await blocked("执行一批");
+    await state(() => [S.stock.肉丸, S.stock.肉], [5, 5]);
+    await click(/^木头$/);
+    await t.evaluate(() => {
+      S.boxes[0].kind = "石头";
+      render();
+    });
+    await blocked("执行一批");
+    await t.locator('[data-focus="plan-木头-1-1"]').click();
+    await state(() => document.activeElement.dataset.focus, "plan-木头-1-1");
+    await reset();
+
+    await visit("C04");
+    await click("绑定师徒", "实操示范", "老手默契");
+    await state(() => S.mentor, {
+      master: 0,
+      apprentice: 5,
+      move: "老手默契",
+      progress: 0,
+    });
+    await click("实操示范", "实操示范", "实操示范");
+    await visit("E03");
+    await collection("小胖", "存入收藏箱");
+    await esc();
+    await blocked("出师传授");
+    await state(() => S.pets[5].library, []);
+    await visit("E03");
+    await click("伙伴熔炉", "自动维护", "玩家手采");
+    await state(() => [S.stock.地脉精华, S.durability], [0, 90]);
+    await blocked("自动采矿");
+    await reset();
+
+    await visit("A02");
+    await click("大壮");
+    await t.click("#items");
+    await dialog("连斧破木");
+    await esc();
+    await dialog("喂食与装备");
+    await state(() => pet().name, "大壮");
+    await t.click("#debug");
+    await t.click("#reset");
+    await esc();
+    assert.ok(await t.isVisible("#reset"));
+    await esc();
+    await visit("A01");
+    await click("投球捕捉");
+    await t.click("#items");
+    await t.waitForFunction(() => Date.now() > v.until);
+    await esc();
+    await t.waitForFunction(() => !$("screen").textContent.includes("跳过"));
+    await visit("F02");
+    await click("换季庆典", "重播庆典");
+    await t.click("#source");
+    await t.evaluate(() => (v.end = Date.now() - 1));
+    await esc();
+    await t.waitForFunction(
+      () => !$("screen").textContent.includes("跳过回顾"),
+    );
+    await visit("A03");
+    await click("铃铛", "单只静音");
+    await t.click("#debug");
+    await dialog("模拟遇袭");
+    await state(() => $("toast").textContent, "黑牙在北林遇袭");
+    await click("铃铛");
+    await t.evaluate(() => bubble("静默测试", S.pets[2], { urgent: true }));
+    await state(() => $("toast").textContent, "黑牙在北林遇袭");
+    await visit("B03");
+    await click("切换为成员");
+    await esc();
+    await click("展开最近");
+    await noText(/遇袭|倒下/);
+    await reset();
+    await t.evaluate(() => (S.project = true));
+    await visit("B03");
+    await click(
+      "升级至 Lv.4",
+      "升级至 Lv.5",
+      "确认启用主专精",
+      "美食工坊",
+      "确认启用副专精",
+    );
+    await state(
+      () => [S.level, S.specialty, S.secondary],
+      [5, "林业营地", "美食工坊"],
+    );
+    for (const [pet, pattern] of [
+      [1, /商队头牛/],
+      [3, /蜂场管家/],
+      [6, /灶火厨师/],
+      [7, /冰霜巡查员/],
+    ]) {
+      await t.evaluate((pet) => go("C02", { pet }), pet);
+      await expectText(pattern);
+      await clean();
+    }
+    await visit("E03");
+    await click(/^运输$/, "锁定");
+    await blocked("存入收藏箱");
+    await state(() => [S.pets[1].locked, S.pets[1].place], [true, "营地"]);
+    await reset();
     assert.deepEqual(faults, []);
     console.log(
       "Passed 18 views at 1366px and 390px, interaction flows and reset; 0 page errors, 0 failed requests.",

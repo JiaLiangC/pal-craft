@@ -726,6 +726,8 @@ function companion(
     mood,
     attributes,
     place,
+    working: false,
+    revision: 0,
     star,
     hp: 100,
     hunger: 78,
@@ -796,7 +798,7 @@ function initial() {
       8,
       "烹饪",
       "灶火掌勺",
-      ["精打细算"],
+      ["精打细算", "节衣缩食"],
       "活泼",
       ["炉火纯青", "踏火行者"],
       "营地",
@@ -888,6 +890,8 @@ function initial() {
     area: true,
   });
   pets[1].area = true;
+  pets[0].working = pets[1].working = true;
+  pets[1].action = "运输中";
   pets[2].hp = 48;
   return {
     pets,
@@ -944,7 +948,8 @@ function initial() {
     received: 48,
     cooked: 6,
     relay: 0,
-    orders: { 0: { job: "伐木", north: true, relay: true } },
+    nextOrderId: 0,
+    orders: { 0: { job: "伐木", north: true, relay: true, orderId: 0 } },
     boxes: [
       ["一号木材仓", "原版木箱", "木材", 20, 100],
       ["厨房食材箱", "龙鳞箱", "食材", 0, 100],
@@ -970,6 +975,55 @@ function initial() {
   };
 }
 const pet = () => S.pets[v.pet];
+const isBreedingLocked = (i) => S.egg?.parents.includes(i) ?? false;
+const inBag = (i) => S.bag.includes(i) && S.pets[i]?.place !== "收藏";
+const fullBag = (i) =>
+  !inBag(i) && S.bag.length >= 9 ? "球袋已满，请先存入收藏箱" : "";
+const breedingReason = (i) =>
+  isBreedingLocked(i) ? "孵化锁定，领取幼崽后再操作" : "";
+const battleReason = (p) => (p.inCombat ? "战斗中禁止召回，请先撤回脱战" : "");
+function campBlock(i) {
+  const p = S.pets[i];
+  return (
+    breedingReason(i) ||
+    (!p.hp ? "先复活" + p.name : p.place !== "营地" ? p.name + "不在营地" : "")
+  );
+}
+// Camp residents can have their shell outside the bag. Released and recalled balls keep their slot.
+function movePet(i, place, action, { working = false, north = false } = {}) {
+  const p = S.pets[i];
+  const needsBall = place === "球内" || place === "随行";
+  const reason =
+    breedingReason(i) ||
+    (needsBall && fullBag(i)) ||
+    (place === "随行" && p.place !== "随行" && countPlace("随行") >= 5
+      ? "随行已满"
+      : "") ||
+    (place !== "倒下" && battleReason(p));
+  if (reason) {
+    toast(reason);
+    return false;
+  }
+  if (place === "收藏" || place === "倒下")
+    S.bag = S.bag.filter((id) => id !== i);
+  else if (needsBall && !S.bag.includes(i)) S.bag.push(i);
+  Object.assign(p, {
+    place,
+    action,
+    working,
+    area: north,
+    inCombat: false,
+    revision: p.revision + 1,
+  });
+  if (!working && S.orders[i]) S.orders[i].orderId = null;
+  return true;
+}
+function addToBag(p) {
+  if (fullBag()) throw Error("球袋已满");
+  const i = S.pets.push(p) - 1;
+  movePet(i, "球内", "待命");
+  return i;
+}
 const combat = (p) => ["强攻", "支援", "牵制", "守护"].includes(p.job);
 const titleOf = (p) => (p.star ? "★" : "") + p.name;
 const badge = (p) =>
@@ -999,9 +1053,9 @@ function shortage(cost) {
   }
   return "";
 }
-function pay(cost, fn) {
+function pay(cost, fn, validate = () => "") {
   return () => {
-    const miss = shortage(cost);
+    const miss = validate() || shortage(cost);
     if (miss) return toast(miss);
     for (const [key, n] of Object.entries(cost)) S.stock[key] -= n;
     fn();
@@ -1038,6 +1092,9 @@ function inventory() {
           ),
         ),
       ) +
-      row(btn("喂食与装备", "C01"), btn("统一仓储", "D02")),
+      row(
+        btn("喂食与装备", jumpTo("C01", { pet: v.pet ?? 0 })),
+        btn("统一仓储", "D02"),
+      ),
   );
 }

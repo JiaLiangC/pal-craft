@@ -26,16 +26,16 @@ function feed(p) {
   );
 }
 function simulateDeath(p) {
+  const i = S.pets.indexOf(p);
+  if (!movePet(i, "倒下", "等待复活")) return;
   Object.assign(p, {
     hp: 0,
-    place: "倒下",
-    action: "等待复活",
-    area: false,
     trust: Math.max(0, p.trust - 5),
     gear: false,
     cargo: 0,
   });
-  delete S.orders[S.pets.indexOf(p)];
+  delete S.orders[i];
+  bubble(p.name + "倒下了", p, { urgent: true, ownerOnly: true });
 }
 function revive(p) {
   const value = p.level + Number(p.adult) + 2 * Number(p.evolved) + p.training,
@@ -46,14 +46,11 @@ function revive(p) {
     p.reviving
       ? primary(
           "快进并领回专属球",
-          change(() =>
-            Object.assign(p, {
-              hp: 50,
-              place: "球内",
-              action: "待重新派工",
-              reviving: false,
-            }),
-          ),
+          change(() => {
+            if (movePet(S.pets.indexOf(p), "球内", "待重新派工"))
+              Object.assign(p, { hp: 50, reviving: false });
+          }),
+          fullBag(),
         )
       : note(costText(cost) + " · " + value + " 分钟") +
           primary(
@@ -117,8 +114,13 @@ function profile(p) {
 }
 const dispatchLink = (p, i) =>
   combat(p)
-    ? btn("战斗指令", jumpTo("A03", { pet: i }))
-    : btn("安排工作", jumpTo("D01", { pet: i, step: 1, job: p.job }));
+    ? btn("战斗指令", jumpTo("A03", { pet: i }), "", breedingReason(i))
+    : btn(
+        "安排工作",
+        jumpTo("D01", { pet: i, step: 1, job: p.job }),
+        "",
+        dispatchBlock(i),
+      );
 pages.C01 = () => {
   const filters = ["全部", "工作", "战斗", "异常"];
   const list = S.pets
@@ -182,7 +184,12 @@ pages.C01 = () => {
                 btn("对比 / 带徒", "C04"),
                 dispatchLink(p, i),
                 feed(p),
-                btn("打开驮包", jumpTo("A02", { pet: i, menu: "bag" })),
+                btn(
+                  "打开驮包",
+                  jumpTo("A02", { pet: i, menu: "bag" }),
+                  "",
+                  breedingReason(i) || (!inBag(i) ? "伙伴不在球袋" : ""),
+                ),
               )
             : revive(p)) +
           btn(
@@ -315,14 +322,8 @@ pages.C02 = () => {
         : "",
     ) +
       pane(
-        "双路线互斥预览 · 皮弗娄牛",
-        tabs("route", ["运输", "守护"]),
-        note(
-          v.route
-            ? "铁角护卫 · 截击分伤，补给 2 格，失去运输能力"
-            : "商队头牛 · 大宗合单，驮包 12 格，失去守护能力",
-        ),
-        btn("查看大壮", jumpTo("C02", { pet: 1 })),
+        "路线预览 · " + p.type,
+        routePreview(p),
         btn("双槽配招", jumpTo("C03", { pet: v.pet })),
       ),
   );
@@ -331,10 +332,13 @@ pages.C02 = () => {
 const loadout = (p) =>
   (p.adult ? p.core : "成年解锁") + " + " + (p.free || "待配招");
 function learnBlock(p, k) {
-  const jobs = moves[k][1].split("/");
   if (!p.hp) return "先复活";
   if (p.library.includes(k)) return "已经学会";
   if (!S.tm[k]) return "缺少卷轴";
+  return incompatibleMove(p, k);
+}
+function incompatibleMove(p, k) {
+  const jobs = moves[k][1].split("/");
   if (
     !jobs.includes(p.job) &&
     !jobs.includes(combat(p) ? "全战" : "全生活") &&
@@ -419,7 +423,7 @@ pages.C03 = () => {
                   k,
                   change(() => (p.free = k)),
                   p.free === k ? "active" : "",
-                  p.evolved ? "" : "进化后解锁",
+                  p.evolved ? incompatibleMove(p, k) : "进化后解锁",
                 ),
               ),
             ),
@@ -448,29 +452,63 @@ pages.C03 = () => {
       : note("请先复活"))
   );
 };
+function routePreview(p) {
+  const [, jobs, routes] = species[p.type];
+  const choices = jobs.split(" / "),
+    index = v.route || 0;
+  return (
+    (choices.length > 1
+      ? tabs("route", choices) + note("互斥路线，选择后失去另一职业能力")
+      : "") +
+    note(routes.split(" / ")[index]) +
+    note("背包 · " + species[p.type][5])
+  );
+}
+function mentorBlock({ master, apprentice, move }) {
+  const a = S.pets[master],
+    b = S.pets[apprentice];
+  return (
+    campBlock(master) ||
+    campBlock(apprentice) ||
+    (a.level !== 10 || b.level >= 10 || a.job !== b.job
+      ? "需满级师傅与同工种未满级徒弟"
+      : !move || !a.library.includes(move) || b.library.includes(move)
+        ? "没有可传招式"
+        : "")
+  );
+}
+function practice() {
+  const lesson = S.mentor;
+  if (!lesson || lesson.paused || lesson.done || mentorBlock(lesson)) return;
+  if (lesson.progress < 3) {
+    lesson.progress++;
+    return;
+  }
+  const student = S.pets[lesson.apprentice];
+  student.library.push(lesson.move);
+  student.memory = S.pets[lesson.master].name + "传授 " + lesson.move;
+  lesson.done = true;
+  S.history.push("首次带徒 · " + student.name + " 学会 " + lesson.move);
+}
 pages.C04 = () => {
-  const master = S.pets[0],
-    student = S.pets[S.student || 5],
-    stage = S.lessons || 0;
+  const bound = S.mentor;
+  const lesson = bound || {
+    master: 0,
+    apprentice: 5,
+    move: v.lesson,
+    progress: 0,
+  };
+  const master = S.pets[lesson.master],
+    student = S.pets[lesson.apprentice];
+  const eligible = master.library.filter((k) => !student.library.includes(k));
+  if (!bound && !eligible.includes(lesson.move)) lesson.move = eligible[0];
+  const block = mentorBlock(lesson);
   debug(
     "示范至 2/3",
     change(() => {
-      if (!S.graduate) {
-        S.bound = true;
-        S.lessons = 2;
-      }
+      if (!lesson.done && !block) S.mentor = { ...lesson, progress: 2 };
     }),
   );
-  const eligible = master.library.filter((k) => !student.library.includes(k));
-  const skill = eligible.includes(v.lesson) ? v.lesson : eligible[0];
-  const block =
-    !master.hp || !student.hp
-      ? "先复活师徒"
-      : student.level >= 10
-        ? "徒弟已满级"
-        : !skill
-          ? "没有可传招式"
-          : "";
   return (
     grid(
       ...[0, 4].map((i, j) => {
@@ -492,60 +530,59 @@ pages.C04 = () => {
         titleOf(master) + " Lv.10 → " + student.name + " Lv." + student.level,
         avatar(student),
       ),
-      meter(stage, 3),
+      meter(lesson.progress, 3),
       line(
-        "实操示范 " + stage + "/3",
-        S.graduate
-          ? "已出师 · " + S.graduate
-          : S.paused
-            ? "已暂停"
-            : S.bound
-              ? "已绑定"
-              : "同营 · 同工种",
+        "实操示范 " + lesson.progress + "/3",
+        lesson.done
+          ? "已出师 · " + lesson.move
+          : block
+            ? "已暂停 · " + block
+            : lesson.paused
+              ? "已暂停"
+              : bound
+                ? "已绑定"
+                : "同营 · 同工种",
       ),
-      S.graduate
-        ? btn("查看徒弟招式库", jumpTo("C03", { pet: S.student || 5 }))
+      lesson.done
+        ? btn("查看徒弟招式库", jumpTo("C03", { pet: lesson.apprentice }))
         : row(
             ...eligible.map((k) =>
-              btn(k, set("lesson", k), skill === k ? "active" : ""),
+              btn(
+                k,
+                change(() => {
+                  v.lesson = k;
+                  if (bound && bound.move !== k) {
+                    bound.move = k;
+                    bound.progress = 0;
+                  }
+                }),
+                lesson.move === k ? "active" : "",
+              ),
             ),
-            !S.bound
+            !bound
               ? primary(
                   "绑定师徒",
-                  change(() => (S.bound = true)),
+                  change(() => {
+                    if (!mentorBlock(lesson)) S.mentor = lesson;
+                  }),
                   block,
                 )
               : row(
                   btn(
-                    S.paused ? "继续" : "暂停",
-                    change(() => (S.paused = !S.paused)),
+                    lesson.paused ? "继续" : "暂停",
+                    change(() => (lesson.paused = !lesson.paused)),
                   ),
                   btn(
                     "解除",
-                    change(() => {
-                      S.bound = false;
-                      S.paused = false;
-                      S.lessons = 0;
-                    }),
+                    change(() => (S.mentor = null)),
                   ),
-                  stage < 3
-                    ? primary(
-                        "实操示范",
-                        change(() => (S.lessons = stage + 1)),
-                        block || (S.paused ? "请先继续" : ""),
-                      )
-                    : primary(
-                        "出师传授 " + (skill || ""),
-                        change(() => {
-                          student.library.push(skill);
-                          student.memory = "阿福传授 " + skill;
-                          S.graduate = skill;
-                          S.history.push(
-                            "首次带徒 · " + student.name + " 学会 " + skill,
-                          );
-                        }),
-                        block || (S.paused ? "请先继续" : ""),
-                      ),
+                  primary(
+                    lesson.progress < 3
+                      ? "实操示范"
+                      : "出师传授 " + lesson.move,
+                    change(practice),
+                    block || (lesson.paused ? "请先继续" : ""),
+                  ),
                 ),
           ),
     )

@@ -72,19 +72,22 @@ pages.A01 = () => {
       note(v.miss ? "挣脱了，再试一次。" : "推荐 " + balls[heavy ? 3 : 1]),
       primary(
         "投球捕捉",
-        pay({ [balls[ball]]: 1 }, () => {
-          S.sanity -= 5;
-          // Fixed first roll keeps the guided encounter reproducible.
-          v.miss =
-            (v.roll ?? (S.caught ? Math.random() * 100 : 18)) >= rates[ball];
-          delete v.roll;
-          if (!v.miss) {
-            v.hit = S.pets.push(target) - 1;
-            S.bag.push(v.hit);
-            S.caught = true;
-            v.until = Date.now() + 1000;
-          }
-        }),
+        pay(
+          { [balls[ball]]: 1 },
+          () => {
+            S.sanity -= 5;
+            // Fixed first roll keeps the guided encounter reproducible.
+            v.miss =
+              (v.roll ?? (S.caught ? Math.random() * 100 : 18)) >= rates[ball];
+            delete v.roll;
+            if (!v.miss) {
+              v.hit = addToBag(target);
+              S.caught = true;
+              v.until = Date.now() + 1000;
+            }
+          },
+          () => fullBag(),
+        ),
         S.bag.length >= 9
           ? "球袋已满"
           : S.sanity < 5
@@ -95,9 +98,17 @@ pages.A01 = () => {
     ),
   );
 };
+function recallBlock(i) {
+  const p = S.pets[i];
+  if (!inBag(i) || !p?.hp || p.place === "球内")
+    return "伙伴位置已变化，请重新选择";
+  return breedingReason(i) || battleReason(p);
+}
 function bagMenu(p) {
   const i = v.pet;
   if (!p.hp) return btn("前往档案复活", jumpTo("C01", { pet: i }));
+  if (isBreedingLocked(i))
+    return note(breedingReason(i)) + btn("前往孵化巢", "E02");
   if (v.menu) v.dismiss = () => delete v.menu;
   if (v.menu === "bag")
     return pane(
@@ -112,16 +123,17 @@ function bagMenu(p) {
       primary(
         "确认卸货并收回",
         change(() => {
+          const reason =
+            recallBlock(i) ||
+            (p.revision !== v.previewRevision ? "收球预览已过期" : "") ||
+            (p.cargo ? woodBlock(p.cargo) : "");
+          if (reason) return toast(reason);
+          if (!movePet(i, "球内", "休息")) return;
           if (p.cargo) storeWood(p.cargo);
-          Object.assign(p, {
-            place: "球内",
-            cargo: 0,
-            action: "休息",
-            area: false,
-          });
+          p.cargo = 0;
           v.menu = null;
         }),
-        p.cargo ? woodBlock(p.cargo) : "",
+        recallBlock(i) || (p.cargo ? woodBlock(p.cargo) : ""),
       ),
       btn("取消", set("menu", null)),
     );
@@ -129,14 +141,12 @@ function bagMenu(p) {
     return primary(
       "放出伙伴",
       change(() => {
-        p.place = "营地";
-        p.action = "待命";
+        movePet(i, "营地", "待命");
       }),
     );
   const command = (k) =>
     change(() => {
-      p.action = k;
-      p.place = k === "跟随" ? "随行" : "营地";
+      movePet(i, k === "跟随" ? "随行" : "营地", k);
     });
   return row(
     dispatchLink(p, i),
@@ -151,7 +161,7 @@ function bagMenu(p) {
     !combat(p)
       ? btn(
           "临时 · " + (p.job === "伐木" ? "砍这片" : "捡周边"),
-          change(() => (p.action = "临时任务")),
+          change(() => movePet(i, "营地", "临时任务")),
         )
       : "",
     feed(p),
@@ -161,11 +171,32 @@ function bagMenu(p) {
     ),
     btn("打开驮包", set("menu", "bag")),
     btn("查看档案", jumpTo("C01", { pet: i })),
-    btn("收回球内", set("menu", "recall")),
+    btn(
+      "收回球内",
+      change(() => {
+        const reason = recallBlock(i);
+        if (reason) return toast(reason);
+        v.previewRevision = p.revision;
+        v.menu = "recall";
+      }),
+      "",
+      recallBlock(i),
+    ),
+    battleReason(p) ? note(battleReason(p)) + btn("前往撤回", "A03") : "",
   );
 }
 pages.A02 = () => {
-  if (!S.bag.includes(v.pet) && !v.menu) v.pet = S.bag[0];
+  if (!inBag(v.pet)) {
+    if (v.menu) toast("伙伴已离开球袋，操作已取消");
+    delete v.menu;
+    v.pet = S.bag.find(inBag);
+  } else if (
+    v.menu === "recall" &&
+    (recallBlock(v.pet) || v.previewRevision !== pet().revision)
+  ) {
+    toast(recallBlock(v.pet) || "收球预览已过期");
+    delete v.menu;
+  }
   if (pet())
     debug(
       "带货预览",
@@ -208,13 +239,24 @@ pages.A03 = () => {
   debug(
     "模拟遇袭",
     change(() => {
-      if (dog.hp) dog.hp = 25;
+      if (dog.hp) {
+        dog.hp = 25;
+        bubble("黑牙在" + S.sign + "遇袭", dog, {
+          urgent: true,
+          ownerOnly: true,
+        });
+      }
     }),
   );
   const commands = ["护主", "守点", "护送", "全员紧急撤回", "集火目标"];
   v.command = (k) => {
     S.command = k;
-    for (const a of S.pets) if (a.place === "随行") a.action = k;
+    S.pets.forEach((a, i) => {
+      if (a.place !== "随行" || isBreedingLocked(i)) return;
+      a.action = k;
+      if (k === "集火目标") a.inCombat = true;
+      if (k === "全员紧急撤回") a.inCombat = false;
+    });
     render();
   };
   return grid(
@@ -234,20 +276,41 @@ pages.A03 = () => {
           change(() => (p.mute = !p.mute)),
         ),
       ),
-      line(
-        "黑牙 · " + S.sign + (dog.hp ? "遇袭 HP " + dog.hp + "%" : "倒下"),
-        btn("定位", jumpTo("C01", { pet: 2 })),
-      ),
-      line(
-        "★ 黄金伐木队 · " + (S.team ? S.team + "与大壮共鸣" : "等待北林交接"),
-        S.team ? guide() : btn("前往派工", "D01"),
-      ),
-      line(
-        S.visitor ? "慕名来访 · " + S.visitor : "访客已入伙",
-        btn("前往接待", "F01"),
-      ),
+      ...[
+        {
+          ownerOnly: true,
+          urgent: true,
+          pet: 2,
+          msg:
+            "黑牙 · " + S.sign + (dog.hp ? "遇袭 HP " + dog.hp + "%" : "倒下"),
+          link: btn("定位", jumpTo("C01", { pet: 2 })),
+        },
+        {
+          ownerOnly: false,
+          urgent: false,
+          pet: S.hauler ?? 0,
+          msg:
+            "★ 黄金伐木队 · " +
+            (S.team ? S.team + "与大壮共鸣" : "等待北林交接"),
+          link: S.team ? guide() : btn("前往派工", "D01"),
+        },
+        {
+          ownerOnly: false,
+          urgent: false,
+          pet: null,
+          msg: S.visitor ? "慕名来访 · " + S.visitor : "访客已入伙",
+          link: btn("前往接待", "F01"),
+        },
+      ]
+        .filter(visibleEvent)
+        .map((event) => line(event.msg, event.link)),
       btn("展开最近 30 条", set("more", !v.more)),
-      v.more ? S.events.map(note).join("") : "",
+      v.more
+        ? S.events
+            .filter(visibleEvent)
+            .map((event) => note((event.urgent ? "！" : "") + event.msg))
+            .join("")
+        : "",
       note("数字 1～5 快捷指挥 · 当前 " + S.command),
     ),
   );
@@ -270,8 +333,9 @@ function visitors() {
     ["猎杀本能", "霜雪厚皮"],
     "球内",
   );
-  const ball = balls.find((k) => S.stock[k]);
+  const ball = balls.find((k) => available(k));
   const cost = { ...(!v.wish ? { 香气冰淇淋: 1 } : {}), [ball || balls[0]]: 1 };
+  const check = () => fullBag() || reserveBlock(cost);
   return pane(
     "慕名来访 · 东口停留 1.6 天",
     identity(guest),
@@ -281,13 +345,16 @@ function visitors() {
     note(costText(cost)),
     primary(
       "满足心愿并和平招揽",
-      pay(cost, () => {
-        S.lastGuest = S.pets.push(guest) - 1;
-        S.bag.push(S.lastGuest);
-        S.visitor = null;
-        S.history.push("和平招揽 · " + guest.name);
-      }),
-      S.bag.length >= 9 ? "请先腾出球袋" : shortage(cost),
+      pay(
+        cost,
+        () => {
+          S.lastGuest = addToBag(guest);
+          S.visitor = null;
+          S.history.push("和平招揽 · " + guest.name);
+        },
+        check,
+      ),
+      check(),
     ),
     btn("收藏箱", "E03"),
   );
@@ -331,18 +398,17 @@ function project() {
   );
 }
 function trade(label, cost, fn, reason) {
-  const left = S.stock.木头 - (cost.木头 || 0);
+  const check = () => reason || reserveBlock(cost);
   return pane(
     label,
     note(costText(cost)),
-    line("兑换后木头 " + left, "保留底线 " + S.boxes[0].min),
-    primary(
-      "兑换 " + label,
-      pay(cost, fn),
-      reason ||
-        shortage(cost) ||
-        (cost.木头 && left < S.boxes[0].min ? "低于保留底线" : ""),
+    ...Object.entries(cost).map(([k, n]) =>
+      line(
+        "兑换后" + k + " " + (S.stock[k] - n),
+        "保留底线 " + S.boxes[stockBox(k)].min,
+      ),
     ),
+    primary("兑换 " + label, pay(cost, fn, check), check()),
   );
 }
 function shop() {

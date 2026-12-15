@@ -28,13 +28,13 @@ const note = (s) => `<p>${s}</p>`;
 const line = (key, val) =>
   `<div class="line"><span>${key}</span><b>${val}</b></div>`;
 const meter = (n, max) => `<progress value="${n}" max="${max}"></progress>`;
-function btn(label, fn, cls = "", reason = "") {
+function btn(label, fn, cls = "", reason = "", focusId = "") {
   const action = reason
     ? () => toast(reason)
     : typeof fn === "string"
       ? () => go(fn)
       : fn;
-  return `<button class="btn ${cls}" data-fn="${actions.push(action) - 1}" ${reason ? `aria-disabled="true" title="${html(reason)}"` : ""}>${label}</button>`;
+  return `<button class="btn ${cls}" data-fn="${actions.push(action) - 1}" ${focusId ? 'data-focus="' + html(focusId) + '"' : ""} ${reason ? `aria-disabled="true" title="${html(reason)}"` : ""}>${label}</button>`;
 }
 const primary = (label, fn, reason) => btn(label, fn, "primary", reason);
 const change = (fn, msg) => () => {
@@ -57,16 +57,31 @@ function toast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $("toast").classList.remove("visible"), 2300);
 }
-function bubble(msg, pet) {
-  S.events.unshift(msg);
-  S.events.length = Math.min(30, S.events.length);
-  if (!S.quiet && !pet?.mute) toast(msg);
+function visibleEvent(event) {
+  return !event.ownerOnly || !S.member;
 }
+function bubble(msg, pet, { ownerOnly = false, urgent = false } = {}) {
+  const event = {
+    msg,
+    pet: pet ? S.pets.indexOf(pet) : null,
+    ownerOnly,
+    urgent,
+  };
+  S.events.unshift(event);
+  S.events.length = Math.min(30, S.events.length);
+  if (
+    visibleEvent(event) &&
+    S.quiet !== 2 &&
+    (urgent || (!S.quiet && !pet?.mute))
+  )
+    toast(msg);
+}
+const focusKey = (el) => el?.dataset.focus || el?.textContent;
 function go(id, opts = {}) {
   if (!Object.hasOwn(pages, id)) throw Error("Unknown view " + id);
   if (v.id) {
     v.scroll = scrollY;
-    v.focus = document.activeElement?.textContent;
+    v.focus = focusKey(document.activeElement);
     stack.push(v);
   }
   v = { id, pet: 0, ...opts };
@@ -78,7 +93,7 @@ function home() {
   go("B01");
 }
 function back() {
-  if (dlg.open) return dlg.close();
+  if (dlg.open) return closePopup();
   if (v.dismiss) {
     v.dismiss();
     render();
@@ -91,8 +106,9 @@ function back() {
 }
 function render(moved = false) {
   clearTimeout(tick);
+  layers.length = 0;
   if (dlg.open) dlg.close();
-  const focus = moved ? v.focus : document.activeElement?.textContent;
+  const focus = moved ? v.focus : focusKey(document.activeElement);
   if (moved) $("toast").classList.remove("visible");
   actions = [];
   scenarios = [];
@@ -116,12 +132,37 @@ function render(moved = false) {
   if (moved) scrollTo(0, 0);
   if (focus)
     Array.from($("screen").querySelectorAll("button"))
-      .find((b) => b.textContent === focus)
+      .find((b) => focusKey(b) === focus)
       ?.focus({ preventScroll: true });
 }
+const layers = [];
+function closePopup() {
+  const layer = layers.pop();
+  if (layer) {
+    dlg.replaceChildren(...layer.nodes);
+    layer.focus?.focus({ preventScroll: true });
+    dlg.scrollTop = layer.scroll;
+  } else dlg.close();
+}
+dlg.addEventListener("close", () => {
+  if (dlg.open) return;
+  layers.length = 0;
+  if (
+    (v.id === "A01" && v.until) ||
+    (v.id === "F02" && v.report === 1 && v.end)
+  )
+    render();
+});
 function popup(title, body) {
+  if (dlg.open)
+    layers.push({
+      nodes: [...dlg.childNodes],
+      focus: document.activeElement,
+      scroll: dlg.scrollTop,
+    });
+  clearTimeout(tick);
   dlg.innerHTML =
-    `<div class="line"><h2>${title}</h2>${btn("关闭", () => dlg.close())}</div>` +
+    `<div class="line"><h2>${title}</h2>${btn("关闭", closePopup)}</div>` +
     body;
   if (!dlg.open) dlg.showModal();
 }
