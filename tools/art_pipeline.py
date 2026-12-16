@@ -22,6 +22,7 @@ from build_world import ROOT, atlas, power_of_two
 import build_world
 import build_pets
 import build_sphere_icons
+import dxt5
 
 MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json", "pack-tierc.json")
 INK = "#1D1B18"
@@ -440,11 +441,11 @@ def run(args):
         atlas(portraits, stage / "images/ui/pc_portraits", 2048)
         atlas(bosses, stage / "images/ui/pc_bosses", 2048)
         atlas(ui, stage / "images/pc_forge", 2048)
-        atlas(ui, stage / "images/ui/pc_ui_atlas", 2048)
         build_sphere_icons.build(images, stage)
         build_sphere_icons.validate(stage)
         build_pets.build(images, pivots, stage)
         build_world.build(images, pivots, stage)
+        dxt5.validate_assets(stage)
         if not args.check_only:
             for path in sorted(stage.rglob("*")):
                 if path.is_file():
@@ -460,7 +461,8 @@ def run(args):
                     image.save(output_path(args.webp_dir, key + ".webp"), "WEBP", quality=85, method=6)
     print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, "
           f"{len(images) - len(assets)} derived assets; 27 bases, 44 forms, 27 shinies, "
-          "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI.")
+          "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI. "
+          "Verified DXT5 mip chains for 4 atlases and 147 animations.")
 
 
 def main():

@@ -5,15 +5,21 @@ local inventory = "images/inventoryimages/pc_items.xml"
 local portraits = "images/ui/pc_portraits.xml"
 local bosses = "images/ui/pc_bosses.xml"
 
--- Lua 5.1 has no JSON/XML/ZIP readers. Use the standard library and require
+-- Lua 5.1 has no JSON/XML/ZIP readers. Use Python and require
 -- a final success marker, since Lua 5.1 popen does not report the exit code.
 local function catalogue()
     local pipe = assert(io.popen([=[
+set -e
+python3 tools/test_dxt5.py
 python3 -I - <<'PY'
-import json, struct, zipfile
+import json, struct, sys, zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+sys.path.insert(0, str(Path("tools").resolve()))
+from dxt5 import validate_assets
+
+atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
 ids, paths = set(), set()
 for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc"):
@@ -29,7 +35,7 @@ for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc"):
 assert len(ids) == len(paths) == 161
 assert paths == {p.resolve() for p in root.rglob("*.png")}
 
-for xml in ("inventoryimages/pc_items", "pc_forge", "ui/pc_portraits", "ui/pc_bosses"):
+for xml in atlases:
     path = Path("images", xml + ".xml")
     tree = ET.parse(path)
     tex = path.parent / tree.find("Texture").attrib["filename"]
@@ -40,7 +46,7 @@ for xml in ("inventoryimages/pc_items", "pc_forge", "ui/pc_portraits", "ui/pc_bo
     for element in tree.findall("./Elements/Element"):
         print("texture", path, element.attrib["name"])
 
-for path in Path("anim").glob("pc_*.zip"):
+for path in bundles:
     assert not path.match("pc_buddy_*_evolved.zip"), path
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None, path

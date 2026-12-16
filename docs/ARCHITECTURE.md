@@ -51,7 +51,11 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 `species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种异色。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种异色，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按异色调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
 
-CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 标准库核对清单、ZIP 内容、图集元素和终端层级。重复、缺失、原版占位或着色回归均阻断检查。
+图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集和 147 个动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。压缩并去重后，`anim/` 与 `images/` 合计约 44 MiB，预览包约 27 MiB。
+
+`tools/dxt5.py` 用 GCC 按需编译 C99 编码器，按源码 SHA-256 在系统临时目录缓存动态库。无 GCC 时自动使用 Python 实现。`python3 tools/art_pipeline.py --check-only` 在临时目录核对图集集合、KTEX 标志、逐级尺寸、行跨度和字节数。
+
+CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 与 Pillow 核对清单、ZIP 内容、图集元素、终端层级、全部 KTEX 结构及合成图编码的保真度与确定性。重复、缺失、原版占位或着色回归均阻断检查。
 
 ## 调度与资源
 

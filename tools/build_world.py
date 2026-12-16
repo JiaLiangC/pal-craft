@@ -1,4 +1,4 @@
-"""DST RGBA8 KTEX, atlas and BILD v6 / ANIM v4 writers.
+"""DST DXT5 KTEX, atlas and BILD v6 / ANIM v4 writers.
 
 Binary layout follows the shipped build_world/build_pets encoders. Importing
 this module never opens artwork or writes assets.
@@ -11,6 +11,11 @@ from xml.etree import ElementTree as XML
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+
+if __package__:
+    from . import dxt5
+else:
+    import dxt5
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILDINGS = {
@@ -37,12 +42,7 @@ def next_power(value):
 
 
 def ktex(image):
-    width, height = image.size
-    if not all(power_of_two(n) for n in image.size) or max(image.size) > 8192:
-        raise ValueError(f"KTEX dimensions must be powers of two <= 8192: {image.size}")
-    # DST RGBA8: premultiplied alpha, bottom row first, one mip level.
-    pixels = image.convert("RGBA").transpose(Image.Transpose.FLIP_TOP_BOTTOM).convert("RGBa").tobytes()
-    return pack("<4sIHHHI", b"KTEX", 0xfffc2240, width, height, width * 4, len(pixels)) + pixels
+    return dxt5.encode_ktex(image)
 
 
 def atlas(images, output, side=2048):

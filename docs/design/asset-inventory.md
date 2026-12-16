@@ -193,7 +193,7 @@
 - **目录与职责隔离**：
   - `art_raw/{pets,gear,spheres,buildings,supplies,props,bosses,ui}/`：存放原始 AI 底图与人工微修 PNG（仅开发期保留，**不打进 `tools/package.sh` 工坊包**）；
   - `art_raw/art_manifest.json`（可选）：覆盖每项资产的目标分辨率、挂点锚点 `(pivot_x, pivot_y)`、描边像素与归属打包组；
-  - `tools/art_pipeline.py`（整合既有 `build_pets.py` / `build_world.py` / `build_forge.py` / `build_sphere_icons.py`）：一键产出 DST 原生资源 `anim/*.zip`、`images/inventoryimages/*.tex|.xml`、`images/ui/*.tex|.xml`，并同步导出压缩版 `mock/art/*.webp` 供网页演示预览。
+  - `tools/art_pipeline.py` 调用 `build_pets.py`、`build_world.py` 和 `build_sphere_icons.py`，生成 147 个动画包和四对 XML/TEX 图集。界面使用 `images/pc_forge`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像和 Boss 卡使用 `images/ui/pc_portraits` 与 `images/ui/pc_bosses`。加上 `--webp-dir mock/art` 可同步导出网页预览。
 - **Python 6 步标准化流水线**：
   1. **去背与边缘净化**：Alpha 通道抠图 + 1px 边缘收缩消除白边/灰边毛刺 + 清除 `<16px` 孤立噪点；
   2. **画布归位与锚点标定**：按 `art_manifest.json` 等比缩放到标准尺寸（图标 `64×64`、装备纸娃娃 `128×128`、立绘/Boss 卡 `256×256`、建筑 `512×512`）并严格对齐 `pivot`，保证 `FollowSymbol`/`OverrideSymbol` 零偏移；
@@ -202,7 +202,7 @@
   5. **程序化批量派生（省 70% 重复绘图）**：
      - 16 张 Boss 头像自动生成 `boss_xxx_silhouette.png`（压暗至 `#1B1E1D` + 纸纹剪影）与 `boss_xxx_cleared.png`（右上叠加复古暗红木刻通关章）；
      - 20 特性 / 38 技能 / 16 勋章由 **统一木刻底框 + 简约炭墨手绘符号** 自动合成，调整风格 1 秒全量重出；
-  6. **DST 原生格式打包与自检**：生成 `atlas.xml` + `KTEX`（`.tex`）与标准 `anim.zip`（`build.bin` + `anim.bin` + `atlas-0.tex`），自动校验 2 的幂次尺寸、缺失锚点与越界裁剪，有错即阻断。
+  6. **DST 原生格式打包与自检**。独立图集与动画包内的 `atlas-0.tex` 统一使用 Klei DXT5 (BC3) KTEX，先预乘透明度，再生成直至 1×1 的完整 mipmap 链。打包时逐层校验尺寸、行跨度及数据长度。压缩与图集去重使 `anim/` 和 `images/` 合计从约 154 MiB 降至 44 MiB，预览 ZIP 从约 88 MiB 降至 27 MiB。
 
 ### 7.3 Tier-1 主力 6 宠逐只精修规格（进化剪影配饰 + 独立手绘异色 Build）
 
@@ -226,14 +226,14 @@
 | **4 主力宠精修** | 猪人、皮弗娄牛、猎犬、蜜蜂（各含：立绘 1 张 + 进化关键配饰 2 件 + Tier-1 异色 Build 1 套） | 立绘 `256×256`；部件/异色打入 `anim/pc_buddy_*.zip` | 16 项 |
 | **球、装备与货舱** | 4 常规球（暗影/诱饵/夜行/重锤）+ 6 第一阶基础装（工匠齿轮/大号驮包/暖心铃铛/坚盾项圈/尖牙徽章/幸运四叶草）+ 3 档货舱挂件 + 猪王贡箱实体 | 背包图 `64×64`（`.tex/.xml`）；纸娃娃 `128×128` 挂 `slot_gear`/`slot_cargo` | 12 项 |
 | **5 核心建筑** | 暗影监工台（Lv.1～3 阶梯外观）、宠物窝 & 改善窝、自动食槽（空/半/满 3 粮态）、野外工作木牌、温泉（含半身水位遮罩） | `512×512` 木刻分层贴图，打入 `anim/pc_structures.zip` | 7 项 |
-| **木刻 UI 皮肤套件** | 九宫格羊皮纸卷轴底板、炭墨内框、3 态按钮、三色状态条、4 象限环形菜单底盘、V 键 4 向战斗轮盘底盘、日志底条与铃铛、容器双小钮 | `images/ui/pc_ui_atlas.tex|.xml` 统一图集 | 9 项 |
+| **木刻 UI 皮肤套件** | 九宫格羊皮纸卷轴底板、炭墨内框、3 态按钮、三色状态条、4 象限环形菜单底盘、V 键 4 向战斗轮盘底盘、日志底条与铃铛、容器双小钮 | `images/pc_forge.xml` 与 `images/pc_forge.tex` 统一图集 | 9 项 |
 | **四季 4 Boss 卡 & 首批 FX** | 独眼巨鹿 / 鹿鸭 / 蚁狮 / 熊獾头像卡（程序自动派生剪影/通关章/4 勋章）+ 首批 4 套 FX 模板（生活鼓舞、吸拢补种、火焰/寒冰、蜂蜜治疗） | Boss 卡 `256×256`；FX 优先复用原版粒子 + 轻量贴图 | 4 项 |
 
 #### 0.8 美术包实机验收 4 条红线
 1. **昼夜融入度**：在 DST 白天、黄昏、夜晚实机截图中，4 宠进化件、5 建筑与木刻 UI 与原版角色/场景无明显色差、无白边毛刺、无塑料感；
 2. **挂点零穿模**：4 宠执行砍树、采矿、搬运、攻击、泡温泉、窝睡动作时，`slot_gear`、`slot_cargo` 与进化头/背部件零偏移、零错位；
 3. **UI 锐利清晰**：10 屏 UI 在 `1920×1080` 与 `1280×720` 分辨率下九宫格无拉伸糊边，4 象限菜单与 V 键轮盘在战斗中不遮挡主角脚下视野；
-4. **一键可复现**：执行 `python3 tools/art_pipeline.py` 可从 `art_raw/` 无报错一键重建全部 `.tex`/`.xml`、`anim.zip` 与 `mock/art/*.webp`。
+4. **一键可复现**。执行 `python3 tools/art_pipeline.py --webp-dir mock/art` 可从 `art_raw/` 一键重建全部 `.tex`/`.xml`、`anim/*.zip` 与 `mock/art/*.webp`。
 
 ### 7.5 后续两批增量美术包
 - **第二批 · 0.9 强敌扩展美术包（阶段 4）**：补齐火猎犬、冰猎犬 2 套 Tier-1 精修（完成主力 6 宠）+ 剩余 4 类建筑（孵化巢 / 收藏箱 / 伙伴熔炉 / 远古再生矿脉）+ 三阶强敌装（龙鳞护甲项圈 / 蜂王蜜冠 / 发条精工齿轮）+ 荒野强敌 Boss 头像卡（龙蝇 / 蜂王 / 克劳斯 / 拾荒疯猪等）。
