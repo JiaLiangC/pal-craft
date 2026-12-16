@@ -11,7 +11,7 @@ local Archive = Class(Screen, function(self, data)
     self.root:SetHAnchor(ANCHOR_MIDDLE)
     self.root:SetVAnchor(ANCHOR_MIDDLE)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Frame(self.root, 0, 0, 930, 584)
+    UI.Frame(self.root, 0, 0, 930, 584, true)
     self.content = self.root:AddChild(Widget("Collection"))
     self.slot, self.page, self.filter = 1, 1, "all"
     self:UpdateSnapshot(data)
@@ -61,15 +61,16 @@ end
 function Archive:Render()
     local parent, data = self.content, self.snapshot
     parent:KillAllChildren()
-    UI.Label(parent, "E02 · 伙伴收藏箱", 28, -211, 254, 440, 42)
-    UI.Label(parent, (data.count or #(data.entries or {})) .. "/" .. (data.capacity or 0) .. " 藏位", 18, 250, 254, 205, 30, C.muted)
-    UI.Button(parent, "关闭", 401, 253, 76, 31, function() TheFrontEnd:PopScreen(self) end)
+    UI.Label(parent, "E02 · 伙伴收藏箱", 25, -211, 249, 440, 38, C.cream_light, { font = HEADERFONT, align = ANCHOR_LEFT })
+    UI.Label(parent, (data.count or #(data.entries or {})) .. "/" .. (data.capacity or 0) .. " 藏位", 18, 250, 249, 205, 30, C.paper)
+    UI.Button(parent, "关闭", 401, 249, 76, 31, function() TheFrontEnd:PopScreen(self) end, false, nil, "dark")
     for slot = 1, 3 do
         local index, x = slot, -285 + (slot - 1) * 285
         local team = (data.squads or {})[slot] or {}
         local members = self.editing and self.slot == slot and self.draft or team.members or {}
-        UI.Button(parent, team.name or team_names[slot], x, 192, 273, 63, function() self.slot, self.editing, self.draft = index, false, nil self:Render() end, self.slot == slot)
-        UI.Label(parent, #members .. "/3 位伙伴", 15, x, 169, 243, 23, C.teal)
+        UI.Button(parent, "", x, 186, 273, 56, function() self.slot, self.editing, self.draft = index, false, nil self:Render() end, self.slot == slot, nil, "card")
+        UI.Label(parent, team.name or team_names[slot], 18, x, 197, 238, 24)
+        UI.Label(parent, #members .. "/3 位伙伴", 15, x, 174, 243, 20, C.teal)
     end
     UI.Button(parent, self.editing and "保存当前小队" or "编辑这套小队", -252, 126, 313, 34, function()
         if self.editing then self.editing = false self:Send("squad_save", { slot = self.slot, members = self.draft })
@@ -78,33 +79,34 @@ function Archive:Render()
     local team = (data.squads or {})[self.slot] or {}
     UI.Button(parent, "一键整队换出", 176, 126, 393, 34, not self.waiting and team.can_swap and function()
         self:Send("squad_swap", { slot = self.slot })
-    end or nil, true, team.reason or "需要脱战、亲代未锁定、球袋空位与当前随行上限。")
+    end or nil, true, team.reason or "需要脱战、亲代未锁定、球袋空位与当前随行上限。", "primary")
     local filters = { { "all", "全部" }, { "shadow", "暗影 ☾" }, { "lunar", "月亮 ☽" }, { "fire", "火" }, { "ice", "冰" }, { "thunder", "雷" }, { "grass", "草" }, { "rock", "岩" }, { "dark", "暗" } }
     for i, entry in ipairs(filters) do UI.Button(parent, entry[2], -376 + (i - 1) * 94, 77, 88, 28, function() self.filter, self.page = entry[1], 1 self:Render() end, self.filter == entry[1]) end
     local entries = {}
     for _, entry in ipairs(data.entries or {}) do
         if self.filter == "all" or self.filter == entry.attribute or self.filter == entry.faction then entries[#entries + 1] = entry end
     end
-    local pages = math.max(1, math.ceil(#entries / 8))
+    local pages = math.max(1, math.ceil(#entries / 6))
     self.page = math.max(1, math.min(self.page, pages))
-    for i = 1, 8 do
-        local entry = entries[(self.page - 1) * 8 + i]
+    for i = 1, 6 do
+        local entry = entries[(self.page - 1) * 6 + i]
         if entry then
-            local x, y = -312 + (i - 1) % 4 * 208, i <= 4 and 7 or -101
+            local x, y = -282 + (i - 1) % 3 * 282, i <= 3 and 7 or -101
             local selected = false
             for _, id in ipairs(self.draft or {}) do if id == entry.id then selected = true end end
-            local card = UI.Button(parent, "", x, y, 199, 100, function()
+            local card = UI.Button(parent, "", x, y, 273, 100, function()
                 if self.editing then self:Toggle(entry.id)
                 else self.selected = entry self:OpenProfile() end
             end, selected, entry.lock_reason, "panel")
-            local portrait = card:AddChild(require("widgets/pcportrait")(entry, 65, 70))
-            portrait:SetPosition(-59, 10)
-            UI.Label(card, entry.name or S.Species[entry.species_id], 18, 35, 24, 116, 29)
-            UI.Label(card, "Lv." .. (entry.level or 1) .. " " .. (S.Attributes[entry.faction] or S.Attributes[entry.attribute] or ""), 14, 36, -4, 117, 29, C.teal)
-            UI.Label(card, selected and "已编入小队" or entry.lock_reason or (entry.active and "正在随行" or "球内休息"), 14, 0, -34, 185, 27, C.muted)
+            local portrait = card:AddChild(require("widgets/pcportrait")(entry, 82, 82))
+            portrait:SetPosition(-87, 0)
+            UI.Label(card, entry.name or S.Species[entry.species_id], 18, 42, 26, 162, 25)
+            UI.Label(card, "Lv." .. (entry.level or 1) .. " " .. (S.Attributes[entry.faction] or S.Attributes[entry.attribute] or ""), 15, 42, 0, 162, 24, C.teal)
+            UI.Label(card, selected and "已编入小队" or entry.lock_reason or (entry.active and "正在随行" or "球内休息"), 14, 42, -27, 162, 23, C.muted)
         end
     end
     if #entries == 0 then UI.Label(parent, "这里还没有符合筛选的伙伴。", 22, 0, -35, 800, 60, C.muted) end
+    UI.Card(parent, 0, -182, 308, 40, "inset")
     UI.Button(parent, "<", -110, -182, 66, 29, function() self.page = (self.page - 2) % pages + 1 self:Render() end)
     UI.Label(parent, self.page .. "/" .. pages, 17, 0, -182, 100, 27)
     UI.Button(parent, ">", 110, -182, 66, 29, function() self.page = self.page % pages + 1 self:Render() end)

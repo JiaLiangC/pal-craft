@@ -17,7 +17,11 @@ function M.AttachNative(window, inst)
     if window.pc_native_buttons then window.pc_native_buttons:Kill() end
     local root = window:AddChild(require("widgets/widget")("NativeWarehouseTools"))
     window.pc_native_buttons = root
-    root:SetPosition(0, -166)
+    local bg = window.bgimage
+    local height = bg and bg.GetSize and select(2, bg:GetSize()) or 260
+    local bottom = bg and bg:GetPosition().y or 0
+    root:SetPosition(0, bottom - height/2 - 17)
+    UI.Card(root, 0, 0, 314, 41, "dark")
     local authorized = inst._pc_authorized and inst._pc_authorized:value() or false
     local function context() return { base_id = inst._pc_base and inst._pc_base:value() or nil } end
     UI.Button(root, "改名", -77, 0, 140, 28, function()
@@ -39,7 +43,7 @@ function M.AttachNative(window, inst)
     end)
     UI.Button(root, authorized and "撤销授权仓" or "设为授权仓", 77, 0, 140, 28, function()
         network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not (inst._pc_authorized and inst._pc_authorized:value()) }, { key = "box_guid", entity = inst })
-    end, false, "仅营地成员能授权；原版箱子的开关与取物方式照常。")
+    end, false, "仅营地成员能授权；原版箱子的开关与取物方式照常。", authorized and "danger" or "primary")
     if window._pc_native_refresh then window.inst:RemoveEventCallback("pc_warehouse_dirty", window._pc_native_refresh, window._pc_native_inst) end
     window._pc_native_inst = inst
     window._pc_native_refresh = function() M.AttachNative(window, inst) end

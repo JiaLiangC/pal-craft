@@ -23,7 +23,11 @@ local function make(name, definition)
     local bank = definition.bank or name
     local function fn()
         local inst = CreateEntity()
-        inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddSoundEmitter() inst.entity:AddNetwork()
+        inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddSoundEmitter()
+        inst.entity:AddDynamicShadow()
+        inst.entity:AddNetwork()
+        local footprint = definition.configurable and .95 or definition.spa and 2.1 or 1.65
+        inst.DynamicShadow:SetSize(footprint, footprint * .44)
         MakeObstaclePhysics(inst, 0.5)
         inst.AnimState:SetBank(bank) inst.AnimState:SetBuild(bank) inst.AnimState:PlayAnimation("idle", true)
         inst.Transform:SetScale(definition.scale, definition.scale, definition.scale)

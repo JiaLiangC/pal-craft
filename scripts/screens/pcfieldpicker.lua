@@ -8,7 +8,7 @@ local Picker = Class(Screen, function(self, submit)
     root:SetHAnchor(ANCHOR_MIDDLE)
     root:SetVAnchor(ANCHOR_TOP)
     root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Image(root, "panel", 0, -74, 630, 86)
+    UI.Card(root, 0, -74, 630, 86)
     self.title = UI.Label(root, "", 22, 0, -58, 580, 31, UI.colors.gold)
     UI.Label(root, "滚轮调范围    左键确认    右键取消", 18, 0, -89, 540)
     for i = 1, 33 do

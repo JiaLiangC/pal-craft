@@ -1,5 +1,6 @@
 local S = require("palcraft/strings")
 local C = require("palcraft/forgeui").colors
+local jobIcons = { harvest=true, plant=true, water=true, apiary=true, kindle=true, smelt=true, cool=true, extinguish=true }
 local function find(list, id)
     for _, entry in ipairs(list or {}) do if entry.id == id then return entry end end
 end
@@ -8,9 +9,14 @@ return function(self, data)
     self.work_plan = draft
     local pal = find(data.pals, draft.id)
     if not pal then draft.step = 1 end
-    self:Label("planTitle", "D01 · 1 选伙伴  >  2 做什么  >  3 去哪里  >  4 怎么送", 22, 93, 203, 655)
+    for i, caption in ipairs({ "1 选伙伴", "2 做什么", "3 去哪里", "4 怎么送" }) do
+        local x = -223 + (i-1)*182
+        self:Card("step" .. i, x, 201, 154, 32, i == draft.step and "primary" or i < draft.step and "active" or "inset")
+        self:Label("step" .. i, caption, 17, x, 201, 145, i == draft.step and C.cream_light or C.ink)
+        if i < 4 then self:Label("stepArrow" .. i, "→", 18, x+91, 201, 24, C.gold) end
+    end
     if pal and pal.last_plan then
-        self:Button("repeat", "继续上次工作：" .. (pal.last_plan.label or S.Roles[pal.last_plan.role] or "沿用上次安排"), 0, 153, 822, 38,
+        self:Button("repeat", "继续上次工作：" .. (pal.last_plan.label or S.Roles[pal.last_plan.role] or "沿用上次安排"), -95, 153, 630, 38,
             not pal.fighting and function() self:Send("work_repeat", pal.id) end or nil, true, nil, pal.blocked_reason)
     end
     if draft.step == 1 then
@@ -20,26 +26,34 @@ return function(self, data)
             local entry = list[offset + i]
             if entry then
                 local x, y = i % 2 == 1 and -210 or 210, 89 - math.floor((i - 1) / 2) * 84
-                self:Button("choosePal" .. i, (entry.name or "伙伴") .. " · " .. (entry.status or "待命"), x, y, 405, 70, not entry.fighting and function()
+                self:Button("choosePal" .. i, "", x, y, 405, 70, not entry.fighting and function()
                     draft.id, draft.step = entry.id, 2 self:Render()
-                end or nil, false, nil, entry.blocked_reason)
+                end or nil, false, nil, entry.blocked_reason, "card")
+                self:Portrait("candidate" .. i, entry, x-160, y, 58)
+                self:Label("candidate" .. i, (entry.name or "伙伴") .. " · " .. (entry.status or "待命"), 18, x+33, y, 300, C.ink, 30, ANCHOR_LEFT)
             end
         end
         if #list == 0 then self:Label("planEmpty", "先放出一位伙伴，再一起安排工作。", 22, 0, 0, 800, C.muted) end
         return
     end
+    self:Card("worker", -293, -3, 243, 240, "specimen")
     self:Portrait("worker", pal, -293, 36, 134)
     self:Label("workerName", pal.name, 24, -293, -51, 235)
     self:Label("workerState", pal.status or "待命", 17, -293, -87, 236, C.muted, 48)
-    local function option(key, i, caption, action, reason, selected)
-        self:Button("plan" .. key, caption, 123, 93 - (i - 1) * 52, 550, 44, not reason and action or nil, selected, nil, reason)
+    local function option(key, i, caption, action, reason, selected, role)
+        local y = 93 - (i - 1) * 52
+        self:Button("plan" .. key, "", 123, y, 550, 44, not reason and action or nil, selected, nil, reason, "card")
+        local icon = draft.step == 3 and "workpost" or draft.step == 4 and "haul" or "gear"
+        if role and (S.Roles[role] or jobIcons[role]) and role ~= "auto" then icon = role end
+        self:Image("plan" .. key, icon, -118, y, 32)
+        self:Label("plan" .. key, caption, 18, 145, y, 466, reason and C.muted or C.ink, 30, ANCHOR_LEFT)
     end
     if draft.step == 2 then
         local roles = pal.roles or {}
         local offset = self:Pager("plan_role_page", roles, 4, 309, -150)
         for i = 1, 4 do
             local role = roles[offset + i]
-            if role then option("Role" .. i, i, S.Roles[role] or role, function() draft.role, draft.step = role, 3 self:Render() end) end
+            if role then option("Role" .. i, i, S.Roles[role] or role, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role) end
         end
         option("Auto", 5, "自动分工", function() draft.role, draft.step = "auto", 3 self:Render() end)
     elseif draft.step == 3 then
@@ -64,7 +78,7 @@ return function(self, data)
         end
         self:Button("startWork", "确认开工", 123, -99, 550, 40, draft.transport and not pal.fighting and function()
             self:Send("work_plan", pal.id, { role = draft.role, area_id = draft.area_id, transport = draft.transport, box_id = draft.box_id, carrier_id = draft.carrier_id })
-        end or nil, true, nil, pal.blocked_reason)
+        end or nil, true, nil, pal.blocked_reason, "primary")
     end
     self:Label("planStep", "第 " .. draft.step .. " 步 / 4 · " .. (S.Roles[draft.role] or "选择工作"), 19, -293, -152, 243, C.teal)
     self:Label("planHint", "确认前不改原工作；中转空间和双宠在岗由服务端校验。", 16, 0, -192, 820, C.muted)

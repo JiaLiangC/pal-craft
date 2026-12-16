@@ -1,7 +1,13 @@
 local M = { atlas = "images/pc_forge.xml", texture = "images/pc_forge.tex" }
-M.colors = { gold = { .73, .58, .35, 1 }, cream = { .14, .15, .14, 1 }, muted = { .39, .35, .29, 1 },
-    teal = { .30, .56, .53, 1 }, red = { .71, .30, .26, 1 }, food = { .73, .52, .21, 1 },
-    ink = { .11, .10, .09, 1 }, paper = { .92, .87, .75, 1 }, green = { .35, .64, .40, 1 } }
+local function rgb(r, g, b) return { r/255, g/255, b/255, 1 } end
+local C = {
+    ink = rgb(48,43,35), muted = rgb(118,107,86), wood = rgb(37,51,46), paper = rgb(243,231,206),
+    paper_deep = rgb(229,210,176), gold = rgb(189,138,54), green = rgb(79,114,84), teal = rgb(63,125,117),
+    red = rgb(194,75,64), food = rgb(217,155,60), cream_light = rgb(255,245,217),
+    blue = rgb(77,126,157), purple = rgb(134,95,151), white = rgb(161,150,127),
+}
+C.cream = C.ink
+M.colors = C
 M.atlases = { ui = M.atlas, portrait = "images/ui/pc_portraits.xml", boss = "images/ui/pc_bosses.xml", inventory = "images/inventoryimages/pc_items.xml" }
 function M.tex(key) return "pc_" .. key .. ".tex" end
 M.assets = {}
@@ -18,7 +24,7 @@ for _, id in ipairs(S.SkillOrder) do
     M.assets["skillbook_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("skillbook_" .. S.SkillArt[id]) }
     M.assets["skill_" .. id] = { atlas = M.atlas, texture = M.tex("skill_" .. S.SkillArt[id]) }
 end
-index("prop_pigking_crate", M.atlases.inventory)
+index("prop_pigking_crate", M.atlas)
 for id in pairs(S.Bosses) do
     for _, suffix in ipairs({ "", "_silhouette", "_cleared" }) do
         M.assets["boss_" .. id .. suffix] = { atlas = M.atlases.boss, texture = M.tex("boss_" .. S.BossArt[id] .. suffix) }
@@ -45,61 +51,136 @@ function M.Image(parent, key, x, y, w, h)
     image:SetClickable(false)
     return image
 end
-function M.Label(parent, value, size, x, y, width, height, color)
-    local text = parent:AddChild(require("widgets/text")(BODYTEXTFONT, size, tostring(value or "")))
+function M.SetLabel(text, value, width, multiline)
+    value = tostring(value or "")
+    -- Keep maxwidth at least as large as the fixed region. Bound glyph
+    -- count as well, since a fixed region can mask overflow in native Text.
+    if width and not multiline then
+        local size = text.pc_size
+        local used, count = 0, 0
+        for glyph in value:gmatch("[^\128-\191][\128-\191]*") do
+            used = used + size * (#glyph > 1 and 1 or .56)
+            if used > width then break end
+            count = count + 1
+        end
+        text:SetTruncatedString(value, width, used > width and math.max(1, count-1) or nil, true)
+    else text:SetString(value) end
+end
+function M.Label(parent, value, size, x, y, width, height, color, opts)
+    opts = opts or {}
+    local text = parent:AddChild(require("widgets/text")(opts.font or BODYTEXTFONT, size, ""))
+    text.pc_size = size
     text:SetPosition(x or 0, y or 0)
     if width then text:SetRegionSize(width, height or size * 1.5) end
-    text:SetColour(unpack(color or M.colors.cream))
+    text:SetHAlign(opts.align or ANCHOR_MIDDLE)
+    text:SetColour(unpack(color or C.ink))
     text:SetClickable(false)
-    if height and height > size * 2 then text:EnableWordWrap(true) end
+    local wrap = height and height > size * 2
+    if wrap then text:EnableWordWrap(true) end
+    M.SetLabel(text, value, width, wrap)
     return text
+end
+function M.NineSlice(parent, prefix, x, y, w, h, edge)
+    local root = parent:AddChild(require("widgets/widget")("NineSlice"))
+    root:SetPosition(x, y)
+    root.tiles = {}
+    edge = math.min(edge or 18, (w-1)/2, (h-1)/2)
+    for row = 1, 3 do
+        for col = 1, 3 do
+            local width = col == 2 and w - 2*edge or edge
+            local height = row == 2 and h - 2*edge or edge
+            local px, py = (col-2)*(w-edge)/2, (2-row)*(h-edge)/2
+            root.tiles[row*10+col] = M.Image(root, prefix .. "_" .. row .. col, px, py, width, height)
+        end
+    end
+    function root:Skin(name)
+        if self.prefix ~= name then
+            for id, tile in pairs(self.tiles) do tile:SetTexture(M.Resolve(name .. "_" .. id)) end
+            self.prefix = name
+        end
+    end
+    root.prefix = prefix
+    return root
+end
+local skins = { parchment="card", inset="inset", dark="btnd", active="btna", strip="strip", specimen="specimen",
+    primary="btnp", secondary="btns", tab="btns", card="card", panel="card", danger="btng",
+    banner="btns", button="btns", log_strip="strip", bubble="strip" }
+function M.CardSkin(style) return skins[style or "parchment"] or "card" end
+function M.Card(parent, x, y, w, h, style)
+    return M.NineSlice(parent, M.CardSkin(style), x, y, w, h)
+end
+local function refresh(button)
+    local bright = button.pc_focus and button.pc_enabled
+    local alpha = button.pc_enabled and 1 or .53
+    local light = button.pc_light
+    for _, tile in pairs(button.pc_skin.tiles) do
+        if bright then tile:SetTint(1.22, 1.10, .84, alpha)
+        else tile:SetTint(1, 1, 1, alpha) end
+    end
+    local color = light and C.cream_light or C.ink
+    button.pc_label:SetColour(color[1], color[2], color[3], alpha)
 end
 function M.Available(button, enabled, tip)
     button:SetTooltip(tip)
     if enabled then button:Enable() else button:Disable() end
+    button.pc_enabled = enabled
+    if button.pc_skin then refresh(button) end
 end
-function M.Button(parent, caption, x, y, w, h, action, selected, tip, key)
-    local atlas, texture = M.Resolve(key or "banner")
+function M.Style(button, caption, selected, style)
+    local prefix = skins[style or "secondary"] or "btns"
+    if selected and (prefix == "card" or prefix == "btns") then prefix = "btna" end
+    button.pc_skin:Skin(prefix)
+    button.pc_light = prefix == "btnp" or prefix == "btnd" or prefix == "btng"
+    M.SetLabel(button.pc_label, caption, button.pc_width)
+    refresh(button)
+end
+function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
+    local atlas, texture = M.Resolve("hitbox")
     local button = parent:AddChild(require("widgets/imagebutton")(atlas, texture, texture, texture, texture, texture))
     button:SetPosition(x, y)
     button:ForceImageSize(w, h)
     button.scale_on_focus = false
-    button:SetFont(BODYTEXTFONT)
-    button:SetTextSize(h < 34 and 16 or 18)
-    button:SetText(caption or "")
-    button:SetTextColour(unpack(selected and M.colors.teal or M.colors.cream))
-    button:SetTextFocusColour(unpack(M.colors.red))
-    button:SetImageNormalColour(1, 1, 1, 1)
-    button:SetImageFocusColour(.94, .91, .83, 1)
+    button.pc_skin = M.Card(button, 0, 0, w, h, style or "secondary")
+    button.pc_width = w - (w < 50 and 6 or 12)
+    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1, button.pc_width)
+    local gain, lose = button.OnGainFocus, button.OnLoseFocus
+    function button:OnGainFocus(...)
+        if gain then gain(self, ...) end
+        self.pc_focus = true
+        refresh(self)
+    end
+    function button:OnLoseFocus(...)
+        if lose then lose(self, ...) end
+        self.pc_focus = false
+        refresh(self)
+    end
     if action then button:SetOnClick(action) end
+    M.Style(button, caption, selected, style)
     M.Available(button, action ~= nil, tip)
     return button
 end
-function M.Bar(parent, x, y, width, value, maximum, color)
-    local function strip(w, h, offset, tint)
-        local image = parent:AddChild(require("widgets/image")("images/global.xml", "square.tex"))
-        image:SetSize(math.max(.01, w), h)
-        image:SetPosition(x + offset, y)
-        image:SetTint(unpack(tint))
-        image:SetClickable(false)
-        return image
-    end
-    strip(width, 8, 0, M.colors.ink)
-    local ratio = math.max(0, math.min(1, (value or 0) / math.max(1, maximum or 100)))
-    return strip(width * ratio, 5, width * (ratio - 1) / 2, color)
+function M.Rect(parent, x, y, width, height, color)
+    local image = parent:AddChild(require("widgets/image")("images/global.xml", "square.tex"))
+    image:SetSize(math.max(.01, width), height)
+    image:SetPosition(x, y)
+    image:SetTint(unpack(color))
+    image:SetClickable(false)
+    return image
 end
-function M.Frame(parent, x, y, width, height)
-    local root = parent:AddChild(require("widgets/widget")("ParchmentFrame"))
-    root:SetPosition(x, y)
-    local edge = 24
-    for row = 1, 3 do
-        for col = 1, 3 do
-            local w, h = col == 2 and width - 2 * edge or edge, row == 2 and height - 2 * edge or edge
-            local px = col == 1 and (-width + edge) / 2 or col == 3 and (width - edge) / 2 or 0
-            local py = row == 1 and (height - edge) / 2 or row == 3 and (-height + edge) / 2 or 0
-            M.Image(root, "paper_" .. row .. col, px, py, w, h)
-        end
+function M.Bar(parent, x, y, width, value, maximum, color, height)
+    height = height or 8
+    local border = rgb(154,133,96)
+    for _, side in ipairs({ -1, 1 }) do
+        M.Rect(parent, x, y + side*(height+1)/2, width+2, 1, border)
+        M.Rect(parent, x + side*(width+1)/2, y, 1, height, border)
     end
-    return root
+    M.Rect(parent, x, y, width, height, { .26, .22, .16, .28 })
+    local ratio = math.max(0, math.min(1, (value or 0) / math.max(1, maximum or 100)))
+    return M.Rect(parent, x + width*(ratio-1)/2, y, width*ratio, height, color or C.green)
+end
+function M.Frame(parent, x, y, width, height, header)
+    local frame = M.NineSlice(parent, "paper", x, y, width, height, 24)
+    if header then M.Card(frame, 0, height/2-43, width-44, 54, "dark") end
+    return frame
 end
 return M

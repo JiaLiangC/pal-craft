@@ -1,14 +1,14 @@
--- Explicit poses from native ANIM metadata. Butterflies and treeguards have no
--- native sleep pose; keep their resting idle rather than requesting missing art.
 local M = {}
-local common = { hit = "hit", sleep = "sleep_pre", sleeping = "sleep_loop", wake = "sleep_pst", death = "death" }
-local special = {
-    butterfly = { attack = "flight_cycle", hit = "evade", sleep = "idle", sleeping = "idle", wake = "take_off" },
-    moonmoth = { attack = "flight_cycle", hit = "evade", sleep = "idle", sleeping = "idle", wake = "take_off" },
-    leif = { sleep = "idle_loop", sleeping = "idle_loop", wake = "idle_loop" },
+local clips = {
+    idle = "idle", walk = "walk", run = "run", work = "work", attack = "attack",
+    sleep = "sleep_pre", sleeping = "sleep_loop", wake = "sleep_pst", hit = "hit",
+    sleep_pre = "sleep_pre", sleep_loop = "sleep_loop", sleep_pst = "sleep_pst",
+    death = "death", frozen = "frozen", working = "work", open = "idle",
 }
 function M.Resolve(inst, state)
-    local data = inst.pal_species
-    return special[data.id] and special[data.id][state] or data[state] or common[state] or data.idle
+    -- The shared state graph substitutes idle/attack for legacy work poses.
+    local current = inst.sg and inst.sg.currentstate
+    if current and current.name == "work" and (state == "idle" or state == "attack") then return "work" end
+    return clips[state] or "idle"
 end
 return M

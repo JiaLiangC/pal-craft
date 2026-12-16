@@ -20,8 +20,8 @@ function Profile:Send(action, args)
     self.submit(action, args or {})
     self.drawer = nil
 end
-function Profile:Button(caption, x, y, w, h, action, tip, selected)
-    local button = UI.Button(self.content, caption, x, y, w, h, action, selected, tip)
+function Profile:Button(caption, x, y, w, h, action, tip, selected, style)
+    local button = UI.Button(self.content, caption, x, y, w, h, action, selected, tip, style)
     self.focus_buttons[#self.focus_buttons + 1] = button
     return button
 end
@@ -49,23 +49,26 @@ function Profile:Back()
 end
 function Profile:Header()
     local pal, parent = self.pal, self.content
-    local face = parent:AddChild(Portrait(pal, 132, 144))
-    face:SetPosition(-231, 119)
+    UI.Card(parent, -225, 103, 150, 164, "specimen")
+    local face = parent:AddChild(Portrait(pal, 124, 124))
+    face:SetPosition(-225, 119)
     local gear_id = idof(pal.gear)
-    if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 39, -32, 38) end
-    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 26, 72, 178, 425, 36)
-    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 16, 72, 149, 425, 26, C.muted)
+    if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 48, -40, 34) end
+    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 24, 69, 169, 425, 30, C.ink, { font = HEADERFONT })
+    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 16, 72, 143, 425, 21, C.muted)
     local attribute = S.Attributes[pal.attribute] or ""
-    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 16, -231, 37, 153, 27, C.teal)
+    if attribute ~= "" and pal.attribute ~= "neutral" then UI.Image(parent, "attribute_" .. pal.attribute, -280, 39, 26) end
+    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 15, -211, 39, 108, 23, C.teal)
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
     for i, meter in ipairs(meters) do
-        local y = 124 - (i - 1) * 22
+        local y = 121 - (i - 1) * 21
         UI.Label(parent, meter[1], 15, -98, y, 46, 23)
         UI.Bar(parent, 40, y, 214, meter[2], meter[3], meter[4])
         UI.Label(parent, math.ceil(meter[2]) .. "/" .. meter[3], 14, 220, y, 115, 23, C.muted)
     end
-    UI.Bar(parent, 35, 59, 204, pal.xp or 0, pal.xp_next or 1, C.gold)
-    UI.Label(parent, (pal.level or 1) >= 20 and "Lv.20 满级" or "经验 " .. (pal.xp or 0) .. "/" .. (pal.xp_next or 0), 13, 220, 59, 134, 22, C.muted)
+    UI.Label(parent, "经验", 15, -98, 58, 46, 23)
+    UI.Bar(parent, 40, 58, 214, pal.xp or 0, pal.xp_next or 1, C.gold)
+    UI.Label(parent, (pal.level or 1) >= 20 and "Lv.20 满级" or (pal.xp or 0) .. "/" .. (pal.xp_next or 0), 13, 220, 59, 134, 22, C.muted)
     local medals = pal.medals or {}
     for i = 1, math.min(4, #medals) do
         local id, x = idof(medals[i]), -94 + (i - 1) * 36
@@ -81,7 +84,7 @@ function Profile:Header()
         local usable = not self.snapshot.entries or pal.active
         if pal.downed then usable = recovery.state == "lost" or recovery.state == "ready" and recovery.can_claim end
         self:Button(action[1], -226 + (i - 1) * 151, 0, 142, 28, usable and function() self:Send(action[2]) end or nil,
-            not usable and "先从收藏箱取出这位伙伴。" or nil)
+            not usable and "先从收藏箱取出这位伙伴。" or nil, false, i == 1 and "primary" or "secondary")
     end
 end
 function Profile:Revival()
@@ -99,40 +102,46 @@ function Profile:Skills()
         local id = idof((pal.skills or {})[slot])
         local skill = id and S.Skills[id]
         local unlocked = slot == 1 or slot == 2 and (pal.level or 1) >= 5 or (pal.level or 1) >= 12
-        local card = self:Button("", x, -93, 195, 100, unlocked and function() self:OpenDrawer("skills", index) end or nil,
-            unlocked and "点技能卡直接换招" or "Lv.5 / Lv.12 解锁技能位")
+        local card = self:Button("", x, -101, 195, 98, unlocked and function() self:OpenDrawer("skills", index) end or nil,
+            unlocked and "点技能卡直接换招" or "Lv.5 / Lv.12 解锁技能位", false, "card")
         if skill then
+            UI.Rect(card, 0, 44, 172, 4, ({ life=C.green, active=C.red, aura=C.teal })[skill.kind] or C.gold)
             UI.Image(card, "skill_" .. id, -65, 21, 34)
             UI.Label(card, skill.name, 18, 22, 24, 135, 28)
             UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 13, 0, -1, 179, 21, C.teal)
-            UI.Label(card, skill.effect, 14, 0, -26, 175, 42, C.muted)
+            UI.Label(card, skill.effect, 14, 0, -25, 175, 36, C.muted)
         else UI.Label(card, unlocked and "点此学招 / 换招" or (slot == 2 and "Lv.5 解锁" or "Lv.12 解锁"), 17, 0, 0, 180, 40, C.muted) end
     end
     local id = idof(pal.gear)
     local gear = id and S.Gear[id]
-    local slot = self:Button("", 0, -176, 602, 43, function() self:OpenDrawer("gear") end, "仅列背包与授权仓库里已有的装备")
+    local slot = self:Button("", 0, -177, 602, 40, function() self:OpenDrawer("gear") end, "仅列背包与授权仓库里已有的装备")
     UI.Image(slot, gear and "gear_" .. id or "slot_iron", -268, 0, 35)
     UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. (gear and " · " .. gear.effect or " · 点此换装"), 17, 7, 0, 528, 39)
 end
 function Profile:Growth()
     local pal, parent = self.pal, self.content
-    local chain = { "cub", "stage1", "morphed", "evolved", "ascended" }
-    for i, id in ipairs(chain) do
-        UI.Label(parent, S.Stages[id], 15, -246 + (i - 1) * 123, -63, 115, 26, pal.stage == id and C.teal or C.muted)
-        if i < 5 then UI.Label(parent, ">", 16, -185 + (i - 1) * 123, -63, 19, 24, C.gold) end
+    local current = pal.stage == "ascended" and 3 or pal.stage == "evolved" and 2 or 1
+    for i, stage in ipairs({ "stage1", "evolved", "ascended" }) do
+        local x = (i-2) * 207
+        local tile = UI.Card(parent, x, -78, 181, 54, current == i and "active" or "specimen")
+        local portrait = tile:AddChild(Portrait({ species_id = pal.species_id, stage = stage, shiny = i == 3, preview = true }, 46))
+        portrait:SetPosition(-56, 0)
+        UI.Label(tile, ({ "基础形态", "进化形态", "裂隙 / 闪光" })[i], 16, 23, 0, 106, 26)
+        if i < 3 then UI.Label(parent, "→", 22, x+104, -78, 25, 32, C.gold) end
     end
-    self:Button(pal.everstone and "不变之石：开" or "不变之石：关", -201, -101, 192, 32, function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
-    self:Button("催化进化", 0, -101, 192, 32, pal.can_evolve and function() self:OpenDrawer("evolution") end or nil, pal.evolve_reason)
-    self:Button("裂隙升华", 201, -101, 192, 32, pal.can_ascend and function() self:OpenDrawer("ascension") end or nil, pal.ascend_reason)
+    self:Button(pal.everstone and "不变之石：开" or "不变之石：关", -201, -123, 192, 28, function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
+    self:Button("催化进化", 0, -123, 192, 28, pal.can_evolve and function() self:OpenDrawer("evolution") end or nil, pal.evolve_reason, false, "primary")
+    self:Button("裂隙升华", 201, -123, 192, 28, pal.can_ascend and function() self:OpenDrawer("ascension") end or nil, pal.ascend_reason)
     for i = 1, math.min(2, #(pal.abilities or {})) do
         local id, x = idof(pal.abilities[i]), #pal.abilities == 1 and 0 or i == 1 and -153 or 153
         local trait = S.Traits[id]
         if trait then
-            UI.Image(parent, "panel", x, -157, 297, 69)
-            UI.Image(parent, "trait_" .. id, x - 121, -146, 30)
-            UI.Image(parent, "quality_" .. trait.quality, x + 124, -140, 23)
-            UI.Label(parent, trait.name, 19, x + 12, -139, 237, 25)
-            UI.Label(parent, trait.effect, 14, x, -168, 274, 38, C.muted)
+            UI.Card(parent, x, -170, 297, 58)
+            UI.Rect(parent, x-142, -170, 4, 44, C[trait.quality] or C.blue)
+            UI.Image(parent, "trait_" .. id, x - 117, -157, 26)
+            UI.Image(parent, "quality_" .. trait.quality, x + 124, -157, 21)
+            UI.Label(parent, trait.name, 16, x, -157, 192, 22)
+            UI.Label(parent, trait.effect, 14, x, -182, 263, 24, C.muted)
         end
     end
 end
@@ -142,7 +151,7 @@ function Profile:Mentor()
     local other = peers[self.compare_index or 1]
     for i, entry in ipairs({ pal, other or {} }) do
         local x = i == 1 and -152 or 152
-        UI.Image(parent, "panel", x, -96, 294, 97)
+        UI.Card(parent, x, -100, 294, 97)
         UI.Label(parent, entry.name or "同职伙伴尚未到场", 19, x, -67, 278, 27)
         UI.Label(parent, "Lv." .. (entry.level or 1) .. " · " .. (entry.role_text or "同职对比"), 16, x, -93, 275, 25, C.muted)
         UI.Label(parent, entry.comparison_text or "按生活与战斗定位比较", 14, x, -120, 273, 32, C.teal)
@@ -230,7 +239,7 @@ function Profile:Render()
     self.content:KillAllChildren()
     self:Header()
     if self.pal.downed then self:Revival() return end
-    for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, -33, 195, 28, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab) end
+    for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, -33, 195, 27, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab, "tab") end
     if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
     if self.drawer then self:Drawer() end
     if focused and not self.drawer and self.focus_buttons[focused] then self.focus_buttons[focused]:SetFocus() end

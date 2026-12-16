@@ -70,9 +70,9 @@ local function makeBook(id, spec)
         inst.entity:AddAnimState()
         inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank("books")
-        inst.AnimState:SetBuild("books")
-        inst.AnimState:PlayAnimation("book_birds")
+        inst.AnimState:SetBank("pc_skillbook")
+        inst.AnimState:SetBuild("pc_skillbook")
+        inst.AnimState:PlayAnimation("idle")
         inst:AddTag("pal_skillbook")
         inst.pal_book_spec = spec
         MakeInventoryFloatable(inst, "small", 0.1, 0.8)
@@ -87,7 +87,7 @@ local function makeBook(id, spec)
         inst.UseOnPal = function(item, doer, target) return capture.UseItemOn(doer, target, item) end
         return inst
     end
-    return Prefab(id, fn, { Asset("ANIM", "anim/books.zip") })
+    return Prefab(id, fn, { Asset("ANIM", "anim/pc_skillbook.zip") })
 end
 local prefabs = {}
 for _, id in ipairs({ "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }) do prefabs[#prefabs + 1] = makeSphere(id) end
