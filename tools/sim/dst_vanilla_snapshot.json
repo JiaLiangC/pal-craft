@@ -1,0 +1,1184 @@
+{
+  "armor": {
+    "armor_dreadstone": {
+      "defense": 5.0,
+      "durability": 840.0,
+      "reduction": 0.9
+    },
+    "armor_lunarplant": {
+      "defense": 10.0,
+      "durability": 830.0,
+      "reduction": 0.8
+    },
+    "armorwood": {
+      "defense": 0,
+      "durability": 315.0,
+      "reduction": 0.8
+    },
+    "footballhat": {
+      "defense": 0,
+      "durability": 315.0,
+      "reduction": 0.8
+    },
+    "none": {
+      "defense": 0,
+      "durability": 0,
+      "reduction": 0
+    },
+    "ruinshat": {
+      "defense": 0,
+      "durability": 840.0,
+      "reduction": 0.9
+    }
+  },
+  "attackPeriod": 0.4,
+  "bosses": {
+    "alterguardian_phase1": {
+      "aoe": 4.0,
+      "aoePeriod": 7.5,
+      "damage": 66.67,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 10000.0,
+      "keys": [
+        "ALTERGUARDIAN_PHASE1_HEALTH",
+        "ALTERGUARDIAN_PHASE1_AOEDAMAGE",
+        "ALTERGUARDIAN_PHASE1_ATTACK_PERIOD"
+      ],
+      "maxHp": 10000.0,
+      "period": 7.5,
+      "phases": {
+        "ALTERGUARDIAN_PHASE1_AOEDAMAGE": 66.67,
+        "ALTERGUARDIAN_PHASE1_AOERANGE": 4.0,
+        "ALTERGUARDIAN_PHASE1_ATTACK_PERIOD": 7.5,
+        "ALTERGUARDIAN_PHASE1_HEALTH": 10000.0,
+        "ALTERGUARDIAN_PHASE1_LUNARRIFT_HEALTH": 8000.0,
+        "ALTERGUARDIAN_PHASE1_LUNARRIFT_PLANAR_DAMAGE": 30.0,
+        "ALTERGUARDIAN_PHASE1_LUNARRIFT_REGEN_PERIOD": 2.0,
+        "ALTERGUARDIAN_PHASE1_ROLLDAMAGE": 166.67,
+        "ALTERGUARDIAN_PHASE1_SHIELDABSORB": 0.8,
+        "ALTERGUARDIAN_PHASE1_SHIELDTRIGGER": 2000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.75,
+      "prefab": "alterguardian_phase1",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "alterguardian_phase2": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 133.33,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 13000.0,
+      "keys": [
+        "ALTERGUARDIAN_PHASE2_STARTHEALTH",
+        "ALTERGUARDIAN_PHASE2_DAMAGE",
+        "ALTERGUARDIAN_PHASE2_ATTACK_PERIOD"
+      ],
+      "maxHp": 20000.0,
+      "period": 6.0,
+      "phases": {
+        "ALTERGUARDIAN_PHASE2_ATTACK_PERIOD": 6.0,
+        "ALTERGUARDIAN_PHASE2_DAMAGE": 133.33,
+        "ALTERGUARDIAN_PHASE2_MAXHEALTH": 20000.0,
+        "ALTERGUARDIAN_PHASE2_SPIKEDAMAGE": 50.0,
+        "ALTERGUARDIAN_PHASE2_STARTHEALTH": 13000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.75,
+      "prefab": "alterguardian_phase2",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "alterguardian_phase3": {
+      "aoe": 3.0,
+      "aoePeriod": 5.0,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 14000.0,
+      "keys": [
+        "ALTERGUARDIAN_PHASE3_STARTHEALTH",
+        "ALTERGUARDIAN_PHASE3_DAMAGE",
+        "ALTERGUARDIAN_PHASE3_ATTACK_PERIOD"
+      ],
+      "maxHp": 22500.0,
+      "period": 5.0,
+      "phases": {
+        "ALTERGUARDIAN_PHASE3_ATTACK_PERIOD": 5.0,
+        "ALTERGUARDIAN_PHASE3_DAMAGE": 150.0,
+        "ALTERGUARDIAN_PHASE3_LASERDAMAGE": 120.0,
+        "ALTERGUARDIAN_PHASE3_MAXHEALTH": 22500.0,
+        "ALTERGUARDIAN_PHASE3_STARTHEALTH": 14000.0,
+        "ALTERGUARDIAN_PHASE3_TRAP_AOERANGE": 3.0,
+        "ALTERGUARDIAN_PHASE3_TRAP_LANDEDDAMAGE": 50.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.75,
+      "prefab": "alterguardian_phase3",
+      "reduction": 0,
+      "scale": 0.8,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "antlion": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 6000.0,
+      "keys": [
+        "ANTLION_HEALTH",
+        "SANDSPIKE.DAMAGE.MED",
+        "ANTLION_MAX_ATTACK_PERIOD"
+      ],
+      "maxHp": 6000.0,
+      "period": 4.0,
+      "phases": {
+        "ANTLION_HEALTH": 6000.0,
+        "ANTLION_MAX_ATTACK_PERIOD": 4.0,
+        "ANTLION_MIN_ATTACK_PERIOD": 2.0,
+        "ANTLION_SINKHOLE.DAMAGE": 30.0,
+        "ANTLION_SINKHOLE.RADIUS": 2.5,
+        "ANTLION_SINKHOLE.UNEVENGROUND_RADIUS": 3.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "antlion",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 1
+    },
+    "bearger": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 175.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 6000.0,
+      "keys": [
+        "BEARGER_HEALTH",
+        "BEARGER_DAMAGE",
+        "BEARGER_ATTACK_PERIOD"
+      ],
+      "maxHp": 6000.0,
+      "period": 3.0,
+      "phases": {
+        "BEARGER_ATTACK_PERIOD": 3.0,
+        "BEARGER_DAMAGE": 175.0,
+        "BEARGER_HEALTH": 6000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "bearger",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 1
+    },
+    "beequeen": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 120.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 22500.0,
+      "keys": [
+        "BEEQUEEN_HEALTH",
+        "BEEQUEEN_DAMAGE",
+        "BEEQUEEN_ATTACK_PERIOD"
+      ],
+      "maxHp": 22500.0,
+      "period": 2.0,
+      "phases": {
+        "BEEQUEEN_ATTACK_PERIOD": 2.0,
+        "BEEQUEEN_DAMAGE": 120.0,
+        "BEEQUEEN_HEALTH": 22500.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "beequeen",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "crabking": {
+      "aoe": 3.0,
+      "aoePeriod": 4.0,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 12000.0,
+      "keys": [
+        "CRABKING_HEALTH",
+        "CRABKING_DAMAGE",
+        "CRABKING_ATTACK_PERIOD"
+      ],
+      "maxHp": 12000.0,
+      "period": 4.0,
+      "phases": {
+        "CRABKING_AOE_RANGE": 3.0,
+        "CRABKING_AOE_SCALE": 0.8,
+        "CRABKING_ATTACK_PERIOD": 4.0,
+        "CRABKING_CANNONTOWER_HEALTH": 300.0,
+        "CRABKING_CANNONTOWER_HULL_SMASH_DAMAGE": 40.0,
+        "CRABKING_CLAW_BOATDAMAGE": 35.0,
+        "CRABKING_CLAW_DAMAGE_BOOST": 10.0,
+        "CRABKING_CLAW_HEALTH": 200.0,
+        "CRABKING_CLAW_HEALTH_BOOST": 200.0,
+        "CRABKING_CLAW_HEALTH_BOOST_MAXGEM": 400.0,
+        "CRABKING_CLAW_PLAYER_DAMAGE": 40.0,
+        "CRABKING_DAMAGE": 150.0,
+        "CRABKING_DAMAGE_PLAYER_PERCENT": 0.5,
+        "CRABKING_GEYSER_BOATDAMAGE": 10.0,
+        "CRABKING_HEALTH": 12000.0,
+        "CRABKING_HEALTH_BONUS": 1000.0,
+        "CRABKING_ICEWALL_HEALTH": 100.0,
+        "CRABKING_ICEWALL_HEALTH_BONUS": 200.0,
+        "CRABKING_ICEWALL_HEALTH_BONUS_MAXGEM": 400.0,
+        "CRABKING_MOB_ATTACK_PERIOD": 4.0,
+        "CRABKING_MOB_DAMAGE": 30.0,
+        "CRABKING_MOB_HEALTH": 200.0,
+        "CRABKING_MOB_HEALTH_BONUS_MAXGEM": 200.0,
+        "CRABKING_MOB_KNIGHT_DAMAGE": 80.0,
+        "CRABKING_MOB_KNIGHT_HEALTH": 1000.0,
+        "CRABKING_MOB_WAKE_RADIUS": 6.0,
+        "CRABKING_MORTAR_DAMAGE": 20.0,
+        "CRABKING_MORTAR_DAMAGE_BONUS": 5.0,
+        "CRABKING_MORTAR_MAXGEM_DAMAGE_BONUS": 25.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "crabking",
+      "reduction": 0,
+      "scale": 0.8,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "daywalker": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 75.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 10000.0,
+      "keys": [
+        "DAYWALKER_HEALTH",
+        "DAYWALKER_DAMAGE",
+        "DAYWALKER_ATTACK_PERIOD.min"
+      ],
+      "maxHp": 10000.0,
+      "period": 4.0,
+      "phases": {
+        "DAYWALKER_ATTACK_PERIOD.max": 6.0,
+        "DAYWALKER_ATTACK_PERIOD.min": 4.0,
+        "DAYWALKER_COMBAT_HEALTH_REGEN_PERIOD": 0.4,
+        "DAYWALKER_COMBAT_STALKING_HEALTH_REGEN": 10.0,
+        "DAYWALKER_COMBAT_TIRED_HEALTH_REGEN": 20.0,
+        "DAYWALKER_DAMAGE": 75.0,
+        "DAYWALKER_FATIGUE_REGEN_PERIOD": 10.0,
+        "DAYWALKER_FATIGUE_REGEN_START_PERIOD": 20.0,
+        "DAYWALKER_HEALTH": 10000.0,
+        "DAYWALKER_HEALTH_REGEN": 25.0,
+        "DAYWALKER_POUNCE_DAMAGE": 50.0,
+        "DAYWALKER_SLAM_DAMAGE": 225.0,
+        "DAYWALKER_SLAM_SINKHOLERADIUS": 3.0,
+        "DAYWALKER_STRUGGLE_DAMAGE": 25.0,
+        "DAYWALKER_XCLAW_DAMAGE": 150.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "daywalker",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 3
+    },
+    "daywalker2": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 75.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 10000.0,
+      "keys": [
+        "DAYWALKER_HEALTH",
+        "DAYWALKER_DAMAGE",
+        "DAYWALKER2_ATTACK_PERIOD.min"
+      ],
+      "maxHp": 10000.0,
+      "period": 3.0,
+      "phases": {
+        "DAYWALKER2_ATTACK_PERIOD.max": 4.0,
+        "DAYWALKER2_ATTACK_PERIOD.min": 3.0,
+        "DAYWALKER2_ATTACK_SWING_DAMAGE": 125.0,
+        "DAYWALKER2_CANNON_FAR_DAMAGE_MULT": 0.5,
+        "DAYWALKER2_CANNON_NEAR_DAMAGE_MULT": 2.0,
+        "DAYWALKER2_DAMAGE_TAKEN_MULT": 0.8,
+        "DAYWALKER2_TACKLE_DAMAGE": 100.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "daywalker2",
+      "reduction": 0.19999999999999996,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "deerclops": {
+      "aoe": 12.0,
+      "aoePeriod": 4.0,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 4000.0,
+      "keys": [
+        "DEERCLOPS_HEALTH",
+        "DEERCLOPS_DAMAGE",
+        "DEERCLOPS_ATTACK_PERIOD"
+      ],
+      "maxHp": 4000.0,
+      "period": 4.0,
+      "phases": {
+        "DEERCLOPS_AOE_RANGE": 12.0,
+        "DEERCLOPS_AOE_SCALE": 0.8,
+        "DEERCLOPS_ATTACK_PERIOD": 4.0,
+        "DEERCLOPS_DAMAGE": 150.0,
+        "DEERCLOPS_DAMAGE_PLAYER_PERCENT": 0.5,
+        "DEERCLOPS_HEALTH": 4000.0,
+        "DEERCLOPS_LOSE_TARGET_PERIOD": 60.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "deerclops",
+      "reduction": 0,
+      "scale": 0.8,
+      "soldierShield": false,
+      "tier": 1
+    },
+    "dragonfly": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 27500.0,
+      "keys": [
+        "DRAGONFLY_HEALTH",
+        "DRAGONFLY_DAMAGE",
+        "DRAGONFLY_ATTACK_PERIOD"
+      ],
+      "maxHp": 27500.0,
+      "period": 4.0,
+      "phases": {
+        "DRAGONFLY_ATTACK_PERIOD": 4.0,
+        "DRAGONFLY_BREAKOFF_DAMAGE": 2500.0,
+        "DRAGONFLY_DAMAGE": 150.0,
+        "DRAGONFLY_ENRAGED_FREEZE_THRESHOLD": 12.0,
+        "DRAGONFLY_ENRAGE_DURATION": 60.0,
+        "DRAGONFLY_FIRE_ATTACK_PERIOD": 3.0,
+        "DRAGONFLY_FIRE_DAMAGE": 300.0,
+        "DRAGONFLY_HEALTH": 27500.0,
+        "DRAGONFLY_STUN_PERIOD": 5.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "dragonfly",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "klaus": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 75.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 10000.0,
+      "keys": [
+        "KLAUS_HEALTH",
+        "KLAUS_DAMAGE",
+        "KLAUS_ATTACK_PERIOD"
+      ],
+      "maxHp": 10000.0,
+      "period": 3.0,
+      "phases": {
+        "KLAUS_ATTACK_PERIOD": 3.0,
+        "KLAUS_DAMAGE": 75.0,
+        "KLAUS_ENRAGE_SCALE": 1.4,
+        "KLAUS_HEALTH": 10000.0,
+        "KLAUS_HEALTH_REGEN": 25.0,
+        "KLAUS_HEALTH_REZ": 0.5
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "klaus",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "lunarthrall_plant": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 100.0,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 1000.0,
+      "keys": [
+        "LUNARTHRALL_PLANT_HEALTH",
+        "LUNARTHRALL_PLANT_DAMAGE",
+        "LUNARTHRALL_PLANT_ATTACK_PERIOD"
+      ],
+      "maxHp": 1000.0,
+      "period": 2.0,
+      "phases": {
+        "LUNARTHRALL_PLANT_ATTACK_PERIOD": 2.0,
+        "LUNARTHRALL_PLANT_DAMAGE": 100.0,
+        "LUNARTHRALL_PLANT_END_DAMAGE": 65.0,
+        "LUNARTHRALL_PLANT_END_PLANAR_DAMAGE": 10.0,
+        "LUNARTHRALL_PLANT_HEALTH": 1000.0,
+        "LUNARTHRALL_PLANT_PLANAR_DAMAGE": 30.0,
+        "LUNARTHRALL_PLANT_VINE_HEALTH": 200.0
+      },
+      "planar": 30.0,
+      "planarEntity": true,
+      "player": 1,
+      "prefab": "lunarthrall_plant",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "malbatross": {
+      "aoe": 2.75,
+      "aoePeriod": 4.0,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 5000.0,
+      "keys": [
+        "MALBATROSS_HEALTH",
+        "MALBATROSS_DAMAGE",
+        "MALBATROSS_ATTACK_PERIOD"
+      ],
+      "maxHp": 5000.0,
+      "period": 4.0,
+      "phases": {
+        "MALBATROSS_AOE_RANGE": 2.75,
+        "MALBATROSS_AOE_SCALE": 0.8,
+        "MALBATROSS_ATTACK_PERIOD": 4.0,
+        "MALBATROSS_BOAT_DAMAGE": 5.0,
+        "MALBATROSS_DAMAGE": 150.0,
+        "MALBATROSS_DAMAGE_PLAYER_PERCENT": 0.5,
+        "MALBATROSS_HEALTH": 5000.0,
+        "MALBATROSS_LOSE_TARGET_PERIOD": 60.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "malbatross",
+      "reduction": 0,
+      "scale": 0.8,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "moose": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 6000.0,
+      "keys": [
+        "MOOSE_HEALTH",
+        "MOOSE_DAMAGE",
+        "MOOSE_ATTACK_PERIOD"
+      ],
+      "maxHp": 6000.0,
+      "period": 3.0,
+      "phases": {
+        "MOOSE_ATTACK_PERIOD": 3.0,
+        "MOOSE_DAMAGE": 150.0,
+        "MOOSE_EGG_DAMAGE": 10.0,
+        "MOOSE_HEALTH": 6000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "moose",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 1
+    },
+    "mutatedbearger": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 175.0,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 8000.0,
+      "keys": [
+        "MUTATED_BEARGER_HEALTH",
+        "MUTATED_BEARGER_DAMAGE",
+        "MUTATED_BEARGER_ATTACK_PERIOD"
+      ],
+      "maxHp": 8000.0,
+      "period": 3.0,
+      "phases": {
+        "MUTATED_BEARGER_ATTACK_PERIOD": 3.0,
+        "MUTATED_BEARGER_DAMAGE": 175.0,
+        "MUTATED_BEARGER_HEALTH": 8000.0,
+        "MUTATED_BEARGER_PLANAR_DAMAGE": 30.0,
+        "MUTATED_BEARGER_SINKHOLERADIUS": 3.0
+      },
+      "planar": 30.0,
+      "planarEntity": true,
+      "player": 0.5,
+      "prefab": "bearger",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "mutateddeerclops": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 150.0,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 6000.0,
+      "keys": [
+        "MUTATED_DEERCLOPS_HEALTH",
+        "MUTATED_DEERCLOPS_DAMAGE",
+        "MUTATED_DEERCLOPS_ATTACK_PERIOD"
+      ],
+      "maxHp": 6000.0,
+      "period": 3.0,
+      "phases": {
+        "MUTATED_DEERCLOPS_ATTACK_PERIOD": 3.0,
+        "MUTATED_DEERCLOPS_COMBO_ATTACK_PERIOD": 4.0,
+        "MUTATED_DEERCLOPS_DAMAGE": 150.0,
+        "MUTATED_DEERCLOPS_HEALTH": 6000.0,
+        "MUTATED_DEERCLOPS_ICELANCE_DAMAGE": 200.0,
+        "MUTATED_DEERCLOPS_PLANAR_DAMAGE": 30.0
+      },
+      "planar": 30.0,
+      "planarEntity": true,
+      "player": 0.5,
+      "prefab": "deerclops",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "mutatedwarg": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 50.0,
+      "defense": 0,
+      "faction": "lunar",
+      "hp": 3000.0,
+      "keys": [
+        "MUTATED_WARG_HEALTH",
+        "WARG_DAMAGE",
+        "WARG_ATTACKPERIOD"
+      ],
+      "maxHp": 3000.0,
+      "period": 3.0,
+      "phases": {
+        "MUTATED_WARG_FLAMETHROWER_DAMAGE": 20.0,
+        "MUTATED_WARG_HEALTH": 3000.0,
+        "MUTATED_WARG_PLANAR_DAMAGE": 30.0
+      },
+      "planar": 30.0,
+      "planarEntity": true,
+      "player": 1,
+      "prefab": "warg",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 4
+    },
+    "shadowthrall_hands": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 35.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 1000.0,
+      "keys": [
+        "SHADOWTHRALL_HANDS_HEALTH",
+        "SHADOWTHRALL_HANDS_DAMAGE",
+        "SHADOWTHRALL_HANDS_ATTACK_PERIOD"
+      ],
+      "maxHp": 1000.0,
+      "period": 4.0,
+      "phases": {
+        "SHADOWTHRALL_HANDS_ATTACK_PERIOD": 4.0,
+        "SHADOWTHRALL_HANDS_DAMAGE": 35.0,
+        "SHADOWTHRALL_HANDS_HEALTH": 1000.0,
+        "SHADOWTHRALL_HANDS_PLANAR_DAMAGE": 20.0,
+        "SHADOWTHRALL_HANDS_STOMP_RADIUS": 1.8
+      },
+      "planar": 20.0,
+      "planarEntity": true,
+      "player": 1,
+      "prefab": "shadowthrall_hands",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 3
+    },
+    "shadowthrall_horns": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 20.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 1200.0,
+      "keys": [
+        "SHADOWTHRALL_HORNS_HEALTH",
+        "SHADOWTHRALL_HORNS_DAMAGE",
+        "SHADOWTHRALL_HORNS_ATTACK_PERIOD"
+      ],
+      "maxHp": 1200.0,
+      "period": 4.0,
+      "phases": {
+        "SHADOWTHRALL_HORNS_ATTACK_PERIOD": 4.0,
+        "SHADOWTHRALL_HORNS_DAMAGE": 20.0,
+        "SHADOWTHRALL_HORNS_DEVOUR_RADIUS": 2.4,
+        "SHADOWTHRALL_HORNS_FACEPLANT_RADIUS": 2.8,
+        "SHADOWTHRALL_HORNS_HEALTH": 1200.0,
+        "SHADOWTHRALL_HORNS_PLANAR_DAMAGE": 20.0
+      },
+      "planar": 20.0,
+      "planarEntity": true,
+      "player": 1,
+      "prefab": "shadowthrall_horns",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 3
+    },
+    "shadowthrall_wings": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 25.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 800.0,
+      "keys": [
+        "SHADOWTHRALL_WINGS_HEALTH",
+        "SHADOWTHRALL_WINGS_DAMAGE",
+        "SHADOWTHRALL_WINGS_ATTACK_PERIOD"
+      ],
+      "maxHp": 800.0,
+      "period": 4.0,
+      "phases": {
+        "SHADOWTHRALL_WINGS_ATTACK_PERIOD": 4.0,
+        "SHADOWTHRALL_WINGS_DAMAGE": 25.0,
+        "SHADOWTHRALL_WINGS_HEALTH": 800.0,
+        "SHADOWTHRALL_WINGS_PLANAR_DAMAGE": 30.0
+      },
+      "planar": 30.0,
+      "planarEntity": true,
+      "player": 1,
+      "prefab": "shadowthrall_wings",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 3
+    },
+    "sharkboi": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 75.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 8000.0,
+      "keys": [
+        "SHARKBOI_HEALTH",
+        "SHARKBOI_DAMAGE",
+        "SHARKBOI_ATTACK_PERIOD"
+      ],
+      "maxHp": 8000.0,
+      "period": 3.0,
+      "phases": {
+        "SHARKBOI_ATTACK_PERIOD": 3.0,
+        "SHARKBOI_DAMAGE": 75.0,
+        "SHARKBOI_HEALTH": 8000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "sharkboi",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 2
+    },
+    "stalker_atrium": {
+      "aoe": 2.0,
+      "aoePeriod": 3.0,
+      "damage": 200.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 16000.0,
+      "keys": [
+        "STALKER_ATRIUM_HEALTH",
+        "STALKER_DAMAGE",
+        "STALKER_ATRIUM_ATTACK_PERIOD"
+      ],
+      "maxHp": 16000.0,
+      "period": 3.0,
+      "phases": {
+        "STALKER_ATRIUM_ATTACK_PERIOD": 3.0,
+        "STALKER_ATRIUM_HEALTH": 16000.0,
+        "STALKER_ATRIUM_PHASE2_HEALTH": 10000.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "stalker",
+      "reduction": 0,
+      "scale": 0.8,
+      "soldierShield": true,
+      "tier": 3
+    },
+    "worm_boss": {
+      "aoe": 2.0,
+      "aoePeriod": 4.0,
+      "damage": 20.0,
+      "defense": 0,
+      "faction": "shadow",
+      "hp": 5000.0,
+      "keys": [
+        "WORM_BOSS_HEALTH",
+        "WORM_BOSS_DAMAGE",
+        "combat.default"
+      ],
+      "maxHp": 5000.0,
+      "period": 4.0,
+      "phases": {
+        "WORM_BOSS_DAMAGE": 20.0,
+        "WORM_BOSS_HEALTH": 5000.0,
+        "WORM_BOSS_PLAYERDAMAGEPERCENT": 0.5,
+        "WORM_BOSS_SHADOW_ENRAGED_MAX_SPEED": 1.5,
+        "WORM_BOSS_SHADOW_ENRAGED_STAGGER_TIME": 2.0,
+        "WORM_BOSS_SHADOW_ENRAGED_THRESHOLD": 0.5,
+        "WORM_BOSS_SHADOW_HEALTH": 6000.0,
+        "WORM_BOSS_SHADOW_PLANAR_DAMAGE": 10.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 0.5,
+      "prefab": "worm_boss",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 3
+    }
+  },
+  "day": 480.0,
+  "foods": {
+    "baconeggs": {
+      "cooktime": 2.0,
+      "days": 20.0,
+      "health": 20.0,
+      "hunger": 75.0,
+      "sanity": 5.0
+    },
+    "berries_cooked": {
+      "days": 3.0,
+      "health": 1.0,
+      "hunger": 12.5,
+      "sanity": 0
+    },
+    "bonestew": {
+      "cooktime": 0.75,
+      "days": 10.0,
+      "health": 12.0,
+      "hunger": 150.0,
+      "sanity": 5.0
+    },
+    "dragonpie": {
+      "cooktime": 2.0,
+      "days": 15.0,
+      "health": 40.0,
+      "hunger": 75.0,
+      "sanity": 5.0
+    },
+    "honeyham": {
+      "cooktime": 2.0,
+      "days": 15.0,
+      "health": 30.0,
+      "hunger": 75.0,
+      "sanity": 5.0
+    },
+    "meatballs": {
+      "cooktime": 0.75,
+      "days": 10.0,
+      "health": 3.0,
+      "hunger": 62.5,
+      "sanity": 5.0
+    },
+    "perogies": {
+      "cooktime": 1.0,
+      "days": 20.0,
+      "health": 40.0,
+      "hunger": 37.5,
+      "sanity": 5.0
+    },
+    "taffy": {
+      "cooktime": 2.0,
+      "days": 15.0,
+      "health": -3.0,
+      "hunger": 25.0,
+      "sanity": 15.0
+    }
+  },
+  "heroes": {
+    "wanda": {
+      "hp": 150.0,
+      "hunger": 1.0,
+      "multiplier": 1.0,
+      "reduction": 0
+    },
+    "wathgrithr": {
+      "hp": 200.0,
+      "hunger": 1.0,
+      "multiplier": 1.25,
+      "reduction": 0.25
+    },
+    "wendy": {
+      "hp": 150.0,
+      "hunger": 1.0,
+      "multiplier": 0.75,
+      "reduction": 0
+    },
+    "wilson": {
+      "hp": 150.0,
+      "hunger": 1.0,
+      "multiplier": 1,
+      "reduction": 0
+    },
+    "wolfgang": {
+      "hp": 200.0,
+      "hunger": 1.0,
+      "multiplier": 2.0,
+      "reduction": 0
+    }
+  },
+  "mobs": {
+    "hound": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 20.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 150.0,
+      "keys": [
+        "HOUND_HEALTH",
+        "HOUND_DAMAGE",
+        "HOUND_ATTACK_PERIOD"
+      ],
+      "maxHp": 150.0,
+      "period": 2.0,
+      "phases": {
+        "HOUND_ATTACK_PERIOD": 2.0,
+        "HOUND_DAMAGE": 20.0,
+        "HOUND_HEALTH": 150.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 1,
+      "prefab": "hound",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 0
+    },
+    "spider": {
+      "aoe": 0,
+      "aoePeriod": null,
+      "damage": 20.0,
+      "defense": 0,
+      "faction": null,
+      "hp": 100.0,
+      "keys": [
+        "SPIDER_HEALTH",
+        "SPIDER_DAMAGE",
+        "SPIDER_ATTACK_PERIOD"
+      ],
+      "maxHp": 100.0,
+      "period": 3.0,
+      "phases": {
+        "SPIDER_ACID_DAMAGETAKEN_CHANGE": 0.75,
+        "SPIDER_ACID_DAMAGE_CHANGE": 1.5,
+        "SPIDER_ATTACK_PERIOD": 3.0,
+        "SPIDER_DAMAGE": 20.0,
+        "SPIDER_HEALER_DAMAGE": 10.0,
+        "SPIDER_HEALER_HEALTH": 400.0,
+        "SPIDER_HEALING_ITEM_RADIUS": 5.0,
+        "SPIDER_HEALING_RADIUS": 8.0,
+        "SPIDER_HEALTH": 100.0,
+        "SPIDER_HIDER_ATTACK_PERIOD": 3.0,
+        "SPIDER_HIDER_DAMAGE": 20.0,
+        "SPIDER_HIDER_HEALTH": 225.0,
+        "SPIDER_MOON_ATTACK_PERIOD": 3.0,
+        "SPIDER_MOON_DAMAGE": 25.0,
+        "SPIDER_MOON_HEALTH": 250.0,
+        "SPIDER_MOON_SPIKE_DAMAGE": 10.0,
+        "SPIDER_REPELLENT_RADIUS": 8.0,
+        "SPIDER_SPITTER_ATTACK_PERIOD": 5.0,
+        "SPIDER_SPITTER_DAMAGE_MELEE": 20.0,
+        "SPIDER_SPITTER_DAMAGE_RANGED": 20.0,
+        "SPIDER_SPITTER_HEALTH": 350.0,
+        "SPIDER_SUMMON_WARRIORS_RADIUS": 12.0,
+        "SPIDER_WAKE_RADIUS": 4.0,
+        "SPIDER_WARRIOR_ATTACK_PERIOD": 4.0,
+        "SPIDER_WARRIOR_DAMAGE": 20.0,
+        "SPIDER_WARRIOR_HEALTH": 400.0,
+        "SPIDER_WARRIOR_WAKE_RADIUS": 6.0,
+        "SPIDER_WATER_ATTACK_PERIOD": 3.0,
+        "SPIDER_WATER_DAMAGE": 20.0,
+        "SPIDER_WATER_HEALTH": 200.0
+      },
+      "planar": 0,
+      "planarEntity": false,
+      "player": 1,
+      "prefab": "spider",
+      "reduction": 0,
+      "scale": 1,
+      "soldierShield": false,
+      "tier": 0
+    }
+  },
+  "planarFormula": "(math.sqrt(damage * 4 + 64) - 8) * 4",
+  "recipes": {
+    "armor_lunarplant": {
+      "lunarplant_husk": 4.0,
+      "purebrilliance": 4.0
+    },
+    "armorwood": {
+      "log": 8.0,
+      "rope": 2.0
+    },
+    "boards": {
+      "log": 4.0
+    },
+    "cookpot": {
+      "charcoal": 6.0,
+      "cutstone": 3.0,
+      "twigs": 6.0
+    },
+    "cutstone": {
+      "rocks": 3.0
+    },
+    "footballhat": {
+      "pigskin": 1.0,
+      "rope": 1.0
+    },
+    "glasscutter": {
+      "log": 1.0,
+      "moonglass": 5.0
+    },
+    "hambat": {
+      "meat": 2.0,
+      "pigskin": 1.0,
+      "twigs": 2.0
+    },
+    "nightsword": {
+      "livinglog": 1.0,
+      "nightmarefuel": 5.0
+    },
+    "rope": {
+      "cutgrass": 3.0
+    },
+    "ruins_bat": {
+      "livinglog": 3.0,
+      "nightmarefuel": 4.0,
+      "thulecite": 4.0
+    },
+    "ruinshat": {
+      "nightmarefuel": 4.0,
+      "thulecite": 4.0
+    },
+    "staff_lunarplant": {
+      "lunarplant_husk": 6.0,
+      "purebrilliance": 3.0
+    },
+    "sword_lunarplant": {
+      "lunarplant_husk": 3.0,
+      "purebrilliance": 4.0
+    },
+    "voidcloth_scythe": {
+      "horrorfuel": 3.0,
+      "voidcloth": 1.0
+    }
+  },
+  "resources": {
+    "BERRY_REGROW_INCREASE": 240.0,
+    "BERRY_REGROW_TIME": 1440.0,
+    "BERRY_REGROW_VARIANCE": 960.0,
+    "EVERGREEN_GROW_TIME.1.base": 450.0,
+    "EVERGREEN_GROW_TIME.1.random": 150.0,
+    "EVERGREEN_GROW_TIME.2.base": 1500.0,
+    "EVERGREEN_GROW_TIME.2.random": 600.0,
+    "EVERGREEN_GROW_TIME.3.base": 1500.0,
+    "EVERGREEN_GROW_TIME.3.random": 600.0,
+    "EVERGREEN_GROW_TIME.4.base": 300.0,
+    "EVERGREEN_GROW_TIME.4.random": 150.0,
+    "ROCK_FRUIT_REGROW.CRUMBLE.BASE": 300.0,
+    "ROCK_FRUIT_REGROW.CRUMBLE.VAR": 60.0,
+    "ROCK_FRUIT_REGROW.EMPTY.BASE": 600.0,
+    "ROCK_FRUIT_REGROW.EMPTY.VAR": 60.0,
+    "ROCK_FRUIT_REGROW.PICK.BASE": 900.0,
+    "ROCK_FRUIT_REGROW.PICK.VAR": 60.0,
+    "ROCK_FRUIT_REGROW.PREPICK.BASE": 180.0,
+    "ROCK_FRUIT_REGROW.PREPICK.VAR": 60.0,
+    "SAPLING_REGROW_TIME": 1920.0,
+    "TREE_ROCK_REGROWTH.DEAD_DECAY_TIME": 14400.0,
+    "TREE_ROCK_REGROWTH.DESOLATION_RESPAWN_TIME": 24000.0,
+    "TREE_ROCK_REGROWTH.OFFSPRING_TIME": 3840.0,
+    "TREE_ROCK_REGROWTH_TIME_MULT": 1.0,
+    "WANDA_SHADOW_DAMAGE_NORMAL": 1.2,
+    "WANDA_SHADOW_DAMAGE_OLD": 1.75,
+    "WANDA_SHADOW_DAMAGE_YOUNG": 1.0,
+    "WILSON_HUNGER_RATE": 0.15625
+  },
+  "seasons": [
+    {
+      "days": 20.0,
+      "decay": 1,
+      "name": "autumn"
+    },
+    {
+      "days": 15.0,
+      "decay": 0.75,
+      "name": "winter"
+    },
+    {
+      "days": 20.0,
+      "decay": 1,
+      "name": "spring"
+    },
+    {
+      "days": 15.0,
+      "decay": 1.25,
+      "name": "summer"
+    }
+  ],
+  "sources": {
+    "components/combat": "731e27d0ba8e92730ebcad985a6d6ad0476ad43c0a29421ddd66c76e39e71891",
+    "components/planarentity": "3003bcb4a1df9b01772e69351e1eb728d84640ea7012b18b6f8ba234f8f7aa31",
+    "constants": "4f60914a7e8cbacfb86d9e303d107ba733b2c81c449e1e0d3fcedf5db1de95b1",
+    "prefabs/alterguardian_phase1": "2a47e90e45adbbba0e71e047bef4962fd903ca84a8e7ee475a7a23a8c6b7fa9e",
+    "prefabs/alterguardian_phase2": "409548afc9a9738d13f30d2e145b689eb4c5eb3cd454cb06223c3f268228ce7c",
+    "prefabs/alterguardian_phase3": "529a68cb45e72950e13b3bb8e2e3f8f4863896987813f29a1b79479810091b94",
+    "prefabs/antlion": "ba595ccab1436fc31908664017703315e67405281d9a80f80df60b0c3ea21c42",
+    "prefabs/bearger": "75e65d7c8379b6125d5af06bb5b8ee64d25e4c58119ed4efe22eeba5303d7572",
+    "prefabs/beequeen": "536af3af09855b75392d7699639b8af706ea7d32f5d8e7dcbbd6b293a4f3799e",
+    "prefabs/crabking": "344e4e871ea7312b0be21984f5ccc19576fea52701a6d263b854dace550cee74",
+    "prefabs/daywalker": "4a55327514614228a09ddfd1e750d437764282b6794d3890ccc03b78b7e03027",
+    "prefabs/daywalker2": "ddb94f58fddea50f2acae0627644107bc1a7b884637e7cd6940ffa45c73c004f",
+    "prefabs/deerclops": "5d1d5e4d12644738e16f1672f05ba74e697d06f441234411b9afe89fa2eba419",
+    "prefabs/dragonfly": "6ca4de73ac4c010af054d603f100b01972c327251ba46c1d5b98267bf3338821",
+    "prefabs/hambat": "770acf9b670dc5e016a62a3875530b9b0c20c495dfdd1fdc88eb23b215f31086",
+    "prefabs/hound": "dd5659092970361b9f09c8cdd72cce4e69aaa0239dd05cb550670f6f439d7c70",
+    "prefabs/klaus": "cee3ea626a95d636377d1dd5fabd5a2fe071e7d66ae2e92da1c9cb7b379323ef",
+    "prefabs/lunarthrall_plant": "3ae39862e4661bc0c78c1ef85688934c621745685cd2904cc588cc809e953502",
+    "prefabs/malbatross": "bb2ca235732bc6babae244184eee6947e1f3bff32f24e21d4bc108bac07c1d76",
+    "prefabs/moose": "ea696a8028519d3449eb04fd5a6722b35257b652f266ddf6dc240a2da3d1ffb1",
+    "prefabs/sand_spike": "4a46c99a559a034726d271c13910f128b8c4a645d1817f0a9b86b8e2876346fb",
+    "prefabs/shadowthrall_hands": "0ffa1cfce301957d9817c3810feb9498ea49f7df800705723068a3eedf972208",
+    "prefabs/shadowthrall_horns": "3a8a78005614742250dbd042ac8e2df6f4261d47b2b1d5e66663fdf6faea4d4d",
+    "prefabs/shadowthrall_wings": "458e56fe5e56477cb99b5ec7a91eef102991ee0fe793f1ed59c1d3a87cef0e3a",
+    "prefabs/sharkboi": "62acd2085786e7960dc0da951d93ebb5282de2e44e566684b61cdc13354f51a9",
+    "prefabs/spider": "1da356d84caa8dc5e654b59af0b7bcbdb18e79643aea15825cafcb4c3a7f58dd",
+    "prefabs/staff_lunarplant": "1631838e7a0b35c69a9543a0e7139f658e4e5505b1e885532ad22ad0e99dbb07",
+    "prefabs/stalker": "015705aef2af8449a0a7ab00d582ed858c1b2d9f7506c4780429863f8ec6ed28",
+    "prefabs/sword_lunarplant": "9186b702ef8eac7eaf0cbdaf1962b1b5143e8089690f13ece1aecec015afda0a",
+    "prefabs/veggies": "3428e37d90c343de026f4e6f1f47d87302b29eb9237291dddc0943427d8ab26a",
+    "prefabs/voidcloth_scythe": "e8f50300bc30fe8492a7b81a71e16e73a752f9733ece43e1d3e7525326742b3e",
+    "prefabs/warg": "8a4cbc55d3e3e05701bbe14aea3650090ce5104c0afbdcd6ed00f91cc9fa9445",
+    "prefabs/worm_boss": "fdfabd96854d42943caac4a0845a1022b4b469c84e4bdeebb8c24d7f6d2a8bdb",
+    "preparedfoods": "250ee48697633b5ef32dd6a787bc94d5f2d8b9b3c19f415175db339c285872d5",
+    "recipes": "7c8f6b73fed18c134e16e81ca8540bc530522bbf58325fc9e573bcf17852d1e9",
+    "tuning": "a5172ab9bc3b29a9fc59a6a399fd47a182ea0d25fedccb1292fe18e855b3b92c"
+  },
+  "weapons": {
+    "glasscutter": {
+      "damage": 68.0,
+      "planar": 0,
+      "uses": 75.0,
+      "vsShadow": 1.25
+    },
+    "hambat": {
+      "damage": 59.5,
+      "minimum": 0.5,
+      "perish": 4800.0,
+      "planar": 0,
+      "vsShadow": 1
+    },
+    "nightsword": {
+      "damage": 68.0,
+      "planar": 0,
+      "uses": 100.0,
+      "vsShadow": 1
+    },
+    "none": {
+      "damage": 10.0,
+      "planar": 0
+    },
+    "ruins_bat": {
+      "damage": 59.5,
+      "planar": 0,
+      "uses": 200.0,
+      "vsShadow": 1
+    },
+    "staff_lunarplant": {
+      "damage": 0.0,
+      "planar": 10.0,
+      "uses": 50.0,
+      "vsShadow": 2.0
+    },
+    "sword_lunarplant": {
+      "damage": 38.0,
+      "planar": 30.0,
+      "uses": 200.0,
+      "vsShadow": 1.1
+    },
+    "voidcloth_scythe": {
+      "damage": 38.0,
+      "planar": 18.0,
+      "uses": 200.0,
+      "vsLunar": 1.1,
+      "vsShadow": 1
+    }
+  }
+}
