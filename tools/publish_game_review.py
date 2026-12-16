@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import html
 import json
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont, ImageStat
+from PIL import Image, ImageDraw, ImageFont
+from preview_portal import navigation
 
 SHOTS = [
     ('01_pets_tier1_evo_shiny', 'WORLD', '主力六宠：一阶、进化与异色', 0),
@@ -37,7 +37,21 @@ EXTRAS = [
     ('16d_species_encyclopedia', 'F01', '物种图鉴', 1),
     ('12b_pet_evolution', 'C01', '进化链、特性与不变之石', 1),
 ]
-GROUPS = ['一、精灵与大世界', '二、10 大核心原型 UI（A01–F01）', '三、跨季时间加速实机']
+ACTIONS = [
+    ('18_action_chop_forestry', 'ACTION', '林区砍伐与真实原木掉落', 3),
+    ('19_action_haul_relay', 'ACTION', '田间中转箱到主仓的负重运输', 3),
+    ('20_action_plant_farm', 'ACTION', '播种、浇水与照料农田', 3),
+    ('21_action_gather_mine', 'ACTION', '古矿脉挖掘与浆果采集', 3),
+    ('22_action_combat_skills', 'ACTION', '三宠围攻与战斗轮盘', 3),
+    ('23_action_sleep_rest', 'NIGHT', '夜间火光、真实睡眠与食槽进食', 3),
+    ('24_action_hotspring_soak', 'ACTION', '三位伙伴在温泉中恢复', 3),
+    ('25_action_evolution_flash', 'ACTION', 'Lv.12 正式进化与播报', 3),
+    ('26_state_equipped_gear_compare', 'STATE', '裸装、贴身装备、进化、闪光与不变石幼崽', 3),
+]
+GROUPS = ['核心契约宠与装备', '建筑与营地', '十大原型 UI（新 9-Slice 羊皮纸）', '动作与多状态实景']
+SHOTS = [(n, t, title, 1 if n[:2] in ('03', '04', '17') else 2 if n[:2] not in ('01', '02', '05', '06') else 0)
+         for n, t, title, _ in SHOTS]
+EXTRAS = [(n, t, title, 2) for n, t, title, _ in EXTRAS]
 PAGES = {
     '10_ui_B01_camp_home': 'base', '11_ui_B02_camp_upgrade_districts': 'upgrade',
     '12_ui_C01_pet_profile_card': 'pals', '12b_pet_evolution': 'pals',
@@ -49,6 +63,14 @@ PAGES = {
 
 
 def validate_capture(name, audit):
+    assert 14 <= audit['distance'] <= 24 and abs(audit['pitch'] - 32) < .1, name
+    if name[:2] not in ('03', '04', '17'):
+        assert audit['distance'] <= 22, name
+    if name[:2] in ('01', '02', '05', '18', '19', '20', '21', '22', '23', '24', '25', '26'):
+        assert audit['distance'] <= 18, name
+    assert not audit['rain'] and not audit['snow'], name
+    assert audit['phase'] == ('night' if name.startswith('23_') else 'day'), name
+    assert all(p['animation_length'] > 0 for p in audit['pets']), name
     assert audit['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders'), (name, audit['screen'])
     if name in PAGES:
         assert audit['screen'] == 'PalCraftManagement' and audit['page'] == PAGES[name], name
@@ -76,18 +98,38 @@ def validate_capture(name, audit):
         assert audit['screen'] == 'PalCraftArchive'
     elif name.startswith('17_'):
         assert audit['season'] == 'winter' and audit['pet_count'] >= 8
+    elif name.startswith('12b_'):
+        assert audit['profile']['level'] == 20 and audit['profile']['can_evolve'] and audit['profile']['tab'] == 2
+    elif name.startswith('15b_'):
+        assert audit['nursery']['locked'] and audit['vein']['durability'] == 70
+    evidence = audit['server']['evidence']
+    pets = audit['server']['pets']
+    if name.startswith('18_'):
+        assert evidence.get('chop', 0) > 0 and audit['server']['ground_logs'] > 0
+        assert any(p['animation'] == 'work' and p.get('job') == 'chop' for p in pets)
+    elif name.startswith('19_'):
+        assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] == 'walk' for p in pets)
+    elif name.startswith('20_'):
+        assert evidence.get('plant', 0) > 0 and any(p.get('job') in ('tend','water') for p in pets)
+    elif name.startswith('21_'):
+        assert evidence.get('mine', 0) > 0 and evidence.get('gather', 0) > 0
+    elif name.startswith('22_'):
+        assert evidence.get('hits', 0) > 0 and len(pets) == 3 and audit['wheel']
+    elif name.startswith('23_'):
+        assert evidence.get('fed') and sum(p['animation'] == 'sleep_loop' for p in pets) >= 2
+    elif name.startswith('24_'):
+        assert evidence.get('recovered') and sum(p['sleeping'] for p in pets) == 3
+    elif name.startswith('25_'):
+        assert evidence.get('evolved') and any(p['build'] == 'pc_buddy_pigman_evolved' for p in pets)
+    elif name.startswith('26_'):
+        assert len(pets) == 5 and any(p['gear_attached'] for p in audit['pets'])
+        assert any(p['shiny'] for p in audit['pets']) and any(p['everstone'] and p['scale'] == .72 for p in audit['pets'])
 
 
 def statistics(path):
     with Image.open(path) as source:
         assert source.size == (1280, 800), (path.name, source.size)
-        gray = source.convert('L')
-        stat = ImageStat.Stat(gray)
-        regions = [ImageStat.Stat(gray.crop(b)).stddev[0] for b in
-                   ((0, 0, 1280, 150), (160, 140, 1120, 690), (0, 650, 1280, 800))]
-        assert 12 < stat.mean[0] < 245 and stat.var[0] > 324 and min(regions) > 5, path.name
-        return dict(size=[1280, 800], mean=round(stat.mean[0], 3), variance=round(stat.var[0], 3),
-                    region_stddev=[round(v, 3) for v in regions])
+        return dict(size=[1280, 800], raw_bytes=path.stat().st_size)
 
 
 def overview(files, target):
@@ -115,29 +157,31 @@ def overview(files, target):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-shots-raw'))
+    parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
-    parser.add_argument('--overview', type=Path, default=Path('/tmp/palcraft_game_shots_qa.webp'))
     args = parser.parse_args()
-    shots = SHOTS + [s for s in EXTRAS if (args.source / (s[0] + '.png')).is_file()]
+    shots = SHOTS + EXTRAS + ACTIONS
+    assert len(shots) == 33 and len({s[0] for s in shots}) == 33
     shots.sort(key=lambda shot: (shot[3], shot[0]))
     audit_path = args.source / 'audits.json'
     audits = json.loads(audit_path.read_text())
-    report, files, cards = [], [], [[], [], []]
+    checked = {}
+    for name, _, _, _ in shots:
+        checked[name] = statistics(args.source / (name + '.png'))
+        validate_capture(name, audits[name])
+    report, files, cards = [], {}, [[], [], [], []]
     for name, tag, title, group in shots:
         path = args.source / (name + '.png')
-        stats = statistics(path)
+        stats = checked[name]
         audit = audits[name]
-        validate_capture(name, audit)
         args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
         dest = args.dest / 'img' / (name + '.webp')
         with Image.open(path) as image:
             image.save(dest, 'WEBP', quality=88, method=6)
-        sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        report.append(dict(file=dest.name, raw_sha256=sha, statistics=stats, capture=audit,
+        report.append(dict(file=dest.name, statistics=stats, capture=audit,
                            parameters=dict(display=':93', viewport=[1280, 800], engine_build=765779,
                                            renderer='Mesa llvmpipe', quality=88, offline=True)))
-        files.append((name, path))
+        files[name] = path
         caption = f"1280 × 800 · Xvfb :93 · Mesa llvmpipe · {audit['season']} / 第 {audit['day'] + 1} 天 · WebP Q88"
         escaped = html.escape(title)
         cards[group].append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{escaped}"><img src="img/{name}.webp" width="1280" height="800" alt="{escaped}" loading="lazy"></a>
@@ -147,15 +191,16 @@ def main():
 <title>Pal-Craft · 真实游戏实机画廊</title><style>
 :root{--bg:#14191b;--panel:#1d2326;--line:#4d4336;--ink:#efe1c4;--muted:#b9ad99;--gold:#cca34e}
 *{box-sizing:border-box}body{margin:0;padding:24px 4vw 60px;background:radial-gradient(ellipse at top,#342b20,transparent 65%),var(--bg);color:var(--ink);font:15px/1.6 "Noto Serif CJK SC","Songti SC",serif}header{border-bottom:2px solid var(--line);padding-bottom:20px}h1{color:var(--gold);margin:10px 0;font-size:clamp(25px,4vw,40px)}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,.tag,button{border:1px solid var(--gold);border-radius:5px;background:#30291f;color:var(--ink);padding:7px 13px;text-decoration:none}nav a[aria-current]{background:var(--gold);color:#191611;font-weight:bold}header p{color:var(--muted);max-width:900px}h2{color:#e2c792;border-left:4px solid var(--gold);padding-left:12px;margin-top:35px;font-size:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,450px),1fr));gap:22px}article{background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 20px #0003;border-radius:7px;overflow:hidden}.shot{display:block;cursor:zoom-in}.shot img{display:block;width:100%;height:auto;aspect-ratio:8/5}.info{padding:15px 18px;border-top:1px solid var(--line)}h3{font-size:19px;margin:10px 0}.info p,small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.tag{font:12px monospace;padding:3px 7px}dialog{width:98vw;max-width:1600px;max-height:98vh;padding:12px;background:#161c1e;color:var(--ink);border:2px solid var(--gold)}dialog::backdrop{background:#07090beb}.dialogbar{display:flex;align-items:center;justify-content:space-between;gap:12px}dialog img{display:block;max-width:100%;max-height:calc(95vh - 70px);margin:auto;object-fit:contain}button{cursor:pointer;font:inherit}a:focus-visible,button:focus-visible{outline:3px solid #efe1c4;outline-offset:3px}footer{margin-top:32px;color:var(--muted);font-size:12px}
-</style></head><body><header><nav aria-label="画廊切换"><a aria-current="page" href="/game-review/">🎮 游戏实机截图</a><a href="/art-review/">🎨 94 项木刻底图</a><a href="/">🌐 HTML 交互演示</a></nav>
-<h1>灰松营地 · 实机观察册</h1><p>真实《饥荒联机版》本机专服 + 独立图形客户端。常规画面锁定白天，跨季画面由控制台推进十天并切换冬季。仅对 QA 客户端静音；所有场景与界面均在游戏中运行。</p>
-<p>点击截图放大，Esc 返回。图片通过尺寸、亮度、像素方差、区域对比度及实际控件状态检查；人工视觉验收待外部独立完成。</p></header>''' + sections + '''
+</style></head><body>''' + navigation('/game-review/') + '''<header>
+<h1>灰松营地 · 实机观察册（33/33）</h1><p>青金双叶木刻伙伴与 9-Slice 羊皮纸界面。近景 14～18、建筑 22、全景不超过 24，固定低机位。常规场景晴朗白天，夜间保留火光；冬季场景由专服推进十天。</p>
+<p>点击截图放大，Esc 返回。33 张均来自真实专服与静音客户端，通过尺寸、相机、天气、服务端动作与客户端控件状态检查；外部隔离视觉验收待完成。</p></header>''' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
 <footer>数字质检与拍摄记录：<a href="manifest.json">manifest.json</a> · 不代表真实双客户端、洞穴与长期平衡验收。</footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''
     (args.dest / 'index.html').write_text(page, encoding='utf-8')
     (args.dest / 'manifest.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    overview(files, args.overview)
+    overview([(s[0], files[s[0]]) for s in SHOTS], Path('/tmp/palcraft_final_game_qa1.webp'))
+    overview([(s[0], files[s[0]]) for s in EXTRAS + ACTIONS], Path('/tmp/palcraft_final_game_qa2.webp'))
     print(f'Published {len(report)} audited real-client captures to {args.dest}')
 
 

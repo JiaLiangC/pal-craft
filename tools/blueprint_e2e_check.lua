@@ -629,7 +629,7 @@ test("T10 tribute real boss deaths recipe gates player save and mixed balls", fu
     ok(king:IsValid())
 end)
 
-test("T11 native sleep half-day conservative atomic settlement", function()
+test("T11 explicit half-day conservative atomic settlement", function()
     local previous_failures = failed
     local off = require("palcraft/pal_offscreen")
     local p = player()
@@ -652,11 +652,10 @@ test("T11 native sleep half-day conservative atomic settlement", function()
     wait(2)
     print("E2E_DETAIL: T11 sleeping=" .. tostring(bi:IsAsleep()))
     ok(bi:IsAsleep(), "native EntitySleep")
-    -- A console fixture can already be asleep before its component is attached.
-    -- Deliver that lifecycle hook after departure; never fake IsAsleep or keep
-    -- the offscreen entity awake. Both paths use the production sleep callback.
-    if not b.offscreen then bi:OnEntitySleep() end
-    ok(b.offscreen, "native OnEntitySleep entered settlement")
+    -- Live EntitySleep now drives A-Life. Exercise the separate conservative
+    -- batch API explicitly; T13 verifies live virtualization and materialization.
+    ok(off.EnterSleep(bi, GetTime()), "explicit conservative batch entry")
+    ok(b.offscreen, "batch transaction entered settlement")
     near(b.offscreen.routes[1].sleep_rate, 12 * .85)
     local old = items.Count(dest.components.container, "rocks")
     LongUpdate(240)
@@ -772,6 +771,27 @@ test("T12 inventory all species animations saves balls gear buildings", function
             pal:Remove()
         end)
     end
+    for _, id in ipairs({ "pigman", "beefalo", "hound", "firehound", "icehound", "bee" }) do
+        for _, shiny in ipairs({ false, true }) do
+            local variant = shiny and "shiny" or "evolved"
+            subtest("T12/form/" .. id .. "/" .. variant, function()
+                local pal = pet(p, id, 12)
+                pal:StopBrain()
+                local d = pal.components.pal_companion:GetRecord()
+                d.shiny = shiny
+                ok(pal.components.pal_companion:ApplyRecord(d))
+                eq(pal._pc_appearance.build, "pc_buddy_" .. id .. "_" .. variant)
+                for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "pal_resting", "wake", "death" }) do
+                    for facing = 0, 7 do
+                        pal.Transform:SetRotation(facing * 45)
+                        pal.sg:GoToState(state)
+                        ok(pal.AnimState:GetCurrentAnimationLength() > 0, id .. " " .. variant .. " " .. state)
+                    end
+                end
+                roundtrip(pal):Remove()
+            end)
+        end
+    end
     for id in pairs(require("palcraft/tuning").SPHERES) do
         subtest("T12/ball/" .. id, function()
             local e = spawn(id)
@@ -842,6 +862,48 @@ test("T12 inventory all species animations saves balls gear buildings", function
         ok(not wild:IsValid())
     end)
     eq(failed, previous_failures, "all T12 subcases")
+end)
+
+test("T13 A-Life real cargo virtual travel and materialization", function()
+    local host = require("palcraft/pal_alife")
+    local p = player()
+    local terminal, camp = base(p, 3)
+    local output, bull = box(p, 0), pet(p, "beefalo", 5, camp)
+    bull:StopBrain()
+    local w, id = bull.components.pal_worker, bull.components.pal_genetics.id
+    w.plan, w.route_open = { role = "haul", destination = logistics.ID(output) }, true
+    for x = 90, 0, -9 do
+        bull.Transform:SetPosition(origin.x+x, 0, origin.z)
+        host.RecordOnlineStep(camp, bull, x == 0)
+    end
+    ok(#camp.alife_graph[id].path >= 10, "real ground breadcrumbs")
+    local cargo = give(bull, "log", 3)
+    cargo._alife_route = id
+    bull.Transform:SetPosition(origin.x+90, 0, origin.z)
+    p.Transform:SetPosition(origin.x+200, 0, origin.z)
+    host.Tick(camp, 0)
+    local a = ok(camp.alife_agents[id], "live scheduler creates agent")
+    ok(w.virtual and a.lod ~= 0, "physical cargo virtualized")
+    eq(a.escrow.count, 3)
+    eq(items.Count(bull.components.inventory, "log"), 0, "cargo held once in escrow")
+    host.Tick(camp, 2)
+    ok(a.pos.x < origin.x+90, "agent travels towards warehouse")
+    p.Transform:SetPosition(a.pos.x-10, 0, a.pos.z)
+    host.Tick(camp, 0)
+    eq(a.lod, 0, "near observer materializes agent")
+    eq(w.virtual, nil)
+    eq(items.Count(bull.components.inventory, "log"), 3, "same cargo restored once")
+    eq(a.escrow, nil)
+    ok(w.job and w.job.kind == "deliver", "resumes real delivery")
+    eq(bull.sg.currentstate.name, "walk")
+    bull:StopBrain()
+    bull.components.locomotor:Stop()
+    bull.Transform:SetPosition(output.Transform:GetWorldPosition())
+    eq(w:Unload(camp, output), 3, "real warehouse receives cargo")
+    eq(items.Count(output.components.container, "log"), 3)
+    eq(items.Count(bull.components.inventory, "log"), 0)
+    host.Tick(camp, 0)
+    eq(items.Count(output.components.container, "log"), 3, "no duplicate commit")
 end)
 
 local index = 0

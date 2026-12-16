@@ -125,7 +125,8 @@ function M.BuildCampSnapshot(base_inst, player)
             snapshot.nurseries[#snapshot.nurseries + 1] = { guid = inst.GUID, id = nursery.id, owner = nursery.owner,
                 parents = a and { a, b } or nil, advanced = advanced, guaranteed = guaranteed, selection = logistics.Copy(nursery.selection),
                 authorizations = logistics.Copy(nursery.authorizations), recipient = nursery.recipient,
-                remaining = nursery.endtime and math.max(0, nursery.endtime - GetTime()), ready = a ~= nil, reason = why,
+                remaining = nursery.endtime and math.max(0, nursery.endtime - GetTime()), duration = nursery.duration,
+                ready = a ~= nil, reason = why,
                 misses = nursery:Misses(player.userid) }
         end
         if inst.components.pal_furnace then snapshot.furnaces[#snapshot.furnaces + 1] = { guid = inst.GUID,

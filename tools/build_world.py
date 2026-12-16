@@ -134,7 +134,7 @@ def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="bo
                                   * sin(tau * i / count), 0, 0, 0) for i in range(count)])
         facing = 255
     else:
-        facing = 1  # Right only: TwoFaced mirrors this track when facing left.
+        facing = 5  # DST horizontal facings, matching native hound side tracks.
     count = sum(len(track) for _, track in clips.values())
     anim = bytearray(pack("<4sIIIII", b"ANIM", 4, count, count, 0, len(clips)))
     scale = world_width / size

@@ -1,5 +1,6 @@
 -- Run only in tools/game_review_qa.py's disposable dedicated world.
 assert(TheWorld and TheWorld.ismastersim and AllPlayers[1], "joined QA world required")
+assert(TheNet:GetServerName() == "PalCraftScreenshotQA", "disposable screenshot cluster required")
 local record = require("palcraft/record")
 local species = require("palcraft/species")
 local growth = require("palcraft/pal_growth")
@@ -13,6 +14,20 @@ Q.player.components.hunger:Pause()
 Q.player.components.sanity:SetPercent(1)
 TheWorld:PushEvent("ms_setclocksegs", { day = 16, dusk = 0, night = 0 })
 TheWorld:PushEvent("ms_setphase", "day")
+function Q.Climate(mode)
+    Q.climate = mode or "noon"
+    TheWorld:PushEvent("ms_setprecipitationmode", "never")
+    TheWorld:PushEvent("ms_forceprecipitation", false)
+    TheWorld:PushEvent("ms_setmoisturescale", 0)
+    if Q.climate ~= "winter" then
+        TheWorld:PushEvent("ms_setseason", "autumn")
+        TheWorld:PushEvent("ms_setsnowlevel", 0)
+    end
+    local night = Q.climate == "night"
+    TheWorld:PushEvent("ms_setclocksegs", { day = night and 0 or 16, dusk = 0, night = night and 16 or 0 })
+    TheWorld:PushEvent("ms_setphase", night and "night" or "day")
+end
+Q.Climate()
 function Q.Spawn(prefab, x, z, built)
     local inst = assert(SpawnPrefab(prefab), prefab)
     inst.Transform:SetPosition(Q.x + (x or 0), 0, Q.z + (z or 0))
@@ -21,13 +36,16 @@ function Q.Spawn(prefab, x, z, built)
     return inst
 end
 function Q.Clear()
+    for _, task in ipairs(Q.tasks or {}) do task:Cancel() end
+    Q.tasks, Q.evidence, Q.base = {}, {}, nil
     for _, inst in ipairs(Q.entities) do if inst:IsValid() then inst:Remove() end end
     Q.entities, Q.pets = {}, {}
     Q.player.components.locomotor:Stop()
-    Q.player.Physics:Teleport(Q.x, 0, Q.z + 11)
+    Q.player.Physics:Teleport(Q.x, 0, Q.z + 5)
     for _, inst in ipairs(TheSim:FindEntities(Q.x, 0, Q.z, 28, nil, { "player", "INLIMBO", "FX", "CLASSIFIED" })) do
         if inst.persists and not inst:HasTag("irreplaceable") and not inst:HasTag("multiplayer_portal") then inst:Remove() end
     end
+    Q.Climate()
 end
 function Q.Data(id, level, shiny, gear)
     local d = assert(record.New(id, Q.player.userid))
@@ -53,7 +71,6 @@ function Q.Pet(id, level, shiny, x, z, gear, working)
         pet:StopBrain()
         pet.components.locomotor:Stop()
         pet.components.follower:SetLeader(nil)
-        pet:DoTaskInTime(.2, function() pet:StopBrain() pet.components.locomotor:Stop() pet.sg:GoToState("idle") end)
     end
     pet.components.health:SetInvincible(true)
     Q.pets[#Q.pets + 1] = pet
@@ -78,7 +95,7 @@ function Q.Tier1()
     local ids = { "pigman", "beefalo", "hound", "firehound", "icehound", "bee" }
     for col, id in ipairs(ids) do
         for row = 1, 3 do
-            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * 6, (row - 2) * 7)
+            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * 2.9, (row - 2) * 3.6)
         end
     end
     print("SHOT_SCENE tier1", #Q.pets)
@@ -86,7 +103,7 @@ end
 function Q.Ecology()
     Q.Clear()
     local ids = { "moonmoth", "saladmander", "shadow_monkey", "cave_bat", "rook", "rocky", "leif", "tallbird", "lightninggoat", "catcoon", "bunnyman", "grassgekko", "penguin", "otter", "lavae" }
-    for i, id in ipairs(ids) do Q.Pet(id, 12, i <= 4, ((i - 1) % 5 - 2) * 7, (math.floor((i - 1) / 5) - 1) * 7) end
+    for i, id in ipairs(ids) do Q.Pet(id, 12, i <= 4, ((i - 1) % 5 - 2) * 3.3, (math.floor((i - 1) / 5) - 1) * 3.5) end
     print("SHOT_SCENE ecology", #Q.pets)
 end
 function Q.Camp()
@@ -147,29 +164,33 @@ function Q.Camp()
         for i = 1, 3 do ids[i] = archive.entries[(slot - 1) * 3 + i].record.id end
         b.squads[Q.player.userid][slot] = { name = name, ids = ids }
     end
+    for _, inst in ipairs(Q.entities) do
+        local x, y, z = inst.Transform:GetWorldPosition()
+        inst.Transform:SetPosition(Q.x + (x-Q.x)*.60, y, Q.z + (z-Q.z)*.60)
+    end
     print("SHOT_SCENE camp", #Q.entities, #Q.pets, b.id)
 end
 function Q.Gear()
     Q.Clear()
     local gear = { "pc_dragon_collar", "pc_queen_crown", "pc_dreadstone_collar", "pc_void_fang", "pc_lunar_blade", "pc_lunar_collar", "pc_precision_gear" }
     local ids = { "pigman", "bee", "rook", "hound", "icehound", "beefalo", "pigman" }
-    for i, id in ipairs(ids) do Q.Pet(id, 12, i % 2 == 0, (i - 4) * 5, -4, gear[i]) end
+    for i, id in ipairs(ids) do Q.Pet(id, 12, i % 2 == 0, ((i-1)%4-1.5)*3.5, -3+math.floor((i-1)/4)*3.5, gear[i]) end
     local spheres = { "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }
     for i, prefab in ipairs(spheres) do
-        Q.Spawn(prefab, (i - 3.5) * 4, 5)
-        local full = Q.Spawn(prefab, (i - 3.5) * 4, 8)
+        Q.Spawn(prefab, (i - 3.5) * 2.3, 4)
+        local full = Q.Spawn(prefab, (i - 3.5) * 2.3, 5.5)
         assert(full.components.pal_capture:SetRecord(Q.Data("pigman", 12, i == 1)))
     end
-    Q.Spawn("pigking", 13, 6)
-    Q.Spawn("pc_tribute_crate", 9, 7)
+    Q.Spawn("pigking", 8, 0)
+    Q.Spawn("pc_tribute_crate", 7, 3)
     print("SHOT_SCENE gear", #Q.pets)
 end
 function Q.Districts()
     local b = Q.base.components.pal_base_terminal
     b.radius = 12
-    Q.wood.Transform:SetPosition(Q.x - 11, 0, Q.z + 9)
+    Q.wood.Transform:SetPosition(Q.x - 6.6, 0, Q.z + 5.4)
     Q.dest = Q.Box(2, 2, "wood", "一号木材仓")
-    Q.Spawn("pc_pal_bed", 9, -4, true)
+    Q.Spawn("pc_pal_bed", 6.3, -2.4, true)
     local zone, pig, bull = Q.post.components.pal_workplace, Q.pets[1], Q.pets[2]
     for _, pet in ipairs({ pig, bull }) do
         pet:StopBrain()
@@ -181,8 +202,8 @@ function Q.Districts()
     bull.components.pal_career.profile.duty_role = "haul"
     bull.components.pal_career.profile.duty_mode = "only"
     zone:SyncHauler(bull.components.pal_career.profile)
-    pig.Transform:SetPosition(Q.x - 10, 0, Q.z + 8)
-    bull.Transform:SetPosition(Q.x - 10, 0, Q.z + 8)
+    pig.Transform:SetPosition(Q.x - 6, 0, Q.z + 4.8)
+    bull.Transform:SetPosition(Q.x - 5, 0, Q.z + 4.8)
     local logs = SpawnPrefab("log") logs.components.stackable:SetStackSize(6)
     assert(pig.components.inventory:GiveItem(logs))
     assert(pig.components.pal_worker:Unload(b, Q.wood) > 0)
@@ -271,8 +292,229 @@ function Q.Winter()
         for _, pet in ipairs(Q.pets) do assert(pet.components.pal_sanity.hunger > 30) end
         TheWorld:PushEvent("ms_setseason", "winter")
         TheWorld:PushEvent("ms_setsnowlevel", 1)
-        TheWorld:PushEvent("ms_forceprecipitation", true)
+        Q.Climate("winter")
         print("SHOT_FASTFORWARD", before, TheWorld.state.cycles, Q.feeder.components.pal_feeder.food_count)
     end)
+end
+function Q.ProfileEvolution()
+    local p = Q.profile
+    p:StopBrain()
+    p.components.pal_worker:CancelJob()
+    local d = assert(record.New("pigman", Q.player.userid))
+    d.level, d.xp, d.stage, d.bond, d.gear = 20, growth.XpThresholds[20], "morphed", 92, "pc_precision_gear"
+    skills.UnlockDefaults(d)
+    assert(p.components.pal_companion:ApplyRecord(d))
+    assert(growth.CanEvolve(p))
+    Q.Open()
+end
+function Q.Incubate()
+    Q.player.Physics:Teleport(Q.nursery.Transform:GetWorldPosition())
+    local container = Q.nursery.components.container
+    for slot, id in ipairs({ "firehound", "icehound" }) do
+        local ball = assert(SpawnPrefab("pc_pal_sphere"))
+        assert(ball.components.pal_capture:SetRecord(Q.Data(id, 12)))
+        assert(container:GiveItem(ball, slot))
+    end
+    local jelly = assert(SpawnPrefab("royal_jelly"))
+    assert(container:GiveItem(jelly, 3))
+    assert(Q.nursery.components.pal_nursery:Begin(Q.player))
+    Q.nursery.components.pal_nursery:Schedule(300, 480)
+    Q.vein.durability = 70
+    Q.vein._pal_durability:set(70)
+    Q.Open()
+end
+function Q.ActionBase()
+    Q.Clear()
+    Q.base = Q.Spawn("pc_dark_terminal", 0, -12, true)
+    local b = Q.base.components.pal_base_terminal
+    b.level, b.replant = 5, false
+    b:Sync()
+    return b
+end
+function Q.Track(pet)
+    pet:ListenForEvent("pal_work_completed", function(_, event)
+        local kind = event.kind
+        Q.evidence[kind] = (Q.evidence[kind] or 0) + 1
+    end)
+end
+function Q.Work(pet, kind, target)
+    local w = pet.components.pal_worker
+    assert(w:SetFollowOnly(false, Q.base))
+    pet:StopBrain()
+    Q.Track(pet)
+    assert(w:Assign({ kind = kind, target = target, field = true }))
+    Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(.25, function() w:Step(.25) end)
+    return w
+end
+function Q.ActionChop()
+    Q.ActionBase()
+    for i = 1, 6 do Q.Spawn("evergreen", -9+i*2.6, -5) end
+    local pig = Q.Pet("pigman", 12, false, -2, 0)
+    local first = Q.Spawn("evergreen", -1, 0)
+    first.components.growable:SetStage(3)
+    first.components.workable:SetWorkLeft(1)
+    local w = Q.Work(pig, "chop", first)
+    assert(w:Complete())
+    pig.components.inventory:DropEverything()
+    local tree = Q.Spawn("evergreen", 1, 0)
+    tree.components.growable:SetStage(3)
+    tree.components.workable:SetWorkLeft(100)
+    assert(w:Assign({ kind="chop", target=tree, field=true }))
+end
+function Q.ActionHaul()
+    local b = Q.ActionBase()
+    Q.source = Q.Box(-6, -1, "wood", "田间中转箱")
+    Q.dest = Q.Box(6, -1, "wood", "主仓")
+    for i = 1, 5 do Q.Spawn("farm_plant_carrot", -8+i*3, -5) end
+    local bull = Q.Pet("beefalo", 12, false, -4, 0)
+    local w = bull.components.pal_worker
+    assert(w:SetFollowOnly(false, Q.base))
+    local logs = Q.Fill(Q.source, "log", 12)
+    assert(Q.source.components.container:RemoveItem(logs, true))
+    logs.Transform:SetPosition(bull.Transform:GetWorldPosition())
+    assert(w:Pickup(logs))
+    require("palcraft/pal_alife").DisplayCargo(bull, true)
+    w.plan = { role="haul", destination=Q.dest.components.pal_storage_owner.id }
+    w.route_open = true
+    bull.components.locomotor.walkspeed, bull.components.locomotor.runspeed = .8, .8
+    Q.Work(bull, "deliver", Q.dest)
+    Q.evidence.loaded = 12
+end
+function Q.ActionFarm()
+    Q.ActionBase()
+    local box = Q.Box(0, -7, "all", "种子仓")
+    Q.Fill(box, "seeds", 40)
+    Q.base.components.pal_base_terminal:Scan()
+    local soil = Q.Spawn("farm_soil", -3, 0)
+    local gekko = Q.Pet("grassgekko", 5, false, -4, 0)
+    local w = Q.Work(gekko, "plant", soil)
+    assert(w:Complete(), "real seed planting")
+    local crop = Q.Spawn("farm_plant_carrot", 0, 0)
+    local rabbit = Q.Pet("bunnyman", 5, false, 1, 0)
+    Q.Work(rabbit, "tend", crop):Complete()
+    Q.Work(rabbit, "water", crop)
+    local bee = Q.Pet("bee", 5, false, 3, -1)
+    Q.Work(bee, "tend", crop)
+    for i=1,5 do Q.Spawn("farm_plant_carrot", -7+i*2.5, -4) end
+    -- Retain a live tending task beside the newly planted seedling.
+    assert(w:Assign({kind="tend",target=crop,field=true}))
+end
+function Q.ActionGather()
+    Q.ActionBase()
+    Q.Spawn("ancient_altar", -5, -3, true)
+    Q.vein = Q.Spawn("pc_pal_vein", -4, -1, true)
+    local rock = Q.Spawn("rock1", -1, -1)
+    local rocky = Q.Pet("rocky", 5, false, -5, 0)
+    local mine = Q.Work(rocky, "mine", Q.vein)
+    assert(mine:Complete())
+    assert(mine:Assign({kind="mine",target=Q.vein,field=true}))
+    local mole = Q.Pet("mole", 5, false, -1, 0)
+    Q.Work(mole, "mine", rock)
+    local bush = Q.Spawn("berrybush", 3, -1)
+    local cat = Q.Pet("catcoon", 5, false, 2, 0)
+    Q.Work(cat, "gather", bush):Complete()
+    local grass = Q.Spawn("grass", 5, -1)
+    local rabbit = Q.Pet("rabbit", 5, false, 5, 0)
+    Q.Work(rabbit, "gather", grass)
+end
+function Q.ActionCombat()
+    Q.ActionBase()
+    Q.enemy = Q.Spawn("spider_warrior", 0, 0)
+    Q.enemy:StopBrain()
+    Q.enemy.components.health:SetMaxHealth(100000)
+    for i,id in ipairs({"hound","firehound","icehound"}) do
+        local pet = Q.Pet(id, 12, false, (i-2)*2.5, 1.5)
+        pet.components.combat:SetTarget(Q.enemy)
+        Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(1, function()
+            pet:PushEvent("doattack")
+        end, i*.2)
+    end
+    Q.enemy:ListenForEvent("attacked", function() Q.evidence.hits=(Q.evidence.hits or 0)+1 end)
+end
+function Q.ActionSleep()
+    Q.ActionBase()
+    Q.Climate("night")
+    local fire = Q.Spawn("campfire", 0, 1, true)
+    fire.components.fueled:SetPercent(1)
+    for i,id in ipairs({"hound","pigman"}) do
+        local x = i==1 and -3 or 3
+        local bed = Q.Spawn("pc_pal_bed", x, 0, true)
+        local pet = Q.Pet(id, 5, false, x, 0)
+        assert(pet.components.pal_worker:SetFollowOnly(false,Q.base))
+        assert(bed.components.pal_rest:Claim(pet))
+        pet.components.pal_worker.rest_target=bed
+        pet.sg:GoToState("pal_resting")
+    end
+    Q.feeder=Q.Spawn("pc_pal_feeder",0,-2,true)
+    local food=Q.Fill(Q.feeder,"pc_pal_ration",40)
+    local bee=Q.Pet("bee",5,false,0,-1)
+    assert(bee.components.pal_worker:SetFollowOnly(false,Q.base))
+    bee.components.pal_sanity.hunger=20
+    assert(require("components/pal_feeder").Feed(bee,food))
+    Q.evidence.fed=true
+end
+function Q.ActionSpa()
+    Q.ActionBase()
+    Q.spa=Q.Spawn("pc_shadow_spa",0,0,true)
+    for i,id in ipairs({"hound","icehound","catcoon"}) do
+        local pet=Q.Pet(id,12,false,(i-2)*1.3,.4)
+        assert(pet.components.pal_worker:SetFollowOnly(false,Q.base))
+        pet.components.health:SetPercent(.5)
+        assert(Q.spa.components.pal_rest:Claim(pet))
+        pet.components.pal_worker.rest_target=Q.spa
+        pet.sg:GoToState("pal_resting")
+    end
+    Q.spa.components.pal_rest:Tick(10)
+    Q.evidence.recovered=Q.pets[1].components.health:GetPercent()>.5
+    for i=1,3 do Q.Spawn("flower",-5+i*2,-3) end
+end
+function Q.ActionEvolve()
+    Q.ActionBase()
+    local pet=Q.Pet("pigman",1,false,0,0)
+    local d=assert(record.New("pigman",Q.player.userid))
+    d.level,d.xp,d.stage,d.bond=12,growth.XpThresholds[12],"morphed",92
+    skills.UnlockDefaults(d)
+    assert(pet.components.pal_companion:ApplyRecord(d))
+    pet:ListenForEvent("pal_evolution_started",function() Q.evidence.evolved=true end)
+    Q.evolver=pet
+    Q.Pet("pigman",1,false,-4,0)
+    Q.Spawn("pc_pal_bed",4,-1,true)
+end
+function Q.TriggerEvolution()
+    assert(growth.Evolve(Q.evolver))
+    Q.evolver.components.talker:Say("Lv.12 正式进化 · 林场领班！")
+end
+function Q.Compare()
+    Q.ActionBase()
+    local specs={{"裸装一阶",1,false,nil},{"贴身装备",12,false,"pc_dragon_collar"},
+        {"二阶进化",12,false,nil},{"闪光异色",12,true,"pc_precision_gear"},{"不变石幼崽",12,false,nil}}
+    for i,row in ipairs(specs) do
+        local pet=Q.Pet("pigman",row[2],row[3],(i-3)*3,0,row[4])
+        local d=pet.components.pal_companion:GetRecord()
+        d.nickname=row[1]
+        if i==5 then d.everstone=true d.career.visual_stage="cub" end
+        assert(pet.components.pal_companion:ApplyRecord(d))
+    end
+end
+function Q.Audit(name)
+    local pets={}
+    for _,pet in ipairs(Q.pets) do
+        if pet:IsValid() then
+            local w=pet.components.pal_worker
+            local cargo=w:Cargo()
+            local animation
+            for _,clip in ipairs({"work","walk","run","attack","sleep_loop","idle"}) do
+                if pet.AnimState:IsCurrentAnimation(clip) then animation=clip break end
+            end
+            pets[#pets+1]={species=pet.pal_species.id,state=pet.sg.currentstate.name,animation=animation,
+                job=w.job and w.job.kind,cargo=cargo and cargo.prefab,build=pet._pc_appearance.build,
+                health=pet.components.health:GetPercent(),sleeping=pet._pal_sleeping==true}
+        end
+    end
+    local logs=0
+    for _,e in ipairs(TheSim:FindEntities(Q.x,0,Q.z,12)) do if e.prefab=="log" and not e:IsInLimbo() then logs=logs+1 end end
+    for _,pet in ipairs(pets) do print("SHOT_SERVER_PET "..json.encode({name=name,pet=pet})) end
+    print("SHOT_SERVER_AUDIT "..json.encode({name=name,evidence=Q.evidence,ground_logs=logs,
+        climate=Q.climate,vein=Q.vein and Q.vein:IsValid() and Q.vein.durability}))
 end
 print("SHOT_SCENES_READY", Q.player.userid, Q.x, Q.z)

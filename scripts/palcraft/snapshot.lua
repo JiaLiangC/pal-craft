@@ -200,6 +200,9 @@ function M.Camp(snapshot, base, player)
     local nursery = snapshot.nurseries[1]
     snapshot.nursery = { locked = nursery and nursery.remaining ~= nil, parents = {}, id = nursery and nursery.id }
     if nursery then
+        snapshot.nursery.remaining = nursery.remaining
+        snapshot.nursery.progress = nursery.remaining and math.max(0, math.min(99,
+            math.floor(100 * (1 - nursery.remaining / (nursery.duration or 480))))) or nil
         snapshot.facility_id = nursery.id
         local container = Ents[nursery.guid].components.container
         for slot = 1, 2 do
@@ -212,7 +215,9 @@ function M.Camp(snapshot, base, player)
         end
         snapshot.nursery.has_rainbow = container:GetItemInSlot(4) and container:GetItemInSlot(4).prefab == "opalpreciousgem"
         snapshot.nursery.reason = nursery.reason
-        snapshot.nursery.preview = nursery.reason or "双亲与材料使用孵化巢原版容器栏；高级档双亲各选一特性。"
+        snapshot.nursery.preview = nursery.remaining and ("孵化中 · " .. snapshot.nursery.progress .. "% · 剩余 "
+            .. math.ceil(nursery.remaining) .. " 秒 · 双亲与幼崽已锁定")
+            or nursery.reason or "双亲与材料使用孵化巢原版容器栏；高级档双亲各选一特性。"
     end
     snapshot.relays = {}
     for _, area in ipairs(snapshot.routes) do

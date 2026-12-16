@@ -14,13 +14,17 @@ function Q.Poll()
     end)
     print("SHOT_POLL_READY")
 end
-function Q.Camera(distance)
+function Q.Camera(distance, x, z)
+    assert(distance == nil or distance >= 14 and distance <= 24, "QA camera must stay below fog layer")
     TheCamera.paused = false
-    TheCamera:SetTarget(ThePlayer)
-    TheCamera:SetDistance(distance or 40)
+    if x then TheCamera:SetTarget(nil) else TheCamera:SetTarget(ThePlayer) end
+    TheCamera:SetDistance(distance or 18)
+    TheCamera:SetPitchRange(32, 32)
+    TheCamera:SetFOV(40)
     TheCamera:SetHeadingTarget(90)
-    TheCamera:SetOffset(Vector3(0, 0, -8))
+    TheCamera:SetOffset(Vector3(x or 0, 1.5, z or -3))
     TheCamera:Snap()
+    TheCamera.paused = true
 end
 function Q.Close()
     while TheFrontEnd:GetActiveScreen() ~= ThePlayer.HUD do TheFrontEnd:PopScreen() end
@@ -37,12 +41,7 @@ function Q.FrameCamp()
     end
     assert(base, "Camp must be replicated before framing")
     local position = base:GetPosition()
-    TheCamera:SetTarget(nil)
-    TheCamera:SetOffset(Vector3(position.x, 0, position.z))
-    TheCamera:SetDistance(50)
-    TheCamera:SetHeadingTarget(90)
-    TheCamera:Snap()
-    TheCamera.paused = true
+    Q.Camera(24, position.x, position.z)
 end
 function Q.Page(page)
     local screen = TheFrontEnd:GetActiveScreen()
@@ -73,8 +72,12 @@ function Q.Audit(name)
     for _, pet in ipairs(TheSim:FindEntities(x, 0, z, 45, { "pal_companion" })) do
         local px, py, pz = pet.Transform:GetWorldPosition()
         local sx, sy = TheSim:GetScreenPos(px, py + pet.pal_species.mark_height, pz)
+        local scale = pet._pal_visual_scale:value() / 100
         pals[#pals + 1] = { species = pet.pal_species.id, x = sx, y = sy, level = pet._pal_level:value(),
-            shiny = pet._pal_shiny:value(), mark = pet._pc_mark ~= nil, gear = pet._pal_gear:value() }
+            shiny = pet._pal_shiny:value(), mark = pet._pc_mark ~= nil, gear = pet._pal_gear:value(),
+            stage = pet._pal_stage:value(), scale = scale, everstone = pet._pal_everstone:value(),
+            gear_attached = pet._pc_effect_gear ~= nil,
+            animation_length = pet.AnimState:GetCurrentAnimationLength() }
     end
     local visible, shiny, equipped, outside, bubbles = 0, 0, 0, {}, 0
     for _, pet in pairs(Ents) do
@@ -89,6 +92,10 @@ function Q.Audit(name)
     local controls = ThePlayer.HUD.controls
     local lines, kinds = controls.pc_district_lines, {}
     for _, link in ipairs(lines.supplied or {}) do kinds[link.kind] = (kinds[link.kind] or 0) + 1 end
+    for _, pal in ipairs(pals) do
+        print("SHOT_PET_AUDIT " .. json.encode({ name = name, pet = pal }))
+    end
+    local nursery = screen.snapshot and screen.snapshot.nursery
     -- Keep console output short: the engine's bitmap font has a fixed text buffer.
     print("SHOT_AUDIT " .. json.encode({ name = name, screen = screen.name, page = screen.page,
         widgets = widgets, buttons = buttons, pet_count = #pals, visible_pets = visible,
@@ -98,6 +105,12 @@ function Q.Audit(name)
         capture_hint = controls.pc_capture_hint:IsVisible(), radial = names.CompanionFourQuadrants == true,
         native_buttons = names.NativeWarehouseTools == true,
         bubbles = bubbles,
-        day = TheWorld.state.cycles, season = TheWorld.state.season, distance = TheCamera:GetDistance() }))
+        day = TheWorld.state.cycles, season = TheWorld.state.season, distance = TheCamera:GetDistance(),
+        pitch = TheCamera.pitch, phase = TheWorld.state.phase, rain = TheWorld.state.israining,
+        snow = TheWorld.state.issnowing,
+        profile = screen.controls and screen.controls.profile and { level = screen.controls.profile.pal.level,
+            can_evolve = screen.controls.profile.pal.can_evolve, tab = screen.controls.profile.tab },
+        nursery = nursery and { locked = nursery.locked, progress = nursery.progress, preview = nursery.preview },
+        vein = screen.snapshot and screen.snapshot.vein }))
 end
 print("SHOT_CLIENT_READY")

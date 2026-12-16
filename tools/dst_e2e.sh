@@ -90,5 +90,5 @@ if rg -n 'LUA ERROR|MISSING ASSET|Could not find anim|Could not find.*(pc_|asset
     exit 1
 fi
 rg -q 'E2E_SUMMARY: passed=[0-9]+ failed=0[[:space:]]*$' "$log"
-for scenario in {01..12}; do rg -q "E2E_PASS: T$scenario " "$log"; done
+for scenario in {01..13}; do rg -q "E2E_PASS: T$scenario " "$log"; done
 echo "E2E_ENGINE: PASS; log=$log"

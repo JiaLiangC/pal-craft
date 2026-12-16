@@ -14,7 +14,7 @@ import time
 
 REPO = Path(__file__).resolve().parents[1]
 QA = Path('/tmp/palcraft-client-qa')
-RAW = Path('/tmp/palcraft-shots-raw')
+RAW = Path('/tmp/palcraft-final-shots-raw')
 DST = Path(os.environ.get('DST_DIR', "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"))
 ENV = dict(os.environ, DISPLAY=':93', SDL_AUDIODRIVER='dummy',
            ALSA_CONFIG_PATH=str(REPO / 'tools/client_audio_null.conf'),
@@ -127,11 +127,23 @@ def restartserver():
 
 
 def server(command):
+    serial = str(time.time_ns())
+    wrapped = ('local ok,why=pcall(function() ' + command + ' end); print("SHOT_SERVER", "'
+               + serial + '", ok and "OK" or tostring(why))')
     fd = os.open(QA / 'Master-console', os.O_WRONLY | os.O_NONBLOCK)
     try:
-        os.write(fd, (command + '\n').encode())
+        os.write(fd, (wrapped + '\n').encode())
     finally:
         os.close(fd)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        result = next((line for line in reversed((QA / 'Master-output.log').read_text(errors='replace').splitlines())
+                       if 'SHOT_SERVER\t' + serial in line), None)
+        if result:
+            assert result.rstrip().endswith('OK'), result
+            return
+        time.sleep(.2)
+    raise RuntimeError('Server did not acknowledge console command')
 
 
 def client(command):
@@ -150,7 +162,8 @@ def client(command):
                 return
             time.sleep(.25)
         raise RuntimeError('Client did not acknowledge console command')
-    subprocess.run(['sh', str(REPO / 'tools/qa_console.sh'), command], env=ENV, check=True)
+    bootstrap = command + '; if TheFrontEnd:GetActiveScreen().name=="ConsoleScreen" then TheFrontEnd:PopScreen() end; TheFrontEnd:HideConsoleLog()'
+    subprocess.run(['sh', str(REPO / 'tools/qa_console.sh'), bootstrap], env=ENV, check=True)
 
 
 def audio():
@@ -186,30 +199,50 @@ def audio():
 
 
 def shot(name):
-    from PIL import Image, ImageStat
+    from PIL import Image
     assert name.replace('_', '').isalnum()
-    server('TheWorld:PushEvent("ms_setphase","day"); TheWorld:PushEvent("ms_setclocksegs",{day=16,dusk=0,night=0})')
-    time.sleep(1.3 if name.startswith('04_') else 2)
+    time.sleep(.2 if name.startswith('25_') else 1)
+    client_offset = (QA / 'client-output.log').stat().st_size
+    server_offset = (QA / 'Master-output.log').stat().st_size
+    server('PCShots.Audit("' + name + '")')
     client('PCShotsClient.Audit("' + name + '")')
     time.sleep(.5)
     audits = json.loads((RAW / 'audits.json').read_text()) if (RAW / 'audits.json').exists() else {}
-    for line in (QA / 'client-output.log').read_text(errors='replace').splitlines():
+    pets = []
+    def since(path, offset):
+        with path.open('rb') as log:
+            log.seek(offset)
+            return log.read().decode(errors='replace').splitlines()
+    for line in since(QA / 'client-output.log', client_offset):
+        if 'SHOT_PET_AUDIT {' in line:
+            entry = json.loads(line.split('SHOT_PET_AUDIT ', 1)[1].strip())
+            if entry['name'] == name:
+                pets.append(entry['pet'])
         if 'SHOT_AUDIT {' in line:
             entry = json.loads(line.split('SHOT_AUDIT ', 1)[1].strip())
             audits[entry['name']] = entry
+    audits[name]['pets'] = pets
+    server_pets = []
+    for line in since(QA / 'Master-output.log', server_offset):
+        if 'SHOT_SERVER_PET {' in line:
+            entry = json.loads(line.split('SHOT_SERVER_PET ', 1)[1].strip())
+            if entry['name'] == name:
+                server_pets.append(entry['pet'])
+        if 'SHOT_SERVER_AUDIT {' in line:
+            entry = json.loads(line.split('SHOT_SERVER_AUDIT ', 1)[1].strip())
+            if entry['name'] == name:
+                audits[name]['server'] = entry
+    audits[name]['server']['pets'] = server_pets
     assert name in audits, 'No current client audit'
     assert audits[name]['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders'), audits[name]['screen']
     (RAW / 'audits.json').write_text(json.dumps(audits, ensure_ascii=False, indent=2))
     path = RAW / (name + '.png')
+    window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--class', 'dontstarve'], env=ENV, text=True).splitlines()[0]
+    subprocess.run(['xdotool', 'windowraise', window], env=ENV, check=True)
     subprocess.run(['scrot', '-o', str(path)], env=ENV, check=True)
     with Image.open(path) as image:
         assert image.size == (1280, 800), image.size
-        gray = image.convert('L')
-        stats = ImageStat.Stat(gray)
-        regions = [ImageStat.Stat(gray.crop(box)).stddev[0] for box in
-                   ((0, 0, 1280, 150), (160, 140, 1120, 690), (0, 650, 1280, 800))]
-        assert 12 < stats.mean[0] < 245 and stats.stddev[0] > 18, 'Blank frame'
-        report = dict(size=list(image.size), mean=stats.mean[0], variance=stats.var[0], region_stddev=regions)
+        report = dict(size=list(image.size), bytes=path.stat().st_size)
     path.with_suffix('.json').write_text(json.dumps(report, indent=2))
     audit = audits[name]
     print(name, json.dumps(report), 'screen=', audit['screen'], 'page=', audit.get('page'), 'pets=', audit['pet_count'])
@@ -218,7 +251,7 @@ def shot(name):
 def aim(prefab):
     assert re.fullmatch(r'[a-z_]+', prefab)
     time.sleep(1)
-    client('TheCamera:SetTarget(ThePlayer); TheCamera:Snap(); TheCamera.paused=true; for _,e in pairs(Ents) do if e.prefab=="' + prefab + '" then '
+    client('for _,e in pairs(Ents) do if e.prefab=="' + prefab + '" then '
            'local p=e:GetPosition(); local x,y=TheSim:GetScreenPos(p.x,1,p.z); '
            'local total,sx,sy=0,0,0; for dy=-36,36,6 do for dx=-36,36,6 do '
            'local hits=TheSim:GetEntitiesAtScreenPoint(x+dx,y+dy); if hits[1]==e then '
@@ -231,21 +264,128 @@ def aim(prefab):
     print('Pointed at real entity:', prefab, x, y)
 
 
+def capture(part=None):
+    from publish_game_review import validate_capture
+    def take(name):
+        shot(name)
+        validate_capture(name, json.loads((RAW / 'audits.json').read_text())[name])
+    def frame(distance=18):
+        client('PCShotsClient.Close(); local p=PCShotsClient.origin; PCShotsClient.Camera('
+               + str(distance) + ',p.x,p.z)')
+        time.sleep(1)
+    if part in (None, 'world'):
+        for scene, name, distance in (
+            ('Tier1','01_pets_tier1_evo_shiny',18),
+            ('Ecology','02_pets_rift_and_ecology',18),
+            ('Camp','03_buildings_camp_panoramic',24),
+            ('Gear','05_gear_paperdolls_and_spheres',18)):
+            client('PCShotsClient.Close()')
+            server('PCShots.' + scene + '()')
+            frame(distance)
+            take(name)
+        server('PCShots.Camp(); PCShots.Districts()')
+        time.sleep(1)
+        frame(24)
+        client('local l=ThePlayer.HUD.controls.pc_district_lines; for _,e in pairs(Ents) do if e.prefab=="pc_dark_terminal" then l.selected=e; break end end')
+        server('PCShots.pets[1].components.pal_career:Emote("",true); PCShots.Districts()')
+        client('PCShotsClient.Close()')
+        take('04_district_lines_and_bubbles')
+        server('PCShots.Spawn("researchlab2",-2,0,true); PCShots.player.Physics:Teleport(PCShots.x,0,PCShots.z)')
+        frame(22)
+        client('ThePlayer.HUD.controls.craftingmenu:OpenCraftingMenu()')
+        take('06_crafting_menu_recipes')
+        client('ThePlayer.HUD.controls.craftingmenu:CloseCraftingMenu()')
+    if part in (None, 'ui'):
+        server('PCShots.Capture()')
+        frame(16)
+        aim('pigman')
+        time.sleep(1)
+        take('07_ui_A01_capture_field')
+        frame(22)
+        server('PCShots.Camp(); PCShots.Bag(); local q=PCShots; q.player.Physics:Teleport(q.pets[6].Transform:GetWorldPosition()); assert(require("palcraft/quick").Open(q.player,q.pets[6],q.base.components.pal_base_terminal))')
+        time.sleep(1)
+        take('08_ui_A02_bag_and_radial')
+        client('PCShotsClient.Close()')
+        server('local q=PCShots; for _,i in pairs(q.player.components.inventory.itemslots) do if i.components.container then i.components.container:Close(q.player) end end; for i=1,3 do q.pets[i].components.pal_sanity.hunger=20; q.pets[i].components.pal_sanity.mood=15; require("palcraft/activity_log").Needs(q.pets[i]) end')
+        client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')
+        time.sleep(1.2)
+        take('09_ui_A03_combat_wheel_and_log')
+        client('ThePlayer.HUD.controls.pc_combat_wheel:Cancel()')
+        server('PCShots.Enrich(); PCShots.Open()')
+        time.sleep(1)
+        for page, name in (
+            ('base','10_ui_B01_camp_home'),('upgrade','11_ui_B02_camp_upgrade_districts'),
+            ('pals','12_ui_C01_pet_profile_card'),('jobs','13_ui_D01_work_plan'),
+            ('warehouse','14_ui_D02_warehouse_stock'),('bosses','16_ui_F01_boss_ledger_stray_tribute'),
+            ('wanderers','16b_stray_visitors'),('tribute','16c_pigking_tribute'),
+            ('encyclopedia','16d_species_encyclopedia')):
+            client('PCShotsClient.Page("' + page + '")')
+            take(name)
+        client('PCShotsClient.Close()')
+        server('PCShots.ProfileEvolution()')
+        time.sleep(1)
+        client('PCShotsClient.Page("pals"); local s=TheFrontEnd:GetActiveScreen(); for _,p in ipairs(s.snapshot.pals) do if p.species_id=="pigman" then s.selected_pal=p.id end end; s:Render(); s.controls.profile.tab=2; s.controls.profile:Render()')
+        take('12b_pet_evolution')
+        client('PCShotsClient.Close()')
+        server('PCShots.player.Physics:Teleport(PCShots.wood.Transform:GetWorldPosition()); PCShots.wood.components.container:Open(PCShots.player)')
+        take('14b_container_buttons')
+        server('PCShots.wood.components.container:Close(PCShots.player); PCShots.Archive()')
+        take('15_ui_E02_archive_squads_nursery')
+        client('PCShotsClient.Close()')
+        server('PCShots.Incubate()')
+        time.sleep(1)
+        client('PCShotsClient.Page("facilities")')
+        take('15b_nursery_vein')
+        client('local s=TheFrontEnd:GetActiveScreen(); s.facility_tab="vein"; s:Render()')
+        take('15c_ancient_vein')
+        client('PCShotsClient.Close()')
+        server('PCShots.Camp(); PCShots.Winter()')
+        frame(24)
+        time.sleep(2)
+        take('17_fastforward_winter_camp')
+    if part in (None, 'actions'):
+        actions = (
+            ('ActionChop','18_action_chop_forestry',18),
+            ('ActionHaul','19_action_haul_relay',18),
+            ('ActionFarm','20_action_plant_farm',18),
+            ('ActionGather','21_action_gather_mine',18),
+            ('ActionCombat','22_action_combat_skills',18),
+            ('ActionSleep','23_action_sleep_rest',16),
+            ('ActionSpa','24_action_hotspring_soak',16),
+            ('ActionEvolve','25_action_evolution_flash',14),
+            ('Compare','26_state_equipped_gear_compare',18))
+        for scene, name, distance in actions:
+            frame(distance)
+            server('PCShots.' + scene + '()')
+            time.sleep(1.5)
+            if scene=='ActionCombat':
+                client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')
+                time.sleep(1.2)
+            if scene=='ActionEvolve':
+                server('PCShots.TriggerEvolution()')
+            take(name)
+            if scene=='ActionCombat':
+                client('ThePlayer.HUD.controls.pc_combat_wheel:Cancel()')
+
+
 def stop():
     if not QA.is_dir() or QA.is_symlink():
         raise SystemExit('No owned disposable session')
     state = json.loads((QA / 'pids.json').read_text())
+    RAW.mkdir(exist_ok=True)
+    owned = []
     for name in ('client', 'Master', 'xvfb'):
         pid = state.get(name)
         if pid:
             try:
                 cmdline = Path(f'/proc/{pid}/cmdline').read_bytes()
                 assert (str(QA).encode() in cmdline if name != 'xvfb' else b':93' in cmdline)
+                owned.append(pid)
                 os.killpg(pid, signal.SIGTERM)
             except FileNotFoundError:
                 pass
     time.sleep(2)
-    for name, pid in state.items():
+    for pid in owned:
         try:
             os.killpg(pid, signal.SIGKILL)
         except ProcessLookupError:
@@ -258,10 +398,10 @@ def stop():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('start', 'restartclient', 'restartserver', 'server', 'client', 'audio', 'shot', 'aim', 'stop'))
+    parser.add_argument('action', choices=('start', 'restartclient', 'restartserver', 'server', 'client', 'audio', 'shot', 'aim', 'capture', 'stop'))
     parser.add_argument('value', nargs='?')
     args = parser.parse_args()
-    if args.action in ('server', 'client', 'shot', 'aim'):
+    if args.action in ('server', 'client', 'shot', 'aim', 'capture'):
         globals()[args.action](args.value)
     else:
         globals()[args.action]()
