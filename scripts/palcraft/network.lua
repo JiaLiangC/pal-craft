@@ -95,7 +95,7 @@ function M.Unsubscribe(owner) M.listeners[owner] = nil end
 local function emit(message)
     for _, callback in pairs(M.listeners) do callback(message) end
 end
-function M.Request(action, context, args)
+function M.Request(action, context, args, reference)
     context, args = context or {}, args or {}
     if not M.env or not M.Validate(action, args) then return false end
     local G, ns = M.env.GLOBAL, M.env.modname
@@ -109,7 +109,13 @@ function M.Request(action, context, args)
     end
     M.pending[request.request_id] = { action = action, time = G.GetTime() }
     for id, pending in pairs(M.pending) do if G.GetTime() - pending.time > 15 then M.pending[id] = nil end end
-    G.SendModRPCToServer(rpc, json.encode(request))
+    if reference then
+        if type(reference) ~= "table" or type(reference.key) ~= "string"
+            or M.Actions[action][2][reference.key] ~= "guid" and M.Actions[action][2][reference.key] ~= "guid?"
+            or not reference.entity or not reference.entity:IsValid() then return false end
+        -- Entity RPC parameters are translated by the engine between peer GUID spaces.
+        G.SendModRPCToServer(rpc, json.encode(request), reference.key, reference.entity)
+    else G.SendModRPCToServer(rpc, json.encode(request)) end
     return true, request.request_id
 end
 function M.Track(entry) require("palcraft/locator").Track(entry) end
@@ -225,12 +231,20 @@ function M.Install(env)
     local G, ns = env.GLOBAL, env.modname
     for action in pairs(M.Actions) do
         local name = action
-        env.AddModRPCHandler(ns, "PC_UI_" .. string.upper(name), function(player, payload)
+        env.AddModRPCHandler(ns, "PC_UI_" .. string.upper(name), function(player, payload, reference_key, reference_entity)
             if not player or not player:IsValid() or not player.userid or player:HasTag("playerghost")
                 or type(payload) ~= "string" or #payload > 4096 then return end
             local ok, request = pcall(json.decode, payload)
             if not ok or type(request) ~= "table" or request.version ~= 4 or not valid("guid", request.request_id)
                 or not M.Validate(name, request.args) then return end
+            local client_reference
+            if reference_key ~= nil then
+                local kind = M.Actions[name][2][reference_key]
+                if kind ~= "guid" and kind ~= "guid?" or type(reference_entity) ~= "table"
+                    or not reference_entity.IsValid or not reference_entity:IsValid() or not reference_entity.GUID then return end
+                client_reference = request.args[reference_key]
+                request.args[reference_key] = reference_entity.GUID
+            elseif reference_entity ~= nil then return end
             for _, key in ipairs({ "base_id", "pal_id", "facility_id" }) do
                 if request[key] ~= nil and not valid("id", request[key]) then return end
             end
@@ -250,13 +264,16 @@ function M.Install(env)
             limits.count, limits.next[name], limits.seen[request.request_id] = limits.count + 1, now + .15, now
             local success, result, reason = pcall(dispatch, player, name, request)
             local response = { version = 4, request_id = request.request_id, action = name, ok = success and result ~= nil and result ~= false,
-                message = success and (reason or type(result) == "table" and result.message or nil) or S.Messages.UNAVAILABLE }
+                message = not success and S.Messages.UNAVAILABLE or reason or (type(result) == "table" and result.message or nil) }
             if success and type(result) == "table" then
                 if result.preferences then response.preferences = result.preferences
                 elseif result.snapshot then response.snapshot = result.snapshot
                 elseif result.id and (result.pals or result.entries or result.closed) then response.snapshot = result end
                 response.open = result.open
                 response.capture_preview = result.capture_preview
+                if response.capture_preview and reference_key == "target_guid" then
+                    response.capture_preview.target_guid = client_reference
+                end
                 response.evolution_preview = result.evolution_preview
             end
             response.focus_pal = request.pal_id

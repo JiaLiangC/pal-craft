@@ -11,7 +11,12 @@ return function()
     function Widget:SetText(value) self.text = value end
     Widget.SetString = Widget.SetText
     function Widget:GetString() return self.text or "" end
-    function Widget:SetTruncatedString(value) self.text = value end
+    function Widget:SetRegionSize(width, height) self.region = { width, height } end
+    function Widget:SetTruncatedString(value, maxwidth)
+        assert(not self.region or not maxwidth or self.region[1] <= maxwidth,
+            "Native SetTruncatedString loops forever when a fixed region exceeds maxwidth")
+        self.text = value
+    end
     function Widget:SetOnClick(fn) self.onclick = fn end
     function Widget:Enable() self.enabled = true end
     function Widget:Disable() self.enabled = false end
@@ -30,7 +35,7 @@ return function()
         end
         self.atlas, self.texture = atlas, texture
     end
-    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour", "SetSize", "SetRegionSize",
+    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour", "SetSize",
         "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
         "SetTint", "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
     local Image = Class(Widget, function(self, atlas, texture) Widget._ctor(self, "image") self:SetTexture(atlas, texture) end)

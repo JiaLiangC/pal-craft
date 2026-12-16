@@ -34,11 +34,11 @@ function M.AttachNative(window, inst)
         edit:SetFocus()
         edit:SetEditing(true)
         UI.Button(drawer, "保存", 111, -54, 70, 30, function()
-            if network.Request("warehouse_rename", context(), { box_guid = inst.GUID, name = edit:GetString() }) then drawer:Kill() root.rename = nil end
+            if network.Request("warehouse_rename", context(), { box_guid = inst.GUID, name = edit:GetString() }, { key = "box_guid", entity = inst }) then drawer:Kill() root.rename = nil end
         end)
     end)
     UI.Button(root, authorized and "撤销授权仓" or "设为授权仓", 77, 0, 140, 28, function()
-        network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not (inst._pc_authorized and inst._pc_authorized:value()) })
+        network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not (inst._pc_authorized and inst._pc_authorized:value()) }, { key = "box_guid", entity = inst })
     end, false, "仅营地成员能授权；原版箱子的开关与取物方式照常。")
     if window._pc_native_refresh then window.inst:RemoveEventCallback("pc_warehouse_dirty", window._pc_native_refresh, window._pc_native_inst) end
     window._pc_native_inst = inst

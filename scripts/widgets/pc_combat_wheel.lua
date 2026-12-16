@@ -67,15 +67,19 @@ function Wheel:Release()
         elseif self.selection then
             local order = directions[self.selection][1]
             local args = { order = order }
+            local reference
             if order == "focus" then
                 local target = TheInput:GetWorldEntityUnderMouse()
                 target = target or ThePlayer.replica.combat and ThePlayer.replica.combat:GetTarget()
-                if target and target:IsValid() and not target:HasTag("player") and not target:HasTag("pal_companion") then args.target_guid = target.GUID end
+                if target and target:IsValid() and not target:HasTag("player") and not target:HasTag("pal_companion") then
+                    args.target_guid = target.GUID
+                    reference = { key = "target_guid", entity = target }
+                end
             elseif order == "hold" then
                 local position = TheInput:GetWorldPosition()
                 if position then args.x, args.z = position.x, position.z end
             end
-            network.Request("combat_order", {}, args)
+            network.Request("combat_order", {}, args, reference)
         end
     end
     self:Cancel()

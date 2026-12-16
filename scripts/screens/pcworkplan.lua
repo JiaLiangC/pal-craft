@@ -9,8 +9,8 @@ return function(self, data)
     local pal = find(data.pals, draft.id)
     if not pal then draft.step = 1 end
     self:Label("planTitle", "D01 · 1 选伙伴  >  2 做什么  >  3 去哪里  >  4 怎么送", 22, 93, 203, 655)
-    if pal and pal.last_work then
-        self:Button("repeat", "继续上次工作：" .. (pal.last_work.label or "沿用上次安排"), 0, 153, 822, 38,
+    if pal and pal.last_plan then
+        self:Button("repeat", "继续上次工作：" .. (pal.last_plan.label or S.Roles[pal.last_plan.role] or "沿用上次安排"), 0, 153, 822, 38,
             not pal.fighting and function() self:Send("work_repeat", pal.id) end or nil, true, nil, pal.blocked_reason)
     end
     if draft.step == 1 then

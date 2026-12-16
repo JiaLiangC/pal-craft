@@ -61,10 +61,13 @@ function EventLog:Render()
                 if entry.x and entry.z then network.Track(entry) end
             end, false, entry.text, "log_strip")
             UI.Label(card, (entry.urgent or urgent[entry.kind]) and "!" or "+", 21, -178, 9, 25, 25, urgent[entry.kind] and C.red or C.teal)
-            local heading = UI.Label(card, entry.name or "营地动态", 16, -36, 15, 254, 23)
-            heading:SetTruncatedString(entry.name or "营地动态", 247, nil, true)
-            local text = UI.Label(card, entry.text or "", 15, -2, -12, 318, 28, C.muted)
-            text:SetTruncatedString(entry.text or "", 310, nil, true)
+            -- Native truncation measures autosized text; a fixed region never shrinks.
+            local heading = UI.Label(card, entry.name or "营地动态", 16, -36, 15)
+            heading:SetTruncatedString(entry.name or "营地动态", 247, 64, true)
+            heading:SetRegionSize(254, 23)
+            local text = UI.Label(card, entry.text or "", 15, -2, -12, nil, nil, C.muted)
+            text:SetTruncatedString(entry.text or "", 310, 96, true)
+            text:SetRegionSize(318, 28)
             if entry.id then UI.Button(card, self.muted[entry.id] and "开" or "静", 174, 13, 30, 25, function() self:Mute(entry.id) end, false, "仅静音这位伙伴") end
             if entry.kind == "boss_aoe" then UI.Button(card, "撤回", 162, -15, 58, 24, function() network.Request("combat_order", {}, { order = "retreat" }) end) end
         end

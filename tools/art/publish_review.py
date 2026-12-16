@@ -414,6 +414,7 @@ def main() -> None:
 </style>
 </head>
 <body class="bg-night">
+<nav class="toc" aria-label="画廊切换"><a href="/game-review/" style="background:#cca34e;color:#191611;font-weight:700;padding:10px 16px">🎮 游戏实机截图</a><a href="/art-review/" aria-current="page">🎨 94 项木刻底图</a><a href="/">🌐 HTML 交互演示</a></nav>
 <header>
   <div>
     <h1>Pal-Craft · 全量美术资源审阅画廊（已同步 {total_ready} / {total_planned} 张）</h1>

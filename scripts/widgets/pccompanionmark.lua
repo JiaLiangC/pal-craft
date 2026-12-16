@@ -13,6 +13,7 @@ local Mark = Class(Widget, function(self, target)
     self.icon = UI.Image(self, "paw", 0, 0, 19)
     self.star = UI.Label(self, "★", 16, 20, 1, 23, 24, UI.colors.gold)
     self.health = self:AddChild(Widget("MiniHealth"))
+    self.caption = UI.Label(self, "", 14, 0, 33, 152, 22, UI.colors.cream)
     self.bubble = self:AddChild(Widget("CompanionBubble"))
     UI.Image(self.bubble, "bubble", 0, 43, 231, 43)
     self.message = UI.Label(self.bubble, "", 15, 0, 43, 216, 35)
@@ -46,6 +47,9 @@ function Mark:OnUpdate()
     end
     if net(inst, "_pal_shiny", false) then self.star:Show() else self.star:Hide() end
     local health = net(inst, "_pc_health", 100)
+    local name = net(inst, "_pal_nickname", "")
+    local caption = (name ~= "" and name or S.Species[inst.pal_species.id] or "伙伴") .. " Lv." .. math.max(1, net(inst, "_pal_level", 1))
+    if caption ~= self.last_caption then self.caption:SetString(caption) self.last_caption = caption end
     if self.last_health ~= health then
         self.health:KillAllChildren()
         UI.Bar(self.health, 0, 15, 40, health, 100, UI.colors.red)
@@ -124,7 +128,7 @@ function CaptureHint:OnUpdate()
     self.target = target.GUID
     if not self.next_query or GetTime() >= self.next_query then
         self.next_query = GetTime() + .5
-        require("palcraft/network").Request("capture_preview", {}, { target_guid = target.GUID })
+        require("palcraft/network").Request("capture_preview", {}, { target_guid = target.GUID }, { key = "target_guid", entity = target })
     end
     if self.preview and self.preview.target_guid == target.GUID and GetTime() < self.valid_until then self:Show() else self:Hide() end
 end
