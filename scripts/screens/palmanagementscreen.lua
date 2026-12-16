@@ -43,6 +43,7 @@ function Management:Label(key, value, size, x, y, width, color, height, align)
 end
 function Management:Card(key, x, y, w, h, style)
     local card = self:Keep("c" .. key, function() return UI.Card(self.content, x, y, w, h, style) end)
+    card:Resize(w,h)
     card:SetPosition(x, y)
     card:Skin(UI.CardSkin(style))
     return card
@@ -67,6 +68,7 @@ function Management:Button(key, caption, x, y, w, h, action, active, _, tip, tex
         return button
     end)
     -- Rebinding keeps focused controls alive across incoming snapshots.
+    control:Resize(w,h)
     control.pc_action = action
     control:SetOnClick(function() if control.pc_action then control.pc_action() end end)
     UI.Style(control, caption, active, texture)

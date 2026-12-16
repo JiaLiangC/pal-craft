@@ -20,6 +20,7 @@ local function simulate(S,c,bare,offline)
         end
     end
     local crew,lines={},{}
+    local ledger={agents={}}
     local stock={log=24,rocks=16,honey=10,charcoal=40,gold=0,meatballs=40,produce=24,
         nightmarefuel=20,livinglog=10,pc_ley_essence=0,capacity=S.number(c.capacity,5000,40,100000)}
     for k,v in pairs(c.initial or {}) do assert(stock[k] and k~="capacity") stock[k]=S.number(v,0,0,100000) end
@@ -32,13 +33,12 @@ local function simulate(S,c,bare,offline)
         count=count+n
         local p=S.pet({species=id,level=c.petLevel,gear="pc_precision_gear",traits={"lumber_pro","gourmet"},skills={skill}},i,bare,true)
         if n>0 then crew[role]=p end
-        lines[role]={p=p,n=n,key=key,rate=S.number((c.rates or {})[role],rate,0,100),history={}}
+        lines[role]={p=p,n=n,key=key,rate=S.number((c.rates or {})[role],rate,0,100)}
     end
     assert(count>0 and count<=workers,"invalid staffing")
-    local rt=runtime.open(S,stock,crew,"meatballs")
+    local rt=runtime.open(S,stock,crew)
     local base,v=rt.base,rt.vein
     base.district_cache={bonuses=bonuses}
-    base.food="meatballs"
     local function bonus(k)return S.district.GetBonus(base,k) end
     local out={days={},workers=count,crates=0,waste=0,cooked=0,missing=0,gross=0,offTicks=0,
         repairs=0,regens=0,peakWeek=0,riftEvents=0,foodUsed=0,work=0}
@@ -84,7 +84,7 @@ local function simulate(S,c,bare,offline)
             end
             local feed=count*hunger/2
             local fed=stock.meatballs>=feed
-            local pending,offFood={},0
+            local pending={}
             for _,job in ipairs(jobs) do
                 local role=job[1]
                 local line=lines[role]
@@ -93,26 +93,16 @@ local function simulate(S,c,bare,offline)
                 local speed=S.growth.GetStats(p,role).work
                 if role=="haul" then speed=speed*(1+bonus("urgent_speed")) end
                 if role=="chop" and crew.haul then speed=math.min(S.ecology.WorkCap(),speed*(1+bonus("loading_speed"))) end
-                local daily=line.n*line.rate
-                local rate=daily*speed
+                local rate=line.rate*speed
                 if temperature<=0 and role=="apiary" then rate=0 end
                 if temperature<=0 and role=="harvest" then rate=rate*greenhouse end
                 if rift and half==1 and role=="harvest" and #defense.guards==0 then rate=0 end
                 if fed then out.work=out.work+line.n*speed end
-                local amount=fed and rate/2 or 0
-                if asleep and role~="kindle" and role~="haul" and rate>0 and fed then
-                    local used
-                    amount,used=runtime.sleep(S,base,role,line.key,line.history,stock.capacity-stock[line.key])
-                    offFood=offFood+used
-                end
-                pending[role]=amount
-                if half==2 then
-                    table.insert(line.history,{day=day-1,received=fed and rate or 0,complete=not asleep and not line.slept})
-                    if #line.history>3 then table.remove(line.history,1) end
-                end
-                line.slept=asleep
+                line.daily=fed and rate or 0
+                pending[role]=line.n*line.daily/2
             end
-            local need=math.max(feed,offFood)
+            if asleep then runtime.sleep(ledger,lines,pending,TheWorld.state,S.time-S.offscreen.HALF_DAY_SECONDS) end
+            local need=feed
             local short=consume(need)
             spent=spent+need
             out.foodUsed=out.foodUsed+need-short

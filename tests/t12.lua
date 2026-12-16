@@ -205,6 +205,28 @@ H.test("T12: nine-slice button bounds, selection, focus and disabled state", fun
     local label = ui.Label(root, "name", 19, 0, 0, 90, 27, nil, { font=HEADERFONT, align=ANCHOR_LEFT })
     H.equal(label.font, HEADERFONT) H.equal(label.align, ANCHOR_LEFT)
 end)
+H.test("T12: retained cards and buttons resize tiles, hitbox and label together", function()
+    environment()
+    require("ui_support")()
+    local inst = S.base(ThePlayer,4)
+    local screen = require("screens/palmanagementscreen")(require("palcraft/management").BuildCampSnapshot(inst,ThePlayer))
+    local card = screen:Card("resize",0,0,32,27)
+    local button = screen:Button("resize","A",0,0,32,27)
+    local hit
+    function button:ForceImageSize(w,h) hit = {w,h} end
+    H.equal(screen:Card("resize",0,0,168,37),card)
+    H.equal(screen:Button("resize","B",0,0,168,37),button)
+    for _,tiles in ipairs({card.tiles,button.pc_skin.tiles}) do
+        H.equal(tiles[11].width+tiles[12].width+tiles[13].width,168)
+        H.equal(tiles[11].height+tiles[21].height+tiles[31].height,37)
+    end
+    H.equal(button.pc_width,168)
+    H.equal(hit[1],168)
+    H.equal(hit[2],37)
+    H.equal(button.pc_label.region[1],168)
+    H.equal(button.pc_label.region[2],37)
+end)
+
 H.test("T12: ten core UI views and profile drawers render against actual snapshots and atlas keys", function()
     local env = environment() local Widget = require("ui_support")()
     local p = ThePlayer local inst, base = S.base(p, 4) local pet = S.pet("pigman", p, 12)

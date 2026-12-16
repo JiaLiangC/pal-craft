@@ -57,13 +57,14 @@ function M.SetLabel(text, value, width, multiline)
     -- count as well, since a fixed region can mask overflow in native Text.
     if width and not multiline then
         local size = text.pc_size
+        local available = width - (text.pc_padding or 0)
         local used, count = 0, 0
         for glyph in value:gmatch("[^\128-\191][\128-\191]*") do
             used = used + size * (#glyph > 1 and 1 or .56)
-            if used > width then break end
+            if used > available then break end
             count = count + 1
         end
-        text:SetTruncatedString(value, width, used > width and math.max(1, count-1) or nil, true)
+        text:SetTruncatedString(value, width, used > available and math.max(1, count-1) or nil, true)
     else text:SetString(value) end
 end
 function M.Label(parent, value, size, x, y, width, height, color, opts)
@@ -84,15 +85,21 @@ function M.NineSlice(parent, prefix, x, y, w, h, edge)
     local root = parent:AddChild(require("widgets/widget")("NineSlice"))
     root:SetPosition(x, y)
     root.tiles = {}
-    edge = math.min(edge or 18, (w-1)/2, (h-1)/2)
-    for row = 1, 3 do
-        for col = 1, 3 do
-            local width = col == 2 and w - 2*edge or edge
-            local height = row == 2 and h - 2*edge or edge
-            local px, py = (col-2)*(w-edge)/2, (2-row)*(h-edge)/2
-            root.tiles[row*10+col] = M.Image(root, prefix .. "_" .. row .. col, px, py, width, height)
+    function root:Resize(width,height)
+        if self.pc_width == width and self.pc_height == height then return end
+        self.pc_width,self.pc_height = width,height
+        local rim = math.min(edge or 18,(width-1)/2,(height-1)/2)
+        for row = 1, 3 do
+            for col = 1, 3 do
+                local id = row*10+col
+                local tile = self.tiles[id] or M.Image(self, prefix .. "_" .. id, 0, 0)
+                self.tiles[id] = tile
+                tile:SetSize(col == 2 and width-2*rim or rim,row == 2 and height-2*rim or rim)
+                tile:SetPosition((col-2)*(width-rim)/2,(2-row)*(height-rim)/2)
+            end
         end
     end
+    root:Resize(w,h)
     function root:Skin(name)
         if self.prefix ~= name then
             for id, tile in pairs(self.tiles) do tile:SetTexture(M.Resolve(name .. "_" .. id)) end
@@ -131,6 +138,7 @@ function M.Style(button, caption, selected, style)
     if selected and (prefix == "card" or prefix == "btns") then prefix = "btna" end
     button.pc_skin:Skin(prefix)
     button.pc_light = prefix == "btnp" or prefix == "btnd" or prefix == "btng"
+    button.pc_caption = caption
     M.SetLabel(button.pc_label, caption, button.pc_width)
     refresh(button)
 end
@@ -138,11 +146,21 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     local atlas, texture = M.Resolve("hitbox")
     local button = parent:AddChild(require("widgets/imagebutton")(atlas, texture, texture, texture, texture, texture))
     button:SetPosition(x, y)
-    button:ForceImageSize(w, h)
     button.scale_on_focus = false
     button.pc_skin = M.Card(button, 0, 0, w, h, style or "secondary")
-    button.pc_width = w - (w < 50 and 6 or 12)
-    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1, button.pc_width)
+    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1)
+    function button:Resize(width,height)
+        if self.pc_width == width and self.pc_height == height then return end
+        self.pc_width,self.pc_height = width,height
+        self.pc_label.pc_padding = width < 50 and 6 or 12
+        self:ForceImageSize(width,height)
+        self.pc_skin:Resize(width,height)
+        self.pc_label.pc_size = height < 34 and 16 or 18
+        self.pc_label:SetSize(self.pc_label.pc_size)
+        self.pc_label:SetRegionSize(width,height)
+        M.SetLabel(self.pc_label,self.pc_caption,width)
+    end
+    button:Resize(w,h)
     local gain, lose = button.OnGainFocus, button.OnLoseFocus
     function button:OnGainFocus(...)
         if gain then gain(self, ...) end

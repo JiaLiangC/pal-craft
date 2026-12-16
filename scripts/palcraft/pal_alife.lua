@@ -664,7 +664,11 @@ local function restore(a,pet)
         return false
     end
     a.escrow = nil
-    return true
+    return true,function()
+        bag:RemoveItem(item,true)
+        item:Remove()
+        a.escrow = lot
+    end
 end
 
 local function hide(pet)
@@ -822,18 +826,32 @@ local function show(pet,p)
     if pet.brain and pet.brain.Start then pet.brain:Start() end
 end
 
-function M.MaterializeAgent(base,pet,a,intercept)
-    base = terminal(base)
-    if not a or a.lod == 0 or base.alife_agents[identity(pet)] ~= a then return false end
-    if a.stationary then pet.components.pal_worker:SetCooler(nil) end
+local flush
+local function prepareWake(base,pet,a)
+    flush(base,pet,a)
     local p = M.Landing(a.pos)
-    if not p or not restore(a,pet) then return false end
+    if not p then return end
+    local ok,undo = restore(a,pet)
+    if ok then return p,undo end
+end
+
+local function wake(base,pet,a,p,intercept)
     if a.stationary then pet.components.pal_worker:CancelJob() end
+    pet.components.pal_worker:ExitRoutine()
     a.lod = 0
     local route = base.alife_graph[a.id]
     if route then route.resuming = pet.components.pal_worker:Cargo() ~= nil end
     show(pet,p)
     if not intercept then resume(base,pet,a) end
+end
+
+function M.MaterializeAgent(base,pet,a,intercept)
+    base = terminal(base)
+    if not a or a.lod == 0 or base.alife_agents[identity(pet)] ~= a then return false end
+    local p = prepareWake(base,pet,a)
+    if not p then return false end
+    if a.stationary then pet.components.pal_worker:SetCooler(nil) end
+    wake(base,pet,a,p,intercept)
     return true
 end
 
@@ -841,11 +859,13 @@ end
 function M.ReleaseAll(base)
     for id,a in pairs(base.alife_agents) do
         local pet = registry.Pal(id)
+        if valid(pet) then flush(base,pet,a) end
         if valid(pet) and a.stationary then pet.components.pal_worker:CancelJob() end
         if a.lod ~= 0 then
             local p = M.Landing(a.pos) or position(base.inst)
             if valid(pet) then
                 restore(a,pet)
+                pet.components.pal_worker:ExitRoutine()
                 show(pet,p)
             end
             if a.escrow then
@@ -857,17 +877,26 @@ function M.ReleaseAll(base)
     base.alife_agents,base.alife_graph = {},{}
 end
 
-function M.Detach(pet)
+-- Stage only reversible inventory transfers until every squad member is ready.
+function M.Detach(pet,batch)
     local w = pet.components.pal_worker
-    w:SetCooler(nil)
     local base = valid(w.base) and terminal(w.base)
-    if not base then return true end
+    if not base then w:SetCooler(nil) return true end
     local id = identity(pet)
     if not id then return true end
     local a = base.alife_agents[id]
-    if a and a.lod ~= 0 and not M.MaterializeAgent(base,pet,a,true) then return false end
-    base.alife_agents[id],base.alife_graph[id] = nil,nil
-    w.route_open = false
+    local p,undo
+    if a and a.lod ~= 0 then
+        p,undo = prepareWake(base,pet,a)
+        if not p then return false end
+    end
+    local function commit()
+        w:SetCooler(nil)
+        if p then wake(base,pet,a,p,true) end
+        base.alife_agents[id],base.alife_graph[id] = nil,nil
+        w.route_open = false
+    end
+    if batch then batch[#batch+1] = {commit=commit,undo=undo} else commit() end
     return true
 end
 
@@ -925,8 +954,9 @@ local function snapshot(pet)
         if valid(station) and access.CanShare(station,pet) then
             local rest,feeder = station.components.pal_rest,station.components.pal_feeder
             if rest and rest:CanRest(pet) then
-                m[rest.spa and "spa" or "bed"] = position(station)
-                if rest.spa and station.components.pal_workplace then m.spa.id = station.components.pal_workplace.id end
+                local point = position(station)
+                point.id = station.components.pal_workplace.id
+                m[rest.spa and "spa" or "bed"] = point
             end
             if feeder and feeder:HasFoodFor(pet) then m.feeder = position(station) end
         end
@@ -986,7 +1016,8 @@ local function collect(base,pet,a,pay)
                     or route.source and not field or route.prefab == "log" and base.wood_target > 0
                     and logistics.Stock(base,"log")+n > base.wood_target then return false end
                 if field then
-                    local probe = SpawnPrefab(route.prefab)
+                    local probe = spawnLot({item_id=route.prefab,count=n})
+                    if not probe then return false end
                     local ok,room = logistics.FieldAccepts(base,route.sign,field,probe)
                     probe:Remove()
                     if not ok or room < n then return false end
@@ -1160,9 +1191,28 @@ local function treat(pets,healer,patient)
     return require("palcraft/field_skills").Treat(worker,other,spa)
 end
 
+local function restAt(pet,a,point,fraction)
+    local w = pet.components.pal_worker
+    local target = point and registry.Station(point.id)
+    if w.rest_target and w.rest_target ~= target then w:ExitRoutine() end
+    if not point then return end
+    local rest = valid(target) and target.components.pal_rest
+    if not rest or not rest:Claim(pet) then
+        if w.rest_target then w:ExitRoutine() end
+        a.pos,a.route_pos = a.route_pos or a.pos,nil
+        a.schedule = "sleeping"
+        return
+    end
+    w.rest_target = target
+    rest:Recover(pet,fraction)
+    local c = pet.components
+    a.meta.health,a.meta.health_percent,a.meta.mood = c.health.currenthealth,c.health:GetPercent(),c.pal_sanity.mood
+end
+
 local function context(pets,base,world)
     return {
         world=world,
+        rest=function(a,point,fraction) restAt(pets[a.id],a,point,fraction) end,
         treat=function(a,b) return treat(pets,a,b) end,
         feed=function(a,meal) return payMeal(base,pets[a.id],meal) end,
         collect=function(a,pay) return collect(base,pets[a.id],a,pay) end,
@@ -1176,6 +1226,7 @@ local function climate()
         "temperature","blizzard","heatwave","thunderstorm","isacidrain","rift_shadow","rift_lunar","lunar_rift","lunarrifts","shadow_rift","shadowrifts"}) do
         world[key] = state[key]
     end
+    world.night_seconds = math.max(1,state.nightsegs or state.clocksegs and state.clocksegs.night or 4)*policy.DAY/16
     local spawner = TheWorld.components and TheWorld.components.riftspawner
     if spawner then
         if spawner.IsLunarPortalActive then world.rift_lunar = spawner:IsLunarPortalActive() end
@@ -1183,7 +1234,7 @@ local function climate()
     end
     return world
 end
-local function flush(base,pet,a)
+flush = function(base,pet,a)
     if (a.pending or 0) == 0 then return end
     local pending = {agents={[a.id]=a},time=base.alife_state.time-a.pending}
     M.Step(pending,a.pending,context({[a.id]=pet},base,a.climate))
@@ -1210,11 +1261,13 @@ function M.Tick(base,dt)
     local active,pets,world = {},{},climate()
     for pet in pairs(base.workers) do
         local w = valid(pet) and pet.components.pal_worker
-        if w and w.base == base.inst and (w.plan or w.virtual or w.tribute_delivery) then
+        if w and w.base == base.inst and not w.pending_release and (w.plan or w.virtual or w.tribute_delivery) then
             local id = identity(pet)
             local a = base.alife_agents[id]
             local virtual = a and a.lod ~= 0
-            local lazy = virtual and not a.stationary and a.role ~= "guard" and (a.absent or 0) >= core.LOD2_STEP
+            local lazy = virtual and not a.stationary and a.role ~= "guard" and not w.rest_target
+                and not world.isnight and world.phase ~= "night" and pet.components.health:GetPercent() >= .35
+                and pet.components.pal_sanity.mood >= 20 and (a.absent or 0) >= core.LOD2_STEP
                 and distant(a,players) and M.CanVirtualize(pet)
             if virtual and (a.pending or 0)>0 then
                 if not lazy or a.pending+dt >= core.LOD2_STEP or world.phase ~= a.climate.phase

@@ -597,7 +597,7 @@ function PalWorker:OnSave()
         base_id = self.base and self.base:IsValid() and self.base.components.pal_base_terminal.id or self.pending_base_id,
         plan = logistics.Copy(self.plan), last_plan = logistics.Copy(self.last_plan), route_open = self.route_open,
         activity_serial = self.activity_serial, productive_role = self.productive_role,
-        route_cargo = marked,
+        route_cargo = marked, pending_release = self.pending_release,
         work_tool = tool and tool.GUID, tribute_delivery = king and { id = delivery.id, king = king.GUID } }, refs
 end
 function PalWorker:OnLoad(saved)
@@ -609,12 +609,16 @@ function PalWorker:OnLoad(saved)
     self._loaded_delivery = saved.tribute_delivery
     self._loaded_tool = saved.work_tool
     self._loaded_cargo = saved.route_cargo
+    self.pending_release = saved.pending_release
     if self.scavenge then self.quick = { kind = "scavenge" } end
     self.pending_base_id = saved.base_id
     self.inst:DoTaskInTime(0, function()
         local base = registry.Base(self.pending_base_id)
         self.pending_base_id = nil
-        if base and access.CanUse(base, self.inst.components.pal_companion.owner) and not self.followonly then self.base = base base.components.pal_base_terminal.workers[self.inst] = true end
+        if base and (self.pending_release or access.CanUse(base, self.inst.components.pal_companion.owner)) and not self.followonly then
+            self.base = base
+            base.components.pal_base_terminal.workers[self.inst] = true
+        end
         if self.base then alife.Rebind(self.base.components.pal_base_terminal,self.inst) end
         if self.inst._pal_followonly then self.inst._pal_followonly:set(self.followonly) end
     end)

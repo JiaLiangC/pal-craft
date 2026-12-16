@@ -124,6 +124,87 @@ H.test("AL03: observers at three stops share a single moving agent",function()
     H.equal(a.lod,0)
 end)
 
+H.test("AL03: forced exits settle pending travel and berry decay exactly once",function()
+    for _,mode in ipairs({"natural","standby","remove"}) do
+        S.reset()
+        local b,pet,w,id,p = scene()
+        local lot = w:Cargo()
+        lot.prefab = "berries"
+        lot.components.perishable = {perishremainingtime=500}
+        local spawn = SpawnPrefab
+        SpawnPrefab = function(name)
+            local item = spawn(name)
+            if name == "berries" then item.components.perishable = {} end
+            return item
+        end
+        pet.components.locomotor.walkspeed = .5
+        for i=1,150 do host.Tick(b,2) end
+        local a = b.alife_agents[id]
+        H.equal(a.pending,60)
+        if mode == "natural" then p.x=210 host.Tick(b,0)
+        elseif mode == "standby" then assert(w:SetStandby(true))
+        else host.ReleaseAll(b) end
+        H.equal(a.pending,0)
+        H.near(pet.x,210)
+        H.near(w:Cargo().components.perishable.perishremainingtime,200)
+        SpawnPrefab = spawn
+    end
+end)
+
+H.test("AL03: revoked workers remain bound until a safe landing is available",function()
+    local b,pet,w,id,p = scene()
+    b.owner,b.members[p.userid] = "other",true
+    host.Tick(b,2)
+    TheWorld.Map.IsPassableAtPoint = function() return false end
+    assert(b:SetMember(p.userid,false))
+    b:Dispatch()
+    H.equal(w.base,b.inst)
+    H.equal(w.pending_release,true)
+    H.equal(b.workers[pet],true)
+    H.equal(b.alife_agents[id].escrow.count,3)
+    TheWorld.Map.IsPassableAtPoint = function() return true end
+    b.task.fn()
+    H.equal(w.base,nil)
+    H.equal(w.virtual,nil)
+    H.equal(w.standby,true)
+    H.equal(b.alife_agents[id],nil)
+    H.equal(items.Count(pet.components.inventory,"log"),3)
+end)
+
+H.test("AL03: squad detach rolls back staged lots before committing a group",function()
+    local b,pet,w,id,p = scene()
+    local other = S.pet("pigman",p)
+    local ow,oid = other.components.pal_worker,other.components.pal_genetics.id
+    assert(ow:SetFollowOnly(false,b.inst))
+    ow.plan,ow.route_open = {role="haul"},true
+    b.alife_graph[oid] = logistics.Copy(b.alife_graph[id])
+    local running = true
+    pet.brain = {Start=function() running=true end,Stop=function() running=false end}
+    pet.x,other.x = 30,5
+    host.Tick(b,0)
+    p.x=0
+    S.spawn("pc_pal_archive").components.pal_archive.owner = p.userid
+    b.squads[p.userid] = {{ids={id,oid}}}
+    local apply = require("palcraft/management").ApplySquad
+    TheWorld.Map.IsPassableAtPoint = function(_,x) return x>20 end
+    H.equal(apply(b,p,1),false)
+    H.equal(running,false)
+    H.equal(b.alife_agents[id].escrow.count,3)
+    H.equal(w:Cargo(),nil)
+    H.equal(w.base,b.inst)
+    H.equal(ow.virtual,true)
+    TheWorld.Map.IsPassableAtPoint = function() return true end
+    assert(apply(b,p,1))
+    H.equal(running,true)
+    H.equal(pet:HasTag("NOCLICK"),false)
+    H.equal(w.virtual,nil)
+    H.equal(w.base,nil)
+    H.equal(w.followonly,true)
+    H.equal(items.Count(pet.components.inventory,"log"),3)
+    H.equal(next(b.alife_agents),nil)
+    H.equal(next(b.alife_graph),nil)
+end)
+
 H.test("AL04: Radiant schedules respond to ecology, equipment and seasons",function()
     local a = {state="working",role="chop"}
     local function check(w,m,result) H.equal(P.EvaluateSchedule(a,w,m),result) end
@@ -197,6 +278,60 @@ H.test("AL05: ten sleep/save/restore/wake cycles preserve every lot",function()
     b:OnRemoveFromEntity()
     H.equal(w.virtual,nil)
     H.equal(items.Count(pack,"log"),3)
+end)
+
+H.test("AL04: shared rest capacity, overnight recovery and return to duty",function()
+    for _,spa in ipairs({false,true}) do
+        S.reset()
+        local b,pet,w,id,p = scene("pigman")
+        local home = S.station(b,"home",nil,5)
+        home:AddComponent("pal_rest")
+        local rest = home.components.pal_rest
+        rest.owner,rest.spa = p.userid,spa
+        if spa then for i=1,2 do assert(rest:Claim(S.pet("pigman",p))) end end
+        local hp,needs = pet.components.health,pet.components.pal_sanity
+        hp:SetPercent(.3)
+        needs.mood = 10
+        TheWorld.state.isnight,TheWorld.state.nightsegs = true,3
+        host.Tick(b,45)
+        H.equal(w.rest_target,home)
+        H.equal(rest:CanRest(S.pet("pigman",p)),false)
+        H.near(hp:GetPercent(),.55)
+        TheWorld.state.timeinphase = .5
+        rest:Tick(45)
+        H.near(hp:GetPercent(),.55)
+        host.Tick(b,45)
+        H.near(hp:GetPercent(),.8)
+        H.near(needs.mood,spa and 85 or 65)
+        TheWorld.state.isnight=false
+        host.Tick(b,2)
+        H.equal(rest.sleepers[pet],nil)
+        H.equal(b.alife_agents[id].schedule,"carrying_a_to_b")
+        H.near(b.alife_agents[id].pos.x,352)
+        TheWorld.state.isnight=true
+        host.Tick(b,2)
+        if spa then
+            rest:OnRemoveFromEntity()
+            H.equal(next(rest.sleepers),nil)
+            H.equal(w.rest_target,nil)
+        else
+            assert(w:SetStandby(true))
+        end
+        H.equal(rest.sleepers[pet],nil)
+    end
+end)
+
+H.test("AL06: icebox decay changes at the unload boundary regardless of step size",function()
+    for _,step in ipairs({12,2,.5}) do
+        local a = {state="carrying_a_to_b",role="haul",speed=1,destination="box",
+            waypoints={{x=0,z=0},{x=2,z=0}},escrow={item_id="berries",count=1,meta={remaining=10}}}
+        local box = {storage="icebox",count=0}
+        local s = {agents={a},sources={},sinks={box=box}}
+        for i=1,12/step do P.StepLedger(s,step) end
+        H.equal(box.item_id,"berries")
+        H.equal(box.count,1)
+        H.equal(box.meta.remaining,2)
+    end
 end)
 
 local function forest()
@@ -686,11 +821,83 @@ H.test("AL14: cooling follows duty, weather, rest and release",function()
     local hp = pet.components.health.currenthealth
     S.advance(20)
     host.Tick(b,20)
-    H.equal(pet.components.health.currenthealth,hp)
+    H.near(pet.components.health.currenthealth,hp+pet.components.health.maxhealth*.5*20/120)
     H.equal(items.Count(honey.components.container,"honey"),1)
     p.x=6
     host.Tick(b,0)
     H.equal(pet.sg.currentstate.name,"pal_resting")
+end)
+
+local function remoteField()
+    local b,pet,w,id,p,box = scene("pigman")
+    w:Cargo():Remove()
+    local _,zone = S.station(b,"area",nil,360,0)
+    local field = S.box(p,b,nil,361,0)
+    zone.source,zone.destination,zone.haulers = logistics.ID(field),logistics.ID(box),{id}
+    w.plan.area = zone.id
+    box.components.container:GiveItem(S.item("pc_pal_ration",20))
+    return b,pet,w,id,p,box,field,zone
+end
+
+H.test("AL15: sleeping terminal dispatches a remote hauler after loading",function()
+    local b,pet,w,id,p,box,field = remoteField()
+    field.components.container:GiveItem(S.item("berries",2))
+    b.inst.IsAsleep = function() return true end
+    b.inst:OnEntitySleep()
+    H.equal(w.virtual,true)
+    local visitor = S.player("remote")
+    visitor.x = 360
+    b.task.fn()
+    H.equal(b.alife_agents[id].lod,0)
+    H.equal(w.job.kind,"haul")
+    assert(w:Complete())
+    H.equal(w.job,nil)
+    S.advance(2)
+    b.task.fn()
+    H.equal(b.sleeping,true)
+    H.equal(w.job.kind,"deliver")
+    H.equal(w.job.target,box)
+    pet.x=box.x
+    assert(w:Complete())
+    H.equal(items.Count(box.components.container,"berries"),2)
+end)
+
+H.test("AL15: full batches reach a limited relay and then the warehouse",function()
+    for _,kind in ipairs({"chop","mine"}) do
+        S.reset()
+        local b,pet,w,id,p,box,field,zone = remoteField()
+        local chop = kind=="chop"
+        local n,key = chop and 3 or 2,chop and "log" or "rocks"
+        local producer = S.pet(chop and "pigman" or "rocky",p)
+        local gather = producer.components.pal_worker
+        assert(gather:SetFollowOnly(false,b.inst))
+        gather.plan,gather.route_open = {area=zone.id,role=kind},true
+        b.replant = false
+        producer.x = 350
+        b.alife_graph[producer.components.pal_genetics.id] = {path={{x=350,z=0},{x=361,z=0}}}
+        local node = S.entity(chop and "evergreen" or "rock1",350)
+        if chop then node:AddTag("tree") node.components.growable = {stage=3} end
+        node:AddComponent("workable")
+        node:AddComponent("lootdropper")
+        node.components.workable:SetWorkLeft(5)
+        node.components.workable:SetWorkAction(chop and ACTIONS.CHOP or ACTIONS.MINE)
+        local harvested = 0
+        node.components.workable:SetOnFinishCallback(function(e)
+            harvested = harvested+1
+            e:AddTag("stump")
+            for i=1,n do e.components.lootdropper:SpawnLootPrefab(key) end
+        end)
+        field.components.pal_storage_owner.limit = n-1
+        host.Tick(b,200)
+        H.equal(harvested,0)
+        field.components.pal_storage_owner.limit = n
+        host.Tick(b,20)
+        H.equal(harvested,1)
+        H.equal(b.alife_agents[id].escrow.count,n)
+        host.Tick(b,100)
+        H.equal(items.Count(field.components.container,key),0)
+        H.equal(items.Count(box.components.container,key),n)
+    end
 end)
 
 H.test("AL15: assigned pig hauls a reserved field lot and records handoff",function()

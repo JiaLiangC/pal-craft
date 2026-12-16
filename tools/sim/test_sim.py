@@ -67,6 +67,22 @@ class Simulation(unittest.TestCase):
         self.assertEqual(stress["repairs"], 0)
         self.assertEqual(stress["cooked"], 0)
 
+    def test_offline_staff_and_rate(self):
+        def output(n, rate, offline=1, haul=0, **options):
+            staff = dict(chop=n, harvest=0, kindle=0, mine=0, apiary=0, haul=haul)
+            return simulate(dict(engine="economy", offline=offline, staff=staff,
+                                 rates={"chop": rate}, tribute=False, **options))["days"][0]["gross"]
+
+        one = output(1, 1)
+        self.assertGreater(one, 0)
+        self.assertAlmostEqual(one, .85 * output(1, 1, 0))
+        self.assertAlmostEqual(output(1, 100), 100 * one)
+        self.assertAlmostEqual(output(4, 100), 400 * one)
+        self.assertAlmostEqual(output(4, 100, .5), .925 * output(4, 100, 0))
+        equipped = output(1, 1, petLevel=1)
+        self.assertLess(output(1, 1, petLevel=1, overrides={"gear": {"pc_precision_gear": {"work": 1}}}), equipped)
+        self.assertGreater(output(1, 1, haul=1, petLevel=1), equipped)
+
     def test_capture(self):
         data = json.loads(cli("montecarlo"))
         self.assertEqual(len(data["rows"]), 27)

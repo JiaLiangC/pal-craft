@@ -119,11 +119,18 @@ end
 
 function P.select_schedule(a, ctx, s, dt)
     P.ProjectSchedule(a,ctx,s)
+    local resting = a.schedule == "sleeping" or a.schedule == "spa"
+    if ctx.rest then
+        local w = ctx.world or ctx
+        local night = w.phase == "night" or w.isnight
+        local fraction = night and dt/(w.night_seconds or P.DAY/4) or a.schedule == "spa" and dt/P.DAY or 0
+        ctx.rest(a,resting and (a.meta.spa or a.meta.bed),fraction)
+    end
     if a.schedule == "eating" then
         feed(a,s,ctx,true)
         return false
     end
-    if a.schedule == "sleeping" or a.schedule == "spa" or a.schedule == "sheltering" then return false end
+    if resting or a.schedule == "sheltering" then return false end
     if P.Stations[role(a)] then
         a.stationary = true
         local r = recipe(a)

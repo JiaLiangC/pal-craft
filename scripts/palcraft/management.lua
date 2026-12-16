@@ -211,7 +211,9 @@ function M.ApplySquad(base, player, slot)
     for _, id in ipairs(squad.ids) do if not registry.Pal(id) then spawning = spawning + 1 end end
     if registry.Count(player.userid) - #outgoing + spawning > require("palcraft/tuning").COMPANION_LIMIT then return false, "COMPANION_LIMIT" end
     base.squad_busy = true
+    local batch = {}
     local function cleanup()
+        for _,entry in ipairs(batch) do if entry.undo then entry.undo() end end
         for _, row in ipairs(staged) do
             if row.newpet and row.newpet:IsValid() then row.newpet:Remove() end
             if row.newsphere and row.newsphere:IsValid() then row.newsphere:Remove() end
@@ -296,6 +298,12 @@ function M.ApplySquad(base, player, slot)
                 end
             end
         end
+        local alife = require("palcraft/pal_alife")
+        for _,row in ipairs(staged) do
+            if row.pet.components.pal_worker.base and not alife.Detach(row.pet,batch) then error("DETACH_FAILED") end
+        end
+        for _,entry in ipairs(batch) do entry.commit() end
+        batch = {}
         for _, row in ipairs(staged) do
             local pet, worker = row.pet, row.pet.components.pal_worker
             if not row.newpet then originals[pet] = { base = worker.base, followonly = worker.followonly, standby = worker.standby } end

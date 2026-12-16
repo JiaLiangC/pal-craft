@@ -31,7 +31,7 @@ local function vein(stock)
     return a
 end
 
-function M.open(S,stock,workers,food)
+function M.open(S,stock,workers)
     local log,reg,access=S.logistics,S.registry,require("palcraft/access")
     local saved={}
     local function bind(t,k,v)
@@ -59,21 +59,6 @@ function M.open(S,stock,workers,food)
         return {}
     end)
     bind(log,"ConsumeEscrow",noop)
-    local box=item("treasurechest")
-    box.components.container={GetNumSlots=function()return 1 end,GetItemInSlot=noop,CanTakeItemInSlot=yes}
-    bind(log,"Find",function()return box end)
-    bind(log,"Zone",noop)
-    bind(log,"Targets",function()return base.nodes end)
-    bind(log,"Accepts",yes)
-    bind(log,"ValidateDeposits",function(_,rows)
-        for _,r in ipairs(rows) do if stock[r.prefab]+r.amount>stock.capacity then return false,"capacity" end end
-        return true
-    end)
-    local meal=item(food)
-    meal.components.edible={hungervalue=S.dst.foods[food].hunger}
-    bind(log,"OffscreenSources",function()
-        return {{component={slots={meal}},available=function(k)return stock[k] or 0 end}}
-    end)
     SpawnPrefab=item
     TheSim={FindEntities=function()return {item("pigking")} end}
     local society=TheWorld.components.pal_society
@@ -133,27 +118,32 @@ function M.open(S,stock,workers,food)
         ingredients=ingredients,garden=garden,rest=rest,aroma=mealProbe.components.perishable.localPerishMultiplyer}
 end
 
-function M.sleep(S,base,kind,key,history,room)
-    local node={prefab=kind=="mine" and "rock1" or "evergreen",IsValid=yes,IsInLimbo=no,
-        HasTag=function(_,k)return k=="beebox" and kind=="apiary" end,components={
-        workable={CanBeWorked=yes,GetWorkAction=function()return kind end,GetWorkLeft=function()return 1 end},
-        harvestable={CanBeHarvested=yes,produce=1},pickable={CanBePicked=yes,product=key}}}
-    base.nodes={}
-    for i=1,math.min(40,room) do base.nodes[i]=setmetatable({}, {__index=node}) end
-    local pet=S.registry.Pal(kind)
-    local worker=pet.components.pal_worker
-    worker.plan,worker.route_open={role=kind,destination="warehouse"},true
-    pet.components.pal_genetics.id=kind
-    base.offscreen_routes=require("components/pal_base_terminal").BuildOffscreenRoutes(base)
-    worker.plan=nil
-    local route=base.offscreen_routes[1]
-    if not route then return 0,0 end
-    base.route_history={[route.id]=history}
-    local off=S.offscreen
-    if not off.EnterSleep(base,GetTime()) then return 0,0 end
-    off.TickOffscreen(base,off.HALF_DAY_SECONDS)
-    local state=base.offscreen
-    base.offscreen=nil
-    return state.pending[route.id] or 0,state.materials[base.food] or 0
+local core=require("palcraft/pal_alife_core")
+local policy=require("palcraft/pal_alife_policies")
+
+-- Survey rates include travel. Accumulate fractional work per worker, then
+-- let the economy apply shared freight, recipe and stock constraints once.
+function M.sleep(ledger,lines,pending,world,start)
+    ledger.time=start
+    for role,line in pairs(lines) do
+        local g=line.p.components.pal_genetics
+        for i=1,line.n do
+            local id=role..":"..i
+            local a=ledger.agents[id]
+            if not a then
+                a={id=id,role=role,stationary=true,state="working",capacity=math.huge,
+                    durations={working=policy.HALF},meta={species=g.species,gear=g.gear,abilities=g.abilities}}
+                ledger.agents[id]=a
+            end
+            a.rate=line.daily*core.EFFICIENCY_FACTOR
+        end
+        pending[role]=0
+    end
+    local function settle(a)
+        pending[a.role]=pending[a.role]+a.credit
+        a.credit=0
+        return true
+    end
+    policy.StepLedger(ledger,policy.HALF,{world=world,step=policy.HALF,collect=settle,station=settle})
 end
 return M

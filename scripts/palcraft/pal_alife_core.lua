@@ -41,6 +41,17 @@ end
 -- callers can veto a transfer without losing the previous leg or its cargo.
 local next_state = { carrying_a_to_b = "unloading", unloading = "returning_b_to_a",
     returning_b_to_a = "working", working = "carrying_a_to_b" }
+local function boundary(a)
+    local forward = a.state == "carrying_a_to_b"
+    if forward or a.state == "returning_b_to_a" then
+        local length, speed = M.PolylineLength(a.waypoints or {}), a.speed or 0
+        if length == 0 or speed <= 0 then return math.huge end
+        local phase = a.phase or (forward and 0 or 1)
+        return (forward and 1-phase or phase) * length / speed
+    end
+    local delay = math.max(.001, (a.durations or {})[a.state] or M.LOD1_TICK)
+    return math.max(0, delay - (a.progress or 0))
+end
 function M.AdvancePhase(a, dt, transition)
     local path, remaining = a.waypoints or {}, dt
     while remaining > 0 and next_state[a.state] do
@@ -57,8 +68,7 @@ function M.AdvancePhase(a, dt, transition)
             if duration > remaining then return end
             remaining = remaining - duration
         else
-            local delay = math.max(.001, (a.durations or {})[a.state] or M.LOD1_TICK)
-            local due = math.max(0, delay - (a.progress or 0))
+            local due = boundary(a)
             if remaining < due then a.progress = (a.progress or 0) + remaining return end
             remaining, a.progress = remaining - due, 0
         end
@@ -142,6 +152,17 @@ function M.Step(state, dt, world_ctx, policies)
         -- Interacting agents need a shared clock for intermediate transfers.
         local quantum = #ids > 1 and M.LOD1_TICK or M.LOD2_STEP
         local span = math.min(dt, M.LOD2_STEP - state.time % M.LOD2_STEP, ctx.step or quantum)
+        -- All slots age under their current owner until the first transition.
+        for _,id in ipairs(ids) do
+            local a = state.agents[id]
+            if a and a.lod ~= 0 and next_state[a.state] then
+                local due = boundary(a)
+                if due > 1e-9 then span = math.min(span,due)
+                else
+                    span = math.min(span,math.max(.001,(a.durations or {})[next_state[a.state]] or M.LOD1_TICK))
+                end
+            end
+        end
         assert(span > 0)
         if policies.resolve_decay then policies.resolve_decay(state, span, ctx) end
         for _, id in ipairs(ids) do

@@ -24,7 +24,7 @@ local PalBaseTerminal = Class(function(self, inst)
         local t = GetTime()
         offscreen.Tick(self, math.max(0, t-self.alife_clock))
         self.alife_clock = t
-        if not self.sleeping then self:Dispatch() end
+        self:Dispatch()
     end)
     local sleepfn, wakefn = inst.OnEntitySleep, inst.OnEntityWake
     inst.OnEntitySleep = function(entity)
@@ -54,15 +54,21 @@ end
 function PalBaseTerminal:WorkerLimit() return (tuning.BASE_LEVELS and tuning.BASE_LEVELS[self.level] or limits[self.level]).workers end
 function PalBaseTerminal:FollowerLimit() return limits[self.level].followers end
 function PalBaseTerminal:IsMember(userid) return type(userid) == "string" and (self.owner == userid or self.members[userid] == true) end
+local function releaseWorker(base,pet)
+    local w = pet.components.pal_worker
+    if w:SetStandby(true) then
+        w.base,w.pending_release,base.workers[pet] = nil,nil,nil
+    else
+        w.pending_release = true
+    end
+end
 function PalBaseTerminal:SetMember(userid, enabled)
     if type(userid) ~= "string" or #userid == 0 or #userid > 128 or userid == self.owner then return false end
     self.members[userid] = enabled == true and true or nil
     if not enabled then
         for pet in pairs(self.workers) do
             if pet:IsValid() and pet.components.pal_companion.owner == userid then
-                pet.components.pal_worker:SetStandby(true)
-                pet.components.pal_worker.base = nil
-                self.workers[pet] = nil
+                releaseWorker(self,pet)
             end
         end
     end
@@ -383,17 +389,23 @@ function PalBaseTerminal:Dispatch()
             self.sleeping = true
             offscreen.Tick(self, 0)
         end
-        return
     end
-    if GetTime() >= self.nextscan then self:Scan() end
-    logistics.TouchDay(self)
+    local awake = {}
+    for pet in pairs(self.workers) do
+        local w = pet:IsValid() and pet.components.pal_worker
+        if not w or w.base ~= self.inst then self.workers[pet] = nil
+        elseif w.pending_release or not self:IsMember(pet.components.pal_companion.owner) then releaseWorker(self,pet)
+        elseif pet.components.health:IsDead() then self.workers[pet] = nil
+        elseif not w.virtual and not (pet.IsAsleep and pet:IsAsleep()) then awake[pet] = w end
+    end
     for target, claim in pairs(self.reservations) do
         if not target:IsValid() or not claim.pet:IsValid() or claim.expires <= GetTime() then self.reservations[target] = nil end
     end
-    for pet in pairs(self.workers) do
-        local worker = pet:IsValid() and pet.components.pal_worker
-        if not worker or worker.base ~= self.inst or not self:IsMember(pet.components.pal_companion.owner) or pet.components.health:IsDead() then self.workers[pet] = nil
-        elseif not worker.job and worker:CanWork() then
+    if self.sleeping and not next(awake) then return end
+    if GetTime() >= self.nextscan then self:Scan() end
+    logistics.TouchDay(self)
+    for pet,worker in pairs(awake) do
+        if not worker.job and worker:CanWork() then
             local job = self:JobFor(pet)
             if job and (job.kind == "guard" or self:Reserve(job.target, pet)) then worker:Assign(job) end
         end
@@ -404,12 +416,13 @@ function PalBaseTerminal:Dispatch()
         if worker and pet.pal_species and pet.pal_species.id == "bee" and not pet.components.health:IsDead() then
             for patient in pairs(self.workers) do
                 local pw = patient:IsValid() and patient.components.pal_worker
-                local spa = pw and pw.rest_target
+                local spa = pw and not pw.virtual and pw.rest_target
                 if spa and spa:IsValid() and spa.components.pal_rest and spa.components.pal_rest.spa
                     and require("palcraft/field_skills").Treat(pet, patient, spa) then break end
             end
         end
     end
+    if self.sleeping then return end
     require("palcraft/pal_world_loop").CheckRiftDefense(self.inst, TheWorld.state)
     if self.last_stray_day ~= TheWorld.state.cycles then
         self.last_stray_day = TheWorld.state.cycles
