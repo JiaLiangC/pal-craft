@@ -1,24 +1,26 @@
 local definitions = {
-    { name = "pc_pal_ration", bank = "pc_pal_ration", icon = "pc_ration", custom = true, edible = true },
-    { name = "pc_tribute_crate", bank = "pc_prop_pigking_crate", icon = "pc_prop_pigking_crate", sealed = true },
-    { name = "pc_ley_essence", bank = "goldnugget", build = "gold_nugget", icon = "goldnugget", tint = { 0.4, 1, 0.7, 1 } },
-    { name = "pc_season_core_spring", bank = "rocks", anim = "f1", icon = "rocks", tint = { 0.45, 1, 0.45, 1 } },
-    { name = "pc_season_core_summer", bank = "rocks", anim = "f1", icon = "rocks", tint = { 1, 0.5, 0.2, 1 } },
-    { name = "pc_season_core_autumn", bank = "rocks", anim = "f1", icon = "rocks", tint = { 1, 0.8, 0.3, 1 } },
-    { name = "pc_season_core_winter", bank = "rocks", anim = "f1", icon = "rocks", tint = { 0.4, 0.8, 1, 1 } },
-    { name = "pc_skill_book", bank = "papyrus", icon = "papyrus", book = true },
+    { name = "pc_pal_ration", edible = true },
+    { name = "pc_tribute_crate", bank = "pc_prop_pigking_crate", sealed = true },
+    { name = "pc_ley_essence" },
+    { name = "pc_season_core_spring" },
+    { name = "pc_season_core_summer" },
+    { name = "pc_season_core_autumn" },
+    { name = "pc_season_core_winter" },
+    { name = "pc_skill_book", bank = "pc_skillbook", book = true },
 }
 local prefabs = {}
 local names = { pc_tribute_crate = "猪王贡箱", pc_ley_essence = "地脉精华", pc_season_core_spring = "春之核心", pc_season_core_summer = "夏之核心",
     pc_season_core_autumn = "秋之核心", pc_season_core_winter = "冬之核心", pc_skill_book = "伙伴技能书" }
 for _, entry in ipairs(definitions) do
     local definition = entry
+    local bank = definition.bank or definition.name
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddNetwork()
         MakeInventoryPhysics(inst)
-        inst.AnimState:SetBank(definition.bank) inst.AnimState:SetBuild(definition.build or definition.bank) inst.AnimState:PlayAnimation(definition.anim or "idle", true)
-        if definition.tint then inst.AnimState:SetMultColour(unpack(definition.tint)) end
+        inst.AnimState:SetBank(bank)
+        inst.AnimState:SetBuild(bank)
+        inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("pal_supply_item")
         if definition.edible then inst:AddTag("pal_feed") inst:AddTag("edible_GOODIES") end
         if definition.sealed then inst:AddTag("pal_tribute_crate") end
@@ -33,9 +35,8 @@ for _, entry in ipairs(definitions) do
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
         inst:AddComponent("inspectable") inst:AddComponent("inventoryitem")
-        if definition.custom then inst.components.inventoryitem.atlasname = require("palcraft/forgeui").atlas end
-        if definition.sealed then inst.components.inventoryitem.atlasname = "images/inventoryimages/pc_items.xml" end
-        inst.components.inventoryitem:ChangeImageName(definition.icon)
+        inst.components.inventoryitem.atlasname = require("palcraft/forgeui").atlases.inventory
+        inst.components.inventoryitem:ChangeImageName(bank)
         if not definition.sealed and not definition.book then inst:AddComponent("stackable") inst.components.stackable.maxsize = 40 end
         if definition.edible then
             inst:AddComponent("edible") inst.components.edible.foodtype = FOODTYPE.GOODIES
@@ -69,6 +70,7 @@ for _, entry in ipairs(definitions) do
                     if tier ~= 1 or not allowed then return false end
                 end
                 item._pal_skill_book = { skill_id = skill_id, tier = tier, source = source }
+                item.components.inventoryitem:ChangeImageName("pc_skillbook_" .. require("palcraft/strings").SkillArt[skill_id])
                 item._pal_label:set(require("palcraft/field_skills").SkillNames[skill_id] or "伙伴技能")
                 return true
             end
@@ -89,6 +91,6 @@ for _, entry in ipairs(definitions) do
         end
         return inst
     end
-    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. (definition.build or definition.bank) .. ".zip") }, { "spoiled_food" })
+    prefabs[#prefabs + 1] = Prefab(definition.name, fn, { Asset("ANIM", "anim/" .. bank .. ".zip") }, { "spoiled_food" })
 end
 return unpack(prefabs)

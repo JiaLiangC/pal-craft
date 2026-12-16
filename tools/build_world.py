@@ -24,6 +24,7 @@ BUILDINGS = {
     "pc_archive": "bldg_archive",
     "pc_pal_workpost": "bldg_worksign",
     "pc_pal_vein": "bldg_vein",
+    "pc_pal_supply_crate": "prop_pigking_crate",
 }
 
 
@@ -179,7 +180,7 @@ def build(images, pivots, output=ROOT):
         image = images[key]
         animation(name, structure_states(image), output / "anim" / (name + ".zip"), pivots[key])
     for level in range(1, 6):
-        key = "bldg_terminal_lv3" if level >= 3 else "bldg_terminal_lv1"
+        key = "bldg_terminal_lv5" if level >= 5 else "bldg_terminal_lv3" if level >= 3 else "bldg_terminal_lv1"
         drawing = images[key].copy()
         pen = ImageDraw.Draw(drawing)
         for mark in range(level):

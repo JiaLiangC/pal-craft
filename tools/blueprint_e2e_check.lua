@@ -771,14 +771,19 @@ test("T12 inventory all species animations saves balls gear buildings", function
             pal:Remove()
         end)
     end
-    for _, id in ipairs({ "pigman", "beefalo", "hound", "firehound", "icehound", "bee" }) do
-        for _, shiny in ipairs({ false, true }) do
-            local variant = shiny and "shiny" or "evolved"
+    for _, id in ipairs(species.Ordered) do
+        local variants = { "shiny" }
+        for _, form in ipairs(species.Get(id).forms) do variants[#variants + 1] = form.id end
+        for _, variant in ipairs(variants) do
             subtest("T12/form/" .. id .. "/" .. variant, function()
                 local pal = pet(p, id, 12)
                 pal:StopBrain()
                 local d = pal.components.pal_companion:GetRecord()
-                d.shiny = shiny
+                d.shiny = variant == "shiny"
+                if not d.shiny then
+                    d.form = variant
+                    d.rift_affinity = species.Form(id, variant).faction
+                end
                 ok(pal.components.pal_companion:ApplyRecord(d))
                 eq(pal._pc_appearance.build, "pc_buddy_" .. id .. "_" .. variant)
                 for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "pal_resting", "wake", "death" }) do
@@ -809,10 +814,13 @@ test("T12 inventory all species animations saves balls gear buildings", function
             roundtrip(e):Remove()
         end)
     end
-    for _, id in ipairs({ "pc_pal_ration", "pc_tribute_crate", "pc_ley_essence", "pc_skill_book",
+    for _, id in ipairs({ "pc_pal_ration", "pc_tribute_crate", "pc_ley_essence", "pc_skill_book", "pc_sphere_bag",
         "pc_season_core_spring", "pc_season_core_summer", "pc_season_core_autumn", "pc_season_core_winter" }) do
         subtest("T12/supply/" .. id, function()
             local e = spawn(id)
+            local bank = ({ pc_tribute_crate = "pc_prop_pigking_crate", pc_skill_book = "pc_skillbook" })[id] or id
+            eq(e.AnimState:GetBuild(), bank)
+            eq(e.AnimState:GetBankHash(), hash(bank))
             ok(e.AnimState:GetCurrentAnimationLength() > 0, "supply pose " .. id)
             e = roundtrip(e)
             ok(e.AnimState:GetCurrentAnimationLength() > 0, "saved supply pose " .. id)
@@ -822,6 +830,14 @@ test("T12 inventory all species animations saves balls gear buildings", function
     for _, def in ipairs(loop.BuildingRecipes) do
         subtest("T12/building/" .. def.prefab, function()
             local e = built(p, def.prefab, 3)
+            if def.prefab == "pc_dark_terminal" then
+                e.components.pal_base_terminal.level = 5
+                e.components.pal_base_terminal:Sync()
+                e:PushEvent("pal_station_dirty")
+                eq(e.AnimState:GetBuild(), "pc_dark_terminal_lv5")
+                eq(e.AnimState:GetBankHash(), hash("pc_dark_terminal_lv5"))
+                e.AnimState:PlayAnimation("idle", true)
+            end
             ok(e.AnimState:GetCurrentAnimationLength() > 0, "building idle " .. def.prefab)
             roundtrip(e):Remove()
         end)

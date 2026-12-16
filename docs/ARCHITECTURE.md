@@ -17,7 +17,7 @@
 | `pal_storage_owner`、`access`、`logistics` | 仓库归属、成员授权、保留底线、仓容、资源暂存与回滚 |
 | `pal_base_terminal`、`pal_district` | 五级科技、驻守与随行编制、六街区布局及真实活动证据 |
 | `pal_world_loop`、`pal_society` | 见闻、流浪宠、贡箱周限、真实 Boss 进度、勋章、经典搭档、师徒、繁育锁与通知设置 |
-| `boss_progress`、`appearance` | 玩家 Boss 进度持久化与分片缓存合并；原生骨骼上的分阶段体型、分支标识、专属异色和阵营微光 |
+| `boss_progress`、`appearance` | 玩家 Boss 进度持久化与分片缓存合并；木刻伙伴的分阶段体型、分支外形、专属异色和阵营微光 |
 | `pal_nursery`、`pal_archive`、`revival` | 锁果繁育、收藏与三套整队换阵、按世界层复活 |
 | `pal_alife_core` / `pal_alife_policies` / `pal_alife`（解耦升级基线） | 按 [派工物流 §07](design/work-and-logistics.md#7-完整版-pal-craft-a-life-活世界仿真引擎离屏多层级仿真基线) 采用「通用仿真内核（不变层，零业务硬编码）× 玩法策略插件（易变业务层）× DST 宿主适配桥」三层解耦；`pal_offscreen` 作为兼容薄入口；`Layer 1 + Layer 2` 纯 Lua 直供真源码数值模拟器共核 |
 
@@ -45,7 +45,13 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 `strings` 的 `SphereArt`、`GearArt`、`SkillArt`、`BossArt` 显式映射玩法 ID 与稳定美术清单 ID；`forgeui.Resolve` 统一贴图引用。详情卡与图鉴使用实际 v4 字段。客户端 controls 安装捕获提示、V 轮盘、街区线和三态免打扰日志；原版箱窗增加改名、授权按钮。仓库授权与所属基地通过网络字段同步。
 
-`companion_factory` 使用物种的原版动画 bank 与 build，通过共享 StateGraph 和 `animations` 的明确映射播放动作。牛、水獭、火龙蝇与暗影猴保留原生六向设置；原生无睡眠动作的蝴蝶、月蛾和树精使用自身休息姿态。`appearance` 保持原生骨骼 build，通过可用符号调色、27 套专属异色、形态点缀和进化微标区分形态；升华体型为 1.15，阵营附加紫色或冰蓝微光。体型、形态、异色、不变之石和亲和随网络字段同步，客户端创建时也读取初始状态。空渲染专服已检查逐物种动作长度与存档；挂点和视觉表现仍需客户端验收。
+## 美术物料强绑定契约 (Asset Binding Contract)
+
+`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json` 共同索引 `art_raw/` 的 161 张定稿。运行 `python3 tools/art_pipeline.py` 生成动画包与图集。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
+
+`species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种异色。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种异色，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按异色调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
+
+CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 标准库核对清单、ZIP 内容、图集元素和终端层级。重复、缺失、原版占位或着色回归均阻断检查。
 
 ## 调度与资源
 
@@ -57,4 +63,4 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 伙伴同时拥有工作 `inventory` 与随身 `container`。原版物品移除入口优先选择 `inventory`，因此 `pal_companion` 根据真实槽位将驮包物品的移除转给 `container`，覆盖丢弃、拆栈、腐烂和实体移除，避免留下隐藏槽位或丢货。工作货物继续使用原版库存路径。
 
-`tools/art_pipeline.py` 从 94 项审定源素材生成 DST 动画、图集、Boss 剪影/通关章、UI 与网页派生资源，并验证 2 的幂尺寸和六类球的 `idle` / `filled` 动画元数据。`tools/check.sh` 只执行 Lua 5.1 校验、全仓 `luac -p` 和 `lua tests/run.lua`；球动画回归只解包读取 `anim.bin`。`tools/dst_e2e.sh` 通过 FIFO 加载 `tools/blueprint_e2e_check.lua`，仅使用 `/tmp/palcraft-dst-qa` 的离线小世界，拒绝复用已有目录，退出时终止专服并删除存档，保留外部日志。专服断言不代表真实客户端或洞穴验收完成；`tools/package.sh` 独立生成源码包，不隐式执行测试。
+`tools/dst_e2e.sh` 通过 FIFO 加载 `tools/blueprint_e2e_check.lua`，仅使用 `/tmp/palcraft-dst-qa` 的离线小世界，拒绝复用已有目录，退出时终止专服并删除存档，保留外部日志。专服断言不代表真实客户端或洞穴验收完成；`tools/package.sh` 独立生成源码包，不隐式执行测试。

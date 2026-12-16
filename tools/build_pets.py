@@ -9,7 +9,11 @@ KINDS = ("pigman", "beefalo", "hound", "firehound", "icehound", "bee", "rabbit",
          "lightninggoat", "catcoon", "moonmoth", "saladmander", "shadow_monkey", "cave_bat")
 PET_ASSETS = {key: "pet_" + key + "_base" for key in KINDS[:6]}
 PET_ASSETS.update({key: "pet_" + ("frostfire_hound" if key == "frostfirehound" else key) for key in KINDS[6:]})
-EVOLVED = dict(pigman="foreman", beefalo="caravan", hound="alpha", firehound="chef", icehound="warden", bee="medic")
+PRIMARY = {
+    "pigman": ("forest_foreman", "foreman"), "beefalo": ("caravan_leader", "caravan"),
+    "hound": ("pack_leader", "alpha"), "firehound": ("hearth_chef", "chef"),
+    "icehound": ("frost_inspector", "warden"), "bee": ("holy_honey_healer", "medic"),
+}
 WIDTH = dict(pigman=380, beefalo=625, hound=370, firehound=380, icehound=380, bee=146,
              rabbit=165, grassgekko=236, otter=275, penguin=280, rocky=445, rook=492,
              spider_warrior=262, tallbird=415, leif=655, lavae=210, frostfirehound=402,
@@ -84,9 +88,12 @@ def tracks(species, frames, pivot):
 
 def build(images, pivots, output=ROOT):
     for species in KINDS:
-        variants = {"": PET_ASSETS[species]}
-        if species in EVOLVED:
-            variants.update(_evolved=f"pet_{species}_{EVOLVED[species]}", _shiny=f"pet_{species}_shiny")
+        prefix = "pet_evo_" + species
+        variants = {key[len(prefix):]: key for key in images if key.startswith(prefix + "_")}
+        variants.update({"": PET_ASSETS[species], "_shiny": f"pet_{species}_shiny"})
+        if species in PRIMARY:
+            form, alias = PRIMARY[species]
+            variants["_" + form] = f"pet_{species}_{alias}"
         for suffix, key in variants.items():
             name = "pc_buddy_" + species + suffix
             frames, pivot = poses(images[key], 512 if WIDTH[species] >= 350 else 256)

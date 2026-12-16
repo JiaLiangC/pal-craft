@@ -24,18 +24,25 @@ for _, id in ipairs(S.SkillOrder) do
     M.assets["skillbook_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("skillbook_" .. S.SkillArt[id]) }
     M.assets["skill_" .. id] = { atlas = M.atlas, texture = M.tex("skill_" .. S.SkillArt[id]) }
 end
-index("prop_pigking_crate", M.atlas)
 for id in pairs(S.Bosses) do
     for _, suffix in ipairs({ "", "_silhouette", "_cleared" }) do
         M.assets["boss_" .. id .. suffix] = { atlas = M.atlases.boss, texture = M.tex("boss_" .. S.BossArt[id] .. suffix) }
     end
     M.assets["medal_" .. id] = { atlas = M.atlas, texture = M.tex("medal_" .. S.BossArt[id]) }
 end
-local evolutions = { pigman = "foreman", beefalo = "caravan", hound = "alpha", firehound = "chef", icehound = "warden", bee = "medic" }
-for _, id in ipairs(S.SpeciesOrder) do
-    if evolutions[id] then
-        for _, suffix in ipairs({ "_base", "_" .. evolutions[id], "_shiny" }) do index("pet_" .. id .. suffix, M.atlases.portrait) end
-    else index("pet_" .. (id == "frostfirehound" and "frostfire_hound" or id), M.atlases.portrait) end
+M.inventoryItems = { "ley_essence", "season_core_spring", "season_core_summer", "season_core_autumn",
+    "season_core_winter", "pal_ration", "sphere_bag", "skillbook", "pal_supply_crate", "prop_pigking_crate" }
+for _, key in ipairs(M.inventoryItems) do index(key, M.atlases.inventory) end
+local Species, appearance = require("palcraft/species"), require("palcraft/appearance")
+local function portrait(def, state)
+    local _, key = appearance.Resolve(def, state)
+    index(key, M.atlases.portrait)
+end
+for _, id in ipairs(Species.Ordered) do
+    local def = Species.Get(id)
+    portrait(def, {})
+    portrait(def, { stage = "evolved", shiny = true })
+    for _, form in ipairs(def.forms) do portrait(def, { stage = "evolved", form = form.id }) end
 end
 function M.Resolve(key)
     local asset = M.assets[key]

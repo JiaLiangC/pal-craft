@@ -1,4 +1,4 @@
-"""Normalize the 94 approved woodcut PNGs and build reproducible DST assets.
+"""Normalize the 161 approved woodcut PNGs and build reproducible DST assets.
 
 Usage: python3 tools/art_pipeline.py [--art-raw DIR] [--output DIR]
        python3 tools/art_pipeline.py --check-only
@@ -22,7 +22,7 @@ import build_world
 import build_pets
 import build_sphere_icons
 
-MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json")
+MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json", "pack-tierc.json")
 INK = "#1D1B18"
 ATTRIBUTES = dict(fire="#B85038", ice="#4E8AA3", thunder="#B8963A", grass="#5E8549",
                   rock="#827564", dark="#6A528C", lunar="#83B8CC", shadow="#7E55A3")
@@ -92,8 +92,8 @@ def load_assets(raw):
                 raise ValueError(f"Missing approved PNG: {relative}")
             assets[key] = Asset(key, values["category"], path, size, pivot, padding)
             seen_paths.add(relative)
-    if len(assets) != 94:
-        raise ValueError(f"Expected 94 approved source assets, got {len(assets)}")
+    if len(assets) != 161:
+        raise ValueError(f"Expected 161 approved source assets, got {len(assets)}")
     return assets
 
 
@@ -239,7 +239,8 @@ SKINS = {
     "specimen": ("#DDD6B8", "#AC9A71"),
 }
 BUILDING_ICONS = dict(vein="vein", bed="bed_basic", spa="spa", feeder="feeder", furnace="furnace",
-                      nursery="nursery", terminal="terminal_lv1", workpost="worksign", archive="archive")
+                      nursery="nursery", terminal="terminal_lv1", workpost="worksign", archive="archive",
+                      bed_upgraded="bed_upgraded")
 FUNCTIONS = """sphere ancient sphere_full ancient_full gear heart brain paw star alert arrow book workshop
 storage supply cargo egg honey fire ice ration toolkit spiritfeed plant harvest gather haul water tend apiary
 mine chop kindle smelt cool extinguish guard lock unlock search compare work_gear travel_gear shadow_medal
@@ -412,6 +413,8 @@ def run(args):
                 side = 256 if key == "ui_radial_ring" else 64
                 ui["pc_" + key] = image.resize((side, side), Image.Resampling.LANCZOS)
         ui["pc_prop_pigking_crate"] = icon(images["prop_pigking_crate"], 256)
+        if len(portraits) != 98:
+            raise ValueError("Expected 27 bases, 44 forms and 27 shiny portraits")
         atlas(portraits, stage / "images/ui/pc_portraits", 2048)
         atlas(bosses, stage / "images/ui/pc_bosses", 2048)
         atlas(ui, stage / "images/pc_forge", 2048)
@@ -432,7 +435,9 @@ def run(args):
                 args.webp_dir.mkdir(parents=True, exist_ok=True)
                 for key, image in images.items():
                     image.save(args.webp_dir / (key + ".webp"), "WEBP", quality=85, method=6)
-    print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, {len(images) - len(assets)} derived assets; 27 species, 6 spheres, 14 gear, 16 Boss cards.")
+    print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, "
+          f"{len(images) - len(assets)} derived assets; 27 bases, 44 forms, 27 shinies, "
+          "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI.")
 
 
 def main():

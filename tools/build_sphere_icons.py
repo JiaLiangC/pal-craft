@@ -1,4 +1,4 @@
-"""Pack six capture spheres, fourteen single-slot gear items and skill books."""
+"""Pack capture spheres, gear, supplies and skill books."""
 from PIL import Image, ImageDraw
 from struct import unpack_from
 from zipfile import ZipFile
@@ -11,10 +11,13 @@ GEAR = ("craftsman", "saddlebag", "bell", "shield_collar", "fang_badge", "clover
 
 
 def build(images, output=ROOT):
-    icons = {}
-    for key in ["sphere_" + s for s in SPHERES] + ["gear_" + g for g in GEAR] + ["prop_pigking_crate"]:
+    icons = {"pc_skillbook": images["book"].resize((64, 64), Image.Resampling.LANCZOS)}
+    keys = ["sphere_" + s for s in SPHERES] + ["gear_" + g for g in GEAR] + ["prop_pigking_crate"]
+    keys.extend(key for key in images if key.startswith("supply_"))
+    for key in keys:
+        name = "pc_" + key.removeprefix("supply_")
         tile = images[key].resize((64, 64), Image.Resampling.LANCZOS)
-        icons["pc_" + key] = tile
+        icons[name] = tile
         if key.startswith("sphere_"):
             full = tile.copy()
             ImageDraw.Draw(full).polygon(((43, 4), (46, 12), (55, 14), (47, 18), (43, 26), (39, 18), (31, 14), (39, 12)), fill="#B49A70", outline="#1D1B18")
@@ -25,10 +28,11 @@ def build(images, output=ROOT):
             loaded = art.copy()
             ImageDraw.Draw(loaded).polygon(((172, 16), (184, 48), (220, 56), (188, 72), (172, 104), (156, 72), (124, 56), (156, 48)), fill="#B49A70", outline="#1D1B18")
             states["filled"] = loaded
-        animation("pc_" + key, states, output / "anim" / ("pc_" + key + ".zip"), (.5, .5), 46)
+        animation(name, states, output / "anim" / (name + ".zip"), (.5, .5), 46)
     for key, image in images.items():
         if key.startswith("skill_"):
             icons["pc_skillbook_" + key[6:]] = image.resize((64, 64), Image.Resampling.LANCZOS)
+    icons["pc_pal_supply_crate"] = icons["pc_prop_pigking_crate"]
     atlas(icons, output / "images/inventoryimages/pc_items", 1024)
     return icons
 

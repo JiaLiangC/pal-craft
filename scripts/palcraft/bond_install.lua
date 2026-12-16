@@ -39,11 +39,11 @@ function M.Install(env)
         recipe(id, require("palcraft/tuning").SPHERES[id], "sphere_" .. strings.SphereArt[id])
     end
     env.AddRecipe2("pc_pal_ration", { env.Ingredient("berries", 3), env.Ingredient("seeds", 3) }, G.TECH.SCIENCE_ONE,
-        { numtogive = 4, atlas = UI.atlas, image = UI.tex("ration") }, { "FOOD" })
+        { numtogive = 4, atlas = UI.atlases.inventory, image = "pc_pal_ration.tex" }, { "FOOD" })
     env.AddRecipe2("pc_tribute_crate", { env.Ingredient("boards", 1), env.Ingredient("rope", 1) }, G.TECH.SCIENCE_TWO,
         { atlas = UI.atlases.inventory, image = "pc_prop_pigking_crate.tex" }, { "STRUCTURES" })
     env.AddRecipe2("pc_ley_essence", { env.Ingredient("nightmarefuel", 2), env.Ingredient("livinglog", 1), env.Ingredient("charcoal", 4) }, G.TECH.SCIENCE_TWO,
-        { atlas = "images/inventoryimages.xml", image = "goldnugget.tex" }, { "REFINE" })
+        { atlas = UI.atlases.inventory, image = "pc_ley_essence.tex" }, { "REFINE" })
     env.AddComponentPostInit("builder", function(builder)
         local ingredients = builder.GetIngredients
         if ingredients then builder.GetIngredients = function(self, id, ...)

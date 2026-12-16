@@ -27,8 +27,8 @@ local function fn()
     -- DST keeps portablestorage in the player's pockets, and drops it out of a chest before opening.
     inst.components.container.droponopen = true
     inst:AddComponent("inventoryitem")
-    inst.components.inventoryitem.atlasname = UI.atlas
-    inst.components.inventoryitem:ChangeImageName("pc_cargo")
+    inst.components.inventoryitem.atlasname = UI.atlases.inventory
+    inst.components.inventoryitem:ChangeImageName("pc_sphere_bag")
     inst:ListenForEvent("onputininventory", close)
     inst:ListenForEvent("ondropped", close)
     return inst

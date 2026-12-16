@@ -12,19 +12,24 @@ function M.Install(env)
     end
     for _, id in ipairs(S.GearOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_gear_" .. S.GearArt[id] .. ".tex") end
     for _, id in ipairs(S.SkillOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_skillbook_" .. S.SkillArt[id] .. ".tex") end
-    env.RegisterInventoryItemAtlas(M.atlas, "pc_prop_pigking_crate.tex")
-    for _, id in ipairs(S.SpeciesOrder) do
-        env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_buddy_" .. id .. ".zip")
-        if id == "pigman" or id == "beefalo" or id == "hound" or id == "firehound" or id == "icehound" or id == "bee" then
-            for _, state in ipairs({ "evolved", "shiny" }) do
-                env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_buddy_" .. id .. "_" .. state .. ".zip")
-            end
-        end
+    local function anim(name)
+        env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/" .. name .. ".zip")
+    end
+    for _, key in ipairs(UI.inventoryItems) do
+        env.RegisterInventoryItemAtlas(M.atlas, UI.tex(key))
+        anim("pc_" .. key)
+    end
+    local Species = require("palcraft/species")
+    for _, id in ipairs(Species.Ordered) do
+        local bank = "pc_buddy_" .. id
+        anim(bank)
+        anim(bank .. "_shiny")
+        for _, form in ipairs(Species.Get(id).forms) do anim(bank .. "_" .. form.id) end
     end
     for _, id in ipairs(spheres) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_sphere_" .. id .. ".zip") end
     for _, id in ipairs(S.GearOrder) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_gear_" .. S.GearArt[id] .. ".zip") end
     for level = 1, 5 do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_dark_terminal_lv" .. level .. ".zip") end
-    for _, id in ipairs({ "pc_pal_bed_upgraded", "pc_archive", "pc_prop_pigking_crate", "pc_prop_cargo_logs", "pc_prop_work_axe", "pc_prop_work_pickaxe", "pc_prop_work_trowel" }) do
+    for _, id in ipairs({ "pc_pal_bed_upgraded", "pc_archive", "pc_prop_cargo_logs", "pc_prop_work_axe", "pc_prop_work_pickaxe", "pc_prop_work_trowel" }) do
         env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/" .. id .. ".zip")
     end
 end

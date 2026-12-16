@@ -27,11 +27,9 @@ function M.Install(env)
     G.STRINGS.NAMES.PC_SPHERE_BAG = "伙伴球袋"
     G.STRINGS.RECIPE_DESC.PC_SPHERE_BAG = "能装九颗捕捉球，随身右键打开。"
     G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.PC_SPHERE_BAG = "九个隔间，省得捕捉球撞来撞去。"
-    local icon = UI.tex("cargo")
-    env.RegisterInventoryItemAtlas(UI.atlas, icon)
     env.AddRecipe2("pc_sphere_bag", {
         env.Ingredient("cutgrass", 6), env.Ingredient("rope", 2), env.Ingredient("silk", 2),
-    }, G.TECH.SCIENCE_ONE, { atlas = UI.atlas, image = icon }, { "TOOLS", "MAGIC" })
+    }, G.TECH.SCIENCE_ONE, { atlas = UI.atlases.inventory, image = "pc_sphere_bag.tex" }, { "TOOLS", "MAGIC" })
 end
 
 return M

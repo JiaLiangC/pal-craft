@@ -1,0 +1,617 @@
+{
+  "name": "pal-craft-tierc",
+  "description": "Tier-C 全量手绘补齐（67 项）：7 件补给、Lv.5 监工台、38 个进化分支、21 种闪光异色",
+  "style_file": "style-bible.json",
+  "defaults": {
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.08
+  },
+  "items": [
+    {
+      "id": "bldg_terminal_lv5",
+      "category": "buildings",
+      "style": "dst-building",
+      "resize": "512x512",
+      "pivot_y": 0.88,
+      "out": "buildings/terminal_lv5.png",
+      "prompt": "Draw a level five dark camp terminal with a monumental overseer crest. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_bee_apiary_steward",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_bee_apiary_steward.png",
+      "prompt": "Draw an evolved bee companion in its apiary steward form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_beefalo_iron_horn_guard",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_beefalo_iron_horn_guard.png",
+      "prompt": "Draw an evolved beefalo companion in its iron horn guard form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_bunnyman_moon_gardener",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_bunnyman_moon_gardener.png",
+      "prompt": "Draw an evolved bunnyman companion in its moon gardener form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_butterfly_flower_rambler",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_butterfly_flower_rambler.png",
+      "prompt": "Draw an evolved butterfly companion in its flower rambler form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_catcoon_warehouse_steward",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_catcoon_warehouse_steward.png",
+      "prompt": "Draw an evolved catcoon companion in its warehouse steward form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_cave_bat_void_bat_king",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_cave_bat_void_bat_king.png",
+      "prompt": "Draw an evolved cave bat companion in its void bat king form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_crow_camp_courier",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_crow_camp_courier.png",
+      "prompt": "Draw an evolved crow companion in its camp courier form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_firehound_ash_hound",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_firehound_ash_hound.png",
+      "prompt": "Draw an evolved firehound companion in its ash hound form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_frostfirehound_dual_temperature_keeper",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_frostfirehound_dual_temperature_keeper.png",
+      "prompt": "Draw an evolved frostfirehound companion in its dual temperature keeper form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_grassgekko_seedling_keeper",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_grassgekko_seedling_keeper.png",
+      "prompt": "Draw an evolved grassgekko companion in its seedling keeper form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_hound_flame_wolf",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_hound_flame_wolf.png",
+      "prompt": "Draw an evolved hound companion in its flame wolf form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_hound_lunar_wolf",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_hound_lunar_wolf.png",
+      "prompt": "Draw an evolved hound companion in its lunar wolf form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_hound_shadow_hound",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_hound_shadow_hound.png",
+      "prompt": "Draw an evolved hound companion in its shadow hound form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_icehound_frost_fang",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_icehound_frost_fang.png",
+      "prompt": "Draw an evolved icehound companion in its frost fang form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_lavae_blazing_dragonfly",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_lavae_blazing_dragonfly.png",
+      "prompt": "Draw an evolved lavae companion in its blazing dragonfly form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_lavae_furnace_master",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_lavae_furnace_master.png",
+      "prompt": "Draw an evolved lavae companion in its furnace master form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_leif_ancient_warden",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_leif_ancient_warden.png",
+      "prompt": "Draw an evolved leif companion in its ancient warden form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_lightninggoat_mountain_carrier",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_lightninggoat_mountain_carrier.png",
+      "prompt": "Draw an evolved lightninggoat companion in its mountain carrier form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_lightninggoat_thunder_king",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_lightninggoat_thunder_king.png",
+      "prompt": "Draw an evolved lightninggoat companion in its thunder king form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_mole_vein_seeker",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_mole_vein_seeker.png",
+      "prompt": "Draw an evolved mole companion in its vein seeker form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_moonmoth_moonlight_moth",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_moonmoth_moonlight_moth.png",
+      "prompt": "Draw an evolved moonmoth companion in its moonlight moth form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_otter_paddy_reaper",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_otter_paddy_reaper.png",
+      "prompt": "Draw an evolved otter companion in its paddy reaper form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_otter_pond_fisher",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_otter_pond_fisher.png",
+      "prompt": "Draw an evolved otter companion in its pond fisher form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_penguin_icehouse_keeper",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_penguin_icehouse_keeper.png",
+      "prompt": "Draw an evolved penguin companion in its icehouse keeper form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_pigman_moon_pig",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_pigman_moon_pig.png",
+      "prompt": "Draw an evolved pigman companion in its moon pig form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rabbit_bush_scout",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rabbit_bush_scout.png",
+      "prompt": "Draw an evolved rabbit companion in its bush scout form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rocky_enlightened_lobster",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rocky_enlightened_lobster.png",
+      "prompt": "Draw an evolved rocky companion in its enlightened lobster form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rocky_rock_guard",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rocky_rock_guard.png",
+      "prompt": "Draw an evolved rocky companion in its rock guard form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rocky_rock_miner",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rocky_rock_miner.png",
+      "prompt": "Draw an evolved rocky companion in its rock miner form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rook_heavy_pathfinder",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rook_heavy_pathfinder.png",
+      "prompt": "Draw an evolved rook companion in its heavy pathfinder form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rook_iron_rook",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rook_iron_rook.png",
+      "prompt": "Draw an evolved rook companion in its iron rook form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_rook_shadow_rook",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_rook_shadow_rook.png",
+      "prompt": "Draw an evolved rook companion in its shadow rook form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_saladmander_radiant_salamander",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_saladmander_radiant_salamander.png",
+      "prompt": "Draw an evolved saladmander companion in its radiant salamander form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_shadow_monkey_void_monkey",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_shadow_monkey_void_monkey.png",
+      "prompt": "Draw an evolved shadow monkey companion in its void monkey form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_spider_warrior_void_spider",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_spider_warrior_void_spider.png",
+      "prompt": "Draw an evolved spider warrior companion in its void spider form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_spider_warrior_web_sentry",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_spider_warrior_web_sentry.png",
+      "prompt": "Draw an evolved spider warrior companion in its web sentry form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_tallbird_field_patroller",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_tallbird_field_patroller.png",
+      "prompt": "Draw an evolved tallbird companion in its field patroller form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_evo_tallbird_watchtower_guard",
+      "category": "pets",
+      "style": "dst-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/evo_tallbird_watchtower_guard.png",
+      "prompt": "Draw an evolved tallbird companion in its watchtower guard form. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_bunnyman_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_bunnyman.png",
+      "prompt": "Draw a rare shiny bunnyman companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_butterfly_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_butterfly.png",
+      "prompt": "Draw a rare shiny butterfly companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_catcoon_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_catcoon.png",
+      "prompt": "Draw a rare shiny catcoon companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_cave_bat_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_cave_bat.png",
+      "prompt": "Draw a rare shiny cave bat companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_crow_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_crow.png",
+      "prompt": "Draw a rare shiny crow companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_frostfirehound_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_frostfirehound.png",
+      "prompt": "Draw a rare shiny frostfirehound companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_grassgekko_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_grassgekko.png",
+      "prompt": "Draw a rare shiny grassgekko companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_lavae_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_lavae.png",
+      "prompt": "Draw a rare shiny lavae companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_leif_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_leif.png",
+      "prompt": "Draw a rare shiny leif companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_lightninggoat_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_lightninggoat.png",
+      "prompt": "Draw a rare shiny lightninggoat companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_mole_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_mole.png",
+      "prompt": "Draw a rare shiny mole companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_moonmoth_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_moonmoth.png",
+      "prompt": "Draw a rare shiny moonmoth companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_otter_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_otter.png",
+      "prompt": "Draw a rare shiny otter companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_penguin_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_penguin.png",
+      "prompt": "Draw a rare shiny penguin companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_rabbit_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_rabbit.png",
+      "prompt": "Draw a rare shiny rabbit companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_rocky_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_rocky.png",
+      "prompt": "Draw a rare shiny rocky companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_rook_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_rook.png",
+      "prompt": "Draw a rare shiny rook companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_saladmander_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_saladmander.png",
+      "prompt": "Draw a rare shiny saladmander companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_shadow_monkey_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_shadow_monkey.png",
+      "prompt": "Draw a rare shiny shadow monkey companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_spider_warrior_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_spider_warrior.png",
+      "prompt": "Draw a rare shiny spider warrior companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "pet_tallbird_shiny",
+      "category": "pets",
+      "style": "dst-shiny-portrait",
+      "resize": "512x512",
+      "pivot_y": 0.5,
+      "out": "pets/shiny_tallbird.png",
+      "prompt": "Draw a rare shiny tallbird companion with a distinct natural palette. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_ley_essence",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_ley_essence.png",
+      "prompt": "Draw a crystalline drop of ley essence. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_pal_ration",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_pal_ration.png",
+      "prompt": "Draw a wrapped camp ration for a companion. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_season_core_autumn",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_season_core_autumn.png",
+      "prompt": "Draw an autumn season core with a seasonal emblem. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_season_core_spring",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_season_core_spring.png",
+      "prompt": "Draw a spring season core with a seasonal emblem. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_season_core_summer",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_season_core_summer.png",
+      "prompt": "Draw a summer season core with a seasonal emblem. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_season_core_winter",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_season_core_winter.png",
+      "prompt": "Draw a winter season core with a seasonal emblem. Center the full silhouette in muted woodcut inks on transparent ground."
+    },
+    {
+      "id": "supply_sphere_bag",
+      "category": "supplies",
+      "style": "dst-gear",
+      "resize": "256x256",
+      "pivot_y": 0.5,
+      "out": "supplies/pc_sphere_bag.png",
+      "prompt": "Draw a stitched leather capture sphere bag. Center the full silhouette in muted woodcut inks on transparent ground."
+    }
+  ]
+}

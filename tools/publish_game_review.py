@@ -120,7 +120,7 @@ def validate_capture(name, audit):
     elif name.startswith('24_'):
         assert evidence.get('recovered') and sum(p['sleeping'] for p in pets) == 3
     elif name.startswith('25_'):
-        assert evidence.get('evolved') and any(p['build'] == 'pc_buddy_pigman_evolved' for p in pets)
+        assert evidence.get('evolved') and any(p['build'] == 'pc_buddy_pigman_forest_foreman' for p in pets)
     elif name.startswith('26_'):
         assert len(pets) == 5 and any(p['gear_attached'] for p in audit['pets'])
         assert any(p['shiny'] for p in audit['pets']) and any(p['everstone'] and p['scale'] == .72 for p in audit['pets'])

@@ -23,18 +23,20 @@ MANIFESTS = [
     ("0.8 MVP", REPO / "tools/art/mvp-0.8.json"),
     ("0.9 强敌包", REPO / "tools/art/pack-0.9.json"),
     ("0.10 终局全图鉴", REPO / "tools/art/pack-0.10.json"),
+    ("Tier-C 全量手绘补齐", REPO / "tools/art/pack-tierc.json"),
 ]
 
 CATEGORY_LABELS = {
-    "pets": "1a. 基础伙伴 · 双叶绳结",
-    "evolved": "1b. 二阶正式进化",
-    "shiny": "1c. Tier-1 闪光异色",
-    "buildings": "2. 营地木刻建筑（11 项）",
-    "spheres": "3. 精灵球（4 常规 + 2 终局阵营球）",
-    "gear": "4. 1 格携带装备纸娃娃（四阶进度锁）与贡箱",
-    "props": "5. 劳作挂件与货舱道具（FollowSymbol）",
-    "bosses": "6. 四阶 Boss 头像卡（含自动剪影与通关章）",
-    "ui": "7. 木刻羊皮纸 UI 套件与勋章底框",
+    "pets": "27 基础伙伴 · 青金双叶契约",
+    "evolved": "44 全分支二阶正式进化",
+    "shiny": "27 全图鉴手绘闪光异色",
+    "buildings": "12 营地木刻建筑（含 Lv.5 终极监工台）",
+    "spheres": "6 契约精灵球",
+    "gear": "15 携带装备与贡箱",
+    "supplies": "7 营地补给、四季核心与球袋",
+    "props": "4 劳作挂件与货舱道具",
+    "bosses": "16 四阶 Boss 头像卡（含 32 剪影/通关章）",
+    "ui": "3 木刻羊皮纸 UI 套件",
 }
 
 
@@ -84,9 +86,11 @@ def main() -> None:
             src_png = SRC / it["out"]
             cat = it.get("category", "props")
             if cat == "pets":
-                if src_png.stem.endswith("_shiny"):
+                if it["id"].endswith("_shiny"):
                     cat = "shiny"
-                elif src_png.stem in {"pigman_foreman", "beefalo_caravan", "hound_alpha", "firehound_chef", "icehound_warden", "bee_medic"}:
+                elif src_png.stem.startswith("evo_") or src_png.stem in {
+                    "pigman_foreman", "beefalo_caravan", "hound_alpha", "firehound_chef", "icehound_warden", "bee_medic"
+                }:
                     cat = "evolved"
             if cat not in grouped:
                 grouped[cat] = []
@@ -117,8 +121,10 @@ def main() -> None:
                 entry["boss_clr"] = clr_name
             grouped[cat].append(entry)
 
-    assert total_ready == total_planned == 94
-    assert {k: len(v) for k, v in grouped.items()} == dict(pets=27, evolved=6, shiny=6, buildings=11, spheres=6, gear=15, props=4, bosses=16, ui=3)
+    assert total_ready == total_planned == 161
+    assert {k: len(v) for k, v in grouped.items()} == dict(
+        pets=27, evolved=44, shiny=27, buildings=12, spheres=6, gear=15, supplies=7, props=4, bosses=16, ui=3
+    )
     sections_html = []
     nav_links = []
 
@@ -223,7 +229,7 @@ def main() -> None:
 <header>
   <div>
     <h1>Pal-Craft · 美术原画库（已同步 {total_ready} / {total_planned} 张）</h1>
-    <p class="lead">青金双叶契约 · 基础伙伴 27 / 二阶正式进化 6 / Tier-1 闪光异色 6。全部源于 art_raw 定稿。</p>
+    <p class="lead">青金双叶契约 · 基础伙伴 27 / 全分支二阶正式进化 44 / 手绘闪光异色 27。全部源于 art_raw 定稿。</p>
   </div>
   <div class="controls">
     <button class="active" data-bg="bg-night">饥荒黑夜</button>
