@@ -105,7 +105,28 @@ local function pick(base, pet, zone, source)
     return nil, reason
 end
 
+function M.CanHaul(base, pet, zone)
+    local w = pet and pet:IsValid() and pet.components.pal_worker
+    return w and zone and w.base == base.inst and not w.standby and not w.followonly
+        and w:Level("haul") > 0 and w:CanTakeOrder() and base:IsMember(pet.components.pal_companion.owner)
+        and zone:Contains(zone.haulers, pet.components.pal_genetics.id)
+        and require("palcraft/logistics").Zone(base, pet) == zone and zone:Allows(pet)
+end
+
+function M.Hauler(base, zone)
+    local fallback
+    for _,id in ipairs(zone.haulers) do
+        local pet = require("palcraft/registry").Pal(id)
+        if base.workers[pet] and M.CanHaul(base, pet, zone) then
+            if pet.pal_species.id == "beefalo" then return id end
+            fallback = fallback or id
+        end
+    end
+    return fallback
+end
+
 function M.Job(base, pet, zone)
+    if not M.CanHaul(base, pet, zone) then return nil end
     local source = selected(base, zone)
     if not source then return nil, "暂存箱不可用，请检查取用授权。" end
     if not base:CanReserve(source) or (source._pal_work_cooldown or 0) > GetTime() then return nil end
@@ -117,7 +138,7 @@ end
 function M.Load(base, pet, target)
     local zone = base and require("palcraft/logistics").Zone(base, pet)
     local worker = pet.components.pal_worker
-    if not zone or not zone:Contains(zone.haulers, pet.components.pal_career.profile.id)
+    if not M.CanHaul(base, pet, zone)
         or not target or selected(base, zone) ~= target or pet:GetDistanceSqToInst(target) > 3 ^ 2
         or not zone:Allows(pet) or worker:Cargo() then return false end
     local item, room = pick(base, pet, zone, target)
@@ -131,7 +152,7 @@ function M.Load(base, pet, target)
         worker.batch_started = nil
         local sourceid = require("palcraft/logistics").ID(target)
         local handoff = base.handoffs and base.handoffs[sourceid]
-        if handoff and handoff.prefab == parcel.prefab and handoff.remaining > 0 and pet.pal_species.id == "beefalo" then
+        if handoff and handoff.prefab == parcel.prefab and handoff.remaining > 0 then
             local producer = require("palcraft/registry").Pal(handoff.collector)
             if producer and producer.components.pal_worker.base == base.inst then
                 handoff.remaining = math.max(0, handoff.remaining - amount)

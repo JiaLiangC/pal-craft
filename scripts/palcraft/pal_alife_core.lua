@@ -62,7 +62,7 @@ function M.AdvancePhase(a, dt, transition)
             if remaining < due then a.progress = (a.progress or 0) + remaining return end
             remaining, a.progress = remaining - due, 0
         end
-        local next_id = next_state[a.state]
+        local next_id = a.stationary and a.state == "working" and "working" or next_state[a.state]
         if transition and transition(a, next_id, dt - remaining) == false then return end
         a.state = next_id
     end

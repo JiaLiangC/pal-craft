@@ -31,12 +31,14 @@ local function nodeAvailable(node, kind)
     local c = node.components
     if kind == "chop" or kind == "mine" then return c.workable and c.workable:CanBeWorked() end
     if kind == "apiary" then return c.harvestable and c.harvestable:CanBeHarvested() end
+    if kind == "fish" then return c.fishable and c.fishable.HookFish and (c.fishable.fishleft or 0) >= 1 end
     return c.pickable and c.pickable:CanBePicked()
 end
 local function nodeState(node, kind)
     local c = node.components
     if kind == "chop" or kind == "mine" then return c.workable and c.workable:GetWorkLeft() end
     if kind == "apiary" then return c.harvestable and c.harvestable.produce end
+    if kind == "fish" then return c.fishable and c.fishable.fishleft end
     return c.pickable and (c.pickable.numtoharvest or 1)
 end
 local function rate(base, route)
@@ -71,12 +73,16 @@ local function routeValid(base, route)
     local collector = workerReady(base, route.workers[1])
     if route.source then
         local hauler = route.workers[2] and workerReady(base, route.workers[2])
-        if not hauler or hauler.inst.pal_species.id ~= "beefalo" or not collector or collector:Level(route.kind) <= 0 then
-            return false, "接力路线需要采集伙伴与运输牛同时在岗"
+        local zone = valid(route.sign) and route.sign.components.pal_workplace
+        if not hauler or hauler:Level("haul") <= 0 or not zone or collector:Level(route.kind) <= 0
+            or route.managed and not require("palcraft/outpost").CanHaul(base,hauler.inst,zone) then
+            return false, "接力路线需要采集伙伴与搬运伙伴同时在岗"
         end
     end
     local box = logistics.Find(base, route.destination)
     if not valid(box) then return false, "收货箱已拆或授权改变" end
+    if route.kind == "fish" and (not collector:HasRod() or route.tool ~= collector.work_tool
+        or not base:NeedsProduct("fish")) then return false, "钓竿不可用或鱼已达标" end
     if route.tool then
         local tool = route.tool
         if not valid(tool) or not tool.components.finiteuses or tool.components.finiteuses:GetUses() < 1
@@ -206,6 +212,15 @@ local function advance(base, state)
             if bound <= 0 then return stopped(state, "中转箱已满或达到保留边界") end
         elseif route.source then return stopped(state, "中转箱授权已变更") end
         amount = math.min(amount, room)
+        if route.kind == "fish" then
+            local pending = 0
+            for _,other in ipairs(state.routes) do
+                if other.kind == "fish" then pending = pending+(state.pending[other.id] or 0) end
+            end
+            for _,row in ipairs(draft.routes) do if row.route.kind == "fish" then pending = pending+row.amount end end
+            amount = math.min(amount,base:ProductRoom("fish")-pending,route.tool.components.finiteuses:GetUses())
+            if amount <= 0 then return stopped(state,"鱼库存达标休息") end
+        end
         if route.prefab == "log" and base.wood_target and base.wood_target > 0 then
             local pending = 0
             for _, other in ipairs(state.routes) do if other.prefab == "log" then pending = pending + (state.pending[other.id] or 0) end end
@@ -309,7 +324,9 @@ function M.WakeAndCommit(base_inst, now_time)
         if not ok or signature(base, route) ~= route.sleep_signature then return abort(ok and "路线已变更" or reason) end
         if route.source and not findFieldBox(base, route) then return abort("中转箱已失效") end
     end
+    local catches = 0
     for _, node in ipairs(state.node_order) do
+        if node.route.kind == "fish" then catches = catches+1 end
         if not nodeAvailable(node.inst, node.route.kind) or nodeState(node.inst, node.route.kind) ~= node.workleft
             or node.route.kind == "chop" and not workerReady(base, node.route.workers[1]):CanChop(node.inst) then return abort("林矿已被采集或进入禁伐区") end
         if node.plant_point then
@@ -318,6 +335,10 @@ function M.WakeAndCommit(base_inst, now_time)
             if seed then seed:Remove() end
             if not canplant then return abort("补种落点已被占用") end
         end
+    end
+    if catches > 0 and catches > base:ProductRoom("fish") then return abort("鱼库存达标休息") end
+    for tool,uses in pairs(state.tool_uses) do
+        if not valid(tool) or tool.components.finiteuses:GetUses() < uses then return abort("工具耐久不足") end
     end
     local deposits = {}
     for _, route in ipairs(state.routes) do
@@ -348,6 +369,9 @@ function M.WakeAndCommit(base_inst, now_time)
             end
             local done, failure = pcall(function()
                 if route.kind == "chop" or route.kind == "mine" then inst.components.workable:WorkedBy(collector, node.workleft)
+                elseif route.kind == "fish" then
+                    if not require("palcraft/field_skills").Fish(collector,inst,route.tool) then error("钓鱼失败") end
+                    state.tool_uses[route.tool] = nil
                 elseif route.kind == "apiary" then
                     require("palcraft/field_skills").HarvestBee(collector, inst, function(item)
                         output[#output + 1] = { item = item, route = route } caught[item] = true
@@ -430,7 +454,7 @@ function M.Save(base_inst)
     end
     for _, route in ipairs(state.routes) do
         local row = {}
-        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "inputs", "open", "bare_rate", "sleep_signature", "sleep_rate" }) do row[key] = logistics.Copy(route[key]) end
+        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "managed", "inputs", "open", "bare_rate", "sleep_signature", "sleep_rate" }) do row[key] = logistics.Copy(route[key]) end
         row.sign, row.tool, row.resources = ref(route.sign), ref(route.tool), {}
         for _, resource in ipairs(route.resources) do
             local guid = ref(resource.inst)
@@ -600,7 +624,7 @@ local function capture(a, pet)
     local perish = item.components.perishable
     local meta = { record = item.GetSaveRecord and item:GetSaveRecord(), tribute = logistics.Copy(item._pal_tribute),
         remaining = perish and perish.perishremainingtime, spoiled = perish and perish.onperishreplacement,
-        bag = bag == pet.components.container }
+        aroma = item._pal_camp_aroma, bag = bag == pet.components.container }
     local slot = { item_id = item.prefab,count = logistics.Quantity(item),meta = meta }
     if not bag:RemoveItem(item,true) then return false end
     if not core.MoveToEscrow(slot,a) then bag:GiveItem(item) return false end
@@ -613,6 +637,7 @@ local function spawnLot(lot)
     if meta.record and SpawnSaveRecord then item = SpawnSaveRecord(meta.record)
     else item = SpawnPrefab(lot.item_id) end
     if not item then return end
+    if meta.aroma then require("palcraft/field_skills").TagAroma(item) end
     if meta.tribute and not item._pal_tribute and not item:SetTribute(meta.tribute) then item:Remove() return end
     local stack = item.components.stackable
     if stack and stack.SetStackSize then stack:SetStackSize(lot.count)
@@ -672,7 +697,7 @@ local function teleport(pet,p)
     else pet.Transform:SetPosition(p.x,0,p.z) end
 end
 
-function M.VirtualizeAgent(base,pet)
+function M.VirtualizeAgent(base,pet,players)
     base = terminal(base)
     local ok,item = M.CanVirtualize(pet)
     if not ok or base.offscreen then return false end
@@ -680,7 +705,7 @@ function M.VirtualizeAgent(base,pet)
     if w.base ~= base.inst or w.virtual or not base:IsMember(pet.components.pal_companion.owner) then return false end
     local route = base.alife_graph[id]
     local role = w.plan and w.plan.role
-    if role == "auto" then role = w.productive_role end
+    if role == "auto" then role = w.job and policy.Stations[w.job.kind] and w.job.kind or w.productive_role end
     local path = route and route.path
     local p = position(pet)
     if w.tribute_delivery then
@@ -689,12 +714,22 @@ function M.VirtualizeAgent(base,pet)
         local goal = position(king)
         if not clearSegment(p,goal) then return false end
         role,path = "tribute",{p,goal}
+    elseif policy.Stations[role] then
+        local target = not item and base:StationTarget(pet,role)
+        if not target or core.EvaluateLOD(position(target),players,0,true) == 0 then return false end
+        p,path = position(target),nil
     elseif not role or role ~= "guard" and (not path or not w.route_open) then return false end
     local phase,distance = project(path or {},p)
-    if role ~= "guard" and distance > core.WAYPOINT_STEP^2 then return false end
+    if role ~= "guard" and not policy.Stations[role] and distance > core.WAYPOINT_STEP^2 then return false end
     local a = base.alife_agents[id] or { id = id }
     if not capture(a,pet) then return false end
     a.lod,a.pos,a.phase,a.role,a.waypoints = 1,p,phase,role,path
+    a.stationary = policy.Stations[role]
+    a.durations = a.stationary and {working=core.LOD1_TICK} or role == "fish" and {working=8} or nil
+    if role == "fish" then
+        a.rate = rate(base,{id=id..":fish",bare_rate=24})
+        a.capacity = w:Capacity()
+    end
     a.speed = pet.components.locomotor.walkspeed or 4
     a.state = item and "carrying_a_to_b" or phase > 0 and "returning_b_to_a" or "working"
     a.route_pos,a.schedule,a.progress = nil,nil,0
@@ -702,6 +737,7 @@ function M.VirtualizeAgent(base,pet)
     if route then route.recording = nil end
     base.alife_agents[id] = a
     hide(pet)
+    if a.stationary then teleport(pet,p) end
     return true,a
 end
 -- Keep the physical journey on the recorded shore as well. Native pathfinding
@@ -758,6 +794,7 @@ local function resume(base,pet,a)
                 motion = "walk"
             else
                 w.working,motion = true,"work"
+                if job.kind == "cool" then w:SetCooler(job.target) end
             end
         end
     end
@@ -788,8 +825,10 @@ end
 function M.MaterializeAgent(base,pet,a,intercept)
     base = terminal(base)
     if not a or a.lod == 0 or base.alife_agents[identity(pet)] ~= a then return false end
+    if a.stationary then pet.components.pal_worker:SetCooler(nil) end
     local p = M.Landing(a.pos)
     if not p or not restore(a,pet) then return false end
+    if a.stationary then pet.components.pal_worker:CancelJob() end
     a.lod = 0
     local route = base.alife_graph[a.id]
     if route then route.resuming = pet.components.pal_worker:Cargo() ~= nil end
@@ -802,6 +841,7 @@ end
 function M.ReleaseAll(base)
     for id,a in pairs(base.alife_agents) do
         local pet = registry.Pal(id)
+        if valid(pet) and a.stationary then pet.components.pal_worker:CancelJob() end
         if a.lod ~= 0 then
             local p = M.Landing(a.pos) or position(base.inst)
             if valid(pet) then
@@ -819,6 +859,7 @@ end
 
 function M.Detach(pet)
     local w = pet.components.pal_worker
+    w:SetCooler(nil)
     local base = valid(w.base) and terminal(w.base)
     if not base then return true end
     local id = identity(pet)
@@ -883,7 +924,10 @@ local function snapshot(pet)
     for station in registry.Stations() do
         if valid(station) and access.CanShare(station,pet) then
             local rest,feeder = station.components.pal_rest,station.components.pal_feeder
-            if rest and rest:CanRest(pet) then m[rest.spa and "spa" or "bed"] = position(station) end
+            if rest and rest:CanRest(pet) then
+                m[rest.spa and "spa" or "bed"] = position(station)
+                if rest.spa and station.components.pal_workplace then m.spa.id = station.components.pal_workplace.id end
+            end
             if feeder and feeder:HasFoodFor(pet) then m.feeder = position(station) end
         end
     end
@@ -974,7 +1018,7 @@ local function collect(base,pet,a,pay)
                     w.alife_harvest = nil
                     if seed and valid(seed[1].item) then logistics.Rollback(seed) end
                     if not ok or not w:Cargo() then return false end
-                    if route.tool then route.tool.components.finiteuses:Use(1) end
+                    if route.tool and route.kind ~= "fish" then route.tool.components.finiteuses:Use(1) end
                     w:Cargo()._alife_route = a.id
                     a.credit = a.credit-n
                     return capture(a,pet)
@@ -1014,6 +1058,30 @@ local function unload(base,pet,a)
     end
     if w:Cargo() then capture(a,pet) return false end
     return count > 0
+end
+
+local function station(base,pet,a,dt)
+    if a.escrow then return unload(base,pet,a) end
+    local w = pet.components.pal_worker
+    if a.role == "cool" then return false end
+    if a.role == "plant" and not base:SeedSource() then return false end
+    local target = base:StationTarget(pet,a.role)
+    if not target then w:CancelJob() return false end
+    if w.job and w.job.target ~= target then w:CancelJob() end
+    if not w.job then
+        if not base:Reserve(target,pet) then return false end
+        w.job = {kind=a.role,target=target}
+    end
+    a.pos = position(target)
+    teleport(pet,a.pos)
+    local worked = w:StationStep(a.role,target,dt)
+    local cargo = w:Cargo()
+    if cargo then
+        cargo._alife_route = a.id
+        if not capture(a,pet) then return false end
+        return unload(base,pet,a)
+    end
+    return worked
 end
 function M.Init(base,saved)
     saved = saved or {}
@@ -1083,18 +1151,29 @@ local function distant(a,players)
     end
     return true
 end
+local function treat(pets,healer,patient)
+    local spa = registry.Station(healer.meta.spa.id)
+    if not spa or patient.meta.spa.id ~= healer.meta.spa.id then return false end
+    local worker,other = pets[healer.id],pets[patient.id]
+    teleport(worker,healer.pos)
+    teleport(other,patient.pos)
+    return require("palcraft/field_skills").Treat(worker,other,spa)
+end
+
 local function context(pets,base,world)
     return {
         world=world,
+        treat=function(a,b) return treat(pets,a,b) end,
         feed=function(a,meal) return payMeal(base,pets[a.id],meal) end,
         collect=function(a,pay) return collect(base,pets[a.id],a,pay) end,
+        station=function(a,dt) return station(base,pets[a.id],a,dt) end,
         unload=function(a) return unload(base,pets[a.id],a) end,
     }
 end
 local function climate()
     local state,world = TheWorld.state,{}
     for _,key in ipairs({"phase","isnight","isdusk","season","israining","islightning","issnowing",
-        "temperature","isacidrain","rift_shadow","rift_lunar","lunar_rift","lunarrifts","shadow_rift","shadowrifts"}) do
+        "temperature","blizzard","heatwave","thunderstorm","isacidrain","rift_shadow","rift_lunar","lunar_rift","lunarrifts","shadow_rift","shadowrifts"}) do
         world[key] = state[key]
     end
     local spawner = TheWorld.components and TheWorld.components.riftspawner
@@ -1111,6 +1190,19 @@ local function flush(base,pet,a)
     a.pending,a.climate = 0,nil
 end
 
+local function projectStation(base,pet,a,world)
+    local w = pet.components.pal_worker
+    a.meta = snapshot(pet)
+    local duty = policy.ProjectSchedule(a,world,base.alife_state)
+    if duty ~= "working" then
+        w:CancelJob()
+    elseif a.role == "cool" then
+        local target = base:StationTarget(pet,a.role)
+        w:SetCooler(target)
+        if target then a.pos = position(target) end
+    end
+end
+
 function M.Tick(base,dt)
     base = terminal(base)
     local s,players = base.alife_state,observe()
@@ -1122,7 +1214,7 @@ function M.Tick(base,dt)
             local id = identity(pet)
             local a = base.alife_agents[id]
             local virtual = a and a.lod ~= 0
-            local lazy = virtual and a.role ~= "guard" and (a.absent or 0) >= core.LOD2_STEP
+            local lazy = virtual and not a.stationary and a.role ~= "guard" and (a.absent or 0) >= core.LOD2_STEP
                 and distant(a,players) and M.CanVirtualize(pet)
             if virtual and (a.pending or 0)>0 then
                 if not lazy or a.pending+dt >= core.LOD2_STEP or world.phase ~= a.climate.phase
@@ -1131,6 +1223,7 @@ function M.Tick(base,dt)
                     or world.rift_lunar ~= a.climate.rift_lunar or world.rift_shadow ~= a.climate.rift_shadow
                     or world.islightning ~= a.climate.islightning then flush(base,pet,a) end
             end
+            if virtual and a.stationary then projectStation(base,pet,a,world) end
             local p = virtual and a.pos or position(pet)
             local lod = core.EvaluateLOD(p,players,virtual and a.lod or 0,
                 base:IsMember(pet.components.pal_companion.owner) and M.CanVirtualize(pet))
@@ -1138,7 +1231,7 @@ function M.Tick(base,dt)
                 if virtual then M.MaterializeAgent(base,pet,a) end
             else
                 if not virtual then
-                    local ok,agent = M.VirtualizeAgent(base,pet)
+                    local ok,agent = M.VirtualizeAgent(base,pet,players)
                     a = ok and agent or nil
                 end
                 if a and lazy and dt < core.LOD2_STEP then
@@ -1147,7 +1240,9 @@ function M.Tick(base,dt)
                 elseif a then
                     a.absent = (a.absent or 0)+dt
                     a.lod = (lazy or dt > core.LOD2_STEP) and 2 or 1
-                    a.meta = snapshot(pet)
+                    if a.stationary then
+                        if not virtual then projectStation(base,pet,a,world) end
+                    else a.meta = snapshot(pet) end
                     active[id],pets[id] = a,pet
                 end
             end
