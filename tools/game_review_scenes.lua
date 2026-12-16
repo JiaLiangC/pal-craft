@@ -472,6 +472,7 @@ function Q.ActionEvolve()
     Q.ActionBase()
     local pet=Q.Pet("pigman",1,false,0,0)
     local d=assert(record.New("pigman",Q.player.userid))
+    d.shiny=false
     d.level,d.xp,d.stage,d.bond=12,growth.XpThresholds[12],"morphed",92
     skills.UnlockDefaults(d)
     assert(pet.components.pal_companion:ApplyRecord(d))

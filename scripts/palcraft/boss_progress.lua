@@ -1,5 +1,29 @@
 local M = {}
 local copy = require("palcraft/logistics").Copy
+local Species = require("palcraft/species")
+local stages = { cub = true, stage1 = true, morphed = true, evolved = true, ascended = true }
+
+function M.Hero(data)
+    if type(data) ~= "table" or type(data.id) ~= "string" then return end
+    local species = data.species
+    local def = Species.Get(species)
+    local stage = stages[data.stage] and data.stage or "stage1"
+    local form = data.form
+    local affinity = def and stage == "ascended" and (form == "shadow_" .. species or form == "lunar_" .. species)
+    if form ~= "base" and not affinity and not Species.Form(species, form) then form = nil end
+    return { id = data.id, owner = data.owner, nickname = data.nickname, species = def and species,
+        stage = stage, form = form, shiny = data.shiny == true, everstone = data.everstone == true }
+end
+
+function M.Heroes(entries)
+    local heroes = {}
+    for _, hero in ipairs(type(entries) == "table" and entries or {}) do
+        if #heroes >= 25 then break end
+        heroes[#heroes + 1] = M.Hero(hero)
+    end
+    return heroes
+end
+
 local function entry(value)
     if value == true then return { count = 1, first_day = 0, heroes = {} } end
     if type(value) == "number" then value = { count = value } end
@@ -7,14 +31,7 @@ local function entry(value)
         or value.count < 1 or value.count > 1000000000 then return nil end
     local first = value.first_day
     if type(first) ~= "number" or first ~= first or first < 0 or first > 10000000 then first = 0 end
-    local heroes = {}
-    for _, hero in ipairs(type(value.heroes) == "table" and value.heroes or {}) do
-        if #heroes >= 25 then break end
-        if type(hero) == "table" and type(hero.id) == "string" then
-            heroes[#heroes + 1] = { id = hero.id, owner = hero.owner, species = hero.species, nickname = hero.nickname }
-        end
-    end
-    return { count = math.floor(value.count), first_day = math.floor(first), heroes = heroes }
+    return { count = math.floor(value.count), first_day = math.floor(first), heroes = M.Heroes(value.heroes) }
 end
 function M.Merge(...)
     local result = {}

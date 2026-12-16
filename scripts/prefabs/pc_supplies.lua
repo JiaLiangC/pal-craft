@@ -69,8 +69,10 @@ for _, entry in ipairs(definitions) do
                     for _, id in ipairs(require("palcraft/pal_world_loop").TributeBooks) do if id == skill_id then allowed = true end end
                     if tier ~= 1 or not allowed then return false end
                 end
+                local art = require("palcraft/strings").SkillArt[skill_id]
+                if not art then return false end
                 item._pal_skill_book = { skill_id = skill_id, tier = tier, source = source }
-                item.components.inventoryitem:ChangeImageName("pc_skillbook_" .. require("palcraft/strings").SkillArt[skill_id])
+                item.components.inventoryitem:ChangeImageName("pc_skillbook_" .. art)
                 item._pal_label:set(require("palcraft/field_skills").SkillNames[skill_id] or "伙伴技能")
                 return true
             end

@@ -11,7 +11,7 @@ local function tabs(self, selected)
 end
 function pages.base(self, data)
     self:Card("care", 0, 186, 838, 48, "strip")
-    self:Image("ration", "ration", -380, 186, 33)
+    self:Image("ration", "pal_ration", -380, 186, 33)
     self:Label("care", type(data.food_days) == "number" and string.format("口粮可撑 %.1f 天", data.food_days) or "口粮 · 样本不足", 19, -152, 186, 405, C.ink, 30, ANCHOR_LEFT)
     self:Card("tax", 306, 186, 202, 32, "primary")
     self:Label("tax", "吃饱睡好 · 零维护税", 16, 306, 186, 193, C.cream_light)

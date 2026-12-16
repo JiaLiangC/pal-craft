@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import random
+import re
 import shutil
 import subprocess
 import tempfile
@@ -61,25 +62,44 @@ def raw_directory():
     return common.resolve().parent / "art_raw"
 
 
+def output_path(root, relative):
+    path = root / relative
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"Output escapes destination: {relative}")
+    return path
+
+
 def load_assets(raw):
     overrides = {}
     metadata = raw / "art_manifest.json"
     if metadata.exists():
         document = json.loads(metadata.read_text(encoding="utf-8"))
         entries = document.get("items", document.get("assets", document)) if isinstance(document, dict) else document
-        overrides = {a["id"]: a for a in entries} if isinstance(entries, list) else entries
-        if not isinstance(overrides, dict):
+        if isinstance(entries, list):
+            for entry in entries:
+                if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or entry["id"] in overrides:
+                    raise ValueError("Invalid or duplicate art override")
+                overrides[entry["id"]] = entry
+        elif isinstance(entries, dict):
+            overrides = entries.copy()
+        else:
             raise ValueError("art_manifest.json must contain keyed assets or an items list")
     assets, seen_paths = {}, set()
     for filename in MANIFESTS:
         document = json.loads((ROOT / "tools/art" / filename).read_text(encoding="utf-8"))
         for item in document["items"]:
-            values = {**document.get("defaults", {}), **item, **overrides.get(item["id"], {})}
-            key, relative = values["id"], Path(values["out"])
+            key = item["id"]
+            if not isinstance(key, str) or not re.fullmatch(r"[a-z0-9_]+", key):
+                raise ValueError(f"Invalid approved asset ID: {key}")
+            override = overrides.pop(key, {})
+            if not isinstance(override, dict) or override.get("id", key) != key:
+                raise ValueError(f"Invalid override for immutable asset ID: {key}")
+            values = {**document.get("defaults", {}), **item, **override}
+            relative = Path(values["out"])
             path = (raw / relative).resolve()
             if relative.is_absolute() or not path.is_relative_to(raw.resolve()):
                 raise ValueError(f"Asset escapes art-raw: {key}")
-            if key in assets or relative in seen_paths:
+            if key in assets or path in seen_paths:
                 raise ValueError(f"Duplicate asset ID or output: {key}")
             size = tuple(int(n) for n in values["resize"].lower().split("x"))
             pivot = (float(values.get("pivot_x", .5)), float(values["pivot_y"]))
@@ -91,7 +111,9 @@ def load_assets(raw):
             if not path.is_file():
                 raise ValueError(f"Missing approved PNG: {relative}")
             assets[key] = Asset(key, values["category"], path, size, pivot, padding)
-            seen_paths.add(relative)
+            seen_paths.add(path)
+    if overrides:
+        raise ValueError(f"Unknown override IDs: {sorted(overrides)}")
     if len(assets) != 161:
         raise ValueError(f"Expected 161 approved source assets, got {len(assets)}")
     return assets
@@ -426,15 +448,16 @@ def run(args):
         if not args.check_only:
             for path in sorted(stage.rglob("*")):
                 if path.is_file():
-                    destination = args.output / path.relative_to(stage)
+                    destination = output_path(args.output, path.relative_to(stage))
                     destination.parent.mkdir(parents=True, exist_ok=True)
-                    pending = destination.with_suffix(destination.suffix + ".tmp")
-                    shutil.copyfile(path, pending)
-                    pending.replace(destination)
+                    with tempfile.TemporaryDirectory(dir=destination.parent) as pending_dir:
+                        pending = Path(pending_dir) / destination.name
+                        shutil.copyfile(path, pending)
+                        pending.replace(destination)
             if args.webp_dir:
                 args.webp_dir.mkdir(parents=True, exist_ok=True)
                 for key, image in images.items():
-                    image.save(args.webp_dir / (key + ".webp"), "WEBP", quality=85, method=6)
+                    image.save(output_path(args.webp_dir, key + ".webp"), "WEBP", quality=85, method=6)
     print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, "
           f"{len(images) - len(assets)} derived assets; 27 bases, 44 forms, 27 shinies, "
           "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI.")

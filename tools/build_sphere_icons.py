@@ -18,6 +18,8 @@ def build(images, output=ROOT):
         name = "pc_" + key.removeprefix("supply_")
         tile = images[key].resize((64, 64), Image.Resampling.LANCZOS)
         icons[name] = tile
+        if not key.startswith(("sphere_", "supply_")):
+            continue  # build_pets owns the gear and crate attachment tracks.
         if key.startswith("sphere_"):
             full = tile.copy()
             ImageDraw.Draw(full).polygon(((43, 4), (46, 12), (55, 14), (47, 18), (43, 26), (39, 18), (31, 14), (39, 12)), fill="#B49A70", outline="#1D1B18")

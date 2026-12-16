@@ -20,15 +20,17 @@ for _, palette in pairs(M.Shiny) do palette[4] = 1 end
 local white = { 1, 1, 1, 1 }
 -- World and UI must agree even for old saves with a missing or obsolete form.
 function M.Resolve(def, state)
+    state = state or {}
     local id = def.id
     local build = "pc_buddy_" .. id
+    local first = def.forms and def.forms[1]
     local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    if not advanced then
+    if not advanced or not first then
         local base = primary[id] and id .. "_base" or id == "frostfirehound" and "frostfire_hound" or id
         return build, "pet_" .. base, state.shiny and M.Shiny[id] or white
     end
     if state.shiny then return build .. "_shiny", "pet_" .. id .. "_shiny", white end
-    local form = def.forms[1].id
+    local form = first.id
     for _, candidate in ipairs(def.forms) do
         if candidate.id == state.form then form = candidate.id break end
     end

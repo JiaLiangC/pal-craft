@@ -77,7 +77,7 @@ function M.RecordBossKill(boss_prefab, killer_userid, participating_pals)
             and not seen[data.id] and (counts[data.owner] or 0) < 3 then
             seen[data.id], owners[data.owner] = true, true
             counts[data.owner] = (counts[data.owner] or 0) + 1
-            heroes[#heroes + 1] = { id = data.id, owner = data.owner, nickname = data.nickname, species = data.species }
+            heroes[#heroes + 1] = require("palcraft/boss_progress").Hero(data)
             data.medals = data.medals or {}
             local awarded = false
             for _, id in ipairs(data.medals) do if id == boss.id then awarded = true break end end
@@ -561,7 +561,7 @@ M.BuildingRecipes = {
     { prefab = "pc_pal_furnace", tech = "SCIENCE_TWO", cost = { cutstone = 6, goldnugget = 4, charcoal = 6 }, icon = "furnace" },
     { prefab = "pc_pal_archive", tech = "SCIENCE_TWO", level = 2, cost = { boards = 6, papyrus = 2, goldnugget = 2 }, icon = "archive" },
     { prefab = "pc_pal_workpost", tech = "SCIENCE_ONE", cost = { boards = 2, papyrus = 1 }, icon = "workpost" },
-    { prefab = "pc_pal_supply_crate", tech = "SCIENCE_ONE", cost = { boards = 3, rope = 1 }, icon = "supply" },
+    { prefab = "pc_pal_supply_crate", tech = "SCIENCE_ONE", cost = { boards = 3, rope = 1 }, icon = "pal_supply_crate" },
     { prefab = "pc_pal_vein", tech = "ANCIENT_FOUR", ancient = true, cost = { pc_season_core_spring = 1, pc_season_core_summer = 1,
         pc_season_core_autumn = 1, pc_season_core_winter = 1 }, icon = "vein" },
 }
@@ -592,7 +592,8 @@ function M.Install(env)
             local def, ingredients = definition, {}
             for prefab, count in pairs(def.cost) do ingredients[#ingredients + 1] = env.Ingredient(prefab, count) end
             table.sort(ingredients, function(a, b) return a.type < b.type end)
-            env.AddRecipe2(def.prefab, ingredients, G.TECH[def.tech], { placer = def.prefab .. "_placer", atlas = ui.atlas, image = ui.tex(def.icon),
+            local atlas, image = ui.Resolve(def.icon)
+            env.AddRecipe2(def.prefab, ingredients, G.TECH[def.tech], { placer = def.prefab .. "_placer", atlas = atlas, image = image,
                 canbuild = function(_, player, pos) return M.CanBuild(player, def.prefab, pos) end }, { "STRUCTURES" })
         end
     end

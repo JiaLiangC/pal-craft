@@ -4,6 +4,5 @@ luac.out
 art_raw/**
 !art_raw/**/
 !art_raw/**/*.png
-/result.md
 __pycache__/
 *.pyc

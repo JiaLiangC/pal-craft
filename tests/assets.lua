@@ -46,7 +46,31 @@ for path in Path("anim").glob("pc_*.zip"):
         assert archive.testzip() is None, path
         for member in ("anim.bin", "build.bin", "atlas-0.tex"):
             assert archive.getinfo(member).file_size > 0, (path, member)
-        print("bundle", path.stem, "ok")
+        build = archive.read("build.bin")
+        magic, version, length = struct.unpack_from("<4sI8xI", build)
+        assert (magic, version) == (b"BILD", 6), path
+        assert build[20:20+length] == path.stem.encode(), path
+        data = archive.read("anim.bin")
+        magic, version, count = struct.unpack_from("<4sI12xI", data)
+        assert (magic, version) == (b"ANIM", 4) and 0 < count <= 1000, path
+        bank = 0
+        for byte in path.stem.encode():
+            bank = (bank * 65599 + byte) & 0xffffffff
+        offset = 24
+        for _ in range(count):
+            size, = struct.unpack_from("<I", data, offset)
+            offset += 4
+            name = data[offset:offset+size].decode()
+            offset += size
+            root_hash, fps, frames = struct.unpack_from("<xIfI", data, offset)
+            assert root_hash == bank and fps > 0 and frames > 0, (path, name)
+            offset += 13
+            for _ in range(frames):
+                events, elements = struct.unpack_from("<16xII", data, offset)
+                assert events == 0 and elements > 0, (path, name)
+                offset += 24 + elements * 40
+                assert offset <= len(data), path
+            print("bundle", path.stem, name)
 lv3, lv5 = (Path(f"anim/pc_dark_terminal_lv{n}.zip") for n in (3, 5))
 assert lv3.read_bytes() != lv5.read_bytes()
 with zipfile.ZipFile(lv3) as a, zipfile.ZipFile(lv5) as b:
@@ -59,7 +83,9 @@ PY
     for line in pipe:lines() do
         local kind, key, value = line:match("^(%S+) (%S+) (%S+)$")
         if kind == "source" then sources[key] = value
-        elseif kind == "bundle" then bundles[key] = true
+        elseif kind == "bundle" then
+            bundles[key] = bundles[key] or {}
+            bundles[key][value] = true
         elseif kind == "texture" then
             elements[key] = elements[key] or {}
             assert(not elements[key][value], "Duplicate element " .. line)
@@ -86,23 +112,32 @@ end
 local function bundle(name)
     assert(name and name:match("^pc_") and bundles[name], "Invalid bank/build " .. tostring(name))
 end
-local function registered()
-    local anim, icons = {}, {}
-    local env = { GLOBAL = _G, Assets = {}, RegisterInventoryItemAtlas = function(atlas, image)
-        H.equal(atlas, inventory)
-        texture(atlas, image)
-        icons[image] = true
-    end }
-    require("palcraft/sphere_icons").Install(env)
-    for _, asset in ipairs(env.Assets) do
-        if asset.kind == "ANIM" then
+local function declared(assets)
+    local anim = {}
+    for _, asset in ipairs(assets or {}) do
+        if asset.kind == "ANIM" and asset.path ~= "anim/ui_chest_3x3.zip" then
             local name = asset.path:match("^anim/(pc_.+)%.zip$")
             bundle(name)
             anim[name] = true
         end
     end
+    return anim
+end
+local function registered()
+    local env = require("t12").environment()
+    local icons, declarations = {}, {}
+    for _, asset in ipairs(env.Assets) do declarations[asset.path] = asset.kind end
+    for atlas in pairs(elements) do
+        H.equal(declarations[atlas], "ATLAS")
+        H.equal(declarations[atlas:gsub("%.xml$", ".tex")], "IMAGE")
+    end
+    for _, entry in ipairs(env.atlases or {}) do
+        H.equal(entry.atlas, inventory)
+        texture(entry.atlas, entry.texture)
+        icons[entry.texture] = true
+    end
     for image in pairs(elements[inventory]) do assert(icons[image], "Unregistered " .. image) end
-    return anim, icons
+    return declared(env.Assets), icons, env
 end
 
 H.test("Assets: 161 sources, inventory registration, five terminal levels and 48 Boss cards", function()
@@ -190,26 +225,79 @@ end)
 
 local banks = { pc_skill_book = "pc_skillbook", pc_tribute_crate = "pc_prop_pigking_crate",
     pc_pal_archive = "pc_archive", pc_pal_bed_improved = "pc_pal_bed_upgraded" }
+local forge = "images/pc_forge.xml"
+local buildings = {
+    pc_dark_terminal = { forge, "pc_terminal.tex" },
+    pc_pal_bed = { forge, "pc_bed.tex" },
+    pc_pal_bed_improved = { forge, "pc_bed_upgraded.tex" },
+    pc_shadow_spa = { forge, "pc_spa.tex" },
+    pc_pal_feeder = { forge, "pc_feeder.tex" },
+    pc_flesh_nursery = { forge, "pc_nursery.tex" },
+    pc_pal_furnace = { forge, "pc_furnace.tex" },
+    pc_pal_archive = { forge, "pc_archive.tex" },
+    pc_pal_workpost = { forge, "pc_workpost.tex" },
+    pc_pal_supply_crate = { inventory, "pc_pal_supply_crate.tex" },
+    pc_pal_vein = { forge, "pc_vein.tex" },
+}
+local supplies = { "ley_essence", "season_core_spring", "season_core_summer", "season_core_autumn",
+    "season_core_winter", "pal_ration", "sphere_bag" }
+local companions = {}
+for _, id in ipairs(Species.Ordered) do companions[Species.Get(id).prefab] = id end
 local function expected(name)
+    if companions[name] then return "pc_buddy_" .. companions[name] end
     if Strings.SphereArt[name] then return "pc_sphere_" .. Strings.SphereArt[name] end
     if Strings.GearArt[name] then return "pc_gear_" .. Strings.GearArt[name] end
     if name:match("^pc_skillbook_") then return "pc_skillbook" end
     return banks[name] or name
 end
 
+local function checkArchives(anim)
+    local owned = {}
+    local function own(name, clips)
+        bundle(name)
+        assert(anim[name], "Unregistered bank " .. name)
+        for clip in (clips or "idle"):gmatch("%S+") do
+            assert(bundles[name][clip], name .. " missing " .. clip)
+        end
+        owned[name] = true
+    end
+    local poses = "idle walk run work attack sleep_loop death"
+    for _, id in ipairs(Species.Ordered) do
+        local bank = "pc_buddy_" .. id
+        own(bank, poses)
+        own(bank .. "_shiny", poses)
+        for _, form in ipairs(Species.Get(id).forms) do own(bank .. "_" .. form.id, poses) end
+    end
+    local states = "idle closed working open spent"
+    for name in pairs(buildings) do own(expected(name), states) end
+    for level = 1, 5 do own("pc_dark_terminal_lv" .. level, states) end
+    for id in pairs(require("palcraft/tuning").SPHERES) do own(expected(id), "idle filled") end
+    for _, id in ipairs(Strings.GearOrder) do own(expected(id)) end
+    for _, id in ipairs(supplies) do own("pc_" .. id) end
+    own("pc_skillbook")
+    for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
+        own("pc_prop_" .. id)
+    end
+    for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
+    H.equal(count(owned), 147)
+end
+
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
     require("ui_support")()
-    local anim, icons = registered()
-    local env = require("t12").environment()
+    package.loaded["brains/pc_grassgekkobrain"] = {}
+    local anim, icons, env = registered()
     local function itemIcon(item, key)
         local inv = item.components.inventoryitem
         H.equal(inv.atlasname, inventory)
         H.equal(inv.imagename, key)
         H.equal(icons[key .. ".tex"], true)
     end
-    local prefabs = {}
-    for _, file in ipairs({ "pc_supplies", "pc_sphere_bag", "pc_structures", "pc_pal_sphere",
-        "pc_pal_gear", "pc_pal_vein", "pc_pal_archive" }) do
+    local files = { pc_supplies = true, pc_sphere_bag = true, pc_structures = true, pc_pal_sphere = true,
+        pc_pal_gear = true, pc_pal_vein = true, pc_pal_archive = true, pc_pals = true, pc_grassgekko = true }
+    local prefabs, placers = {}, {}
+    for _, file in ipairs(env.PrefabFiles) do
+        assert(files[file], "Unexpected or duplicate PrefabFile " .. file)
+        files[file] = nil
         for _, def in ipairs({ dofile("scripts/prefabs/" .. file .. ".lua") }) do
             local inst = def.fn and def.fn() or def
             local name = def.name:gsub("_placer$", "")
@@ -219,8 +307,13 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
             if def.fn then
                 assert(not prefabs[name], name)
                 prefabs[name] = inst
-                if file ~= "pc_structures" and file ~= "pc_pal_vein" and file ~= "pc_pal_archive" then
-                    H.equal(anim[inst.bank], true)
+                local localAnim = declared(def.assets)
+                assert(localAnim[inst.bank], name .. " missing local ANIM " .. inst.bank)
+                for bank in pairs(localAnim) do anim[bank] = true end
+                if companions[name] then
+                    H.equal(inst.pal_species.id, companions[name])
+                    H.equal(inst.animation, "idle")
+                elseif not buildings[name] then
                     local skill = name:match("^pc_skillbook_(.+)")
                     itemIcon(inst, skill and "pc_skillbook_" .. Strings.SkillArt[skill] or inst.bank)
                     if file == "pc_supplies" or file == "pc_sphere_bag" then
@@ -232,18 +325,39 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                         itemIcon(inst, inst.bank .. "_full")
                     end
                 end
+            else
+                H.equal(def.name, name .. "_placer")
+                assert(buildings[name] and not placers[name], def.name)
+                placers[name] = def
             end
         end
     end
+    assert(not next(files), "Missing PrefabFile " .. tostring(next(files)))
+    H.equal(count(companions), 27)
+    for name in pairs(companions) do assert(prefabs[name], "Missing companion " .. name) end
+    for name in pairs(buildings) do
+        local placer = assert(placers[name], "Missing placer " .. name)
+        assert(anim[placer.bank], "Unregistered placer " .. name)
+        H.equal(env.recipes[name].config.placer, placer.name)
+    end
+    checkArchives(anim)
+    local book, skill = prefabs.pc_skill_book, Strings.SkillOrder[1]
+    local savedArt = Strings.SkillArt[skill]
+    Strings.SkillArt[skill] = nil
+    local tier = require("palcraft/pal_skills").Books["pc_skillbook_" .. skill].tier
+    local ok, changed = pcall(book.SetSkillBook, book, skill, tier, "qa")
+    Strings.SkillArt[skill] = savedArt
+    assert(ok, changed)
+    H.equal(changed, false)
+    H.equal(book._pal_skill_book, nil)
+    itemIcon(book, "pc_skillbook")
     for _, id in ipairs(Strings.SkillOrder) do
         local name = "pc_skillbook_" .. id
         assert(prefabs[name], name)
-        local book = prefabs.pc_skill_book
         H.equal(book:SetSkillBook(id, require("palcraft/pal_skills").Books[name].tier, "qa"), true)
         itemIcon(book, "pc_skillbook_" .. Strings.SkillArt[id])
     end
-    for _, id in ipairs({ "ley_essence", "season_core_spring", "season_core_summer", "season_core_autumn",
-        "season_core_winter", "pal_ration", "sphere_bag" }) do
+    for _, id in ipairs(supplies) do
         local bank = "pc_" .. id
         assert(prefabs[bank], bank)
         H.equal(sources["supply_" .. id], "supplies/" .. bank .. ".png")
@@ -254,21 +368,90 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
         H.equal(anim[bank], true)
         H.equal(icons[bank .. ".tex"], true)
     end
-    local buildings = {}
-    for _, def in ipairs(require("palcraft/pal_world_loop").BuildingRecipes) do
-        buildings[def.prefab] = def.icon
-    end
-    H.equal(buildings.pc_pal_bed_improved, "bed_upgraded")
-    H.equal(buildings.pc_pal_furnace, "furnace")
-    H.equal(buildings.pc_pal_archive, "archive")
     H.equal(count(env.recipes), 35)
     for id, recipe in pairs(env.recipes) do
         assert(prefabs[id], id)
         local config = recipe.config
         texture(config.atlas, config.image)
-        H.equal(config.atlas, buildings[id] and "images/pc_forge.xml" or inventory)
-        H.equal(config.image, buildings[id] and UI.tex(buildings[id]) or expected(id) .. ".tex")
+        local binding = buildings[id] or { inventory, expected(id) .. ".tex" }
+        H.equal(config.atlas, binding[1])
+        H.equal(config.image, binding[2])
     end
+end)
+
+H.test("Assets: appearance handles omitted state and species without forms", function()
+    local build, key = appearance.Resolve(Species.Get("hound"))
+    H.equal(build, "pc_buddy_hound")
+    H.equal(key, "pet_hound_base")
+    for _, def in ipairs({ { id = "hound" }, { id = "hound", forms = {} } }) do
+        local bank, portrait, tint = appearance.Resolve(def, { stage = "ascended", shiny = true })
+        H.equal(bank, build)
+        H.equal(portrait, key)
+        H.equal(tint, appearance.Shiny.hound)
+    end
+end)
+
+H.test("Assets: growth tiles preserve branch, ascension and shiny previews", function()
+    require("ui_support")()
+    local pal = require("palcraft/snapshot").Pal(S.data(ThePlayer.userid, "hound", 12))
+    pal.form = "flame_wolf"
+    local profile = require("widgets/pccompanionprofile")(pal)
+    local function tiles(stage, shiny)
+        pal.stage, pal.shiny = stage, shiny
+        profile.content:KillAllChildren()
+        profile:Growth()
+        local images = {}
+        for _, tile in ipairs(profile.content.children) do
+            for _, child in ipairs(tile.children) do
+                if child.name == "WoodcutCompanionPortrait" then images[#images + 1] = child.image end
+            end
+        end
+        H.equal(#images, 3)
+        return images
+    end
+    local evolved = tiles("evolved", false)
+    H.equal(evolved[2].texture, "pc_pet_evo_hound_flame_wolf.tex")
+    H.equal(evolved[3].texture, "pc_pet_hound_shiny.tex")
+    local ascended = tiles("ascended", false)
+    H.equal(ascended[3].texture, "pc_pet_evo_hound_flame_wolf.tex")
+    local shiny = tiles("ascended", true)
+    H.equal(shiny[1].tint[1], appearance.Shiny.hound[1])
+    H.equal(shiny[2].texture, "pc_pet_hound_shiny.tex")
+    H.equal(shiny[3].texture, "pc_pet_hound_shiny.tex")
+end)
+
+H.test("Assets: camp ration and saved first-kill contributors render their actual art", function()
+    local env = require("t12").environment()
+    require("ui_support")()
+    local player = ThePlayer
+    env.playerpost(player)
+    local inst = S.base(player, 4)
+    local hound, pig = S.pet("hound", player, 12), S.pet("pigman", player, 12)
+    local function update(pet, form, shiny)
+        local c = pet.components.pal_companion
+        local d = c:GetRecord()
+        d.form, d.shiny = form, shiny
+        H.equal(c:ApplyRecord(d), true)
+    end
+    update(hound, "flame_wolf", false)
+    update(pig, "forest_foreman", true)
+    H.equal(require("palcraft/pal_world_loop").RecordBossKill("dragonfly", player.userid, { hound, pig }), true)
+    local saved = {}
+    player:OnSave(saved)
+    player.pal_boss_progress = nil
+    TheWorld.components.pal_society.boss_personal[player.userid] = nil
+    local heroes = saved.pc_boss_progress.bosses.dragonfly.heroes
+    heroes[3] = { id = "historical", species = "rabbit" }
+    player:OnLoad(saved)
+    local data = require("palcraft/management").BuildCampSnapshot(inst, player)
+    local screen = require("screens/palmanagementscreen")(data)
+    screen:Navigate("base")
+    H.equal(screen.controls.iration.atlas, inventory)
+    H.equal(screen.controls.iration.texture, "pc_pal_ration.tex")
+    screen:Navigate("bosses")
+    H.equal(screen.controls.pherodragonfly1.image.texture, "pc_pet_evo_hound_flame_wolf.tex")
+    H.equal(screen.controls.pherodragonfly2.image.texture, "pc_pet_pigman_shiny.tex")
+    H.equal(screen.controls.pherodragonfly3.image.texture, "pc_pet_rabbit.tex")
 end)
 
 H.test("Assets: no vanilla or cargo substitutions in supply and bag bindings", function()

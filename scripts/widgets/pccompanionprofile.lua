@@ -124,7 +124,9 @@ function Profile:Growth()
     for i, stage in ipairs({ "stage1", "evolved", "ascended" }) do
         local x = (i-2) * 207
         local tile = UI.Card(parent, x, -78, 181, 54, current == i and "active" or "specimen")
-        local portrait = tile:AddChild(Portrait({ species_id = pal.species_id, stage = stage, shiny = i == 3, preview = true }, 46))
+        local previewShiny = pal.shiny == true or (i == 3 and current ~= 3)
+        local portrait = tile:AddChild(Portrait({ species_id = pal.species_id, stage = stage,
+            form = i > 1 and pal.form or nil, shiny = previewShiny, preview = true }, 46))
         portrait:SetPosition(-56, 0)
         UI.Label(tile, ({ "基础形态", "进化形态", "裂隙 / 闪光" })[i], 16, 23, 0, 106, 26)
         if i < 3 then UI.Label(parent, "→", 22, x+104, -78, 25, 32, C.gold) end

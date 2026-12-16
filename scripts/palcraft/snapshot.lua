@@ -111,7 +111,7 @@ function M.Camp(snapshot, base, player)
     snapshot.bosses = {}
     for _, boss in ipairs(bosses) do
         boss.cleared = boss.personal ~= nil
-        boss.contributors = boss.personal and boss.personal.heroes or {}
+        boss.contributors = require("palcraft/boss_progress").Heroes(boss.personal and boss.personal.heroes)
         snapshot.bosses[boss.id] = boss
     end
     for _, entry in ipairs(snapshot.pals) do

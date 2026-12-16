@@ -153,7 +153,8 @@ def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="bo
                          a * scale, b * scale, c * scale, d * scale, x, y, 0)
     anim += symbols([name, symbol])
     output.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(output, "w") as archive:
+    # Staging starts empty. A second writer for the same bank is a build error.
+    with ZipFile(output, "x") as archive:
         for filename, data in (("anim.bin", anim), ("build.bin", bild), ("atlas-0.tex", ktex(sheet))):
             archive.writestr(ZipInfo(filename), data, compress_type=ZIP_DEFLATED)
 
