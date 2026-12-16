@@ -43,13 +43,18 @@ function PalWorker:CanWork()
     if self:NeedsRecovery() then return false end
     return not (self.inst.sg and self.inst.sg:HasStateTag("frozen"))
 end
+function PalWorker:HasRod()
+    local tool = self.work_tool
+    local c = tool and tool:IsValid() and tool.components
+    return c and c.fishingrod and c.finiteuses and c.finiteuses:GetUses() >= 1
+        and c.inventoryitem and c.inventoryitem:GetGrandOwner() == self.inst
+end
 function PalWorker:Assign(job)
     if job and job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then return false end
     self:CancelJob()
     if not job or not job.target or not job.target:IsValid() then return false end
     if job.kind == "fish" then
-        local tool = self.work_tool
-        if not tool or not tool:IsValid() or not tool.components.finiteuses or tool.components.finiteuses:GetUses() < 1 then
+        if not self:HasRod() then
             self.work_tool = nil
             for _, item in pairs(self.inst.components.inventory.itemslots) do
                 if item.components.fishingrod and item.components.finiteuses and item.components.finiteuses:GetUses() >= 1 then self.work_tool = item break end
@@ -85,13 +90,26 @@ function PalWorker:Assign(job)
     self:SetStatus("departed", "已出发干活")
     return true
 end
-function PalWorker:CancelJob(reason)
-    if self.job and self.base and self.base:IsValid() then self.base.components.pal_base_terminal:ReleaseTarget(self.job.target, self.inst) end
-    if self.cooler and self.cooler:IsValid() and self.cooler.components.preserver then
+function PalWorker:SetCooler(target)
+    if self.cooler == target then return true end
+    if self.cooler and self.cooler:IsValid() and self.cooler.components.preserver and self.cooler._pal_cooler == self.inst then
         self.cooler.components.preserver:SetPerishRateMultiplier(self.old_preserve or 0.5)
         self.cooler._pal_cooler = nil
     end
-    self.cooler, self.old_preserve, self.job, self.progress, self.working = nil, nil, nil, 0, false
+    self.cooler, self.old_preserve = nil, nil
+    if target then
+        if target._pal_cooler and target._pal_cooler ~= self.inst then return false end
+        if not target.components.preserver then target:AddComponent("preserver") end
+        self.cooler, self.old_preserve = target, target.components.preserver.perish_rate_multiplier
+        target._pal_cooler = self.inst
+        target.components.preserver:SetPerishRateMultiplier(0.25)
+    end
+    return true
+end
+function PalWorker:CancelJob(reason)
+    if self.job and self.base and self.base:IsValid() then self.base.components.pal_base_terminal:ReleaseTarget(self.job.target, self.inst) end
+    self:SetCooler(nil)
+    self.job, self.progress, self.working = nil, 0, false
     if reason then self:SetStatus(reason) end
     if self.inst.sg and self.inst.sg.currentstate.name == "work" then self.inst.sg:GoToState("idle") end
 end
@@ -435,7 +453,8 @@ function PalWorker:Complete()
         if seed and seed.components.farmplantable then
             local prefab = seed.prefab
             completed = seed.components.farmplantable:Plant(target, self.inst)
-            if completed then logistics.Record(base, "used", prefab, 1) elseif seed:IsValid() then items.Drop(seed, self.inst) end
+            if completed then logistics.Record(base, "used", prefab, 1)
+            elseif seed:IsValid() and not source.components.container:GiveItem(seed) then items.Drop(seed, self.inst) end
         else completed = false end
     elseif kind == "tend" then if c.farmplanttendable then c.farmplanttendable:TendTo(self.inst) end
     elseif kind == "water" then
@@ -474,6 +493,48 @@ function PalWorker:Complete()
     if completed then self:CancelJob() else self:CancelJob("blocked") end
     return completed
 end
+function PalWorker:StationStep(kind, target, dt)
+    local base = self.base.components.pal_base_terminal
+    local speed = require("palcraft/pal_growth").GetStats(self.inst,kind).work
+    self.productive_role = kind
+    if kind == "kindle" then
+        local pot = target.components.stewer
+        if not pot:IsCooking() and not (pot.IsDone and pot:IsDone()) and not base:NeedsProduct("meatballs") then
+            self:CancelJob()
+            return false
+        end
+        return require("palcraft/field_skills").Cook(self.inst,target,dt*speed)
+    elseif kind == "smelt" then
+        local storage = target.components.pal_storage_owner
+        local furnace = target.components.pal_furnace
+        if storage and (storage.reserve > 0 or storage.limit > 0) then
+            local recipe = furnace:Recipe()
+            local stock = target.components.container
+            if not recipe or storage.limit > 0 and items.Count(stock,recipe.output) >= storage.limit then
+                self:CancelJob("blocked")
+                return false
+            end
+            -- The furnace consumes its own slots before authorized warehouse stock.
+            for id,n in pairs(recipe.cost) do
+                local count = items.Count(stock,id)
+                if count > 0 and count-n < storage.reserve and storage.reserve > 0 then
+                    self:CancelJob("blocked")
+                    return false
+                end
+            end
+        end
+        local bonus = require("palcraft/pal_district").GetBonus(base,"smelt_time_reduction")
+        local worked = furnace:Work(dt*math.min(2.2,speed/(1-bonus)),self.inst)
+        if not worked then self:CancelJob("blocked") end
+        return worked
+    elseif kind == "cool" then
+        if self:SetCooler(target) then return true end
+        self:CancelJob()
+        return false
+    end
+    return self:Complete()
+end
+
 function PalWorker:Step(dt)
     if self.virtual then return false end
     local job = self.job
@@ -513,23 +574,11 @@ function PalWorker:Step(dt)
     self.working = true
     if sg and sg.currentstate.name ~= "work" then sg:GoToState("work") end
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
+    if job.kind == "kindle" or job.kind == "smelt" or job.kind == "cool" then
+        return self:StationStep(job.kind,target,dt)
+    end
     local speed = require("palcraft/pal_growth").GetStats(self.inst, job.kind).work
     if base and (job.kind == "deliver" or job.outpost) then speed = math.min(2.2, speed * (1 + require("palcraft/pal_district").GetBonus(base, "loading_speed"))) end
-    if job.kind == "kindle" then return require("palcraft/field_skills").Cook(self.inst, target, dt * speed)
-    elseif job.kind == "smelt" then
-        local before = target.components.pal_furnace.progress
-        local bonus = base and require("palcraft/pal_district").GetBonus(base, "smelt_time_reduction") or 0
-        local worked = target.components.pal_furnace:Work(dt * math.min(2.2, speed / (1 - bonus)), self.inst)
-        if worked and before > target.components.pal_furnace.progress and base then base:MarkActivity("smelted", target, self.inst) end
-        if not worked then self:CancelJob("blocked") end
-        return worked
-    elseif job.kind == "cool" then
-        if not target.components.preserver then target:AddComponent("preserver") end
-        if target._pal_cooler and target._pal_cooler ~= self.inst then self:CancelJob() return false end
-        if not self.cooler then self.cooler, self.old_preserve = target, target.components.preserver.perish_rate_multiplier end
-        target._pal_cooler = self.inst target.components.preserver:SetPerishRateMultiplier(0.25)
-        return true
-    end
     self.progress = self.progress + dt * speed
     if self.progress >= (job.kind == "fish" and 8 or 2) then self:Complete() end
     return true

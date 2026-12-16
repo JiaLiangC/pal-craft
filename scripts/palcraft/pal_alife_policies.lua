@@ -34,6 +34,18 @@ end
 local function lunar(w) return w.rift_lunar or w.lunar_rift or w.lunarrifts end
 P.LunarActive = lunar
 local function role(a) return a.role or (a.meta or {}).role end
+local recipes = {
+    stone = { cost={rocks=3,charcoal=1}, output="cutstone", seconds=12 },
+    moon = { cost={moonglass=3,charcoal=1}, output="moonrocknugget", seconds=24 },
+    ancient = { cost={thulecite_pieces=6,charcoal=1}, output="thulecite", seconds=36 },
+    ley = { cost={nightmarefuel=2,livinglog=1,charcoal=4}, output="pc_ley_essence", seconds=36 },
+    meatballs = { cost={smallmeat=1,berries=3}, output="meatballs", seconds=15 },
+}
+P.Stations = { smelt=true, kindle=true, plant=true, water=true, tend=true, cool=true }
+local function recipe(a)
+    if role(a) == "kindle" then return recipes.meatballs end
+    if role(a) == "smelt" and a.recipe ~= "meatballs" then return recipes[a.recipe or "stone"] end
+end
 function P.EvaluateSchedule(a, w, m)
     m = m or a.meta or {}
     local d, mods = species.Get(m.species) or {}, effects(m)
@@ -65,7 +77,7 @@ function P.EvaluateSchedule(a, w, m)
 end
 
 local function available(slot, n)
-    return slot and slot.count - (slot.reserve or 0) >= n
+    return slot and (slot.count or 0) - (slot.reserve or 0) >= n
 end
 
 local function consume(slot, n)
@@ -91,7 +103,7 @@ local function feed(a, s, ctx, meal)
     return true
 end
 
-function P.select_schedule(a, ctx, s, dt)
+function P.ProjectSchedule(a, ctx, s)
     if a.recovering and a.recovering <= s.time then a.recovering = nil end
     local w = ctx.world or ctx
     a.schedule = P.EvaluateSchedule(a, w)
@@ -102,17 +114,73 @@ function P.select_schedule(a, ctx, s, dt)
         a.route_pos = a.route_pos or a.pos
         a.pos = projected
     elseif a.route_pos then a.pos, a.route_pos = a.route_pos, nil end
+    return a.schedule
+end
+
+function P.select_schedule(a, ctx, s, dt)
+    P.ProjectSchedule(a,ctx,s)
     if a.schedule == "eating" then
         feed(a,s,ctx,true)
         return false
     end
     if a.schedule == "sleeping" or a.schedule == "spa" or a.schedule == "sheltering" then return false end
+    if P.Stations[role(a)] then
+        a.stationary = true
+        local r = recipe(a)
+        if r and not a.durations then a.durations = { working=r.seconds } end
+    end
     if a.rate then a.credit = math.min(a.capacity or 40, (a.credit or 0)+a.rate*dt/P.DAY) end
     return role(a) ~= "guard"
 end
 
 local function canDeposit(slot, id, n)
     return slot and (not slot.item_id or slot.item_id == id) and (slot.count or 0)+n <= (slot.limit or math.huge)
+end
+
+local function produce(a, s, ctx, pay)
+    local r, slots = recipe(a), s.sinks or {}
+    if not r then return false end
+    local dst = slots[a.destination or r.output]
+    if not canDeposit(dst,r.output,1) then return false end
+    for id,n in pairs(r.cost) do
+        local src = slots[id]
+        if not available(src,n) or src.item_id and src.item_id ~= id then return false end
+    end
+    if not pay() then return false end
+    for id,n in pairs(r.cost) do consume(slots[id],n) end
+    dst.item_id, dst.count = r.output, (dst.count or 0)+1
+    local m, roll = a.meta or {}, ctx.random or math.random
+    local frugal = a.frugal_recipe or m.frugal_recipe
+    for _,skill in ipairs(m.skills or {}) do if skill == "frugal_recipe" then frugal = true end end
+    local cooking = role(a) == "kindle"
+    local chance = cooking and 0 or a.fuel_refund_chance or m.fuel_refund_chance or ctx.fuel_refund_chance or 0
+    chance = math.max(chance,frugal and .2 or 0)
+    if chance > 0 and roll() < chance then
+        local refund = cooking and slots.berries or slots.charcoal
+        refund.count = refund.count+1
+    end
+    if cooking and roll() < (a.aroma_chance or m.aroma_chance or ctx.aroma_chance or 0) then
+        dst.aroma = true
+    end
+    return true
+end
+
+local function cultivate(a,s,pay)
+    local farm = s.farm
+    if not farm or farm.active == false then return false end
+    local kind = role(a)
+    if kind == "plant" then
+        local seeds = (s.sinks or {})[a.seed or "seeds"]
+        if not available(seeds,1) or not pay() or not consume(seeds,1) then return false end
+        farm.crops_planted = (farm.crops_planted or 0)+1
+    elseif kind == "water" then
+        if (farm.moisture or 0) >= 100 or not pay() then return false end
+        farm.moisture = math.min(100,(farm.moisture or 0)+10)
+    elseif kind == "tend" then
+        if farm.tended or not pay() then return false end
+        farm.tended = true
+    end
+    return true
 end
 
 -- Native ports use the same boundary decisions, with vanilla loot and
@@ -125,6 +193,13 @@ function P.resolve_work(a, next_id, s, ctx, elapsed)
     end
     if a.state ~= "working" then return true end
     local function pay() return not (a.food or ctx.feed) or feed(a,s,ctx,false) end
+    local kind = role(a)
+    if P.Stations[kind] then
+        if ctx.station then return ctx.station(a,(a.durations or {}).working or core.LOD1_TICK) end
+        if kind == "cool" then return false end
+        if kind == "smelt" or kind == "kindle" then return produce(a,s,ctx,pay) end
+        return cultivate(a,s,pay)
+    end
     if ctx.collect then return ctx.collect(a, pay) end
     local src = (a.from_relay and s.relays or s.sources)[a.source]
     local dst = (a.to_relay and s.relays or s.sinks)[a.destination]
@@ -142,18 +217,26 @@ function P.resolve_work(a, next_id, s, ctx, elapsed)
     return true
 end
 
-local preservation = { icebox = .5, saltbox = .25, brilliance = gear.Gear.pc_lunar_saddle.modifiers.perish }
-local function perish(lot, dt, factor)
+local preservation = { icebox = .5, fridge = .5, saltbox = .25, brilliance = gear.Gear.pc_lunar_saddle.modifiers.perish }
+local function perish(lot, dt, factor, cooled)
     local meta = lot and lot.meta
     if not meta or not meta.remaining or lot.count <= 0 then return end
-    local rate = meta.rate or preservation[lot.storage] or 1
-    meta.remaining = meta.remaining - dt * rate * factor
+    local rate = cooled and .25 or meta.rate or preservation[lot.storage] or 1
+    meta.remaining = meta.remaining - dt * rate * factor * ((lot.aroma or meta.aroma) and .85 or 1)
     if meta.remaining <= 0 then lot.item_id, lot.meta = meta.spoiled or "spoiled_food", nil end
 end
 function P.resolve_decay(s, dt, ctx)
     local rate = ctx.perish_rate or 1
+    -- Decay precedes work selection, so use this slice's weather, not the last schedule.
+    local cold = {}
+    for _,a in pairs(s.agents or {}) do
+        if a.lod ~= 0 and role(a) == "cool" and a.destination and s.sinks
+            and P.EvaluateSchedule(a,ctx.world or ctx) == "working" then
+            cold[a.destination] = true
+        end
+    end
     for _, slots in ipairs({s.sources or {}, s.relays or {}, s.sinks or {}}) do
-        for _, slot in pairs(slots) do perish(slot,dt,rate) end
+        for id, slot in pairs(slots) do perish(slot,dt,rate,slots == s.sinks and cold[id]) end
     end
     for _, a in pairs(s.agents or {}) do
         if a.lod ~= 0 and a.escrow then perish(a.escrow,dt,rate*(effects(a.meta or {}).perish or 1)) end
@@ -199,12 +282,37 @@ local function defend(s,w)
     s.events[#s.events+1] = { guard = best, loss = loss, drop = "lunarplant_husk",
         pos = s.farm.pos, power = power }
 end
+local function treat(s,ctx)
+    for _,healer in pairs(s.agents or {}) do
+        local m = healer.meta
+        if healer.lod ~= 0 and healer.schedule == "spa" and m and m.spa
+            and (m.treat or m.species == "bee") and (healer.next_treat or 0) <= s.time then
+            for _,patient in pairs(s.agents) do
+                local p = patient.meta
+                if patient ~= healer and patient.lod ~= 0 and patient.schedule == "spa"
+                    and p and p.spa and p.spa.x == m.spa.x and p.spa.z == m.spa.z
+                    and (patient.recovering or (p.health_percent or 1) < 1) then
+                    local paid
+                    if ctx.treat then paid = ctx.treat(healer,patient)
+                    else paid = consume((s.sinks or {}).honey,1) end
+                    if paid then
+                        healer.next_treat = s.time+10
+                        p.health_percent = math.min(1,(p.health_percent or 1)+.15)
+                        if patient.recovering then patient.recovering = math.max(s.time,patient.recovering-10) end
+                    end
+                    break
+                end
+            end
+        end
+    end
+end
 function P.resolve_event(s, dt, ctx)
     for _, tree in ipairs(s.saplings or {}) do
         tree.days = (s.time+dt-tree.planted)/P.DAY
         tree.stage = math.min(3,1+math.floor(tree.days))
     end
     defend(s,ctx.world or ctx)
+    treat(s,ctx)
 end
 function P.StepLedger(s,dt,ctx) return core.Step(s,dt,ctx,P) end
 return P

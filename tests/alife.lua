@@ -396,11 +396,348 @@ H.test("AL09: stationary observers see arrival and departure, interception keeps
     H.equal(w.tribute_delivery,nil)
 end)
 
+local function camp(species,role)
+    local b,pet,w,id,p,box = scene(species)
+    w:Cargo():Remove()
+    w.plan.role,w.route_open,pet.x,b.alife_graph[id] = role,false,0,nil
+    return b,pet,w,id,p,box
+end
+
+H.test("AL10: pond, rod, transit and fish target balance exactly",function()
+    local b,pet,w,id,p,box = camp("otter","fish")
+    local pond = S.entity("pond",20)
+    pond.components.fishable = {fishleft=4,HookFish=function(self)
+        self.fishleft = self.fishleft-1
+        return "fish"
+    end}
+    local rod = S.item("fishingrod",false)
+    rod.components.fishingrod = {}
+    rod.components.finiteuses = {uses=3,GetUses=function(self) return self.uses end,
+        Use=function(self,n) self.uses = self.uses-n end}
+    w.work_tool = rod
+    pet.components.inventory:GiveItem(rod)
+    box.components.container:GiveItem(S.item("pc_pal_ration",8))
+    b.production_targets.fish,w.route_open = 2,true
+    for _,x in ipairs({20,10,0}) do pet.x=x host.RecordOnlineStep(b,pet,x==0) end
+    pet.x = 20
+    b:Scan()
+    H.equal(#b:BuildOffscreenRoutes(),1)
+    for i=1,90 do
+        host.Tick(b,2)
+        local lot = b.alife_agents[id].escrow
+        H.equal(pond.components.fishable.fishleft+items.Count(box.components.container,"fish")+(lot and lot.count or 0),4)
+    end
+    H.equal(pond.components.fishable.fishleft,2)
+    H.equal(rod.components.finiteuses.uses,1)
+    H.equal(items.Count(box.components.container,"fish"),2)
+    H.equal(#b:BuildOffscreenRoutes(),0)
+    b.production_targets.fish = 8
+    rod.components.finiteuses.uses = 0
+    H.equal(#b:BuildOffscreenRoutes(),0)
+    rod.components.finiteuses.uses = 1
+    pond.components.fishable.fishleft = 0
+    H.equal(#b:BuildOffscreenRoutes(),0)
+    pond.components.fishable.fishleft = 2
+    host.Tick(b,480)
+    H.equal(rod.components.finiteuses.uses,0)
+    H.equal(pond.components.fishable.fishleft,1)
+    H.equal(items.Count(box.components.container,"fish"),3)
+    assert(host.Detach(pet))
+    w.route_open = true
+    rod.components.finiteuses.uses = 2
+    assert(host.EnterSleep(b,0))
+    assert(host.WakeAndCommit(b,240))
+    H.equal(pond.components.fishable.fishleft,0)
+    H.equal(rod.components.finiteuses.uses,1)
+    H.equal(items.Count(box.components.container,"fish"),4)
+end)
+
+H.test("AL11: stationary smelting protects inputs and output space",function()
+    for _,r in ipairs({
+        {"stone","rocks",3,1,"cutstone",12}, {"moon","moonglass",3,1,"moonrocknugget",24},
+        {"ancient","thulecite_pieces",6,1,"thulecite",36}, {"ley","nightmarefuel",2,4,"pc_ley_essence",36},
+    }) do
+        local a = {state="working",role="smelt",recipe=r[1]}
+        local slots = {[r[2]]={count=r[3]+1,reserve=1},charcoal={count=r[4]+1,reserve=1},
+            livinglog={count=2,reserve=1},[r[5]]={count=0,limit=0}}
+        local s = {agents={a},sinks=slots}
+        P.StepLedger(s,r[6],{})
+        H.equal(slots[r[2]].count,r[3]+1)
+        slots[r[5]].limit = 2
+        P.StepLedger(s,r[6]*2,{})
+        H.equal(slots[r[5]].count,1)
+        H.equal(slots[r[2]].count,1)
+        H.equal(slots.charcoal.count,1)
+        H.equal(a.state,"working")
+        slots[r[2]].count,slots.charcoal.count,slots.livinglog.count = r[3]+1,r[4]+1,2
+        a.frugal_recipe = true
+        P.StepLedger(s,r[6],{random=function() return .1 end})
+        H.equal(slots.charcoal.count,2)
+        H.equal(slots[r[5]].count,2)
+    end
+    local b,pet,w,id,p,box = camp("lavae","smelt")
+    local forge = S.box(p,b,"pc_pal_furnace",8)
+    forge._pal_progress = S.net(0)
+    forge:AddComponent("pal_furnace")
+    local furnace,out = forge.components.pal_furnace,forge.components.container
+    local src = box.components.container
+    box.components.pal_storage_owner.reserve = 1
+    for name,n in pairs({rocks=4,charcoal=6,nightmarefuel=3,livinglog=2}) do src:GiveItem(S.item(name,n)) end
+    out.full = true
+    host.Tick(b,24)
+    H.equal(b.alife_agents[id].stationary,true)
+    H.equal(b.alife_agents[id].pos.x,8)
+    H.equal(items.Count(src,"rocks"),4)
+    out.full = false
+    out:GiveItem(S.item("rocks",1))
+    forge.components.pal_storage_owner.reserve = 1
+    host.Tick(b,2)
+    H.equal(items.Count(out,"rocks"),1)
+    H.equal(items.Count(src,"rocks"),4)
+    out:GetItemInSlot(1):Remove()
+    host.Tick(b,2)
+    H.equal(items.Count(out,"cutstone"),1)
+    furnace.selected_recipe = "ley"
+    host.Tick(b,90)
+    H.equal(items.Count(out,"pc_ley_essence"),1)
+    for _,name in ipairs({"rocks","nightmarefuel","livinglog","charcoal"}) do H.equal(items.Count(src,name),1) end
+    p.x = 8
+    host.Tick(b,0)
+    H.equal(w.virtual,nil)
+    H.equal(pet.sg.currentstate.name,"work")
+end)
+
+H.test("AL12: aromatic meals obey reserves and retry one held harvest",function()
+    local slots = {smallmeat={count=2,reserve=1},berries={count=4,reserve=1},
+        meatballs={count=0,limit=1,meta={remaining=100}}}
+    local a = {state="working",role="kindle",frugal_recipe=true}
+    local s = {agents={a},sinks=slots}
+    P.StepLedger(s,15,{aroma_chance=1,random=function() return .1 end})
+    H.equal(slots.smallmeat.count,1)
+    H.equal(slots.berries.count,2)
+    H.equal(slots.meatballs.aroma,true)
+    P.StepLedger(s,20,{})
+    H.near(slots.meatballs.meta.remaining,83)
+    H.equal(slots.meatballs.count,1)
+    local b,pet,w,id,p,box = camp("firehound","kindle")
+    local pot = S.entity("cookpot",5)
+    pot:AddComponent("container")
+    local src = box.components.container
+    src:GiveItem(S.item("smallmeat",2))
+    src:GiveItem(S.item("berries",4))
+    box.components.pal_storage_owner.reserve = 1
+    pot.components.stewer = {
+        IsCooking=function(self) return self.busy end, IsDone=function(self) return self.done end,
+        StartCooking=function(self)
+            for _,item in pairs(pot.components.container.slots) do item:Remove() end
+            self.busy = true
+        end,
+        LongUpdate=function(self,dt) if dt > 0 then self.busy,self.done = false,true end end,
+        Harvest=function(self,worker)
+            self.done = false
+            return worker.components.inventory:GiveItem(S.item("meatballs"))
+        end,
+    }
+    b:Scan()
+    local mark = b.MarkActivity
+    function b:MarkActivity(...)
+        mark(self,...)
+        if self.activities.cooked then self.district_cache.bonuses.aroma_chance = 1 end
+    end
+    host.Tick(b,2)
+    H.equal(items.Count(src,"smallmeat"),1)
+    H.equal(items.Count(src,"berries"),1)
+    src.full = true
+    host.Tick(b,10)
+    H.equal(b.alife_agents[id].escrow.item_id,"meatballs")
+    H.equal(items.Count(src,"meatballs"),0)
+    local saved = b:OnSave()
+    host.Init(b,saved)
+    host.Rebind(b,pet)
+    src.full = false
+    host.Tick(b,30)
+    H.equal(b.alife_agents[id].escrow,nil)
+    H.equal(items.Count(src,"meatballs"),1)
+    for _,item in pairs(src.slots) do
+        if item.prefab == "meatballs" then H.equal(item._pal_camp_aroma,true) end
+    end
+end)
+
+H.test("AL13: soil, seed authorization, actual moisture and tending",function()
+    local farm = {}
+    local s = {agents={},farm=farm,sinks={seeds={count=2,reserve=1}}}
+    for _,role in ipairs({"plant","water","tend"}) do s.agents[role]={state="working",role=role} end
+    P.StepLedger(s,4,{})
+    H.equal(s.sinks.seeds.count,1)
+    H.equal(farm.crops_planted,1)
+    H.equal(farm.moisture,20)
+    H.equal(farm.tended,true)
+
+    local b,pet,w,id,p,box = camp("grassgekko","plant")
+    local soil,other = S.entity("soil",4),S.entity("soil",9)
+    soil:AddTag("soil")
+    other:AddTag("soil")
+    local planted,watered,tended = 0,0,0
+    local function plant(_,target,worker)
+        H.equal(target,soil)
+        H.equal(worker,pet)
+        planted = planted+1
+        target:Remove()
+        return true
+    end
+    for i=1,2 do
+        local seed = S.item("seeds",false)
+        seed.components.farmplantable = {Plant=plant}
+        box.components.container:GiveItem(seed)
+    end
+    local policy = box.components.pal_storage_owner
+    policy.reserve,policy.auto = 1,false
+    host.Tick(b,2)
+    H.equal(planted,0)
+    policy.auto = true
+    host.Tick(b,10)
+    H.equal(planted,1)
+    H.equal(items.Count(box.components.container,"seeds"),1)
+    assert(host.Detach(pet))
+    local crop = S.entity("farm_plant_carrot",4)
+    crop:AddTag("farm_plant")
+    crop:AddTag("tendable_farmplant")
+    crop.components.farmplanttendable = {TendTo=function(_,worker)
+        H.equal(worker.pal_species.id,"butterfly")
+        tended=tended+1
+        crop:RemoveTag("tendable_farmplant")
+    end}
+    TheWorld.components.farming_manager = {AddSoilMoistureAtPoint=function(_,x,y,z,n)
+        H.equal(x,4)
+        watered=watered+n
+    end}
+    w.plan.role="water"
+    b:Scan()
+    host.Tick(b,4)
+    H.equal(watered,10)
+    w:SetStandby(true)
+    S.advance(31)
+    local butterfly = S.pet("butterfly",p)
+    local tender = butterfly.components.pal_worker
+    assert(tender:SetFollowOnly(false,b.inst))
+    tender.plan = {role="tend"}
+    host.Tick(b,4)
+    H.equal(tended,1)
+end)
+
+H.test("AL14: cooling follows duty, weather, rest and release",function()
+    local a = {state="working",role="cool",destination="cold",meta={species="penguin"}}
+    local cold = {storage="icebox",count=1,meta={remaining=100}}
+    local other = {storage="icebox",count=1,meta={remaining=100}}
+    local s = {agents={a},sinks={cold=cold,other=other}}
+    P.StepLedger(s,10,{})
+    H.near(cold.meta.remaining,97.5)
+    H.near(other.meta.remaining,95)
+    P.StepLedger(s,10,{phase="night"})
+    P.StepLedger(s,10,{blizzard=true})
+    a.meta.hunger=0
+    P.StepLedger(s,10,{})
+    H.near(cold.meta.remaining,82.5)
+    local b,pet,w,id,p = camp("penguin","cool")
+    local fridge = S.box(p,b,"icebox",7)
+    local preserver = {perish_rate_multiplier=.5,SetPerishRateMultiplier=function(self,m) self.perish_rate_multiplier=m end}
+    fridge.components.preserver = preserver
+    local function check(rate,expected)
+        host.Tick(b,2)
+        H.near(preserver.perish_rate_multiplier,rate)
+        H.equal(b.alife_agents[id].schedule,expected)
+    end
+    check(.25,"working")
+    TheWorld.state.phase="night"
+    check(.5,"sleeping")
+    TheWorld.state.phase="day"
+    check(.25,"working")
+    TheWorld.state.blizzard=true
+    check(.5,"sheltering")
+    TheWorld.state.blizzard=false
+    check(.25,"working")
+    assert(host.Detach(pet))
+    H.near(preserver.perish_rate_multiplier,.5)
+    preserver.perish_rate_multiplier=.45
+    check(.25,"working")
+    host.ReleaseAll(b)
+    H.near(preserver.perish_rate_multiplier,.45)
+    H.equal(fridge._pal_cooler,nil)
+
+    local spa = S.station(b,"home","pc_shadow_spa",6)
+    spa:AddComponent("pal_rest")
+    spa.components.pal_rest.owner,spa.components.pal_rest.spa = p.userid,true
+    local bee = S.pet("bee",p)
+    local healer = bee.components.pal_worker
+    assert(healer:SetFollowOnly(false,b.inst))
+    healer.plan,healer.route_open = {role="apiary"},true
+    bee.x=12
+    host.RecordOnlineStep(b,bee)
+    bee.x=0
+    host.RecordOnlineStep(b,bee,true)
+    local honey = S.box(p,b)
+    honey.components.pal_storage_owner.reserve=1
+    honey.components.container:GiveItem(S.item("honey",2))
+    pet.components.health:SetPercent(.5)
+    TheWorld.state.phase="night"
+    check(.45,"spa")
+    H.equal(pet.components.health:GetPercent()>.5,true)
+    H.equal(items.Count(honey.components.container,"honey"),1)
+    local hp = pet.components.health.currenthealth
+    S.advance(20)
+    host.Tick(b,20)
+    H.equal(pet.components.health.currenthealth,hp)
+    H.equal(items.Count(honey.components.container,"honey"),1)
+    p.x=6
+    host.Tick(b,0)
+    H.equal(pet.sg.currentstate.name,"pal_resting")
+end)
+
+H.test("AL15: assigned pig hauls a reserved field lot and records handoff",function()
+    local b,pet,w,id,p,box = scene("pigman")
+    w:Cargo():Remove()
+    local sign,zone = S.station(b,"area",nil,360,0)
+    local field = S.box(p,b,nil,361,0)
+    field.components.pal_storage_owner.reserve = 1
+    zone.source,zone.destination = logistics.ID(field),logistics.ID(box)
+    w.plan.area = zone.id
+    local producer = S.pet("crow",p)
+    local gather = producer.components.pal_worker
+    assert(gather:SetFollowOnly(false,b.inst))
+    gather.plan,gather.route_open = {area=zone.id,role="gather"},true
+    local bush = S.entity("berrybush",356)
+    bush.components.pickable = {product="berries",CanBePicked=function() return true end}
+    local relay = require("palcraft/outpost")
+    field.components.container:GiveItem(S.item("berries",3))
+    box.components.container:GiveItem(S.item("pc_pal_ration",10))
+    assert(relay.RecordDrop(b,producer,zone,field,"berries",2))
+    H.equal(relay.Job(b,pet,zone),nil)
+    zone.haulers = {id}
+    H.equal(b:BuildOffscreenRoutes()[1].workers[2],id)
+    local bull = S.pet("beefalo",p)
+    local bw = bull.components.pal_worker
+    assert(bw:SetFollowOnly(false,b.inst))
+    bw.plan = {role="haul",area=zone.id}
+    zone.haulers[2] = bull.components.pal_genetics.id
+    H.equal(b:BuildOffscreenRoutes()[1].workers[2],zone.haulers[2])
+    bw:SetStandby(true)
+    host.Tick(b,2)
+    H.equal(w.last_activity.kind,"handoff")
+    H.equal(gather.last_activity.kind,"handoff")
+    H.equal(b.handoffs[zone.source].remaining,0)
+    H.equal(b.alife_agents[id].escrow.count,2)
+    host.Tick(b,100)
+    H.equal(items.Count(field.components.container,"berries"),1)
+    H.equal(items.Count(box.components.container,"berries"),2)
+end)
+
 H.test("AL isolation: synthetic policy, four slots, no game identifiers or imports",function()
     local f = assert(io.open("scripts/palcraft/pal_alife_core.lua"))
     local code = f:read("*a")
     f:close()
-    for _,id in ipairs({"require","pigman","beefalo","cave_bat","log","pinecone","ley_essence","rift","night_owl","TheWorld"}) do
+    for _,id in ipairs({"require","pigman","beefalo","cave_bat","log","pinecone","ley_essence","rift","night_owl",
+        "TheWorld","TheSim","SpawnPrefab","Vector3","ACTIONS","fish","smelt","cook","furnace","fridge","farm",
+        "kindle","plant","water","tend","cool","haul"}) do
         H.equal(code:find(id,1,true),nil)
     end
     local a = {state="working",speed=2,waypoints={{x=0,z=0},{x=0,z=6},{x=8,z=6}}}
@@ -423,4 +760,13 @@ H.test("AL isolation: synthetic policy, four slots, no game identifiers or impor
     H.equal(core.CommitEscrow(a,s.sinks[1]),false)
     H.equal(core.ReturnEscrow(a,s.sources[1]),true)
     H.equal(core.TotalMass(s,"widget_a"),7)
+    local fixed = {state="working",stationary=true,durations={working=3}}
+    local elapsed = {}
+    core.AdvancePhase(fixed,8,function(_,next_id,t)
+        H.equal(next_id,"working")
+        elapsed[#elapsed+1] = t
+    end)
+    H.equal(#elapsed,2)
+    H.equal(elapsed[2],6)
+    H.equal(fixed.progress,2)
 end)
