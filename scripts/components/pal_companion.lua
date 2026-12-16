@@ -20,6 +20,8 @@ local PalCompanion = Class(function(self, inst)
         if target then target._pal_last_player = self.owner self:Assist(target) end
     end
     inst:ListenForEvent("attacked", function(_, event)
+        local worker = inst.components.pal_worker
+        if worker then worker.hit_until = GetTime() + 10 end
         self._retaliation = event and event.attacker
         self._retaliation_until = GetTime() + 10
         self:Assist(self._retaliation)
@@ -37,6 +39,7 @@ local PalCompanion = Class(function(self, inst)
         if event then require("palcraft/field_skills").OnSkillExecuted(inst, event.skill_id, event.target) end
     end)
     inst:ListenForEvent("death", function()
+        if inst.components.pal_worker then require("palcraft/pal_alife").Detach(inst) end
         local society = TheWorld.components.pal_society
         if society then require("palcraft/revival").Remember(society, inst) end
         if inst.components.pal_bond then inst.components.pal_bond:DropAll() end
@@ -45,6 +48,7 @@ local PalCompanion = Class(function(self, inst)
     end)
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
     self._poll = inst:DoPeriodicTask(2, function()
+        if inst.components.pal_worker and inst.components.pal_worker.virtual then return end
         if not (inst.IsAsleep and inst:IsAsleep()) then self:RefreshOwner() self:UpdateAdventureAbilities() end
     end)
 end)

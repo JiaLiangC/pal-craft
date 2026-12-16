@@ -3,11 +3,16 @@ local registry = require("palcraft/registry")
 local access = require("palcraft/access")
 local items = require("palcraft/items")
 local forestry = require("palcraft/forestry")
+local alife = require("palcraft/pal_alife")
 local PalWorker = Class(function(self, inst)
     self.inst, self.working, self.status = inst, false, "idle"
     self.followonly, self.standby = false, false
     local sleepfn = inst.OnEntitySleep
-    inst.OnEntitySleep = function(entity) if sleepfn then sleepfn(entity) end self:CancelJob() end
+    inst.OnEntitySleep = function(entity)
+        if sleepfn then sleepfn(entity) end
+        if not self.virtual and self.base and self.base:IsValid() then alife.Tick(self.base,0) end
+        if not self.virtual then self:CancelJob() end
+    end
 end)
 function PalWorker:Level(kind)
     local def = self.inst.pal_species or {}
@@ -28,6 +33,7 @@ function PalWorker:CanTakeOrder()
     return true
 end
 function PalWorker:CanWork()
+    if self.virtual then return false end
     local c = self.inst.components
     if self.standby or self.returning or self.followonly or self.scavenge or self.pending_base_id or self.in_routine then return false end
     if self.inst.IsAsleep and self.inst:IsAsleep() then return false end
@@ -107,6 +113,7 @@ function PalWorker:CanChop(target)
     return not self.base or not self.base:IsValid() or logistics.InRange(self.base.components.pal_base_terminal, self.inst, target)
 end
 function PalWorker:SetStandby(value)
+    if value and not alife.Detach(self.inst) then return false end
     self:CancelJob() self:ExitRoutine()
     self.standby, self.quick, self.scavenge, self.returning = value == true, nil, nil, nil
     if self.inst.components.locomotor then self.inst.components.locomotor:Stop() end
@@ -136,6 +143,7 @@ function PalWorker:SetFollowOnly(enabled, requested_base)
         if count >= base:WorkerLimit() then return false, "BASE_FULL" end
         if self.base ~= destination and self.inst:GetDistanceSqToInst(destination) > base.radius ^ 2 then return false, "TOO_FAR" end
     end
+    if self.base and not alife.Detach(self.inst) then return false, "CARGO_BLOCKED" end
     self:CancelJob() self:ExitRoutine()
     if self.base and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
     self.base, self.followonly, self.standby = destination, enabled == true, false
@@ -173,6 +181,7 @@ function PalWorker:Retreat(threat)
 end
 function PalWorker:ReturnHome()
     if not self.base or not self.base:IsValid() then return false, "请先加入营地" end
+    if not alife.Detach(self.inst) then return false,"CARGO_BLOCKED" end
     self:CancelJob() self.returning, self.standby = true, false
     return true
 end
@@ -183,6 +192,7 @@ function PalWorker:HoldStep()
     return true
 end
 function PalWorker:NightRestDue()
+    if self.inst.components.pal_genetics:Has("night_owl") then return false end
     local nocturnal = self.inst.pal_species and self.inst.pal_species.ecology and self.inst.pal_species.ecology.nocturnal
     return not self.followonly and not nocturnal and (TheWorld.state.isdusk or TheWorld.state.isnight)
 end
@@ -194,6 +204,7 @@ end
 function PalWorker:RequestRest()
     local ok, reason = self:CanTakeOrder()
     if not ok then return false, reason end
+    if not alife.Detach(self.inst) then return false,"CARGO_BLOCKED" end
     self:CancelJob() self.rest_requested, self.standby = true, false
     return true, "已安排回窝吃饭休息，恢复后继续工作"
 end
@@ -263,6 +274,10 @@ function PalWorker:LeisureStep()
 end
 function PalWorker:Cargo()
     for _, item in pairs(self.inst.components.inventory.itemslots) do if item:IsValid() and item ~= self.work_tool then return item end end
+    local pack = self.inst.components.container
+    for _, item in pairs(pack and pack.slots or {}) do
+        if item._alife_route == self.inst.components.pal_genetics.id then return item end
+    end
 end
 function PalWorker:LoadCount()
     local count = items.InventoryCount(self.inst)
@@ -344,6 +359,8 @@ function PalWorker:Unload(base, target)
             if self.inst.pal_species.id == "catcoon" or self.inst.pal_species.id == "rabbit" then require("palcraft/field_skills").Cooperate(self.inst, "sorted", base.inst) end
         end
         self.route_open = true
+        if not self:Cargo() then alife.DisplayCargo(self.inst,false) end
+        if not self.virtual then alife.RecordOnlineStep(base,self.inst,true) end
     end
     return count
 end
@@ -361,7 +378,17 @@ local function workLoot(worker, target, amount)
     end end
     local ok, failure = pcall(target.components.workable.WorkedBy, target.components.workable, worker.inst, amount)
     if dropper then dropper.SpawnLootPrefab = original end
-    for _, item in ipairs(captured) do if item:IsValid() then worker:Pickup(item) end end
+    for _, item in ipairs(captured) do
+        if item:IsValid() and (not worker.alife_harvest or item.prefab == worker.alife_harvest.prefab) then
+            local cargo
+            for _, other in pairs(worker.inst.components.inventory.itemslots) do
+                if other.prefab == item.prefab then cargo = other break end
+            end
+            if cargo and cargo.prefab == item.prefab and cargo.components.stackable and worker.alife_harvest then
+                cargo.components.stackable:Put(item)
+            else worker:Pickup(item) end
+        end
+    end
     if not ok then worker:SetStatus("blocked", tostring(failure), "work_plan") end
     return ok
 end
@@ -387,14 +414,14 @@ function PalWorker:Complete()
             local prefab = target.prefab
             local amount = math.max(1, self:Level(kind))
             if kind == "chop" and self.axe_target ~= target and require("palcraft/field_skills").Has(self.inst, "timber_combo") then amount, self.axe_target = amount + 2, target end
-            completed = workLoot(self, target, amount)
+            completed = workLoot(self, target, self.alife_harvest and self.alife_harvest.amount or amount)
             local finished = not target:IsValid() or target:HasTag("stump") or c.workable and not c.workable:CanBeWorked()
-            if kind == "mine" and finished and require("palcraft/field_skills").Has(self.inst, "ore_scent") and math.random() < 0.15 then
+            if not self.alife_harvest and kind == "mine" and finished and require("palcraft/field_skills").Has(self.inst, "ore_scent") and math.random() < 0.15 then
                 local bonus = SpawnPrefab("rocks")
                 if bonus and not self.inst.components.inventory:GiveItem(bonus) then items.Drop(bonus, self.inst) end
             end
             if kind == "chop" and base and finished then
-                if target:IsValid() and c.workable and c.workable:GetWorkAction() == ACTIONS.DIG and require("palcraft/field_skills").Has(self.inst, "timber_combo") then workLoot(self, target, c.workable:GetWorkLeft()) end
+                if not self.alife_harvest and target:IsValid() and c.workable and c.workable:GetWorkAction() == ACTIONS.DIG and require("palcraft/field_skills").Has(self.inst, "timber_combo") then workLoot(self, target, c.workable:GetWorkLeft()) end
                 if require("palcraft/field_skills").Replant(base, self.inst, prefab, x, z) then require("palcraft/field_skills").Cooperate(self.inst, "replant", base.inst) end
             end
             if kind == "chop" and completed and not finished then self.progress = 0 return true end
@@ -429,6 +456,10 @@ function PalWorker:Complete()
     end
     self:StowScavenge()
     if completed then
+        local cargo = self:Cargo()
+        if cargo and kind ~= "deliver" and kind ~= "tribute" and not self.scavenge then
+            cargo._alife_route = self.inst.components.pal_genetics.id
+        end
         if kind ~= "deliver" and kind ~= "haul" and kind ~= "tribute" then self.productive_role = kind end
         if kind ~= "deliver" and kind ~= "apiary" then
             require("palcraft/field_skills").Cooperate(self.inst, (kind == "plant" or kind == "tend" or kind == "harvest") and "farm" or kind,
@@ -444,8 +475,10 @@ function PalWorker:Complete()
     return completed
 end
 function PalWorker:Step(dt)
+    if self.virtual then return false end
     local job = self.job
     if not job then return false end
+    if job.kind == "deliver" and self.base and self.base:IsValid() then alife.RecordOnlineStep(self.base,self.inst) end
     if job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then self:CancelJob("mode_changed") return false end
     require("palcraft/field_skills").Tick(self.inst, true, self.inst.components.pal_companion:GetOwnerPlayer())
     if self.inst.IsAsleep and self.inst:IsAsleep() then self:CancelJob() return false end
@@ -455,6 +488,7 @@ function PalWorker:Step(dt)
     local target, move = job.seed_source or job.target, self.inst.components.locomotor
     if not target:IsValid() then self:CancelJob("blocked") return false end
     local point = not job.seed_source and job.point or target:GetPosition()
+    point = alife.RoutePoint(self,job,point)
     local here = self.inst:GetPosition()
     local distance = (here.x - point.x) ^ 2 + (here.z - point.z) ^ 2
     if distance > 3 ^ 2 then
@@ -505,12 +539,16 @@ function PalWorker:OnSave()
     local king = delivery and delivery.king and delivery.king:IsValid() and delivery.king
     local tool = self.work_tool and self.work_tool:IsValid() and self.work_tool
     local refs = {}
+    local cargo = self:Cargo()
+    local marked = cargo and cargo._alife_route == self.inst.components.pal_genetics.id and cargo.GUID
+    if marked then refs[#refs+1] = marked end
     if king then refs[#refs + 1] = king.GUID end
     if tool then refs[#refs + 1] = tool.GUID end
     return { version = 4, followonly = self.followonly, standby = self.standby, scavenge = self.scavenge,
         base_id = self.base and self.base:IsValid() and self.base.components.pal_base_terminal.id or self.pending_base_id,
         plan = logistics.Copy(self.plan), last_plan = logistics.Copy(self.last_plan), route_open = self.route_open,
         activity_serial = self.activity_serial, productive_role = self.productive_role,
+        route_cargo = marked,
         work_tool = tool and tool.GUID, tribute_delivery = king and { id = delivery.id, king = king.GUID } }, refs
 end
 function PalWorker:OnLoad(saved)
@@ -521,16 +559,21 @@ function PalWorker:OnLoad(saved)
     self.productive_role = saved.productive_role
     self._loaded_delivery = saved.tribute_delivery
     self._loaded_tool = saved.work_tool
+    self._loaded_cargo = saved.route_cargo
     if self.scavenge then self.quick = { kind = "scavenge" } end
     self.pending_base_id = saved.base_id
     self.inst:DoTaskInTime(0, function()
         local base = registry.Base(self.pending_base_id)
         self.pending_base_id = nil
         if base and access.CanUse(base, self.inst.components.pal_companion.owner) and not self.followonly then self.base = base base.components.pal_base_terminal.workers[self.inst] = true end
+        if self.base then alife.Rebind(self.base.components.pal_base_terminal,self.inst) end
         if self.inst._pal_followonly then self.inst._pal_followonly:set(self.followonly) end
     end)
 end
 function PalWorker:LoadPostPass(ents)
+    local parcel = self._loaded_cargo and ents[self._loaded_cargo]
+    if parcel and parcel.entity then parcel.entity._alife_route = self.inst.components.pal_genetics.id end
+    self._loaded_cargo = nil
     local saved = self._loaded_delivery
     if saved and ents[saved.king] and ents[saved.king].entity then self.tribute_delivery = { id = saved.id, king = ents[saved.king].entity } end
     self._loaded_delivery = nil

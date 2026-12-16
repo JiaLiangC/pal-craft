@@ -19,22 +19,25 @@ local PalBaseTerminal = Class(function(self, inst)
         self.owner = event and event.builder and event.builder.userid
         self:Sync()
     end)
-    self.task = inst:DoPeriodicTask(2, function() self:Dispatch() end)
-    self.sleep_task = inst:DoPeriodicTask(offscreen.HALF_DAY_SECONDS, function()
-        if self.offscreen then offscreen.TickOffscreen(inst, math.max(0, GetTime() - self.offscreen.started - self.offscreen.elapsed)) end
+    offscreen.Init(self)
+    self.task = inst:DoPeriodicTask(2, function()
+        local t = GetTime()
+        offscreen.Tick(self, math.max(0, t-self.alife_clock))
+        self.alife_clock = t
+        if not self.sleeping then self:Dispatch() end
     end)
     local sleepfn, wakefn = inst.OnEntitySleep, inst.OnEntityWake
     inst.OnEntitySleep = function(entity)
         if sleepfn then sleepfn(entity) end
         self.sleeping = true
-        if self.task then self.task:Cancel() self.task = nil end
-        offscreen.EnterSleep(entity, GetTime())
+        offscreen.Tick(self, 0)
     end
     inst.OnEntityWake = function(entity)
         if wakefn then wakefn(entity) end
         self.sleeping = false
         offscreen.WakeAndCommit(entity, GetTime())
-        if not self.task then self.task = inst:DoPeriodicTask(2, function() self:Dispatch() end) end
+        offscreen.Tick(self, 0)
+        offscreen.SyncWorldEvolution(self)
     end
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
 end)
@@ -43,6 +46,9 @@ function PalBaseTerminal:LongUpdate(dt)
     if self.offscreen and type(dt) == "number" and dt > 0 then
         self.offscreen.started = self.offscreen.started - dt
         offscreen.TickOffscreen(self.inst, dt)
+    elseif type(dt) == "number" and dt > 0 then
+        offscreen.Tick(self, dt)
+        self.alife_clock = GetTime()
     end
 end
 function PalBaseTerminal:WorkerLimit() return (tuning.BASE_LEVELS and tuning.BASE_LEVELS[self.level] or limits[self.level]).workers end
@@ -329,8 +335,8 @@ function PalBaseTerminal:Dispatch()
     if not self.owner or self.offscreen then return end
     if self.inst.IsAsleep and self.inst:IsAsleep() then
         if not self.sleeping then
-            self.sleeping = true offscreen.EnterSleep(self.inst, GetTime())
-            if self.task then self.task:Cancel() self.task = nil end
+            self.sleeping = true
+            offscreen.Tick(self, 0)
         end
         return
     end
@@ -370,6 +376,8 @@ function PalBaseTerminal:OnSave()
     local activities = {}
     for kind, entry in pairs(self.activities) do activities[kind] = logistics.Copy(entry) refs[#refs + 1] = entry.anchor end
     return { version = 4, owner = self.owner, id = self.id, level = self.level, members = self.members,
+        alife_graph = logistics.Copy(self.alife_graph), alife_agents = logistics.Copy(self.alife_agents),
+        alife_state = logistics.Copy(self.alife_state),
         wood_target = self.wood_target, replant = self.replant, ledger = logistics.CleanLedger(self.ledger), activities = activities,
         district_seen = self.district_seen, route_history = self.route_history, squads = self.squads,
         offscreen_summary = self.offscreen_summary, offscreen = asleep, production_targets = self.production_targets,
@@ -386,6 +394,7 @@ function PalBaseTerminal:OnLoad(saved)
     self.production_active, self.storage_samples, self.handoffs = saved.production_active or {}, saved.storage_samples or {}, saved.handoffs or {}
     self.honey_cycles, self.active_squad, self.supply_preset = saved.honey_cycles or 0, saved.active_squad or {}, saved.supply_preset
     self._loaded_offscreen = saved.offscreen
+    offscreen.Init(self,saved)
     self.offscreen_summary, self._loaded_activities = saved.offscreen_summary, saved.activities
     self:Sync()
 end
@@ -404,9 +413,9 @@ end
 function PalBaseTerminal:OnRemoveFromEntity()
     if self.removed then return end
     self.removed, self.offscreen = true, nil
+    offscreen.ReleaseAll(self)
     registry.RemoveBase(self.inst)
     if self.task then self.task:Cancel() self.task = nil end
-    if self.sleep_task then self.sleep_task:Cancel() self.sleep_task = nil end
     for pet in pairs(self.workers) do
         if pet:IsValid() and pet.components.pal_worker.base == self.inst then pet.components.pal_worker:SetStandby(true) pet.components.pal_worker.base = nil end
     end
