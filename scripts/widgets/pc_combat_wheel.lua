@@ -3,19 +3,22 @@ local UI = require("palcraft/forgeui")
 local network = require("palcraft/network")
 local C = UI.colors
 local directions = {
-    { "protect", "护主 · 5 格", 0, 89 }, { "focus", "集火目标", 89, 0 },
-    { "retreat", "全员撤回", 0, -89 }, { "hold", "守点", -89, 0 },
+    { "protect", "护主 · 5 格", 0, 105 }, { "focus", "集火目标", 105, 0 },
+    { "retreat", "全员撤回", 0, -105 }, { "hold", "守点", -105, 0 },
 }
 local Wheel = Class(Widget, function(self)
     Widget._ctor(self, "PalCombatWheel")
     self:SetClickable(false)
-    self.ring = UI.Image(self, "combat_wheel", 0, 0, 260)
+    self.ring = UI.Image(self, "combat_wheel", 0, 0, 155)
     self.labels = {}
     for i, entry in ipairs(directions) do
-        self.labels[i] = UI.Label(self, entry[2], 19, entry[3], entry[4], 112, 42)
+        UI.Card(self, entry[3], entry[4], 105, 36, "strip")
+        self.labels[i] = UI.Label(self, entry[2], 17, entry[3], entry[4], 97, 29)
     end
+    UI.Card(self, 0, 0, 88, 36, "active")
     self.center = UI.Label(self, "常规", 19, 0, 0, 90, 36, C.teal)
-    self.help = UI.Label(self, "松开按键下令 · 中央切策略", 16, 0, -151, 326, 29, C.muted)
+    UI.Card(self, 0, -151, 293, 36, "strip")
+    self.help = UI.Label(self, "松开按键下令 · 中央切策略", 16, 0, -151, 275, 29, C.muted)
     self.strategy = "normal"
     self:Hide()
 end)

@@ -7,36 +7,37 @@ local growth = require("palcraft/pal_growth")
 local M = {}
 
 local function refreshgear(inst)
-    for _, slot in ipairs({ "gear" }) do
-        local id = inst._pal_gear:value()
-        local key = "_pc_effect_gear"
-        local old = inst[key]
-        if old ~= nil and old._gear ~= id then old:Remove() inst[key] = nil end
-        if inst[key] == nil and gear.Gear[id] ~= nil then
-            local effect = CreateEntity()
-            effect.entity:AddTransform()
-            effect.entity:AddAnimState()
-            effect:AddTag("FX")
-            effect:AddTag("NOCLICK")
-            effect.persists = false
-            inst:AddChild(effect)
-            local height = inst.pal_species.mark_height or 2.1
-            local size = math.min(1, height * .32)
-            effect.Transform:SetScale(size, size, size)
-            effect.Transform:SetPosition(.17 * height, height * .39, 0)
-            local build = "pc_gear_" .. require("palcraft/strings").GearArt[id]
-            effect.AnimState:SetBank(build)
-            effect.AnimState:SetBuild(build)
-            effect.AnimState:SetFinalOffset(4)
-            effect.AnimState:PlayAnimation("idle", true)
-            effect._gear, inst[key] = id, effect
-        end
-    end
+    local id, old = inst._pal_gear:value(), inst._pc_effect_gear
+    if old and old._gear == id then return end
+    if old then old:Remove() inst._pc_effect_gear = nil end
+    if not gear.Gear[id] then return end
+    local art = require("palcraft/strings").GearArt[id]
+    local effect = CreateEntity()
+    effect.entity:AddTransform()
+    effect.entity:AddAnimState()
+    effect.entity:AddFollower()
+    effect:AddTag("FX")
+    effect:AddTag("NOCLICK")
+    effect.persists = false
+    inst:AddChild(effect)
+    local height = inst.pal_species.mark_height or 2.1
+    local size = math.min(1.35, height * .33)
+    effect.Transform:SetScale(size, size, size)
+    -- Follow the animated torso in symbol pixels, including jumps and turns.
+    local back = art:find("bag", 1, true)
+    local unit = height < 2.6 and 1 or 2
+    effect.Follower:FollowSymbol(inst.GUID, "body", (back and -18 or 10) * unit, (back and -10 or -5) * unit, 0)
+    local build = "pc_gear_" .. art
+    effect.AnimState:SetBank(build)
+    effect.AnimState:SetBuild(build)
+    effect.AnimState:SetFinalOffset(4)
+    effect.AnimState:PlayAnimation("idle", true)
+    effect._gear, inst._pc_effect_gear = id, effect
 end
 
 function M.Make(data)
-    local assets = {}
-    for _, name in ipairs(data.assets) do assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip") end
+    local build = "pc_buddy_" .. data.id
+    local assets = { Asset("ANIM", "anim/" .. build .. ".zip") }
     if data.ability ~= nil and data.ability.cargo then assets[#assets + 1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
     local function fn()
         local inst = CreateEntity()
@@ -54,15 +55,14 @@ function M.Make(data)
             inst.Light:Enable(false)
             inst:AddTag("HASHEATER")
         end
-        inst.DynamicShadow:SetSize(2, 0.75)
-        if data.facings == 6 then inst.Transform:SetSixFaced() else inst.Transform:SetFourFaced() end
-        if data.scale ~= nil then inst.Transform:SetScale(data.scale, data.scale, data.scale) end
+        local width = math.min(3.25, (data.mark_height or 2.1) * .64)
+        inst.DynamicShadow:SetSize(width, width * .38)
+        inst.Transform:SetTwoFaced()
         MakeCharacterPhysics(inst, 1, 0.5)
-        inst.AnimState:SetBank(data.bank)
-        inst.AnimState:SetBuild(data.build)
+        inst.AnimState:SetBank(build)
+        inst.AnimState:SetBuild(build)
         inst.pal_species = data
         inst.AnimState:PlayAnimation(require("palcraft/animations").Resolve(inst, "idle"), true)
-        if data.tint ~= nil then inst.AnimState:SetMultColour(unpack(data.tint)) end
         inst:AddTag("animal")
         inst:AddTag("pal_companion")
         inst:AddTag("companion")

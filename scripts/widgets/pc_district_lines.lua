@@ -112,7 +112,7 @@ function Lines:Bubble(entry)
     if not entry or type(entry.x) ~= "number" or type(entry.z) ~= "number" then return end
     if self.bubble then self.bubble:Kill() end
     self.bubble = self:AddChild(Widget("DistrictWorldBubble"))
-    UI.Image(self.bubble, "bubble", 0, 0, 300, 56)
+    UI.Card(self.bubble, 0, 0, 300, 56, "strip")
     UI.Label(self.bubble, entry.text or "街区点亮！", 18, 0, 0, 278, 47)
     self.bubble_entry, self.bubble_until = entry, GetTime() + 5
 end

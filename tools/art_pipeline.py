@@ -11,11 +11,12 @@ from dataclasses import dataclass
 import json
 import math
 from pathlib import Path
+import random
 import shutil
 import subprocess
 import tempfile
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from build_world import ROOT, atlas, power_of_two
 import build_world
 import build_pets
@@ -230,23 +231,99 @@ def outline(image):
     return ink
 
 
-def badge(index, color, size=64, kind="symbol"):
-    tile = Image.new("RGBA", (size, size))
+SKINS = {
+    "card": ("#F3E7CE", "#BDA77D"), "inset": ("#E2D1AE", "#B8A27A"),
+    "btnp": ("#49674E", "#2B3F2F"), "btns": ("#EDE0C4", "#AD9770"),
+    "btna": ("#E0D4B2", "#B19B68"), "btnd": ("#25332E", "#17211D"),
+    "btng": ("#B85038", "#7B3122"), "strip": ("#F2E6CD", "#3A3124"),
+    "specimen": ("#DDD6B8", "#AC9A71"),
+}
+BUILDING_ICONS = dict(vein="vein", bed="bed_basic", spa="spa", feeder="feeder", furnace="furnace",
+                      nursery="nursery", terminal="terminal_lv1", workpost="worksign", archive="archive")
+FUNCTIONS = """sphere ancient sphere_full ancient_full gear heart brain paw star alert arrow book workshop
+storage supply cargo egg honey fire ice ration toolkit spiritfeed plant harvest gather haul water tend apiary
+mine chop kindle smelt cool extinguish guard lock unlock search compare work_gear travel_gear shadow_medal
+copper_bell lumber camp forest""".split()
+
+
+def skin(key, fill, edge):
+    # Draw once across all seams. A seeded, low-contrast grain keeps rebuilds reproducible.
+    tile = Image.new("RGBA", (96, 96))
     pen = ImageDraw.Draw(tile)
-    pen.polygon(((5, 12), (32, 4), (58, 12), (55, 48), (32, 60), (8, 48)), fill=color, outline=INK, width=3)
-    if kind == "medal":
-        pen.polygon(((12, 36), (9, 63), (23, 56), (31, 63), (36, 35)), fill="#B9945A", outline=INK, width=2)
-    # Rotated tool/element strokes provide a stable, distinct woodcut sigil.
-    for i in range(3 + index % 4):
-        angle = (i / (3 + index % 4) + index / 17) * math.tau
-        x, y = 32 + math.cos(angle) * 19, 31 + math.sin(angle) * 19
-        pen.line(((32, 31), (x, y)), fill=INK, width=3)
-    pen.ellipse((25, 24, 39, 38), fill="#DCC6A0", outline=INK, width=2)
+    pen.rounded_rectangle((0, 0, 95, 95), 12, fill=edge)
+    bevel = 5 if key.startswith("btn") else 3
+    pen.rounded_rectangle((3, 3, 92, 95-bevel), 9, fill=fill)
+    grain = Image.new("RGBA", tile.size)
+    pen = ImageDraw.Draw(grain)
+    seed = random.Random(key)
+    for _ in range(800):
+        x, y = seed.randrange(96), seed.randrange(96)
+        length = seed.randrange(2, 15) if key == "btnd" else seed.randrange(3)
+        pen.line((x, y, x+length, y), fill=seed.choice(((255, 244, 207, 11), (56, 33, 14, 9))))
+    pen.line((11, 4, 84, 4), fill=(30, 18, 5, 36) if key == "inset" else (255, 245, 217, 68))
+    grain.putalpha(ImageChops.multiply(grain.getchannel("A"), tile.getchannel("A")))
+    tile.alpha_composite(grain)
+    if tile.getbbox() != (0, 0, 96, 96):
+        raise ValueError(f"Skin margin: {key}")
     return tile
 
 
+def icon(source, size=128, pad=4):
+    body = ImageOps.contain(source.crop(source.getbbox()), (size-2*pad,) * 2, Image.Resampling.LANCZOS)
+    tile = Image.new("RGBA", (size, size))
+    tile.paste(body, ((size-body.width)//2, (size-body.height)//2))
+    return tile
+
+
+def seal(art, color, medal=False):
+    tile = Image.new("RGBA", (128, 128))
+    pen = ImageDraw.Draw(tile)
+    if medal:
+        for x in (26, 67):
+            pen.polygon(((x, 68), (x+35, 68), (x+34, 126), (x+17, 114), (x, 126)),
+                        fill=color, outline=INK, width=4)
+    y = 52 if medal else 64
+    radius = y-2
+    for inset, fill in ((0, INK), (4, color), (12, INK), (15, "#F3E7CE")):
+        r = radius-inset
+        pen.ellipse((64-r, y-r, 64+r, y+r), fill=fill)
+    for angle in range(5, 360, 15):
+        pen.arc((68-radius, 6, 60+radius, 2*y-6), angle, angle+6, fill="#E0D4B2", width=2)
+    tile.alpha_composite(icon(art, 128, 64-radius+17), (0, y-64))
+    return tile.resize((64, 64), Image.Resampling.LANCZOS)
+
+
+def interface(images):
+    ui = {}
+    for key in FUNCTIONS:
+        path = ROOT / "mock/art" / (key + ".webp")
+        if path.is_file():
+            with Image.open(path) as source:
+                ui[key] = icon(source.convert("RGBA"))
+        else:
+            ui[key] = icon(images["gear_bell" if key == "copper_bell" else "prop_pigking_crate"])
+    for key, target in BUILDING_ICONS.items():
+        ui[key] = icon(images["bldg_" + target], 256)
+    for key, target in dict(bell="copper_bell", bell_urgent="alert", bell_muted="lock", nest="nursery",
+                            fish="water", cook="kindle", attack="fire", support="heart", control="ice").items():
+        ui[key] = ui[target]
+    for key, target in zip(DISTRICTS, ("lumber", "feeder", "apiary", "spa", "workpost", "furnace")):
+        ui["district_" + key] = ui[target]
+    for key, colors in SKINS.items():
+        tile = skin(key, *colors)
+        for y in range(3):
+            for x in range(3):
+                ui[f"{key}_{y+1}{x+1}"] = tile.crop((32*x, 32*y, 32*x+32, 32*y+32))
+        aliases = {"card": ("frame", "panel", "leather", "slot_iron", "slot_brass", "slot_leather"),
+                   "btns": ("banner", "button"), "strip": ("bubble", "log_strip")}
+        for alias in aliases.get(key, ()):
+            ui[alias] = tile.resize((256, 128), Image.Resampling.LANCZOS)
+    ui["hitbox"] = Image.new("RGBA", (32, 32), (255, 255, 255, 1))
+    return ui
+
+
 def derive(images):
-    derived = {}
+    derived = interface(images)
     bosses = sorted(key for key in images if key.startswith("boss_"))
     if len(bosses) != 16:
         raise ValueError("The approved pack must contain sixteen Boss portraits")
@@ -267,17 +344,21 @@ def derive(images):
         pen.ellipse((x - radius, y - radius, x + radius, y + radius), outline="#95594F", width=4)
         pen.line(((x - 14, y), (x - 4, y + 11), (x + 16, y - 13)), fill="#95594F", width=5)
         derived[key + "_cleared"] = cleared
-        derived["medal_" + key[5:]] = badge(index, ("#9C8059", "#9DA19B", "#766484", "#94B4BC")[index // 4], kind="medal")
-    for index, (key, color) in enumerate(ATTRIBUTES.items()):
-        derived["attribute_" + key] = badge(index, color)
-    for index, key in enumerate(("white", "blue", "purple", "gold")):
-        derived["quality_" + key] = badge(index, ("#AEA48D", "#728F9E", "#8D7D9D", "#B4A06C")[index])
+        derived["medal_" + key[5:]] = seal(image, ("#9C8059", "#9DA19B", "#766484", "#94B4BC")[index // 4], True)
+    for (key, color), glyph in zip(ATTRIBUTES.items(), "fire ice star plant mine shadow_medal ancient sphere".split()):
+        derived["attribute_" + key] = seal(derived[glyph], color)
+    for key, color in zip(("white", "blue", "purple", "gold"), ("#AEA48D", "#728F9E", "#8D7D9D", "#B4A06C")):
+        derived["quality_" + key] = seal(derived["star"], color)
+    traits = """chop paw haul ration gather guard honey star kindle brain gear ice fire plant storage
+                work_gear heart guard ancient shadow_medal""".split()
+    skills = """bell chop plant mine search haul arrow cargo gather kindle ration extinguish honey book
+                paw shadow_medal fire kindle ice cool alert star gear guard plant work_gear lock honey heart
+                travel_gear shadow_medal mine sphere sphere_full ancient ice paw ancient_full""".split()
     for index, key in enumerate(TRAITS):
-        derived["trait_" + key] = badge(index, "#A5A087")
+        derived["trait_" + key] = seal(derived[traits[index]], ("#728F9E", "#8D7D9D", "#BD8A36")[index//7])
     for index, key in enumerate(SKILLS):
-        derived["skill_" + key] = badge(index, "#A38D67" if index < 14 else "#A47870" if index not in (24, 28, 30, 37) else "#73968F")
-    for index, key in enumerate(DISTRICTS):
-        derived["district_" + key] = badge(index, "#769477")
+        color = "#A38D67" if index < 14 else "#A47870" if index not in (24, 28, 30, 37) else "#73968F"
+        derived["skill_" + key] = seal(derived[skills[index]], color)
     panel = images["ui_parchment_panel"]
     paper = panel.crop(panel.getchannel("A").getbbox())
     cuts_x, cuts_y = (0, 40, paper.width - 40, paper.width), (0, 40, paper.height - 40, paper.height)
@@ -285,11 +366,7 @@ def derive(images):
         for col in range(3):
             derived[f"paper_{row + 1}{col + 1}"] = paper.crop(
                 (cuts_x[col], cuts_y[row], cuts_x[col + 1], cuts_y[row + 1])).resize((64, 64), Image.Resampling.LANCZOS)
-    for key in ("frame", "panel", "leather", "banner", "button", "slot_iron", "slot_brass", "slot_leather", "bubble", "log_strip", "furnace", "nest"):
-        derived[key] = panel.resize((512, 256) if key in ("frame", "panel", "leather") else (128, 64), Image.Resampling.LANCZOS)
-    derived["combat_wheel"] = images["ui_radial_ring"]
-    for index, key in enumerate("sphere ancient sphere_full ancient_full gear heart brain paw star alert arrow book terminal bed spa workpost vein workshop feeder storage supply nursery cargo egg honey fire ice ration toolkit spiritfeed plant harvest gather haul water tend apiary mine chop kindle smelt cool extinguish guard fish cook attack control support lock unlock search compare bell bell_urgent bell_muted work_gear travel_gear shadow_medal copper_bell".split()):
-        derived[key] = badge(index, "#A39372")
+    derived["combat_wheel"] = images["ui_radial_ring"].resize((256, 256), Image.Resampling.LANCZOS)
     return derived
 
 
@@ -320,7 +397,8 @@ def run(args):
             pivots[key] = asset.pivot
         except (OSError, ValueError) as error:
             raise ValueError(f"{key}: {error}") from error
-    images.update({key: calibrate(im, palette) for key, im in derive(images).items()})
+    derived = derive(images)
+    images.update(derived)
     validate_canvas(images)
     # Check-only exercises encoders in a disposable staging directory, then deletes
     # it. It never changes the destination or produces preview/binary stdout.
@@ -328,8 +406,12 @@ def run(args):
         stage = Path(temporary)
         portraits = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("pet_")}
         bosses = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("boss_")}
-        ui = {"pc_" + k: im.resize((256, 256) if k in ("ui_radial_ring", "combat_wheel") else (512, 256) if k == "frame" else (256, 128) if k in ("panel", "leather") else (64, 64), Image.Resampling.LANCZOS)
-              for k, im in images.items() if not k.startswith(("pet_", "boss_", "bldg_", "prop_"))}
+        ui = {"pc_" + k: im for k, im in derived.items() if not k.startswith("boss_")}
+        for key, image in images.items():
+            if key.startswith(("gear_", "ui_", "sphere_")):
+                side = 256 if key == "ui_radial_ring" else 64
+                ui["pc_" + key] = image.resize((side, side), Image.Resampling.LANCZOS)
+        ui["pc_prop_pigking_crate"] = icon(images["prop_pigking_crate"], 256)
         atlas(portraits, stage / "images/ui/pc_portraits", 2048)
         atlas(bosses, stage / "images/ui/pc_bosses", 2048)
         atlas(ui, stage / "images/pc_forge", 2048)

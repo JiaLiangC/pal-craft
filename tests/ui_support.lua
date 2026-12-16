@@ -1,5 +1,16 @@
 local S = require("support")
 return function()
+    CreateEntity = function()
+        local inst = S.entity("prefab")
+        inst.Transform.SetTwoFaced = function() inst.facings = 2 end
+        inst.entity.AddFollower = function()
+            inst.Follower = { FollowSymbol = function(_, guid, symbol, x, y)
+                inst.follow = { guid = guid, symbol = symbol, x = x, y = y }
+            end }
+        end
+        return inst
+    end
+    HEADERFONT, BODYTEXTFONT = "header", "body"
     local Widget = Class(function(self, name)
         self.name, self.children, self.inst, self.enabled = name, {}, S.entity("widget"), true
     end)
@@ -11,11 +22,13 @@ return function()
     function Widget:SetText(value) self.text = value end
     Widget.SetString = Widget.SetText
     function Widget:GetString() return self.text or "" end
+    function Widget:SetHAlign(align) self.align = align end
     function Widget:SetRegionSize(width, height) self.region = { width, height } end
     function Widget:SetTruncatedString(value, maxwidth)
         assert(not self.region or not maxwidth or self.region[1] <= maxwidth,
             "Native SetTruncatedString loops forever when a fixed region exceeds maxwidth")
         self.text = value
+        if self.parent and self.parent.pc_label == self then self.parent.text = value end
     end
     function Widget:SetOnClick(fn) self.onclick = fn end
     function Widget:Enable() self.enabled = true end
@@ -35,11 +48,13 @@ return function()
         end
         self.atlas, self.texture = atlas, texture
     end
-    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour", "SetSize",
+    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour",
         "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
-        "SetTint", "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
+        "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
+    function Widget:SetSize(w, h) self.width, self.height = w, h end
+    function Widget:SetTint(...) self.tint = { ... } end
     local Image = Class(Widget, function(self, atlas, texture) Widget._ctor(self, "image") self:SetTexture(atlas, texture) end)
-    local Text = Class(Widget, function(self, font, size, text) Widget._ctor(self, "text") self.text = text end)
+    local Text = Class(Widget, function(self, font, size, text) Widget._ctor(self, "text") self.font, self.size, self.text = font, size, text end)
     package.loaded["widgets/widget"], package.loaded["widgets/screen"] = Widget, Widget
     package.loaded["widgets/image"], package.loaded["widgets/imagebutton"] = Image, Image
     package.loaded["widgets/text"], package.loaded["widgets/textedit"] = Text, Text

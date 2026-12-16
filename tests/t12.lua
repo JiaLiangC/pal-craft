@@ -158,6 +158,18 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
             for _, def in ipairs({ dofile("scripts/prefabs/" .. file .. ".lua") }) do
                 if def.fn then
                     local inst = def.fn() inst.prefab = def.name H.equal(inst.pristine, true)
+                    if inst:HasTag("pal_companion") then
+                        H.equal(inst.facings, 2) H.equal(inst.bank, "pc_buddy_" .. inst.pal_species.id)
+                        H.equal(inst.build, inst.bank) H.equal(inst.animation, "idle")
+                        if not master then
+                            inst._pal_gear:set("pc_large_pack") inst:RefreshPalGear()
+                            local pack = inst._pc_effect_gear
+                            H.equal(pack.follow.guid, inst.GUID) H.equal(pack.follow.symbol, "body")
+                            H.equal(pack.follow.x < 0, true)
+                            inst._pal_gear:set("pc_shield_collar") inst:RefreshPalGear()
+                            H.equal(pack:IsValid(), false) H.equal(inst._pc_effect_gear.follow.x > 0, true)
+                        end
+                    elseif inst:HasTag("pal_skillbook") then H.equal(inst.bank, "pc_skillbook") end
                     if not master then H.equal(next(inst.components), nil)
                     elseif inst:HasTag("pal_companion") then
                         H.equal(inst.components.pal_upkeep, nil) H.equal(inst._pal_gear ~= nil, true)
@@ -169,6 +181,30 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
         end
     end
 end)
+H.test("T12: standard woodcut clips resolve work overrides and common graph states", function()
+    local resolve = require("palcraft/animations").Resolve
+    local pet = { sg = { currentstate = { name = "work" } } }
+    H.equal(resolve(pet, "idle"), "work") H.equal(resolve(pet, "attack"), "work")
+    pet.sg.currentstate.name = "attack"
+    for state, pose in pairs({ attack="attack", walk="walk", run="run", sleep="sleep_pre", sleeping="sleep_loop",
+        wake="sleep_pst", hit="hit", death="death", frozen="frozen" }) do H.equal(resolve(pet, state), pose) end
+end)
+H.test("T12: nine-slice button bounds, selection, focus and disabled state", function()
+    local Widget = require("ui_support")()
+    local ui, root = require("palcraft/forgeui"), Widget("layout")
+    local button = ui.Button(root, "test", 0, 0, 162, 218, function() end, false, nil, "panel")
+    local tiles = button.pc_skin.tiles
+    H.equal(tiles[11].texture, "pc_card_11.tex")
+    H.equal(tiles[21].width + tiles[22].width + tiles[23].width, 162)
+    H.equal(tiles[12].height + tiles[22].height + tiles[32].height, 218)
+    ui.Style(button, "next", true, "tab")
+    H.equal(tiles[33].texture, "pc_btna_33.tex")
+    button:OnGainFocus() H.equal(tiles[11].tint[1] > 1, true)
+    button:OnLoseFocus() H.equal(tiles[11].tint[1], 1)
+    ui.Available(button, false) H.equal(tiles[22].tint[4] < 1, true)
+    local label = ui.Label(root, "name", 19, 0, 0, 90, 27, nil, { font=HEADERFONT, align=ANCHOR_LEFT })
+    H.equal(label.font, HEADERFONT) H.equal(label.align, ANCHOR_LEFT)
+end)
 H.test("T12: ten core UI views and profile drawers render against actual snapshots and atlas keys", function()
     local env = environment() local Widget = require("ui_support")()
     local p = ThePlayer local inst, base = S.base(p, 4) local pet = S.pet("pigman", p, 12)
@@ -178,6 +214,16 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     for _, page in ipairs({ "base", "upgrade", "pals", "jobs", "warehouse", "stock_preview", "facilities", "world", "bosses", "encyclopedia", "summary", "tribute" }) do
         screen:Navigate(page) H.equal(screen.page, page)
     end
+    screen:Navigate("pals")
+    H.equal(screen.controls.bnav2.pc_skin.prefix, "btna")
+    H.equal(screen.controls.proster1.width, 36)
+    screen:UpdateSnapshot(data)
+    H.equal(screen.controls.bnav2.pc_skin.prefix, "btna")
+    screen:Navigate("facilities")
+    screen.controls.bfacilityTab3.onclick()
+    H.equal(screen.controls.ivein.texture, "pc_vein.tex")
+    screen.controls.bfacilityTab2.onclick()
+    H.equal(screen.controls.iarchive.texture, "pc_archive.tex")
     local profile = require("widgets/pccompanionprofile")(data.pals[1])
     for tab = 1, 3 do profile.tab = tab profile:Render() end
     for _, drawer in ipairs({ "skills", "gear", "medals", "evolution", "ascension", "mentor" }) do profile:OpenDrawer(drawer, 1) H.equal(profile:Back(), true) end

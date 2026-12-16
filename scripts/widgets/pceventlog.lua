@@ -39,7 +39,7 @@ end
 function EventLog:Render()
     local parent = self.content
     parent:KillAllChildren()
-    UI.Button(parent, self.expanded and "收起日志" or "伙伴日志 " .. #self.entries, -71, 0, 221, 31, function() self:Expand(not self.expanded) end)
+    UI.Button(parent, self.expanded and "收起日志" or "伙伴日志 " .. #self.entries, -71, 0, 221, 31, function() self:Expand(not self.expanded) end, false, nil, "dark")
     local bell = UI.Button(parent, S.DND[self.mode], 119, 0, 154, 31, function() self:CycleMode() end, false, "仅影响自己的伙伴提醒；点击切换正常 / 仅紧急 / 全部静默。")
     UI.Image(bell, self.mode == "normal" and "bell" or self.mode == "urgent" and "bell_urgent" or "bell_muted", -59, 0, 22)
     local entries = {}
@@ -59,17 +59,13 @@ function EventLog:Render()
             local y = -49 - (i - 1) * 64
             local card = UI.Button(parent, "", 0, y, 396, 61, function()
                 if entry.x and entry.z then network.Track(entry) end
-            end, false, entry.text, "log_strip")
-            UI.Label(card, (entry.urgent or urgent[entry.kind]) and "!" or "+", 21, -178, 9, 25, 25, urgent[entry.kind] and C.red or C.teal)
-            -- Native truncation measures autosized text; a fixed region never shrinks.
-            local heading = UI.Label(card, entry.name or "营地动态", 16, -36, 15)
-            heading:SetTruncatedString(entry.name or "营地动态", 247, 64, true)
-            heading:SetRegionSize(254, 23)
-            local text = UI.Label(card, entry.text or "", 15, -2, -12, nil, nil, C.muted)
-            text:SetTruncatedString(entry.text or "", 310, 96, true)
-            text:SetRegionSize(318, 28)
+            end, false, entry.text, "strip")
+            UI.Rect(card, -189, 0, 5, 45, (entry.urgent or urgent[entry.kind]) and C.red or C.teal)
+            local left = { align = ANCHOR_LEFT }
+            UI.Label(card, entry.name or "营地动态", 16, -23, 13, 300, 22, C.ink, left)
+            UI.Label(card, entry.text or "", 15, -23, -12, 300, 24, C.muted, left)
             if entry.id then UI.Button(card, self.muted[entry.id] and "开" or "静", 174, 13, 30, 25, function() self:Mute(entry.id) end, false, "仅静音这位伙伴") end
-            if entry.kind == "boss_aoe" then UI.Button(card, "撤回", 162, -15, 58, 24, function() network.Request("combat_order", {}, { order = "retreat" }) end) end
+            if entry.kind == "boss_aoe" then UI.Button(card, "撤回", 162, -15, 58, 24, function() network.Request("combat_order", {}, { order = "retreat" }) end, false, nil, "danger") end
         end
     end
     if self.expanded then

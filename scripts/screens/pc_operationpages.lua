@@ -5,39 +5,49 @@ local function warehouse(self, data)
     self:Label("stockTitle", "D02 · 原版仓库与换季备货", 23, 110, 203, 600)
     local stock = data.stock or {}
     local boxes = data.warehouses or {}
-    self:Label("stockDays", "距换季 " .. (stock.days_to_season or 0) .. " 天 · 最早告急：" .. (stock.earliest_shortage or "暂无"), 17, 0, 158, 810, C.teal)
-    local offset = self:Pager("box_page", boxes, 4, -234, -153)
+    self:Card("stockLeft", -219, -11, 420, 379)
+    self:Card("stockRight", 215, -11, 416, 379)
+    self:Image("warehouse", "storage", -387, 154, 32)
+    self:Label("warehouse", "授权箱列表", 19, -220, 154, 266, C.ink, 29, ANCHOR_LEFT)
+    self:Label("stockDays", "换季备货 · 最早告急：" .. (stock.earliest_shortage or stock.urgent or "暂无"), 17, 215, 154, 378, C.teal)
+    local offset = self:Pager("box_page", boxes, 4, -219, -135)
     for i = 1, 4 do
         local box = boxes[offset + i]
         if box then
             self.selected_box = self.selected_box or box.id
-            self:Button("box" .. i, (box.authorized and "[已授权] " or "[未授权] ") .. box.name, -230, 111 - (i - 1) * 58, 382, 48,
-                function() self.selected_box = box.id self.box_draft = nil self:Render() end, box.id == self.selected_box, nil, box.reason)
+            self:Button("box" .. i, (box.authorized and "[已授权] " or "[未授权] ") .. box.name, -219, 107 - (i - 1) * 58, 382, 48,
+                function() self.selected_box = box.id self.box_draft = nil self:Render() end, box.id == self.selected_box, nil, box.reason, "card")
         end
     end
     local box
     for _, candidate in ipairs(boxes) do if candidate.id == self.selected_box then box = candidate end end
     if box then
-        self:Button("authorize", box.authorized and "撤销授权" or "设为授权仓", -321, -184, 188, 32,
-            box.can_edit and function() self:Confirm("调整原版箱子的营地取料授权？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil)
-        self:Button("rename", "改名 / 样品 / 底线", -118, -184, 204, 32, box.can_edit and function() self:Navigate("box_detail") end or nil, false, nil, box.reason)
+        self:Button("authorize", box.authorized and "撤销授权" or "设为授权仓", -321, -174, 178, 32,
+            box.can_edit and function() self:Confirm("调整原版箱子的营地取料授权？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
+        self:Button("rename", "改名 / 样品 / 底线", -122, -174, 198, 32, box.can_edit and function() self:Navigate("box_detail") end or nil, false, nil, box.reason)
     else self:Label("noBoxes", "打开原版箱子，点「设为授权仓」。", 18, -230, 0, 360, C.muted, 70) end
     local draft = self.stock_draft or { preset = "winter", days = 5 }
     self.stock_draft = draft
     for i, entry in ipairs({ { "pioneer", "开荒" }, { "winter", "过冬" }, { "expedition", "出征" } }) do
-        self:Button("preset" .. i, entry[2], 80 + (i - 1) * 129, 111, 121, 34, function() draft.preset = entry[1] self:Render() end, draft.preset == entry[1])
+        self:Button("preset" .. i, entry[2], 86 + (i - 1) * 129, 111, 121, 34, function() draft.preset = entry[1] self:Render() end, draft.preset == entry[1])
     end
     for i, days in ipairs({ 3, 5, 15 }) do
-        self:Button("stockHorizon" .. i, days == 15 and "全冬" or days .. "天", 80 + (i - 1) * 129, 66, 121, 30,
+        self:Button("stockHorizon" .. i, days == 15 and "全冬" or days .. "天", 86 + (i - 1) * 129, 66, 121, 30,
             function() draft.days = days self:Render() end, draft.days == days)
     end
     local rows = stock.items or {}
-    for i = 1, math.min(4, #rows) do
-        local item, y = rows[i], 18 - (i - 1) * 43
-        self:Label("stockItem" .. i, item.name .. "：实存 " .. item.count .. " · 可撑 " .. string.format("%.1f", item.days or 0) .. " 天", 17, 207, y, 395, item.shortage and C.red or C.cream)
+    local start = self:Pager("stock_page", rows, 4, 323, -139)
+    for i = 1, math.min(4, #rows-start) do
+        local item, y = rows[start+i], 30 - (i-1)*41
+        local days = item.days and string.format("可撑 %.1f 天", item.days) or item.status or "样本不足"
+        local name = STRINGS and STRINGS.NAMES and STRINGS.NAMES[string.upper(item.prefab or "")] or item.name
+        self:Label("stockItem" .. i, name .. " · 实存 " .. item.count .. " · " .. days, 15, 215, y, 366,
+            item.shortage and C.red or C.ink, 20, ANCHOR_LEFT)
+        local ratio = item.days and item.days/draft.days or item.count/math.max(1, item.count+(item.gap or 0))
+        self:Meter("stock" .. i, 215, y-15, 364, ratio, item.shortage and C.food or C.teal)
     end
-    self:Label("stockScope", "只算获准实存，不计在途与未来收成。", 15, 210, -155, 390, C.muted)
-    self:Button("stockApply", "预览并启用备货预设", 210, -190, 382, 34, stock.can_edit and function() self:Navigate("stock_preview") end or nil, true, nil, stock.reason)
+    self:Label("stockScope", "只算获准实存，不计在途。", 14, 131, -139, 215, C.muted)
+    self:Button("stockApply", "预览并启用备货预设", 215, -174, 382, 34, stock.can_edit and function() self:Navigate("stock_preview") end or nil, true, nil, stock.reason, "primary")
 end
 local function stock_preview(self, data)
     local draft = self.stock_draft or { preset = "winter", days = 5 }
@@ -46,7 +56,7 @@ local function stock_preview(self, data)
     for i, item in ipairs(preview.items or {}) do
         if i <= 5 then self:Label("stockPreview" .. i, item.name .. "：低于 " .. item.minimum .. " 补至 " .. item.maximum .. " · " .. (item.worker or "待派工"), 20, 0, 111 - (i - 1) * 49, 790) end
     end
-    self:Button("stockConfirm", "启用预设", 0, -169, 280, 40, preview.available and function() self:Send("stock_preset", nil, draft) end or nil, true, nil, preview.reason)
+    self:Button("stockConfirm", "启用预设", 0, -169, 280, 40, preview.available and function() self:Send("stock_preset", nil, draft) end or nil, true, nil, preview.reason, "primary")
 end
 local function box_detail(self, data)
     local box
@@ -59,6 +69,7 @@ local function box_detail(self, data)
         self.box_draft = draft
     end
     self:Label("boxTitle", "授权仓 · " .. box.name, 24, 100, 203, 600)
+    self:Card("nameEdit", -80, 140, 540, 42, "inset")
     local edit = self:Keep("boxNameEdit", function()
         local control = self.content:AddChild(require("widgets/textedit")(BODYTEXTFONT, 21, draft.name))
         control:SetPosition(-80, 140)
@@ -80,7 +91,7 @@ local function box_detail(self, data)
     end
     self:Button("saveLimits", "保存保留底线与上限", 0, -18, 350, 38, box.can_edit and box.item and function()
         self:Send("warehouse_limits", nil, { box_id = box.id, item = box.item, minimum = draft.minimum, maximum = draft.maximum })
-    end or nil, true, nil, "搬运和贡箱只取超底线余量。")
+    end or nil, true, nil, "搬运和贡箱只取超底线余量。", "primary")
     self:Label("samplesTitle", "浣猫样品清单 · 点已有物品切换", 19, 0, -66, 800, C.muted)
     local offset = self:Pager("sample_page", box.sample_choices or {}, 4, 300, -66)
     for i = 1, 4 do

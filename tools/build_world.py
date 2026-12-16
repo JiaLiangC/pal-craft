@@ -3,7 +3,7 @@
 Binary layout follows the shipped build_world/build_pets encoders. Importing
 this module never opens artwork or writes assets.
 """
-from math import ceil, sin, tau
+from math import ceil, cos, radians, sin, tau
 from hashlib import sha256
 from pathlib import Path
 from struct import pack
@@ -49,7 +49,7 @@ def atlas(images, output, side=2048):
     if not images or not power_of_two(side):
         raise ValueError("Atlas needs elements and a power-of-two width")
     placements, x, y, row = [], 0, 0, 0
-    for name, image in sorted(images.items()):
+    for name, image in sorted(images.items(), key=lambda pair: (-pair[1].height, pair[0])):
         width, height = image.size
         if width + 4 > side:
             raise ValueError(f"Atlas element too wide: {name}")
@@ -98,7 +98,7 @@ def symbols(names):
     return pack("<I", len(names)) + b"".join(pack("<I", ident(n)) + string(n) for n in names)
 
 
-def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="body"):
+def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="body", clips=None):
     """Encode state frames with their ground/attachment pivot, never baked offsets."""
     if not frames or not all(0 <= p <= 1 for p in pivot):
         raise ValueError(f"Invalid frames or pivot: {name}")
@@ -126,18 +126,30 @@ def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="bo
     bild = (pack("<4sIII", b"BILD", 6, 1, len(unique)) + string(name) + pack("<I", 1)
             + string("atlas-0.tex") + pack("<II", ident(symbol), len(unique)) + entries
             + pack("<I", len(vertices) // 24) + vertices + symbols([symbol]))
-    motions = {state: (indices[state], 8 if state in ("idle", "working") else 1) for state in frames}
-    count = sum(n for _, n in motions.values())
-    anim = bytearray(pack("<4sIIIII", b"ANIM", 4, count, count, 0, len(motions)))
+    if clips is None:
+        clips = {}
+        for state in frames:
+            count = 8 if state in ("idle", "working") else 1
+            clips[state] = (12, [(state, 1, 1 + (.015 if state == "working" else .004)
+                                  * sin(tau * i / count), 0, 0, 0) for i in range(count)])
+        facing = 255
+    else:
+        facing = 1  # Right only: TwoFaced mirrors this track when facing left.
+    count = sum(len(track) for _, track in clips.values())
+    anim = bytearray(pack("<4sIIIII", b"ANIM", 4, count, count, 0, len(clips)))
     scale = world_width / size
-    for state, (index, count) in motions.items():
-        anim += string(state) + pack("<BIfI", 255, ident(name), 12, count)
-        for frame in range(count):
-            sway = 1 + (.015 if state == "working" else .004) * sin(tau * frame / count)
-            x, y = (.5 - pivot[0]) * world_width, (.5 - pivot[1]) * world_width * sway
-            anim += pack("<4fII", x, y, world_width, world_width * sway, 0, 1)
-            anim += pack("<III7f", ident(symbol), index, ident(symbol), scale, 0, 0,
-                         scale * sway, x, y, 0)
+    for state, (fps, track) in clips.items():
+        anim += string(state) + pack("<BIfI", facing, ident(name), fps, len(track))
+        for pose, sx, sy, angle, dx, lift in track:
+            ca, sa = cos(radians(angle)), sin(radians(angle))
+            a, b, c, d = sx * ca, sx * sa, -sy * sa if sa else 0, sy * ca
+            px, py = .5 - pivot[0], .5 - pivot[1]
+            x = (a * px + c * py + dx) * world_width
+            y = (b * px + d * py - lift) * world_width
+            width, height = (abs(a) + abs(c)) * world_width, (abs(b) + abs(d)) * world_width
+            anim += pack("<4fII", x, y, width, height, 0, 1)
+            anim += pack("<III7f", ident(symbol), indices[pose], ident(symbol),
+                         a * scale, b * scale, c * scale, d * scale, x, y, 0)
     anim += symbols([name, symbol])
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "w") as archive:
