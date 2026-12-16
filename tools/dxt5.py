@@ -4,10 +4,13 @@ from functools import cache
 from hashlib import sha256
 import os
 from pathlib import Path
+import platform
 import shutil
 import stat
 from struct import pack, unpack_from
 import subprocess
+import sys
+import sysconfig
 import tempfile
 from zipfile import ZipFile
 
@@ -25,14 +28,20 @@ def _native():
     info = directory.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise PermissionError(f"Unsafe compiler cache: {directory}")
-    library = directory / (sha256(source.read_bytes()).hexdigest() + ".so")
-    if not library.exists():
-        with tempfile.TemporaryDirectory(dir=directory) as temp:
-            pending = Path(temp) / library.name
-            subprocess.run([gcc, "-std=c99", "-O3", "-shared", "-fPIC", source, "-o", pending],
-                           check=True)
-            pending.replace(library)
-    encode = ctypes.CDLL(str(library)).encode_bc3
+    abi = (sysconfig.get_platform(), platform.machine(), ctypes.sizeof(ctypes.c_void_p))
+    digest = sha256(source.read_bytes() + repr(abi).encode()).hexdigest()
+    library = directory / (digest + ".so")
+    try:
+        if not library.exists():
+            with tempfile.TemporaryDirectory(dir=directory) as temp:
+                pending = Path(temp) / library.name
+                subprocess.run([gcc, "-std=c99", "-O3", "-shared", "-fPIC", source, "-o", pending],
+                               check=True)
+                pending.replace(library)
+        encode = ctypes.CDLL(str(library)).encode_bc3
+    except (subprocess.SubprocessError, OSError) as error:
+        print(f"Warning: native BC3 unavailable ({error}); using Python encoder", file=sys.stderr)
+        return None
     encode.argtypes = (ctypes.c_char_p, ctypes.c_int, ctypes.c_int, ctypes.c_void_p)
     encode.restype = None
     return encode
@@ -60,30 +69,33 @@ def _colors(c0, c1):
             tuple((x+2*y)//3 for x, y in zip(a, b))]
 
 
-def _fit_colors(pixels, visible):
+def _fit_colors(pixels, transparent):
+    visible = [p for i, p in enumerate(pixels) if not transparent & (1 << i)]
     channels = list(zip(*visible))[:3]
     lo, hi = list(map(min, channels)), list(map(max, channels))
-    axis = max(range(3), key=lambda j: hi[j] - lo[j])
-    total = sum(channels[axis])
-    centered = [len(visible) * v - total for v in channels[axis]]
-    for j, channel in enumerate(channels):
-        if sum(x*y for x, y in zip(centered, channel)) < 0:
-            lo[j], hi[j] = hi[j], lo[j]
+    if not transparent:
+        axis = max(range(3), key=lambda j: hi[j] - lo[j])
+        total = sum(channels[axis])
+        centered = [len(visible) * v - total for v in channels[axis]]
+        for j, channel in enumerate(channels):
+            if sum(x*y for x, y in zip(centered, channel)) < 0:
+                lo[j], hi[j] = hi[j], lo[j]
 
     best = float("inf")
     for _ in range(3):
-        c0, c1 = sorted((_rgb565(hi), _rgb565(lo)), reverse=True)
+        c0, c1 = sorted((_rgb565(hi), 0 if transparent else _rgb565(lo)), reverse=True)
         if c0 == c1:
             c0, c1 = (c0, c0 - 1) if c0 else (1, 0)
         table = _colors(c0, c1)
         error = bits = aa = ab = bb = 0
         ax, bx = [0]*3, [0]*3
-        for i, (r, g, b, alpha) in enumerate(pixels):
+        for i, (r, g, b, _) in enumerate(pixels):
+            if transparent & (1 << i):
+                bits |= 1 << (2*i)
+                continue
             distance, index = min(((r-x)**2 + (g-y)**2 + (b-z)**2, k)
                                   for k, (x, y, z) in enumerate(table))
             bits |= index << (2*i)
-            if not alpha:
-                continue
             error += distance
             a = (3, 0, 2, 1)[index]
             weight = 3 - a
@@ -96,8 +108,15 @@ def _fit_colors(pixels, visible):
         if error >= best:
             break
         best, result = error, pack("<HHI", c0, c1, bits)
+        if not error:
+            break
+        if transparent:
+            if not aa:
+                break
+            hi = [min(255, (v + aa//2)//aa) for v in ax]
+            continue
         det = aa*bb - ab*ab
-        if not det or not error:
+        if not det:
             break
         for j in range(3):
             hi[j] = min(255, max(0, (bb*ax[j] - ab*bx[j] + det//2)//det))
@@ -106,20 +125,22 @@ def _fit_colors(pixels, visible):
 
 
 def _block(pixels):
-    visible = [p for p in pixels if p[3]]
-    if not visible:
-        return bytes(16)
     alpha = [p[3] for p in pixels]
     a, b = max(alpha), min(alpha)
+    if not a:
+        return bytes(16)
     if a == 255 and b == 0:
         middle = [v for v in alpha if 0 < v < 255]
         if middle:
             a, b = min(middle), max(middle)
     table = _alphas(a, b)
-    bits = 0
+    bits = transparent = 0
     for i, v in enumerate(alpha):
-        bits |= min(range(8), key=lambda k: abs(v - table[k])) << (3*i)
-    return bytes((a, b)) + bits.to_bytes(6, "little") + _fit_colors(pixels, visible)
+        index = min(range(8), key=lambda k: abs(v - table[k]))
+        bits |= index << (3*i)
+        if not table[index]:
+            transparent |= 1 << i
+    return bytes((a, b)) + bits.to_bytes(6, "little") + _fit_colors(pixels, transparent)
 
 
 def _encode_level(image):
@@ -193,13 +214,17 @@ def validate_assets(root):
     for base in atlases:
         path = images / (base + ".tex")
         validate_ktex(path.read_bytes(), path)
-    bundles = sorted((root / "anim").glob("pc_*.zip"))
+    anim = root / "anim"
+    bundles = sorted(p for p in anim.glob("pc_*.zip") if p.is_file())
+    unexpected = {p for p in anim.rglob("*") if not p.is_dir()} - set(bundles)
+    if unexpected:
+        raise ValueError(f"Unexpected animation files: {sorted(unexpected)}")
     if len(bundles) != 147:
         raise ValueError(f"Expected 147 animation bundles, got {len(bundles)}")
     for path in bundles:
         with ZipFile(path) as archive:
-            if archive.namelist().count("atlas-0.tex") != 1:
-                raise ValueError(f"{path}: expected one atlas-0.tex")
+            if sorted(archive.namelist()) != ["anim.bin", "atlas-0.tex", "build.bin"]:
+                raise ValueError(f"{path}: invalid animation ZIP members: {archive.namelist()}")
             validate_ktex(archive.read("atlas-0.tex"), path)
     return atlases, bundles
 

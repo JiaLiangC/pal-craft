@@ -402,6 +402,19 @@ def validate_canvas(images):
             raise ValueError(f"Empty or invalid image: {key}")
 
 
+def publish(stage, output):
+    for path in sorted(stage.rglob("*")):
+        if path.is_file():
+            destination = output_path(output, path.relative_to(stage))
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=destination.parent) as pending_dir:
+                pending = Path(pending_dir) / destination.name
+                shutil.copyfile(path, pending)
+                pending.replace(destination)
+    # Replacing individual files leaves obsolete files from previous builds intact.
+    dxt5.validate_assets(output)
+
+
 def run(args):
     raw = args.art_raw or raw_directory()
     assets = load_assets(raw)
@@ -447,14 +460,7 @@ def run(args):
         build_world.build(images, pivots, stage)
         dxt5.validate_assets(stage)
         if not args.check_only:
-            for path in sorted(stage.rglob("*")):
-                if path.is_file():
-                    destination = output_path(args.output, path.relative_to(stage))
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    with tempfile.TemporaryDirectory(dir=destination.parent) as pending_dir:
-                        pending = Path(pending_dir) / destination.name
-                        shutil.copyfile(path, pending)
-                        pending.replace(destination)
+            publish(stage, args.output)
             if args.webp_dir:
                 args.webp_dir.mkdir(parents=True, exist_ok=True)
                 for key, image in images.items():
