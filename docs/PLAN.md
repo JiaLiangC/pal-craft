@@ -47,7 +47,7 @@
 | 12 纯气质性格与 20 个宝可梦式特性 | P0 | [§05](BLUEPRINT.md#s5) · [特性技能](design/traits-and-moves.md) | [C01](ui-ascii/03-companions.md#c01) [F01](ui-ascii/06-reports.md#f01) | 待同步终版 | 源码已集成，待实机验收 |
 | 38 个直观技能（最多带 3 个）与四阶 Boss 技能书 | P0 | [§06](BLUEPRINT.md#s6) · [特性技能](design/traits-and-moves.md) | [C01](ui-ascii/03-companions.md#c01) | 待同步终版 | 源码已集成，待实机验收 |
 | 1 格携带装备（四阶进度锁）与省心吃睡（零维护税） | P0 | [§07,15–16](BLUEPRINT.md#s7) · [物种明细](design/species-and-evolution.md#5-1-格携带装备四阶进度锁与随身驮包) | [C01](ui-ascii/03-companions.md#c01) [D02](ui-ascii/04-logistics.md#d02) | 待同步终版 | 源码已集成，待实机验收 |
-| 第 1 天跟着拾荒、极简派工、原版仓库与离屏（`EntitySleep`）结算 | P0 | [§08,14](BLUEPRINT.md#s8) · [派工物流](design/work-and-logistics.md) | [D01](ui-ascii/04-logistics.md#d01) [D02](ui-ascii/04-logistics.md#d02) | 待同步终版 | 源码已集成，待实机验收 |
+| 第 1 天跟着拾荒、极简派工、原版仓库与完整版 `Pal-Craft A-Life` 离屏仿真 | P0 | [§08,14](BLUEPRINT.md#s8) · [派工物流 §07](design/work-and-logistics.md#7-完整版-pal-craft-a-life-活世界仿真引擎离屏多层级仿真基线) | [D01](ui-ascii/04-logistics.md#d01) [D02](ui-ascii/04-logistics.md#d02) | 待同步终版 | 基础离屏已集成；完整版 A-Life 路网/作息/守恒演化待实施（`AL01～AL08`） |
 | 3 宠铁三角（`1/1/2/3/3`）、6 属性 + 暗影/月亮阵营与 V 键轮盘 | P0 | [§09–10](BLUEPRINT.md#s9) · [特性技能](design/traits-and-moves.md) | [A03](ui-ascii/01-field.md#a03) [E02](ui-ascii/05-facilities.md#e02) | 待同步终版 | 源码已集成，待实机验收 |
 | 亲密互动、免打扰、12 组经典搭档与 Lv.20 共享师傅带徒 | P1 | [§11–12](BLUEPRINT.md#s11) · [亲密联机](design/bond-breeding-and-multiplayer.md) | [A02](ui-ascii/01-field.md#a02) [C01](ui-ascii/03-companions.md#c01) | 待同步终版 | 源码已集成，待实机验收 |
 | 监工台科技直升（Lv.1～5）、营地沙盘与 6 大开罗相性街区 | P0 | [§13](BLUEPRINT.md#s13) · [营地与讨伐](design/camp-and-events.md) | [B01](ui-ascii/02-camp.md#b01) [B02](ui-ascii/02-camp.md#b02) | 待同步终版 | 源码已集成，待实机验收 |

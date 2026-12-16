@@ -19,7 +19,7 @@
 | `pal_world_loop`、`pal_society` | 见闻、流浪宠、贡箱周限、真实 Boss 进度、勋章、经典搭档、师徒、繁育锁与通知设置 |
 | `boss_progress`、`appearance` | 玩家 Boss 进度持久化与分片缓存合并；原生骨骼上的分阶段体型、分支标识、专属异色和阵营微光 |
 | `pal_nursery`、`pal_archive`、`revival` | 锁果繁育、收藏与三套整队换阵、按世界层复活 |
-| `pal_offscreen` | EntitySleep 半日轻结算、去重扣粮、真实资源校验与回营提交 |
+| `pal_alife_core` / `pal_alife_policies` / `pal_alife`（解耦升级基线） | 按 [派工物流 §07](design/work-and-logistics.md#7-完整版-pal-craft-a-life-活世界仿真引擎离屏多层级仿真基线) 采用「通用仿真内核（不变层，零业务硬编码）× 玩法策略插件（易变业务层）× DST 宿主适配桥」三层解耦；`pal_offscreen` 作为兼容薄入口；`Layer 1 + Layer 2` 纯 Lua 直供真源码数值模拟器共核 |
 
 `modmain.lua` 安装资源、配方、动作、世界与客户端挂钩。`bond_install` 注册六球及十四件装备，以科技树、Boss 门锁及服务端 builder 校验约束制作；升级球通过原版材料实体映射仅消耗空未绑球，可与已装或已绑球共存。换装由 `pal_bond` 原子处理实体物品。建筑配方集中在 `pal_world_loop.BuildingRecipes`，同样包装 builder 的 `CanBuild` / `DoBuild`，强制执行营地等级和完整远古站限制。
 
