@@ -295,9 +295,11 @@ def capture(part=None):
         subprocess.run(['xdotool', 'mousemove', '845', '400'], env=ENV, check=True)
         client('ThePlayer.HUD.controls.craftingmenu:Open()')
         time.sleep(.5)
-        client('local h=ThePlayer.HUD.controls.craftingmenu; local m=h.craftingmenu; '
-               'local d=assert(h.valid_recipes.pc_pal_sphere); '
-               'm:SelectFilter("CRAFTING_STATION",true); m:PopulateRecipeDetailPanel(d)')
+        client('ThePlayer.HUD.controls.craftingmenu.craftingmenu:SelectFilter("CRAFTING_STATION",true)')
+        # Let the station grid finish selecting its default recipe first.
+        time.sleep(.5)
+        client('local h=ThePlayer.HUD.controls.craftingmenu; '
+               'h.craftingmenu:PopulateRecipeDetailPanel(assert(h.valid_recipes.pc_pal_sphere))')
         take('06_crafting_menu_recipes')
         client('ThePlayer.HUD.controls.craftingmenu:Close()')
     if part in (None, 'ui'):
@@ -309,7 +311,11 @@ def capture(part=None):
         frame(22)
         server('PCShots.Camp(); PCShots.Bag(); local q=PCShots; q.player.Physics:Teleport(q.pets[6].Transform:GetWorldPosition()); assert(require("palcraft/quick").Open(q.player,q.pets[6],q.base.components.pal_base_terminal))')
         time.sleep(1)
-        server('local q=PCShots; q.bag.components.container:Open(q.player); assert(q.bag.components.container:IsOpenedBy(q.player))')
+        # Teleporting interrupts pocket rummaging, so start it once the player has settled.
+        server('local q=PCShots; q.bag.components.container:Open(q.player); '
+               'q.player.sg:GoToState("start_pocket_rummage",q.bag); '
+               'assert(q.bag.components.container:IsOpenedBy(q.player))')
+        time.sleep(.5)
         client('local s=TheFrontEnd:GetActiveScreen(); s.root:SetPosition(235,65); '
                'for inst,w in pairs(ThePlayer.HUD.controls.containers) do '
                'if inst.prefab=="pc_sphere_bag" then w:SetPosition(-260,0) end end')
@@ -336,9 +342,15 @@ def capture(part=None):
         client('PCShotsClient.Page("pals"); local s=TheFrontEnd:GetActiveScreen(); for _,p in ipairs(s.snapshot.pals) do if p.species_id=="pigman" then s.selected_pal=p.id end end; s:Render(); s.controls.profile.tab=2; s.controls.profile:Render()')
         take('12b_pet_evolution')
         client('PCShotsClient.Close()')
-        server('PCShots.player.Physics:Teleport(PCShots.wood.Transform:GetWorldPosition()); PCShots.wood.components.container:Open(PCShots.player)')
-        take('14b_container_buttons')
-        server('PCShots.wood.components.container:Close(PCShots.player); PCShots.Archive()')
+        server('local q=PCShots; local p=q.player; local x,y,z=q.wood.Transform:GetWorldPosition(); '
+               'p.components.locomotor:Stop(); p.components.locomotor:SetExternalSpeedMultiplier(p,"qa_chest",0); '
+               'p.Physics:Teleport(x,0,z+1.5); q.wood.components.container:Open(p)')
+        try:
+            take('14b_container_buttons')
+        finally:
+            server('local q=PCShots; q.wood.components.container:Close(q.player); '
+                   'q.player.components.locomotor:RemoveExternalSpeedMultiplier(q.player,"qa_chest")')
+        server('PCShots.Archive()')
         take('15_ui_E02_archive_squads_nursery')
         client('PCShotsClient.Close()')
         server('PCShots.Incubate()')
