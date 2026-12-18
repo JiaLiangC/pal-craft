@@ -43,15 +43,15 @@ local function warehouse(self, data)
         self:Label("selectedBox",box.name.." · "..used.."/"..slots.." 格",16,-265,top+21,265,C.ink,23,ANCHOR_LEFT)
         self:Label("expiring",(box.expiring or 0)>0 and ("临期 "..box.expiring) or "无临期",15,-85,top+21,99,C.muted)
         self:Meter("boxFill",-219,top+1,346,used/math.max(1,slots),C.green)
-        self:Label("selectedStock",box.summary or "空箱",16,-219,top-24,351,C.ink,30)
-        if h>125 then
-            self:Label("stockLimits","保留 "..(box.minimum or 0).." · 上限 "..(box.maximum or 100),16,-219,top-58,338,C.muted)
-        end
         if h>165 then
-            self:Label("stockFilter","收货类别 · "..(box.filter_name or "不限"),16,-219,top-88,338,C.muted)
-        end
-        if h>205 then
-            self:Label("distance","距监工台 "..(box.distance or 0).." 格",16,-219,top-117,338,C.muted)
+            self:Image("stockCrate",box.prefab=="fish_box" and "fish" or "storage",-343,top-59,83)
+            self:Label("stockFilter","收货 · "..(box.filter_name or "不限"),17,-157,top-27,238,C.ink,26,ANCHOR_LEFT)
+            self:Label("stockLimits","保留 "..(box.minimum or 0).." · 上限 "..(box.maximum or 100),16,-157,top-56,238,C.ink,26,ANCHOR_LEFT)
+            self:Label("distance","距监工台 "..(box.distance or 0).." 格",16,-157,top-85,238,C.muted,26,ANCHOR_LEFT)
+            self:Label("selectedStock",box.summary or "空箱",16,-219,-114,351,C.ink,42)
+        else
+            self:Label("selectedStock",box.summary or "空箱",16,-219,top-24,351,C.ink,30)
+            if h>125 then self:Label("stockLimits","保留 "..(box.minimum or 0).." · 上限 "..(box.maximum or 100),16,-219,top-60,338,C.muted) end
         end
         self:Button("authorize", box.authorized and "撤销授权" or "设为授权仓", -321, -174, 178, 32,
             box.can_edit and function() self:Confirm((box.authorized and "撤销" or "允许") .. "营地从「" .. box.name .. "」取料？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
@@ -87,11 +87,27 @@ end
 local function stock_preview(self, data)
     local draft = self.stock_draft or { preset = "winter", days = 5 }
     local preview = ((data.stock or {}).presets or {})[draft.preset] or {}
-    self:Label("stockPreviewTitle", "确认备货目标 · " .. draft.days .. " 天", 25, 100, 195, 610)
-    for i, item in ipairs(preview.items or {}) do
-        if i <= 5 then self:Label("stockPreview" .. i, item.name .. "：低于 " .. item.minimum .. " 补至 " .. item.maximum .. " · " .. (item.worker or "待派工"), 20, 0, 111 - (i - 1) * 49, 790) end
+    self:Label("stockPreviewTitle", "确认备货目标 · " .. draft.days .. " 天", 23, 0, 201, 550)
+    local items=preview.items or {}
+    local offset=self:Pager("preset_page",items,5,316,201)
+    self:Card("presetInfo",-272,14,274,309,"specimen")
+    self:Image("presetPack","supply",-272,70,141)
+    self:Label("presetName",({winter="过冬",pioneer="开荒",expedition="出征"})[draft.preset].."备货",22,-272,-25,245,C.ink)
+    self:Label("presetGuide","低于底线时开始补货，\n达到目标后停止。",17,-272,-85,248,C.muted,66)
+    self:Card("presetList",145,14,536,309)
+    for i,label in ipairs({"物资","底线 / 目标","负责人"}) do
+        self:Label("presetHead"..i,label,17,-22+(i-1)*164,139,153,C.green)
     end
-    self:Button("stockConfirm", "启用预设", 0, -169, 280, 40, preview.available and function() self:Send("stock_preset", nil, draft) end or nil, true, nil, preview.reason, "primary")
+    for i=1,math.min(5,#items-offset) do
+        local item=items[offset+i]
+        local y=94-(i-1)*50
+        self:Card("presetRow"..i,145,y,508,44,"inset")
+        self:Label("presetItem"..i,item.name,17,-22,y,146,C.ink)
+        self:Label("presetCount"..i,item.minimum.."  /  "..item.maximum,17,145,y,166,C.ink)
+        self:Label("presetWorker"..i,item.worker or "待派工",16,306,y,167,C.muted)
+    end
+    if #items==0 then self:Label("presetEmpty",preview.reason or "暂无可用预设，返回选择其他方案。",18,145,10,490,C.muted,52) end
+    self:Button("stockConfirm", "启用预设", 0, -174, 280, 40, preview.available and function() self:Send("stock_preset", nil, draft) end or nil, true, nil, preview.reason, "primary")
 end
 local function box_detail(self, data)
     local box
@@ -103,7 +119,10 @@ local function box_detail(self, data)
         for i, id in ipairs(box.samples or {}) do draft.samples[i] = id end
         self.box_draft = draft
     end
-    self:Label("boxTitle", "授权仓 · " .. box.name, 24, 100, 203, 600)
+    self:Label("boxTitle", "授权仓 · " .. box.name, 23, 0, 201, 550)
+    self:Card("limitsGroup",0,61,840,220)
+    self:Card("examplesGroup",0,-126,840,149,"inset")
+    self:Image("boxIcon","storage",-381,140,51)
     self:Card("nameEdit", -80, 140, 540, 42, "inset")
     local edit = self:Keep("boxNameEdit", function()
         local control = self.content:AddChild(require("widgets/textedit")(BODYTEXTFONT, 21, draft.name))
@@ -129,12 +148,14 @@ local function box_detail(self, data)
     end or nil, true, nil, "搬运和贡箱只取超底线余量。", "primary")
     self:Label("samplesTitle", "浣猫样品清单 · 点已有物品切换", 19, 0, -66, 800, C.muted)
     local offset = self:Pager("sample_page", box.sample_choices or {}, 4, 300, -66)
-    for i = 1, 4 do
-        local item = (box.sample_choices or {})[offset + i]
+    local visible=math.min(4,#(box.sample_choices or {})-offset)
+    if visible==0 then self:Label("noSamples","往箱中放入要收集的物品，再来选择样品。",17,0,-110,740,C.ink) end
+    for i = 1, visible do
+        local item = box.sample_choices[offset + i]
         if item then
             local selected
             for index, id in ipairs(draft.samples) do if id == item.id then selected = index end end
-            self:Button("sample" .. i, item.name, -307 + (i - 1) * 204, -110, 192, 36, function()
+            self:Button("sample" .. i, item.name, (i-(visible+1)/2)*204, -110, 192, 36, function()
                 if selected then table.remove(draft.samples, selected) else draft.samples[#draft.samples + 1] = item.id end
                 self:Render()
             end, selected ~= nil)
@@ -145,16 +166,27 @@ end
 local function summary(self, data)
     local report = data.offscreen or {}
     self:Label("summaryTitle", "回营摘要 · 只记实际入库", 25, 100, 202, 630)
-    self:Card("summaryElapsed", 0, 140, 824, 58, "active")
+    self:Card("summaryElapsed", 0, 140, 824, 58, "strip")
     self:Label("summaryElapsed", "离营 " .. (report.days or 0) .. " 天 · " .. (report.status or "暂无离屏结算"), 20, 0, 140, 800, C.ink)
-    self:Card("summaryItems", -208, -1, 408, 202)
-    self:Card("summaryInfo", 208, -1, 408, 202, "inset")
-    for i, item in ipairs(report.items or {}) do
-        if i <= 4 then self:Label("summaryItem" .. i, item.name .. " 入库 +" .. item.count, 22, -190, 79 - (i - 1) * 48, 400) end
+    self:Card("summaryItems", -208, -30, 408, 251)
+    self:Card("summaryInfo", 208, -30, 408, 251, "inset")
+    local items=report.items or {}
+    if #items==0 then
+        self:Image("summaryCamp","camp_settlement",-208,11,366,122)
+        self:Label("summaryEmpty","本次没有新物资入库",20,-208,-94,379,C.muted)
+    else
+        local offset=self:Pager("summary_page",items,4,-208,-126)
+        for i=1,math.min(4,#items-offset) do
+            local item=items[offset+i]
+            local y=61-(i-1)*49
+            self:Label("summaryItem"..i,item.name,19,-257,y,255,C.ink,28,ANCHOR_LEFT)
+            self:Label("summaryCount"..i,"+"..item.count,20,-71,y,95,C.green,28,ANCHOR_RIGHT)
+        end
     end
-    self:Label("summaryBlock", report.blocked or "伙伴在岗、仓库有空位才会结算。", 20, 209, 30, 380, C.muted, 130)
-    self:Label("summaryRule", "离营超过 60 格，半天汇总一次；守住仓容、保留底线与中转上下限。", 17, 0, -145, 800, C.muted, 45)
-    self:Button("summaryStock", "去仓库解决受阻", 0, -190, 330, 34, function() self:Navigate("warehouse") end)
+    self:Image("summaryStorage","storage",83,32,84)
+    self:Label("summaryBlock",report.blocked or "伙伴在岗、仓库有空位\n才会结算。",18,263,32,253,C.ink,92)
+    self:Label("summaryRule","离营超过 60 格，每半天汇总一次。",17,208,-49,375,C.muted,44)
+    self:Button("summaryStock","查看仓库与备货",208,-110,292,40,function() self:Navigate("warehouse") end,false,nil,nil,"primary")
 end
 return function(pages)
     pages.warehouse, pages.stock_preview, pages.box_detail, pages.summary = warehouse, stock_preview, box_detail, summary

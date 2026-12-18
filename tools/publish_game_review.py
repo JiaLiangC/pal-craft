@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -179,11 +180,48 @@ def showcase(dest):
     return '<section id="workshop"><h2>工坊封面与首图海报</h2><div class="showcase">' + ''.join(cards) + '</div></section>'
 
 
+def motion_gallery(source, dest):
+    """Publish only validated recordings. A missing batch must not hide an existing one."""
+    from game_review_motion import CLIPS, LINEUPS, LIVE
+    folder = dest / "motion"
+    folder.mkdir(exist_ok=True)
+    raw = source / "motion"
+    index = folder / "index.json"
+    records = []
+    if raw.is_dir():
+        keys = [*LIVE, *(f"cast{i+1}" for i in range(len(LINEUPS)))]
+        for key in keys:
+            path = raw / (key+".json")
+            if not path.is_file():
+                continue
+            data = json.loads(path.read_text())
+            if data["id"] != key or not re.fullmatch(key+r"-[0-9a-f]{12}\.mp4",data["video"]):
+                raise ValueError(f"Invalid recording: {key}")
+            video = raw / data["video"]
+            if hashlib.sha256(video.read_bytes()).hexdigest()[:12] != video.stem.split("-")[-1]:
+                raise ValueError(f"Changed recording: {key}")
+            if data["poster"] != video.with_suffix(".webp").name:
+                raise ValueError(f"Invalid poster: {key}")
+            if key.startswith("cast"):
+                expected = LINEUPS[int(key[4:])-1][0].split()
+                if data["species"] != expected or data["evidence"]["clips"] != CLIPS:
+                    raise ValueError(f"Incomplete animation sequence: {key}")
+            for name in (data["video"],data["poster"]):
+                shutil.copyfile(raw / name,folder / name)
+            records.append(data)
+        if len(records)==len(keys):
+            index.write_text(json.dumps(records,ensure_ascii=False,indent=2))
+    if not index.exists():
+        return ""
+    return Path(__file__).with_name("game_review_motion.html").read_text()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
     args = parser.parse_args()
+    motion = motion_gallery(args.source,args.dest)
     shots = SHOTS + EXTRAS + ACTIONS
     assert len(shots) == 33 and len({s[0] for s in shots}) == 33
     shots.sort(key=lambda shot: (shot[3], shot[0]))
@@ -227,8 +265,9 @@ def main():
 .showcase h3{margin:0}.info a,footer a{color:#e8c97e;text-underline-offset:4px}
 @media(max-width:850px){.showcase{grid-template-columns:1fr}}
 </style></head><body>''' + navigation('/game-review/') + '''<header>
-<h1>Pet Together 宠伴同行</h1><p>从林间相遇到并肩迎战，看看伙伴们在营地内外的生活。点击图片放大，按 Esc 返回。</p>
-</header>''' + hero + '<h2>33 张游戏实拍</h2>' + sections + '''
+<h1>Pet Together 宠伴同行</h1>
+''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
+</header>''' + motion + '<div id="captures"></div>' + hero + '<h2>33 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
 <footer><a href="manifest.json">查看 33 张实机截图的拍摄记录</a></footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''

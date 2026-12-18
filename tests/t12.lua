@@ -249,11 +249,16 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     H.equal(screen.controls.proster1.width, 36)
     local roster = data.pals
     data.pals = { roster[1] }
-    for i = 2, 7 do data.pals[i] = { id="test"..i, species_id="pigman", level=i } end
+    for i = 2, 8 do data.pals[i] = { id="test"..i, species_id="pigman", level=i } end
+    screen:UpdateSnapshot(data)
+    H.equal(screen.controls.brosterNext,nil)
+    H.equal(screen.controls.broster8~=nil,true)
+    data.pals[9]={id="test9", species_id="pigman", level=9}
     screen:UpdateSnapshot(data)
     screen.controls.brosterNext.onclick()
-    H.equal(screen.selected_pal, "test7")
-    H.equal(screen.controls.broster2, nil)
+    H.equal(screen.selected_pal, "test5")
+    H.equal(screen.controls.broster5~=nil,true)
+    H.equal(screen.controls.broster6, nil)
     screen.controls.brosterPrev.onclick()
     H.equal(screen.selected_pal, roster[1].id)
     data.pals = roster

@@ -84,20 +84,26 @@ function pages.pals(self, data, pal)
     self:Button("stockTab", "仓库与备货 >", 318, 203, 190, 30, goto_page(self, "warehouse"))
     if not pal then empty(self, "还没有伙伴。带上精灵球去荒野结识一位吧。") return end
     self:Card("roster", -324, -9, 216, 379, "inset")
-    local list, start = data.pals or {}, 1
+    local list = data.pals
     local selected
     for i, entry in ipairs(list) do
         if entry.id == pal.id then
-            selected, start = i, math.floor((i - 1) / 6) * 6 + 1
+            selected = i
             break
         end
     end
-    self:Label("rosterTitle", "伙伴名册   " .. selected .. " / " .. #list, 19, -80, 201, 380, C.ink)
-    for i = 1, 6 do
+    -- Split at proportional boundaries, so the last page is never a single leftover.
+    local total = math.ceil(#list/8)
+    local page = math.ceil(selected*total/#list)
+    local start = math.floor((page-1)*#list/total)+1
+    local count = math.floor(page*#list/total)-start+1
+    local step = math.min(58,math.floor(364/count))
+    self:Label("rosterTitle", "伙伴名册   " .. selected .. " / " .. #list, 19, 15, 201, 290, C.ink)
+    for i = 1, count do
         local entry = list[start + i - 1]
         if entry then
-            local y = 146 - (i - 1) * 53
-            self:Button("roster" .. i, "", -324, y, 202, 49,
+            local y = 173 - (i - .5) * step
+            self:Button("roster" .. i, "", -324, y, 202, step-3,
                 function() self.selected_pal = entry.id self:Render() end, entry.id == pal.id, nil, entry.status, "card")
             self:Portrait("roster" .. i, entry, -400, y, 36)
             self:Label("rosterName" .. i, entry.name or S.Species[entry.species_id] or "伙伴",
@@ -109,18 +115,26 @@ function pages.pals(self, data, pal)
                 14, -302, y-10, 145, C.muted, 20, ANCHOR_LEFT)
         end
     end
-    if #list > 6 then
-        local total = math.ceil(#list/6)
+    if total > 1 then
         local function turn(delta)
-            local page = (math.floor((start-1)/6) + delta) % total
-            self.selected_pal = list[page*6+1].id
+            local nextPage = (page-1+delta)%total
+            self.selected_pal = list[math.floor(nextPage*#list/total)+1].id
             self:Render()
         end
-        self:Button("rosterPrev", "<", -392, -169, 48, 33, function() turn(-1) end)
-        self:Label("rosterPage", math.ceil(start/6) .. " / " .. total, 17, -324, -169, 84)
-        self:Button("rosterNext", ">", -256, -169, 48, 33, function() turn(1) end)
+        self:Button("rosterPrev", "<", -289, 201, 44, 30, function() turn(-1) end)
+        self:Label("rosterPage", page .. " / " .. total, 17, -221, 201, 84)
+        self:Button("rosterNext", ">", -153, 201, 44, 30, function() turn(1) end)
     else
-        self:Label("rosterHint", "方向键切换伙伴", 15, -324, -168, 170, C.muted)
+        self:Label("rosterHint", "方向键切换伙伴", 15, -220, 201, 182, C.muted)
+    end
+    if count<6 then
+        self:Image("rosterCamp","camp_settlement",-324,-151,191,64)
+        if count<5 then
+            self:Label("rosterCampStats","驻守 "..(data.workers or 0).."   随行 "..(data.followers or 0),16,-324,-93,200,C.ink)
+        end
+        if count<4 then
+            self:Button("rosterExplore","查看物种图鉴",-324,-44,173,37,goto_page(self,"encyclopedia"))
+        end
     end
     local profile = self:Keep("profile", function()
         local widget = self.content:AddChild(require("widgets/pccompanionprofile")(pal, function(action, args)
@@ -154,14 +168,18 @@ function pages.facilities(self, data)
         end or nil, true, nil, archive and "" or "请在自己的收藏箱旁操作。", "primary")
     elseif tab == "vein" then
         local vein = data.vein or {}
-        self:Card("vein", 0, -30, 826, 318)
-        self:Card("veinArt", -257, -16, 234, 233, "specimen")
-        self:Image("vein", "vein", -257, -16, 210)
-        self:Meter("vein", 125, 42, 389, (vein.durability or 0)/100, C.teal)
-        self:Label("veinState", "矿脉耐久 " .. (vein.durability or 0) .. "/100", 24, 125, 78, 456)
-        self:Label("veinCare", "地脉精华恢复 30 耐久\n自动维护不动四季核心、紫宝石或裂隙材料。", 18, 125, -9, 456, C.muted, 86)
-        self:Button("veinMaintain", "补充一份地脉精华", 125, -86, 306, 42, vein.available and function() self:Send("vein_maintain", nil, { vein_id = vein.id }) end or nil, true, nil, vein.reason, "primary")
-        self:Label("veinHint", vein.reason or "每次维护消耗 1 份地脉精华", 16, 125, -140, 456, C.muted, 45)
+        local durability=vein.durability or 0
+        self:Card("veinArt", -255,-32,307,307,"specimen")
+        self:Image("veinRock","journal_rock",-255,-99,292,106)
+        self:Image("vein", "vein", -255, -10, 245)
+        self:Card("vein", 158, 65, 488, 111)
+        self:Label("veinState", "矿脉耐久   " .. durability .. " / 100", 23, 158, 84, 454)
+        self:Meter("vein",158,41,416,durability/100,C.teal)
+        self:Card("maintenance",158,-69,488,135,"inset")
+        self:Image("essence","ley_essence",-31,-36,54)
+        self:Label("veinCare", "地脉精华 x1    耐久 "..durability.." > "..math.min(100,durability+30),18,193,-36,375,C.ink)
+        self:Button("veinMaintain", "补充一份地脉精华", 158,-95,318,42, vein.available and function() self:Send("vein_maintain", nil, { vein_id = vein.id }) end or nil, true,nil,vein.reason,"primary")
+        self:Label("veinHint", vein.reason or "自动维护不消耗核心、紫宝石或裂隙材料。", 16,158,-165,464,C.muted,42)
     else
         local nursery = data.nursery or {}
         local parents = {}

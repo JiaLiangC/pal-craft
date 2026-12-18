@@ -31,14 +31,21 @@ SCENES = {
     'branches': ('进化条件 · 猪人', 'pals', '12b', 'pigman'),
     'mentor': ('同职对比 · 猎犬', 'pals', '12', 'hound'),
     'gear': ('换装 · 无装备', 'pals', '12', 'bee'),
+    'skills': ('替换技能', 'pals', '12', 'pigman'),
+    'medals': ('参战勋章', 'pals', '12', 'pigman'),
     'nursery': ('孵化中', 'facilities', '15b'),
     'pair': ('选择双亲', 'facilities', '15b'),
     'archive': ('伙伴收藏箱', 'archive', '15'),
     'vein': ('远古矿脉', 'facilities', '15c'),
     'base': ('营地总览', 'base', '10'),
+    'summary': ('离营摘要', 'summary', '10'),
     'upgrade': ('建造与升级', 'upgrade', '11'),
     'jobs': ('派工与物流', 'jobs', '13'),
+    'roles': ('选择工种', 'jobs', '13', 'pigman'),
+    'areas': ('选择作业区域', 'jobs', '13', 'pigman'),
     'warehouse': ('仓库与备货', 'warehouse', '14'),
+    'limits': ('仓库设置', 'warehouse', '14'),
+    'preset': ('备货预设', 'stock_preview', '14'),
     'warehouse2': ('仓库 · 第二页', 'warehouse', '14'),
     'empty': ('仓库 · 空列表', 'warehouse', '14'),
     'bosses': ('首领讨伐录', 'bosses', '16'),
@@ -247,7 +254,7 @@ def affected(changes):
         elif path.stem == 'pcworkplan':
             pages.add('jobs')
         elif path.stem == 'pc_operationpages':
-            pages.add('warehouse')
+            pages.update(('warehouse', 'stock_preview', 'summary'))
         elif path.stem == 'pcarchivescreen':
             pages.add('archive')
         else:

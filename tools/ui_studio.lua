@@ -47,7 +47,12 @@ return function(factories)
             assert(selected, "Missing preview species: "..species)
         end
         local screen = page == "archive" and Archive(q.savedArchive) or Management(data, page)
-        if selected then
+        if id=="roles" or id=="areas" then
+            screen.work_plan = {id=selected.id,step=id=="roles" and 2 or 3,role="chop"}
+            screen:Render()
+        elseif id=="limits" then
+            screen:Navigate("box_detail")
+        elseif selected then
             screen.selected_pal = selected.id
             screen:Render()
             local card = assert(screen.controls.profile)
@@ -59,6 +64,8 @@ return function(factories)
                 card:OpenDrawer("evolution")
             elseif id == "gear" then
                 card:OpenDrawer("gear")
+            elseif id == "skills" or id == "medals" then
+                card:OpenDrawer(id,1)
             end
         elseif id == "vein" then
             screen.facility_tab = "vein"

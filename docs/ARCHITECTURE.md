@@ -94,9 +94,10 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 | 场景名 | 内容 |
 |---|---|
-| `profile young growth evolved branches mentor gear` | 详情、幼年技能锁、进化前、进化后、分支条件、同职对比、无装备 |
+| `profile young growth evolved branches mentor gear skills medals` | 详情、幼年技能锁、进化前后、分支条件、同职对比、无装备、换招、勋章 |
 | `nursery pair archive vein` | 孵化中、选择双亲、收藏箱、矿脉 |
-| `base upgrade jobs warehouse warehouse2 empty` | 营地、升级、派工、仓库首页、翻页、空仓 |
+| `base summary upgrade jobs roles areas` | 营地、离营摘要、升级、派工、选工种、选区域 |
+| `warehouse warehouse2 empty limits preset` | 仓库首页、翻页、空仓、仓库设置、备货预设 |
 | `bosses wanderers tribute encyclopedia` | 讨伐录、访客、贡箱、图鉴 |
 
 浏览器每 3 秒读取场景清单。前后对比按图片内容区分，背景动态、角色排序和存档差异也会被记录。页面地址可追加 `#growth` 等场景名。要发布正式画廊，仍需单独执行实机截图审计流程。
@@ -104,3 +105,9 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 运行 `python3 tools/test_ui_studio.py` 检查依赖选择、Lua 编译和失败时保留旧图；该测试不启动游戏。`lua tools/ui_preview.lua` 仅导出离线模拟控件树，适合排查坐标，不用于生成工作台截图。
 
 若页面停止刷新，先查看监听终端及 `.tmp/ui-studio-qa/` 日志，检查客户端是否收到 `SHOT_POLL_READY`。Lua 语法错误时修正对应源文件并保存。如果提示 QA 目录或显示器被占用，先确认之前的会话归属，不要删除正在使用的存档或结束桌面 Steam。
+
+### 录制伙伴动作
+
+在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `cast1`、`combat` 等场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
+
+八段场景录像取自实际测试任务。九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。仅在 17 段齐全时切换录像清单。页面按需加载单段 MP4；界面页直接读取工作台清单。

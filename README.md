@@ -57,6 +57,8 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 ## 开发导航
 
+实机预览：[营地与战斗录像](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴动作近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [交互界面](https://pal-craft-2f692e95.sslip.io/game-review/#panels)。在近拍页点伙伴名字可单独放大。近拍展示的是通用动画，不代表每种伙伴都能执行对应工作或学习战斗技能。
+
 [UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
 
 工作台显示测试客户端的原生截图。选择场景后可拖动对比上一版或正式画廊。只看图不需要安装游戏。开发机运行 `python3 tools/ui_studio.py --watch` 监听 UI 源码，或用 `python3 tools/ui_studio.py profile growth nursery` 单次预览。它不会上传 Steam 工坊。

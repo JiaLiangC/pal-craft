@@ -90,6 +90,7 @@ return function(self, data)
     if draft.step == 2 then
         local roles = pal.roles or {}
         local offset = self:Pager("plan_role_page", roles, 4, 309, -150)
+        local visible=math.min(4,#roles-offset)
         for i = 1, 4 do
             local role = roles[offset + i]
             if role then
@@ -100,10 +101,20 @@ return function(self, data)
                 option("Role" .. i, i, caption, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role)
             end
         end
-        option("Auto", 5, "自动分工", function() draft.role, draft.step = "auto", 3 self:Render() end)
+        option("Auto", visible+1, "自动分工", function() draft.role, draft.step = "auto", 3 self:Render() end)
+        if visible<3 then
+            self:Card("workerHelp",123,-86,550,90,"inset")
+            self:Image("workerHelp","journal_book",-92,-86,77)
+            self:Label("workerHelp","适性越高，伙伴越擅长这项工作。\n选自动分工，让它根据营地需要安排工作。",17,168,-86,424,C.ink,63,ANCHOR_LEFT)
+        end
     elseif draft.step == 3 then
         option("Base", 1, "基地范围 · 25 格", function() draft.area_id, draft.step = data.id, 4 self:Render() end)
         local routes = data.routes or {}
+        if #routes<=2 then
+            self:Card("routeHelp",123,-84,550,100,"inset")
+            self:Image("routeHelp","camp_settlement",-45,-84,188,65)
+            self:Label("routeHelp","营地内直接送回仓库。\n远处可用工作木牌划定区域。",17,215,-84,323,C.ink,68,ANCHOR_LEFT)
+        end
         local offset = self:Pager("plan_area_page", routes, 3, 309, -149)
         for i = 1, 3 do
             local area = routes[offset + i]

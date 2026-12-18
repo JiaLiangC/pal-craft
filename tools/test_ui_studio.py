@@ -12,9 +12,9 @@ import ui_studio as studio
 
 class StudioTest(unittest.TestCase):
     def test_dependencies(self):
-        self.assertEqual(studio.affected([Path('pcworkplan.lua')]), ['jobs'])
+        self.assertEqual(studio.affected([Path('pcworkplan.lua')]), ['jobs','roles','areas'])
         self.assertEqual(studio.affected([Path('pccompanionprofile.lua')]),
-                         ['profile', 'young', 'growth', 'evolved', 'branches', 'mentor', 'gear'])
+                         ['profile', 'young', 'growth', 'evolved', 'branches', 'mentor', 'gear', 'skills', 'medals'])
         for shared in ('pc_forge.tex', 'forgeui.lua', 'pcportrait.lua'):
             self.assertEqual(studio.affected([Path(shared)]), list(studio.SCENES))
 
