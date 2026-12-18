@@ -351,6 +351,7 @@ def interface(images):
 
 def derive(images):
     derived = interface(images)
+    derived["hold"] = seal(derived["workpost"], "#BD8A36")
     bosses = sorted(key for key in images if key.startswith("boss_"))
     if len(bosses) != 16:
         raise ValueError("The approved pack must contain sixteen Boss portraits")

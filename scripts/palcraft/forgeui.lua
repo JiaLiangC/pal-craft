@@ -194,8 +194,7 @@ function M.Seal(parent, x, y, size)
     return disc
 end
 
-function M.Medallion(parent, icon, x, y, label, action, brightness)
-    brightness = brightness or 1
+function M.Medallion(parent, icon, x, y, label, action)
     local node
     if action then
         node = M.Button(parent, "", x, y, 56, 56, action)
@@ -216,10 +215,10 @@ function M.Medallion(parent, icon, x, y, label, action, brightness)
         self:SetScale(self.zoom)
         if active then
             self.seal.rim:SetTint(.91,.776,.467,1)
-            self.icon:SetTint(1.22*brightness,1.15*brightness,brightness,1)
+            self.icon:SetTint(1,1,1,1)
         else
             self.seal.rim:SetTint(.68,.54,.34,.9)
-            self.icon:SetTint(.86*brightness,.82*brightness,.74*brightness,1)
+            self.icon:SetTint(.86,.82,.74,1)
         end
     end
     node:Highlight(false)

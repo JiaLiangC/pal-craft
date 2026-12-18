@@ -163,7 +163,7 @@ function pages.facilities(self, data)
         end
         self:Button("rainbowGem", draft.rainbow and "彩虹宝石必出：开" or "彩虹宝石必出：关", 0, -105, 262, 30,
             nursery.has_rainbow and not nursery.locked and function() draft.rainbow = not draft.rainbow self:Render() end or nil, draft.rainbow, nil, "冰火亲代可放彩虹宝石必出变种；确认开孵才扣料。")
-        self:Button("nurseryAdvanced", draft.advanced and "高级：蜂王浆×1 双亲各选一特性" or "普通：蜂蜜×3 选一特性", -245, -149, 320, 34, not nursery.locked and function()
+        self:Button("nurseryAdvanced", draft.advanced and "高级：蜂王浆x1 双亲各选一特性" or "普通：蜂蜜x3 选一特性", -245, -149, 320, 34, not nursery.locked and function()
             draft.advanced = not draft.advanced
             if not draft.advanced then draft.trait2 = nil end
             self:Render()

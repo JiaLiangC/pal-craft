@@ -7,7 +7,7 @@ local directions = {
     { "protect", "护主 · 5 格", 0, 88, "guard", "优先拦截近身敌人" },
     { "focus", "集火", 88, 0, "attack", "集中攻击指向的目标" },
     { "retreat", "全员撤回", 0, -88, "bell", "脱离战斗，避开范围攻击" },
-    { "hold", "守点", -88, 0, "workpost", "驻守指向的位置" },
+    { "hold", "守点", -88, 0, "hold", "驻守指向的位置" },
 }
 local Wheel = Class(Widget, function(self)
     Widget._ctor(self, "PalCombatWheel")
@@ -16,8 +16,7 @@ local Wheel = Class(Widget, function(self)
     self.ring:SetTint(.65,.55,.4,.94)
     self.nodes = {}
     for i, entry in ipairs(directions) do
-        local brightness = entry[1] == "hold" and 1.5 or 1
-        self.nodes[i] = UI.Medallion(self, entry[5], entry[3], entry[4], nil, nil, brightness)
+        self.nodes[i] = UI.Medallion(self, entry[5], entry[3], entry[4])
     end
     UI.Seal(self, 0, 0, 66)
     self.center = UI.Label(self, "常规", 19, 0, 0, 62, 30, C.cream_light)

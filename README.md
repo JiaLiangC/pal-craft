@@ -1,6 +1,8 @@
-# 暗影工坊 Pal-Craft
+# Pet Together 宠伴同行
 
-饥荒联机版伙伴模组。仓库开发版本为 **0.8.0**：27 物种、Lv.1～20 成长与进化、3 个技能、1 件携带装备、营地街区与暗影/月亮双终局。
+在《饥荒联机版》里，第一次单人开荒也能有个照应。收服第一只猪人，一起伐木、补种、搭起小窝。等营地热闹起来，让皮弗娄牛把木头驮回仓库，兔人照看农田，猎犬守在家门口。和朋友联机时，你们还可以一起孵化幼崽。
+
+想出门探险？带上能扛伤的前排和会治疗的蜜蜂，长按 **V** 0.18 秒指挥小队集火或撤回。从 27 种伙伴、44 种进化形态中挑出喜欢的搭档，一路培养到 Lv.20，挑战 16 位 Boss 和暗影、月亮双终局。
 
 [创意工坊公开版本](https://steamcommunity.com/sharedfiles/filedetails/?id=3854783159)仍为 0.7.0。本页说明仓库开发版；0.8.0 尚未上传工坊，真实双客户端、洞穴与长期平衡验收尚未完成。请使用独立测试世界，当前记录协议仅接受 v4。
 
@@ -11,7 +13,7 @@
 3. 建监工台、食槽与宠物窝，按「谁 → 干什么 → 去哪片 → 送到哪」派工。箱子左键照常打开，用箱窗的「改名」「设为授权仓」管理自动物流。
 4. 用草 ×6、草绳 ×2、蜘蛛丝 ×2 制作九格球袋。球袋只装六类精灵球，不能套娃。丢失球壳后，可手持新空球左键伙伴补绑，原球随即失效。
 
-六类球为暗影、诱饵、夜行、重锤、虚空与辉煌。虚空球需要远古织影者进度及暗影铁匠铺；辉煌球需要天体英雄进度及辉煌铁匠铺。野外异色概率为 1/200，只改变外观。
+六类球为暗影、诱饵、夜行、重锤、虚空与辉煌。虚空球需要远古织影者进度及暗影铁匠铺；辉煌球需要天体英雄进度及辉煌铁匠铺。野外遇到罕见稀有配色的概率为 1/200，只改变外观。
 
 放出后 8 秒才能召回，收回后 5 秒才能再次释放；战斗期间不可召回，脱战还需 10 秒。带货收球时先确认卸货，或确认货物落在脚下。下洞前先收回伙伴。
 
@@ -21,7 +23,7 @@
 
 12 种性格只影响台词与习惯。20 种特性每只天生一条，繁育最多两条。38 种技能按定位学习，在详情卡点击技能卡免费替换。高级技能书和装备必须取得对应 Boss 进度。手持食物或装备左键伙伴直接使用，手持催化物可查看进化预览。
 
-监工台 Lv.1～5 驻守上限为 **4 / 8 / 12 / 16 / 20**，随行上限为 **1 / 1 / 2 / 3 / 3**。长按 **V** 一秒打开护主、守点、集火、全员撤回轮盘，松开下令；按键可在模组配置改为 B 或 G。收藏箱可保存三套队伍，脱战、卸货并携带绑定球壳后，一键把当前随行队存回收藏箱并换出预设队。
+监工台 Lv.1～5 驻守上限为 **4 / 8 / 12 / 16 / 20**，随行上限为 **1 / 1 / 2 / 3 / 3**。长按 **V** 0.18 秒打开护主、守点、集火、全员撤回轮盘，松开下令；按键可在模组配置改为 B 或 G。收藏箱可保存三套队伍，脱战、卸货并携带绑定球壳后，一键把当前随行队存回收藏箱并换出预设队。
 
 ## 营地与物流
 
@@ -29,7 +31,7 @@
 
 六大相性街区为黄金林场、香气厨房、蜜蜂花园、康复庭院、物流中心、炉火工坊，需要空间布局和一次真实协作共同点亮。猪人与运输牛完成林场交接还会记录「黄金伐木队」。
 
-远处木牌可划定工作区域，原版木箱、龙鳞箱可作中转。自动取料遵守保留底线，中转需采集宠与运输牛同时在岗。离营超过 60 个世界单位后，通过 EntitySleep 每半天按近三天实测 ×0.85 结算；回营时核对真实资源、仓容和口粮后入库，缺料或满仓即停止。
+远处木牌可划定工作区域，原版木箱、龙鳞箱可作中转。自动取料遵守保留底线，中转需采集宠与运输牛同时在岗。离营超过 60 个世界单位后，营地进入休眠后，每半天按近三天实际产量的 85% 估算收成；回营时核对真实资源、仓容和口粮后入库，缺料或满仓即停止。
 
 有香气的营地会吸引已见闻的流浪伙伴。满足热饭或同类参观心愿后，用空球 100% 和平收留，不消耗理智。富余木头、料理、蜂蜜矿石可打包猪王贡箱，玩家或运输牛送给真猪王；每周最多三箱、同类一箱，只换特殊球或第一阶基础技能书。
 
@@ -43,9 +45,9 @@
 
 ## English quick start
 
-Development version 0.8.0 uses v4 records and independent test worlds. The Workshop release remains 0.7.0. Craft a shadow sphere at a science machine, hold it and left-click a wild companion. Capture costs five sanity. Right-click the filled sphere to release it, then right-click the companion empty-handed for scavenging, care and orders.
+Development version 0.8.0 uses v4 records and independent test worlds. The Workshop release remains 0.7.0. Make a shadow sphere at a science machine, hold it and left-click a wild companion. Capture costs five sanity. Right-click the filled sphere to release it, then right-click the companion empty-handed for scavenging, care and orders.
 
-Companions grow to level 20, equip three skills and one item, and follow real Boss progression. Build a terminal, trough and beds for camp work. Hold V for one second to issue combat orders. A collection chest holds three squad presets. Food and sleep sustain companions; growth adds no food tax. Multiplayer, cave migration and long-term balance still require game validation.
+Companions grow to level 20, equip three skills and one item, and follow real Boss progression. Build a terminal, trough and beds for camp work. Hold V for 0.18 seconds to issue combat orders. A collection chest holds three squad presets. Food and sleep sustain companions; leveling up does not increase their appetite. Multiplayer, cave migration and long-term balance still require game validation.
 
 ## 开发导航
 

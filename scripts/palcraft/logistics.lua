@@ -497,7 +497,7 @@ local function summarize(counts, limit)
     table.sort(keys, function(a, b) return counts[a] > counts[b] or (counts[a] == counts[b] and a < b) end)
     for i = 1, math.min(limit, #keys) do
         local key = keys[i]
-        summary[i] = S.ItemName(key) .. "×" .. counts[key]
+        summary[i] = S.ItemName(key) .. "x" .. counts[key]
     end
     if #keys > limit then summary[#summary + 1] = "另" .. (#keys - limit) .. "种" end
     return #keys > 0 and table.concat(summary, "、") or "暂无", total

@@ -457,7 +457,7 @@ async function run() {
     await t.waitForTimeout(1100);
     await eq(() => v.id, "B01");
     await t.keyboard.down("v");
-    await t.waitForTimeout(1100);
+    await t.waitForTimeout(300);
     await t.keyboard.up("v");
     await eq(() => v.id, "A03");
     await click("自定义 V 键");
@@ -478,7 +478,7 @@ async function run() {
     });
     await eq(() => document.querySelectorAll(".log-entry").length, 0);
     console.log(
-      "PASS combat: four directions, 1-second configurable key, no input interception, AoE withdrawal, three/30 logs and personal mute",
+      "PASS combat: four directions, 0.18-second configurable key, no input interception, AoE withdrawal, three/30 logs and personal mute",
     );
 
     await reset("B02");
