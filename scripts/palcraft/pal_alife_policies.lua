@@ -176,7 +176,7 @@ local function produce(a, s, ctx, pay)
     local r, slots = recipe(a), s.sinks or {}
     if not r then return false end
     local dst = slots[a.destination or r.output]
-    if not canDeposit(dst,r.output,1) then return false end
+    if not P.StorageMatches(dst, r.output) or not canDeposit(dst,r.output,1) then return false end
     for id,n in pairs(r.cost) do
         local src = slots[id]
         if not available(src,n) or src.item_id and src.item_id ~= id then return false end
@@ -206,7 +206,8 @@ local function cultivate(a,s,pay)
     local kind = role(a)
     if kind == "plant" then
         local seeds = (s.sinks or {})[a.seed or "seeds"]
-        if farm.occupied or farm.soil_taken or farm.noclick or not available(seeds,1) or not pay() or not consume(seeds,1) then return false end
+        if farm.crop or farm.occupied or farm.soil_taken or farm.noclick
+            or not available(seeds,1) or not pay() or not consume(seeds,1) then return false end
         farm.crops_planted = (farm.crops_planted or 0)+1
         farm.occupied, farm.crop = true, true
     elseif not farm.crop then return false

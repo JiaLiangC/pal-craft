@@ -242,7 +242,10 @@ function pages.bosses(self, data)
         for col = 2, 5 do
             local id, x = entries[col], -194 + (col - 2) * 176
             local definition, state = S.Bosses[id], defeats[id] or {}
-            self:Button("boss" .. id, "", x, y, 168, 66, function() self.boss_detail = self.boss_detail == id and nil or id self:Render() end, state.cleared, nil, definition.unlock, "panel")
+            self:Button("boss" .. id, "", x, y, 168, 66, function()
+                if self.boss_detail == id then self.boss_detail = nil else self.boss_detail = id end
+                self:Render()
+            end, state.cleared, nil, definition.unlock, "panel")
             self:Image("bossArt" .. id, "boss_" .. id .. (state.cleared and "_cleared" or "_silhouette"), x - 53, y, 46)
             self:Label("bossName" .. id, definition.name, 15, x + 24, y + 10, 102, C.ink, 34, ANCHOR_RIGHT)
             for i, pal in ipairs(state.contributors or {}) do

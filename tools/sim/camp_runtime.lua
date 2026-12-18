@@ -60,7 +60,9 @@ function M.open(S,stock,workers)
     end)
     bind(log,"ConsumeEscrow",noop)
     SpawnPrefab=item
-    TheSim={FindEntities=function()return {item("pigking")} end}
+    TheSim={FindEntities=function(_,x,y,z,radius,must)
+        return must and must[1]=="king" and {item("pigking")} or {}
+    end}
     local society=TheWorld.components.pal_society
     society.tribute_weeks,society.tribute_crates,society.tribute_redeemed={},{},{}
     local player={userid="sim",components={inventory={GiveItem=noop}},Transform={GetWorldPosition=function()return 0,0,0 end}}

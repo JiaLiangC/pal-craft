@@ -153,21 +153,16 @@ function PalBaseTerminal:Scan()
     self.nextscan = GetTime() + 12
 end
 function PalBaseTerminal:IsStorage(inst) return logistics.IsWarehouse(inst) and logistics.Find(self, logistics.ID(inst)) == inst end
-function PalBaseTerminal:FishStorage(prefab)
+function PalBaseTerminal:FishStorage(prefab, destination)
     local probe = SpawnPrefab(prefab)
-    if not probe then return nil end
-    local box = self:StorageFor(probe)
+    if not probe then return nil, logistics.FISH_HINT end
+    local box, reason = logistics.FishDestination(self, probe, destination)
     probe:Remove()
-    return box
+    return box, reason
 end
 
 function PalBaseTerminal:StorageFor(item, pet)
-    if logistics.IsLiveFish(item) then
-        for _, box in ipairs(logistics.Warehouses(self)) do
-            if logistics.Accepts(self, box, item) then return box end
-        end
-        return nil, logistics.FISH_HINT
-    end
+    if logistics.IsLiveFish(item) then return logistics.FishDestination(self, item) end
     local plan = pet and pet.components.pal_worker and pet.components.pal_worker.plan
     local zone = pet and logistics.Zone(self, pet)
     if zone and zone.source and not zone:Contains(zone.haulers, pet.components.pal_companion:GetRecord().id) then
@@ -293,9 +288,9 @@ function PalBaseTerminal:JobFor(pet)
             end
         end
     end
-    if found and found.kind == "fish" and not self:FishStorage(logistics.CatchPrefab(found.target)) then
-        worker:SetStatus("blocked", logistics.FISH_HINT, "warehouse")
-        return nil
+    if found and found.kind == "fish" then
+        local bin, reason = self:FishStorage(logistics.CatchPrefab(found.target))
+        if not bin then worker:SetStatus("blocked", reason, "warehouse") return nil end
     end
     if not found and (plan.role == "guard" or plan.role == "auto" and worker:Level("guard") > 0) then
         local origin = zone and zone.inst or self.inst
@@ -380,9 +375,9 @@ function PalBaseTerminal:BuildOffscreenRoutes()
                     open = true, bare_rate = kind == "apiary" and 6 or 24, resources = resources,
                     inputs = kind == "chop" and self.replant and { pinecone = 1 } or {}, tool = fishing and worker.work_tool or nil }
                 if fishing then
-                    local bin = self:FishStorage(prefab)
+                    local bin, reason = self:FishStorage(prefab)
                     route.destination = bin and logistics.ID(bin)
-                    if not bin then worker:SetStatus("blocked", logistics.FISH_HINT, "warehouse") end
+                    if not bin then worker:SetStatus("blocked", reason, "warehouse") end
                 elseif zone and zone.source then
                     route.source, route.sign = zone.source, zone.inst
                     if zone.destination and zone.destination ~= "" then route.destination = zone.destination end

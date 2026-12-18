@@ -37,12 +37,15 @@ function PalCareer:SetStatus(code, detail)
     end
     if self.status == "blocked" and (self.status_until or 0) > GetTime()
         and (code == "idle" or code == "no_target" or code == "raw_materials") then return end
-    if code ~= self.status then require("palcraft/activity_log").Status(self, code) end
+    if code ~= self.status or (code == "blocked" and detail ~= self.detail) then
+        require("palcraft/activity_log").Status(self, code, detail)
+    end
     self.status, self.detail = code, detail
     if code == "blocked" then self.status_until = GetTime() + 10 end
     if self.inst._pal_status ~= nil then self.inst._pal_status:set(code) end
 end
 function PalCareer:StatusText()
+    if self.status == "blocked" and self.detail then return self.detail end
     return (catalog.Status[self.status] or "等待派工") .. (self.detail ~= nil and "：" .. self.detail or "")
 end
 function PalCareer:Apply(saved)

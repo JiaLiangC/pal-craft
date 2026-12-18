@@ -146,8 +146,9 @@ function M.OnSkillExecuted(pet, id, target)
 end
 function M.TendGarden(pet, anchor)
     local x, y, z = anchor.Transform:GetWorldPosition()
+    local farmTarget = require("palcraft/pal_alife_policies").FarmTarget
     for _, crop in ipairs(TheSim:FindEntities(x, y, z, 20, { "tendable_farmplant" }, { "INLIMBO" })) do
-        if crop.components.farmplanttendable then crop.components.farmplanttendable:TendTo(pet) end
+        if farmTarget(crop, "tend") then crop.components.farmplanttendable:TendTo(pet) end
     end
     local worker = pet.components.pal_worker
     local base = worker.base and worker.base.components.pal_base_terminal

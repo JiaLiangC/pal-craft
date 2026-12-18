@@ -273,6 +273,7 @@ function logs(expanded = false, page = 0) {
   return `<div class="log-list">${
     visibleEvents()
       .filter((e) => expanded || (!e.read && e.expires > Date.now()))
+      .sort((a, b) => expanded ? 0 : Number(!!b.urgent) - Number(!!a.urgent))
       .slice(page * 5, expanded ? page * 5 + 5 : 1)
       .map(
         (e) =>

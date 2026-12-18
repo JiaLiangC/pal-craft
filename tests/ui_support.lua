@@ -52,6 +52,7 @@ return function()
         "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
         "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
     function Widget:SetSize(w, h) self.width, self.height = w, h end
+    function Widget:SetClickable(value) self.clickable = value end
     function Widget:SetTint(...) self.tint = { ... } end
     local Image = Class(Widget, function(self, atlas, texture) Widget._ctor(self, "image") self:SetTexture(atlas, texture) end)
     local Text = Class(Widget, function(self, font, size, text) Widget._ctor(self, "text") self.font, self.size, self.text = font, size, text end)

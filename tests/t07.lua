@@ -145,7 +145,7 @@ H.test("T07: live fish need an authorized boat bin at dispatch and delivery", fu
     end
     base:Scan()
     H.equal(base:JobFor(pet),nil)
-    H.equal(worker.status_text,"请先在船上建造并授权锡鱼宾（鱼仓）以存放活鱼")
+    H.equal(worker.status_text,"请先在船上建造并授权锡鱼宾（鱼仓）存放活鱼")
     local bin = S.box(p,base,"fish_box",4.4)
     base:Scan()
     for _,name in ipairs({"pondfish","pondeel","oceanfish_medium_1_inv","wobster_sheller_land","wobster_moonglass_land"}) do
@@ -158,18 +158,53 @@ H.test("T07: live fish need an authorized boat bin at dispatch and delivery", fu
     for _,name in ipairs({"log","meatballs"}) do H.equal(logistics.Accepts(base,bin,S.item(name)),false) end
     bin.components.pal_storage_owner.auto = false
     H.equal(base:JobFor(pet),nil)
+    H.equal(worker.status_text,logistics.FISH_UNAUTHORIZED)
     bin.components.pal_storage_owner.auto = true
+    bin.components.pal_storage_owner.filter = "wood"
+    H.equal(base:JobFor(pet),nil)
+    H.equal(worker.status_text,logistics.FISH_FILTERED)
+    bin.components.pal_storage_owner.filter = "all"
     H.equal(base:JobFor(pet).kind,"fish")
     local fish = S.item("pondfish",false)
     pet.components.inventory:GiveItem(fish)
     bin.components.container.full = true
     H.equal(base:JobFor(pet),nil)
-    H.equal(worker.status_text,logistics.FISH_HINT)
+    H.equal(worker.status_text,logistics.FISH_FULL)
     H.equal(worker:Unload(base,ordinary[1]),0)
     H.equal(worker:Cargo(),fish)
     bin.components.container.full = false
     H.equal(worker:Unload(base,bin),1)
     H.equal(worker:Cargo(),nil)
+    base.production_targets.fish = 1
+    H.equal(logistics.Stock(base,"fish"),1)
+    H.equal(base:ProductRoom("fish"),0)
+    bin.components.pal_storage_owner.auto = false
+    H.equal(logistics.Stock(base,"fish"),0)
+    H.equal(base:ProductRoom("fish"),1)
+end)
+
+H.test("T07: four-unit waypoint cannot unload into a bin 24 units away",function()
+    local p = S.player()
+    local terminal,base = S.base(p,3)
+    local pet,bin = S.pet("otter",p),S.box(p,base,"fish_box",24)
+    local w = pet.components.pal_worker
+    assert(w:SetFollowOnly(false,terminal))
+    local fish = S.item("pondfish",false)
+    pet.components.inventory:GiveItem(fish)
+    base:Scan()
+    local job = {kind="deliver",target=bin,alife_path={{x=4,z=0}},alife_index=1,alife_direction=1}
+    assert(w:Assign(job))
+    w:Step(5)
+    H.equal(pet.components.locomotor.destination.x,4)
+    H.equal(w:Cargo(),fish)
+    H.equal(bin.components.container:GetItemInSlot(1),nil)
+    pet.x = 4
+    w:Step(5)
+    H.equal(job.alife_path,nil)
+    H.equal(w:Cargo(),fish)
+    pet.x = 20
+    w:Step(5)
+    H.equal(bin.components.container:GetItemInSlot(1),fish)
 end)
 
 H.test("T07: field logistics and offline ledger reject invalid bins and crops",function()

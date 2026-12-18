@@ -236,6 +236,12 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     for _, page in ipairs({ "base", "upgrade", "pals", "jobs", "warehouse", "stock_preview", "facilities", "world", "bosses", "encyclopedia", "summary", "tribute" }) do
         screen:Navigate(page) H.equal(screen.page, page)
     end
+    screen:Navigate("bosses")
+    local id = require("palcraft/strings").BossRows[1][2]
+    screen.controls["bboss"..id].onclick()
+    H.equal(screen.boss_detail,id)
+    screen.controls["bboss"..id].onclick()
+    H.equal(screen.boss_detail,nil)
     screen:Navigate("pals")
     H.equal(screen.controls.bnav2.pc_skin.prefix, "btna")
     H.equal(screen.controls.proster1.width, 36)
@@ -251,7 +257,10 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     H.equal(reused.pc_size,24)
     local UI = require("palcraft/forgeui")
     for _,style in ipairs({"primary","dark","danger"}) do
-        local disabled = UI.Button(screen.content, "不可用",0,0,140,32,nil,false,nil,style)
+        local disabled = UI.Button(screen.content, "不可用",0,0,140,32,nil,false,"条件未满足",style)
+        H.equal(disabled.clickable,true)
+        H.equal(disabled.tooltip,"条件未满足")
+        disabled:OnGainFocus()
         H.equal(disabled.onclick,nil)
         H.equal(disabled.pc_skin.tiles[11].width,12)
         H.near(disabled.pc_skin.tiles[11].tint[1],.72)
@@ -270,6 +279,55 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     captured.Install(p.HUD.controls) captured.Captured(pet.pal_species.id, "test", pet.components.pal_companion:GetRecord())
     H.equal(p.HUD.controls._pc_capture ~= nil, true)
 end)
+H.test("T12: fish bin rejects tag-only creatures and reports distinct storage problems",function()
+    local env = environment()
+    local test = require("containers").params.fish_box.itemtestfn
+    local decoy = S.item("decoy")
+    decoy:AddTag("smalloceancreature")
+    H.equal(test(nil,decoy),false)
+    H.equal(test(nil,S.item("pondfish")),true)
+    local pet = S.pet("otter",S.player())
+    local logistics = require("palcraft/logistics")
+    for _,reason in ipairs({logistics.FISH_HINT, logistics.FISH_UNAUTHORIZED, logistics.FISH_FILTERED, logistics.FISH_FULL}) do
+        pet.components.pal_worker:SetStatus("blocked",reason,"warehouse")
+        H.equal(pet.components.pal_career:StatusText(),reason)
+        H.equal(env.sent.args[4],reason)
+    end
+end)
+
+H.test("T12: urgent warnings survive history and ordinary arrivals until the original expiry",function()
+    environment() require("ui_support")()
+    local log = require("widgets/pceventlog")()
+    local hud = ThePlayer.HUD
+    ThePlayer.HUD = nil
+    log:OnUpdate()
+    H.equal(log.content.shown,false)
+    ThePlayer.HUD = hud
+    log:Expand(true)
+    local death = {text="fallen",kind="death"}
+    log:Push(death)
+    H.equal(log.unread,1)
+    H.equal(log.pending_urgent,death)
+    S.advance(2)
+    log:Expand(false)
+    H.equal(log.toast,death)
+    H.near(log.expires_at-GetTime(),10)
+    local hit = {text="attack",kind="hit"}
+    log:Push(hit)
+    local deadline = GetTime()+12
+    S.advance(.1)
+    log:Push({text="ordinary"})
+    H.equal(log.toast,hit)
+    H.near(log.expires_at,deadline)
+    H.equal(log.entries[1].text,"ordinary")
+    H.equal(log.unread,3)
+    log:Expand(true)
+    log:Push({text="danger",kind="boss_aoe"})
+    S.advance(13)
+    log:Expand(false)
+    H.equal(log.toast,nil)
+end)
+
 H.test("T12: event HUD merges hit sequences, keeps 30 history entries and filters transient alerts", function()
     environment() require("ui_support")()
     local log = require("widgets/pceventlog")()
@@ -305,6 +363,19 @@ H.test("T12: a saved work plan exposes the continue button and repeats over RPC"
     env.rpc.PC_UI_WORK_REPEAT(p, env.request.args[1])
     H.equal(require("json").decode(env.sent.args[1]).ok, true)
 end)
+H.test("T12: release between frames qualifies at 200 ms and respects cancellation",function()
+    local env = environment() require("ui_support")()
+    local wheel = require("widgets/pc_combat_wheel").Install(ThePlayer.HUD.controls,env)
+    wheel:Begin()
+    S.advance(.17) wheel:OnUpdate()
+    H.equal(wheel.opened,nil)
+    S.advance(.03) wheel:Release()
+    H.equal(env.request.id,"PC_UI_COMBAT_STRATEGY")
+    env.request = nil
+    wheel:Begin() S.advance(.2) wheel:Cancel() wheel:Release()
+    H.equal(env.request,nil)
+end)
+
 H.test("T12: configurable V wheel opens after 180 ms and dispatches protect", function()
     local env = environment() local Widget = require("ui_support")()
     env.GetModConfigData = function() return "KEY_B" end

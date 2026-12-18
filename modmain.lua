@@ -96,7 +96,8 @@ end)
 local fishbin = G.require("containers").params.fish_box
 local vanillaFishTest = fishbin.itemtestfn
 fishbin.itemtestfn = function(container, item, slot)
-    return vanillaFishTest(container, item, slot) or G.require("palcraft/logistics").IsLiveFish(item)
+    return G.require("palcraft/logistics").IsLiveFish(item)
+        and (vanillaFishTest(container, item, slot) or not item:HasTag("smalloceancreature"))
 end
 for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", "fish_box", "cookpot", "pc_pal_supply_crate" }) do
     AddPrefabPostInit(name, function(inst)

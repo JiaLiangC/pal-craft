@@ -5,7 +5,10 @@ local registry = require("palcraft/registry")
 local places = require("palcraft/place_names")
 local M = {}
 
-M.FISH_HINT = "请先在船上建造并授权锡鱼宾（鱼仓）以存放活鱼"
+M.FISH_HINT = "请先在船上建造并授权锡鱼宾（鱼仓）存放活鱼"
+M.FISH_UNAUTHORIZED = "请先授权船上的锡鱼宾（鱼仓）存放活鱼"
+M.FISH_FILTERED = "锡鱼宾（鱼仓）过滤条件拦截了活鱼"
+M.FISH_FULL = "锡鱼宾（鱼仓）已满，请腾出空位或增建鱼仓"
 local live = { pondfish=true, pondeel=true, wobster_sheller_land=true, wobster_moonglass_land=true }
 function M.IsLiveFish(item)
     local name = type(item) == "string" and item or item and item.prefab
@@ -140,9 +143,11 @@ end
 function M.Stock(base, prefab)
     local count = 0
     for _, inst in ipairs(M.Warehouses(base)) do
-        if prefab == "fish" and inst.prefab == "fish_box" then
-            for _, item in pairs(inst.components.container.slots) do
-                if M.IsLiveFish(item) then count = count + M.Quantity(item) end
+        if prefab == "fish" then
+            if inst.prefab == "fish_box" and M.AllowsWithdrawal(base, inst) then
+                for _, item in pairs(inst.components.container.slots) do
+                    if M.IsLiveFish(item) then count = count + M.Quantity(item) end
+                end
             end
         else count = count + items.Count(inst.components.container, prefab) end
     end
@@ -167,14 +172,16 @@ function M.Priority(inst, item)
 end
 local function acceptsItem(inst, item)
     if inst and M.IsLiveFish(item) ~= (inst.prefab == "fish_box") then return false, 0 end
-    if inst and inst.prefab == "fish_box" and not inst.components.pal_storage_owner.auto then return false, 0 end
     if inst == nil or not inst:IsValid() or not inst.components.container
         or item == nil or not item:IsValid() or item:HasTag("irreplaceable")
         or item:HasTag("pal_sphere") or item.components.container ~= nil then return false, 0 end
     local storage, container = inst.components.pal_storage_owner, inst.components.container
+    if inst.prefab == "fish_box" and not (storage and storage.auto) then return false, 0, M.FISH_UNAUTHORIZED end
     local filter = storage and storage.filter or "all"
     if filter ~= "all" and filter ~= category(item)
-        and not (filter == "fuel" and item.components.fuel ~= nil) then return false, 0 end
+        and not (filter == "fuel" and item.components.fuel ~= nil) then
+        return false, 0, inst.prefab == "fish_box" and M.FISH_FILTERED or nil
+    end
     local room = item.components.stackable and item.components.stackable:StackSize() or 1
     if storage ~= nil and (storage.limit or 0) > 0 then
         room = math.min(room, storage.limit - items.Count(container, item.prefab))
@@ -204,6 +211,21 @@ end
 function M.FieldAccepts(base, sign, inst, item)
     if not fieldStore(base, sign, inst) then return false, 0 end
     return acceptsItem(inst, item)
+end
+
+-- Prefer the bin closest to being usable when several bins reject the catch.
+local priority = { [M.FISH_HINT]=0, [M.FISH_UNAUTHORIZED]=1, [M.FISH_FILTERED]=2, [M.FISH_FULL]=3 }
+function M.FishDestination(base, item, destination)
+    local reason = M.FISH_HINT
+    for _, box in ipairs(M.Warehouses(base)) do
+        if box.prefab == "fish_box" and (not destination or box == destination) then
+            local ok, _, rejected = M.Accepts(base, box, item)
+            if ok then return box end
+            rejected = rejected or M.FISH_FULL
+            if priority[rejected] > priority[reason] then reason = rejected end
+        end
+    end
+    return nil, reason
 end
 
 local fields = { "used", "received", "produced" }

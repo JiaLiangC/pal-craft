@@ -588,6 +588,57 @@ H.test("AL10: pond, rod, transit and fish target balance exactly",function()
     H.equal(items.Count(box.components.container,"pondfish"),4)
 end)
 
+for _, mode in ipairs({"online","offline"}) do
+    H.test("AL: apiary tends only tilled, non-weed crops " .. mode,function()
+        local b,bee,w,id,p,box = camp("bee","apiary")
+        local hive = S.entity("beebox",8)
+        hive:AddTag("beebox")
+        hive.components.harvestable = {produce=1,product="honey",
+            CanBeHarvested=function(self) return self.produce > 0 end,
+            Harvest=function(self)
+                self.produce = 0
+                local honey = S.item("honey")
+                honey.x = 8
+                honey:AddTag("_inventoryitem")
+            end}
+        local tended = {}
+        for x=4,6 do
+            local crop = S.entity(x == 5 and "weed_forgetmelots" or "farm_plant_carrot",x)
+            crop:AddTag("farm_plant")
+            crop:AddTag("tendable_farmplant")
+            crop.components.farmplanttendable = {TendTo=function() tended[x] = true end}
+            S.tilled[x..":0"] = x ~= 6
+        end
+        box.components.container:GiveItem(S.item("pc_pal_ration",8))
+        b:Scan()
+        if mode == "online" then
+            assert(w:Assign({kind="apiary",target=hive}))
+            assert(w:Complete())
+        else
+            w.route_open = true
+            assert(host.EnterSleep(b,0))
+            assert(host.WakeAndCommit(b,240))
+        end
+        H.equal(tended[4],true)
+        H.equal(tended[5],nil)
+        H.equal(tended[6],nil)
+    end)
+end
+
+H.test("AL11: empty fish bins reject station production before any charges",function()
+    for _,kind in ipairs({"smelt","kindle"}) do
+        local a = {state="working",role=kind,recipe="stone",destination="bin"}
+        local slots = {bin={prefab="fish_box",authorized=true,count=0,limit=10},
+            rocks={count=3},charcoal={count=1},smallmeat={count=1},berries={count=3}}
+        H.equal(P.resolve_work(a,nil,{sinks=slots},{},1),false)
+        H.equal(slots.bin.count,0)
+        H.equal(slots.rocks.count,3)
+        H.equal(slots.charcoal.count,1)
+        H.equal(slots.smallmeat.count,1)
+        H.equal(slots.berries.count,3)
+    end
+end)
+
 H.test("AL11: stationary smelting protects inputs and output space",function()
     for _,r in ipairs({
         {"stone","rocks",3,1,"cutstone",12}, {"moon","moonglass",3,1,"moonrocknugget",24},
@@ -700,9 +751,13 @@ H.test("AL12: aromatic meals obey reserves and retry one held harvest",function(
 end)
 
 H.test("AL13: soil, seed authorization, actual moisture and tending",function()
-    local farm = {tilled=true,crop=true}
+    local farm = {tilled=true}
     local s = {agents={},farm=farm,sinks={seeds={count=2,reserve=1}}}
-    for _,role in ipairs({"plant","water","tend"}) do s.agents[role]={state="working",role=role} end
+    local plant = {state="working",role="plant"}
+    H.equal(P.resolve_work(plant,nil,{farm={tilled=true,crop=true},sinks=s.sinks},{},1),false)
+    H.equal(s.sinks.seeds.count,2)
+    H.equal(P.resolve_work(plant,nil,s,{},1),true)
+    for _,role in ipairs({"water","tend"}) do s.agents[role]={state="working",role=role} end
     P.StepLedger(s,4,{})
     H.equal(s.sinks.seeds.count,1)
     H.equal(farm.crops_planted,1)

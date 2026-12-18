@@ -2,6 +2,7 @@ local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local network = require("palcraft/network")
 local C = UI.colors
+local HOLD_SECONDS = .18
 local directions = {
     { "protect", "护主 · 5 格", 0, 88, "guard", "优先拦截近身敌人" },
     { "focus", "集火", 88, 0, "attack", "集中攻击指向的目标" },
@@ -42,7 +43,7 @@ function Wheel:Cancel()
 end
 function Wheel:OnUpdate(dt)
     if not self:CanControl() then self:Cancel() return end
-    if not self.opened and self.held_at and GetTime() - self.held_at >= .18 then
+    if not self.opened and self.held_at and GetTime() - self.held_at >= HOLD_SECONDS then
         self.opened = true
         local width, height = TheSim:GetScreenSize()
         local pos = TheInput:GetScreenPosition()
@@ -65,8 +66,8 @@ function Wheel:OnUpdate(dt)
     self.help:SetString(entry and entry[2] .. " · " .. entry[6] or self.selection == 0 and "松开切换策略" or "松开取消")
 end
 function Wheel:Release()
+    if self.held_at and GetTime() - self.held_at >= HOLD_SECONDS then self:OnUpdate() end
     if self.opened and self:CanControl() then
-        self:OnUpdate()
         if self.selection == 0 then
             self.strategy = self.strategy == "normal" and "cautious" or "normal"
             self.center:SetString(self.strategy == "normal" and "常规" or "稳妥")

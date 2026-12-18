@@ -91,13 +91,14 @@ local warnings = {
     no_target = "范围内没有工作目标",
 }
 
-function M.Status(career, code)
-    local message = warnings[code]
+function M.Status(career, code, detail)
+    local message = code == "blocked" and detail or warnings[code]
     if not message or career.loss_recorded or (code == "no_target" and not career.profile.duty_role) then return end
     local now = GetTime()
     career.notices = career.notices or {}
-    if now < (career.notices[code] or 0) then return end
-    career.notices[code] = now + 60
+    local key = code == "blocked" and message or code
+    if now < (career.notices[key] or 0) then return end
+    career.notices[key] = now + 60
     send(career.inst, code == "wood_target" and "info" or "warn", message)
 end
 

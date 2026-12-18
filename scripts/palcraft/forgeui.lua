@@ -135,7 +135,7 @@ local function refresh(button)
 end
 function M.Available(button, enabled, tip)
     button:SetTooltip(tip)
-    button:SetClickable(enabled == true)
+    button:SetClickable(true)
     button:SetOnClick(enabled and button.pc_action or nil)
     button.pc_enabled = enabled
     if button.pc_skin then refresh(button) end

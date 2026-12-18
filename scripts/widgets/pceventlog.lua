@@ -32,22 +32,28 @@ end
 function EventLog:Expand(open)
     self.expanded, self.page = open, 1
     if open then
+        if self.toast and urgent(self.toast) then self.pending_urgent = self.toast end
         self.toast, self.unread = nil, 0
         self.reading = {}
         for i, entry in ipairs(self.entries) do self.reading[i] = entry end
-    else self.reading = nil end
+    else
+        self.reading = nil
+        if self.pending_urgent and GetTime() < self.expires_at then self.toast = self.pending_urgent end
+        self.pending_urgent = nil
+    end
     self:Render()
 end
 function EventLog:Allowed(entry)
     return not self.muted[entry.id] and self.mode ~= "silent" and (self.mode == "normal" or urgent(entry))
 end
 function EventLog:OnUpdate()
-    if self.toast and GetTime() >= self.expires_at then
-        self.toast = nil
+    if (self.toast or self.pending_urgent) and GetTime() >= self.expires_at then
+        self.toast, self.pending_urgent = nil, nil
         self:Render()
     end
-    if not ThePlayer or TheFrontEnd:GetActiveScreen() ~= ThePlayer.HUD then self.content:Hide()
-    else self.content:Show() end
+    if ThePlayer and ThePlayer.HUD and TheFrontEnd and TheFrontEnd:GetActiveScreen() == ThePlayer.HUD then
+        self.content:Show()
+    else self.content:Hide() end
 end
 
 local function retreat()
@@ -56,13 +62,14 @@ end
 function EventLog:Render()
     local parent = self.content
     parent:KillAllChildren()
-    local pill = UI.Button(parent, self.expanded and "收起动态" or "伙伴动态  " .. self.unread, -19, 0, 168, 30,
+    local pill = UI.Button(parent, (self.expanded and "收起动态  " or "伙伴动态  ") .. self.unread, -19, 0, 168, 30,
         function() self:Expand(not self.expanded) end, false, nil, "dark")
     UI.Image(pill, "bell", -63, 0, 21)
     local mode = UI.Button(parent, "", 86, 0, 34, 30, function() self:CycleMode() end, false,
         require("palcraft/strings").DND[self.mode] .. " · 切换正常 / 仅紧急 / 静默", "dark")
     UI.Image(mode, self.mode == "normal" and "bell" or self.mode == "urgent" and "bell_urgent" or "bell_muted", 0, 0, 19)
     if self.toast and not self:Allowed(self.toast) then self.toast = nil end
+    if self.pending_urgent and not self:Allowed(self.pending_urgent) then self.pending_urgent = nil end
     local entries = self.expanded and self.reading or {self.toast}
     local pages = math.max(1, math.ceil(#entries / 5))
     self.page = math.min(self.page, pages)
@@ -100,9 +107,15 @@ function EventLog:Push(entry)
     if entry.seq then
         for i, old in ipairs(self.entries) do if old.seq == entry.seq then table.remove(self.entries, i) break end end
     end
-    if not self.expanded and self:Allowed(entry) then
-        if not self.toast or not entry.seq or self.toast.seq ~= entry.seq then self.unread = math.min(30,self.unread+1) end
-        self.toast, self.expires_at = entry, GetTime() + (urgent(entry) and 12 or 6)
+    if self:Allowed(entry) then
+        local now, current = GetTime(), self.toast or self.pending_urgent
+        if not current or not entry.seq or current.seq ~= entry.seq then self.unread = math.min(30,self.unread+1) end
+        if urgent(entry) then
+            if self.expanded then self.pending_urgent = entry else self.toast = entry end
+            self.expires_at = now + 12
+        elseif not self.expanded and not (current and urgent(current) and now < self.expires_at) then
+            self.toast, self.expires_at = entry, now + 6
+        end
     end
     table.insert(self.entries, 1, entry)
     while #self.entries > 30 do table.remove(self.entries) end

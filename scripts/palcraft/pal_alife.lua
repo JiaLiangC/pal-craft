@@ -80,10 +80,15 @@ local function routeValid(base, route)
         end
     end
     local box = logistics.Find(base, route.destination)
-    if route.kind == "fish" and (not valid(box) or box.prefab ~= "fish_box"
-        or not logistics.IsLiveFish(route.prefab) or not base:FishStorage(route.prefab)) then
-        collector:SetStatus("blocked", logistics.FISH_HINT, "warehouse")
-        return false, logistics.FISH_HINT
+    if route.kind == "fish" then
+        local bin, reason
+        if valid(box) and logistics.IsLiveFish(route.prefab) then
+            bin, reason = base:FishStorage(route.prefab, box)
+        end
+        if not bin then
+            collector:SetStatus("blocked", reason or logistics.FISH_HINT, "warehouse")
+            return false, reason or logistics.FISH_HINT
+        end
     end
     if not valid(box) then return false, "收货箱已拆或授权改变" end
     if route.kind == "fish" and (not collector:HasRod() or route.tool ~= collector.work_tool
