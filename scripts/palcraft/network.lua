@@ -6,7 +6,7 @@ local S = require("palcraft/strings")
 M.Actions = {
     refresh = { "management", {} },
     capture_preview = { "management", { target_guid = "guid" } },
-    terminal_upgrade = { "management", {} },
+    terminal_upgrade = { "management", { route = "upgradeRoute", level = "count" } },
     skill_replace = { "management", { slot = "slot", skill_id = "id", book_guid = "guid?", mentor_id = "id?" } },
     gear_equip = { "management", { item_guid = "guid", gear_id = "id" } },
     gear_unequip = { "management", {} },
@@ -40,7 +40,7 @@ M.Actions = {
     preferences_get = { "preferences", {} },
     dnd = { "preferences", { mode = "dnd" } }, mute_pal = { "preferences", { id = "id", muted = "bool" } },
 }
-local enums = { faction = { shadow = true, lunar = true }, order = { protect = true, hold = true, focus = true, retreat = true },
+local enums = { upgradeRoute = {boss=true,industry=true}, faction = { shadow = true, lunar = true }, order = { protect = true, hold = true, focus = true, retreat = true },
     strategy = { normal = true, cautious = true }, transport = { self = true, relay = true },
     preset = { pioneer = true, winter = true, expedition = true }, tribute = { timber = true, meals = true, honey_ore = true },
     adopt = { meal = true, visit = true }, dnd = { normal = true, urgent = true, silent = true } }
@@ -79,6 +79,7 @@ function M.Validate(action, args)
     for key in pairs(args) do if not definition[2][key] then return false end end
     for key, kind in pairs(definition[2]) do if not valid(kind, args[key]) then return false end end
     if action == "warehouse_limits" and args.maximum < args.minimum then return false end
+    if action == "terminal_upgrade" and (args.level<2 or args.level>5 or args.level==2 and args.route~="boss") then return false end
     if action == "nursery_start" and (args.parent1 == args.parent2 or not args.advanced and args.trait1 and args.trait2) then return false end
     if action == "combat_order" then
         if args.order == "focus" and not args.target_guid then return false end

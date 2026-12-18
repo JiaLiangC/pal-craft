@@ -75,10 +75,13 @@ function PalBaseTerminal:SetMember(userid, enabled)
     end
     return true
 end
-function PalBaseTerminal:UpgradeQuote(userid)
+function PalBaseTerminal:UpgradeQuote(userid, route)
     userid = self:IsMember(userid) and userid or self.owner
     local world, nextlevel = require("palcraft/pal_world_loop"), self.level + 1
     if nextlevel > 5 then return { level = 5, max = true, materials = {} } end
+    if route=="industry" and nextlevel>=3 then
+        return require("palcraft/camp_progress").Quote(self)
+    end
     local quote = { level = nextlevel, materials = {}, boss_ready = true, technology = "alchemy" }
     if nextlevel == 2 then quote.materials = { boards = 6, cutstone = 4, goldnugget = 4 }
     elseif nextlevel == 3 then
@@ -101,15 +104,18 @@ function PalBaseTerminal:UpgradeQuote(userid)
     return quote
 end
 function PalBaseTerminal:HasTechnology(player, technology)
-    if technology == "finale" then return true end
+    if technology == "finale" or technology=="industry" then return true end
     if not player or not player.components.builder then return false end
     local tech = player.components.builder.accessible_tech_trees or {}
     if technology == "alchemy" then return (tech.SCIENCE or 0) >= 2 end
     return (tech.MAGIC or 0) >= 2 or (tech.ANCIENT or 0) >= 2
 end
-function PalBaseTerminal:Upgrade(player)
+function PalBaseTerminal:Upgrade(player,route,level)
     if not logistics.CanManage(self, player) then return false, "NO_PERMISSION" end
-    local quote = self:UpgradeQuote(player.userid)
+    if level and level ~= self.level+1 then return false, "营地等级已变化，请重新确认" end
+    if route and route~="boss" and (route~="industry" or self.level<2) then return false,"升级路线无效" end
+    if route=="industry" then require("palcraft/pal_district").EvaluateBase(self.inst) end
+    local quote = self:UpgradeQuote(player.userid,route)
     if quote.max then return false, "MAX_LEVEL" end
     if not quote.boss_ready then return false, quote.boss_hint end
     if not self:HasTechnology(player, quote.technology) then return false, "MISSING_TECHNOLOGY" end
@@ -122,6 +128,7 @@ function PalBaseTerminal:Upgrade(player)
         end
     else paid = logistics.Spend(self, player, quote.materials) end
     if not paid then return false, "MISSING_MATERIALS" end
+    self.industry = nil
     self.level = quote.level self:Sync()
     self.inst:PushEvent("pal_base_upgraded", { level = self.level })
     return true
@@ -306,16 +313,25 @@ function PalBaseTerminal:JobFor(pet)
     return found
 end
 function PalBaseTerminal:ProductRoom(prefab)
+    -- A confirmed forecast of zero is not the legacy "no limit" setting.
+    if self.production_targets[prefab] == 0 then return 0 end
     local defaults = { log = self.wood_target, rocks = 50, fish = 8, meatballs = 10 }
     local maximum = self.production_targets[prefab] or defaults[prefab]
     if not maximum or maximum <= 0 then return math.huge end
-    local stock = logistics.Stock(self, prefab)
+    local stock, expiring
+    if prefab == "meatballs" then
+        stock, expiring = logistics.UsableStock(self,prefab)
+    else
+        stock = logistics.Stock(self,prefab)
+    end
     for _,a in pairs(self.alife_agents) do
         if a.escrow and (a.escrow.item_id == prefab or prefab == "fish" and logistics.IsLiveFish(a.escrow.item_id)) then stock = stock+a.escrow.count end
     end
     if stock < maximum / 2 then self.production_active[prefab] = true end
     if stock >= maximum then self.production_active[prefab] = false end
-    return self.production_active[prefab] and maximum-stock or 0
+    local room = self.production_active[prefab] and maximum-stock or 0
+    if expiring then room=math.max(room,logistics.FreshMealGap(maximum,stock,expiring)) end
+    return room
 end
 function PalBaseTerminal:NeedsProduct(prefab)
     return self:ProductRoom(prefab) > 0
@@ -456,7 +472,8 @@ function PalBaseTerminal:OnSave()
         district_seen = self.district_seen, route_history = self.route_history, squads = self.squads,
         offscreen_summary = self.offscreen_summary, offscreen = asleep, production_targets = self.production_targets,
         production_active = self.production_active, storage_samples = self.storage_samples, handoffs = self.handoffs,
-        honey_cycles = self.honey_cycles, active_squad = self.active_squad, supply_preset = self.supply_preset }, refs
+        honey_cycles = self.honey_cycles, active_squad = self.active_squad, supply_preset = self.supply_preset,
+        supply_days = self.supply_days, industry = logistics.Copy(self.industry) }, refs
 end
 function PalBaseTerminal:OnLoad(saved)
     if type(saved) ~= "table" or saved.version ~= 4 then return end
@@ -467,6 +484,8 @@ function PalBaseTerminal:OnLoad(saved)
     self.squads, self.production_targets = saved.squads or {}, saved.production_targets or {}
     self.production_active, self.storage_samples, self.handoffs = saved.production_active or {}, saved.storage_samples or {}, saved.handoffs or {}
     self.honey_cycles, self.active_squad, self.supply_preset = saved.honey_cycles or 0, saved.active_squad or {}, saved.supply_preset
+    if saved.supply_days==3 or saved.supply_days==5 or saved.supply_days==15 then self.supply_days=saved.supply_days end
+    self.industry = type(saved.industry)=="table" and logistics.Copy(saved.industry) or nil
     self._loaded_offscreen = saved.offscreen
     offscreen.Init(self,saved)
     self.offscreen_summary, self._loaded_activities = saved.offscreen_summary, saved.activities

@@ -18,6 +18,11 @@ local function add(id, name, element, health, damage, role, jobs, pack, cargo, b
     d.ecology = ecology.Get(id)
     d.diet, d.activity = d.ecology.diet, d.ecology.activity
     d.default_mode = d.default_mode or (role == "guard" and "combat" or "work")
+    -- The default attack classification is for legacy records, not permission.
+    d.can_fight = not d.noncombatant and (role=="guard" or jobs.guard~=nil)
+    for _,f in ipairs(forms) do
+        if f.role=="guard" and not d.noncombatant then d.can_fight=true end
+    end
     d.combat_role = d.combat_role or "attack"
     d.ability = d.ability or {}
     species[id] = d
@@ -96,7 +101,7 @@ add("crow", "乌鸦", "dark", 140, 14, "haul", { haul = 2, gather = 1 }, { 1, 2,
 }, { family = "bird", mark_height = 1.6, walk = "walk", run = "walk" })
 add("butterfly", "蝴蝶", "grass", 110, 10, "tend", { tend = 3, water = 1 }, { 1, 1, 2 }, 8, "butterfly", "butterfly_basic", {
     form("flower_rambler", "花田巡游者", "tend"),
-}, { family = "insect", mark_height = 1.7, idle = "flight_cycle", walk = "flight_cycle", run = "flight_cycle" })
+}, { family = "insect", noncombatant = true, mark_height = 1.7, idle = "flight_cycle", walk = "flight_cycle", run = "flight_cycle" })
 add("bee", "蜜蜂", "grass", 160, 16, "apiary", { apiary = 3, guard = 3 }, { 1, 2, 3 }, 12, "bee", "bee_build", {
     form("apiary_steward", "蜂场管家", "apiary"),
     form("holy_honey_healer", "圣蜜医蜂", "guard", { catalyst_any = { "royal_jelly" }, rescue = true, condition_any = true }),

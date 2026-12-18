@@ -30,8 +30,8 @@ function M.Authorize(player, baseid)
     local base = terminal(registry.Base(baseid))
     return logistics.CanManage(base, player) and base or nil
 end
-local function upgradeSnapshot(base, player)
-    local quote, sources = base:UpgradeQuote(player.userid), logistics.Sources(base, player)
+local function upgradeSnapshot(base, player, route)
+    local quote, sources = base:UpgradeQuote(player.userid,route), logistics.Sources(base, player)
     quote.technology_ready = quote.max or base:HasTechnology(player, quote.technology)
     quote.missing = {}
     for prefab, required in pairs(quote.materials) do
@@ -64,10 +64,12 @@ function M.BuildCampSnapshot(base_inst, player)
     local base = terminal(base_inst)
     if not logistics.CanManage(base, player) then return { closed = true, message = "请靠近有权使用的监工台" } end
     local s = society()
+    local districts = require("palcraft/pal_district").EvaluateBase(base.inst)
     local snapshot = { version = 4, id = base.id, owner = base.owner, level = base.level,
         workers_limit = base:WorkerLimit(), followers_limit = base:FollowerLimit(), upgrade = upgradeSnapshot(base, player),
-        districts = require("palcraft/pal_district").EvaluateBase(base.inst), partners = {}, stations = {},
-        logistics = logistics.Snapshot(base), season_supply = logistics.SeasonSupply(base, base.supply_preset),
+        industry_upgrade = base.level>=2 and base.level<5 and upgradeSnapshot(base,player,"industry") or nil,
+        districts = districts, partners = {}, stations = {},
+        logistics = logistics.Snapshot(base), season_supply = logistics.SeasonSupply(base, base.supply_preset, base.supply_days or 5),
         tribute = { categories = logistics.Copy(world.TributeCategories), week = world.GetTributeWeek(player.userid) },
         bosses = {}, boss_progress = world.GetBossProgress(player.userid), tier_unlock = world.GetTierUnlock(player.userid),
         duos = logistics.Copy(world.Duos), mentors = {}, strays = {}, revival = require("palcraft/revival").Snapshot(base, player),
@@ -379,9 +381,7 @@ local function handle(base, player, op, palid, value)
     elseif op == "supply_preview" then base.supply_preview = logistics.SeasonSupply(base, palid, tonumber(value)) return "已计算备货缺口，确认后追加生产"
     elseif op == "supply_confirm" then
         if not logistics.Presets[palid] then return "请选择开荒、过冬或出征预设" end
-        local preview = logistics.SeasonSupply(base, palid, tonumber(value))
-        base.supply_preset = palid
-        for _, row in ipairs(preview.items) do base.production_targets[row.prefab] = row.available + row.gap end
+        logistics.ApplySupply(base, palid, tonumber(value))
         return "已追加生产目标"
     elseif op == "notifications" then return society():SetNotifications(player.userid, palid) and "通知设置已保存" or "无效的通知模式"
     elseif op == "member" then

@@ -91,7 +91,7 @@ function M.DefaultSkillFor(species_id, stage, mode)
     local index = (stage == "evolved" or stage == "ascended") and 3 or (stage == "morphed" and 2 or 1)
     local def = require("palcraft/species").Get(species_id)
     local list = defaults[species_id]
-    if def and mode == "combat" then list = M.CombatDefaults[species_id] or M.CombatDefaults[def.combat_role] end
+    if def and mode == "combat" and def.can_fight then list = M.CombatDefaults[species_id] or M.CombatDefaults[def.combat_role] end
     if mode == "work" and M.WorkDefaults[species_id] then list = M.WorkDefaults[species_id] end
     return list and list[index]
 end
@@ -117,7 +117,10 @@ function M.Compatible(inst, skill_id)
     local id = inst.pal_species and inst.pal_species.id or inst.species or state(inst).species
     local def = require("palcraft/species").Get(id)
     if not skill or not def then return false end
-    if skill.category ~= "life" then return skill.roles.all_combat == true or skill.roles[def.combat_role] == true end
+    if skill.category ~= "life" then
+        if def.noncombatant or (skill.power and not def.can_fight) then return false end
+        return skill.roles.all_combat == true or skill.roles[def.combat_role] == true
+    end
     if skill.roles.all_life and def.cargo > 0 then return true end
     for role in pairs(def.work_roles) do if skill.roles[role] then return true end end
     return false
@@ -144,7 +147,7 @@ function M.SetMode(inst, mode)
     local s = state(inst)
     local id = inst.pal_species and inst.pal_species.id or inst.species
     local def = require("palcraft/species").Get(id)
-    if not def or mode == "work" and def.cargo == 0 then return false, "ROLE" end
+    if not def or mode == "work" and def.cargo == 0 or mode == "combat" and not def.can_fight then return false, "ROLE" end
     s.career = s.career or {}
     s.career.mode, s.skills = mode, {}
     M.UnlockDefaults(inst)
@@ -205,6 +208,27 @@ function M.GetWorkModifiers(inst, role, context)
     return result
 end
 local function now() return GetTime and GetTime() or 0 end
+local function finisher(skill)
+    return skill and skill.category == "endgame" and skill.power ~= nil
+end
+
+-- Keep support slots in place, rotate only the offensive finishers. Otherwise
+-- the first two ready skills can indefinitely starve the third.
+function M.AutoOrder(s)
+    if not s.last_finisher then return s.skills end
+    local slots, order, last = {}, {}, nil
+    for i,id in ipairs(s.skills) do
+        order[i]=id
+        if finisher(M.Skills[id]) then
+            slots[#slots+1]=i
+            if id==s.last_finisher then last=#slots end
+        end
+    end
+    if not last then return s.skills end
+    for i,slot in ipairs(slots) do order[slot]=s.skills[slots[(last+i-1)%#slots+1]] end
+    return order
+end
+
 function M.CanUseSkill(inst, skill_id)
     local d, s = M.Skills[skill_id], state(inst)
     if not d or not contains(s.skills, skill_id) then return false, "UNEQUIPPED" end
@@ -218,6 +242,13 @@ function M.CanUseSkill(inst, skill_id)
         if c.pal_sanity and not c.pal_sanity:CanAct() then return false, "HUNGRY" end
     end
     if (s.skill_cooldowns and s.skill_cooldowns[skill_id] or 0) > now() then return false, "COOLDOWN" end
+    if finisher(d) then
+        -- Use the existing persisted deadlines, including recently unequipped skills.
+        for id,deadline in pairs(s.skill_cooldowns or {}) do
+            local other=M.Skills[id]
+            if finisher(other) and deadline - other.cooldown + 6 > now() then return false, "COOLDOWN" end
+        end
+    end
     return true
 end
 function M.TriggerSkill(inst, skill_id, target)
@@ -238,6 +269,7 @@ function M.TriggerSkill(inst, skill_id, target)
     if d.honey and not combat.ConsumeHoney(inst, d.honey) then return false, "HONEY" end
     s.skill_cooldowns = s.skill_cooldowns or {}
     s.skill_cooldowns[skill_id] = now() + d.cooldown
+    if finisher(d) then s.last_finisher=skill_id end
     if d.friendly then combat.Support(inst, d) end
     if not d.friendly and d.reduction then combat.Buff(inst, skill_id, { reduction = d.reduction, shell = skill_id == "rock_shell", knockback_resist = d.knockback_resist }, d.duration) end
     if skill_id == "agile_escape" then combat.Escape(inst) end

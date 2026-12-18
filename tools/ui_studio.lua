@@ -21,11 +21,13 @@ return function(factories)
         return result
     end
     local function show(id, page, species, level)
-        local data = copy(id=="growth" and q.savedGrowth or page == "facilities" and q.savedNest or q.savedCamp)
+        local data = copy(id=="growth" and q.savedGrowth or id=="upgrade" and q.savedUpgrade
+            or page=="facilities" and q.savedNest or q.savedCamp)
         data.message = nil
         if id == "empty" then data.warehouses = {} end
         if id == "pair" then
             data.nursery = copy(data.nursery)
+            assert(#(data.nursery.parents or {}) >= 2, "Need both nursery parents")
             data.nursery.ready = true
             data.nursery.locked, data.nursery.preview, data.nursery.reason = false, nil, nil
         end
@@ -46,7 +48,12 @@ return function(factories)
             end
             assert(selected, "Missing preview species: "..species)
         end
+        if id=="warehouse2" then assert(#(data.warehouses or {})>4, "Need five warehouses") end
+        q.Close()
         local screen = page == "archive" and Archive(q.savedArchive) or Management(data, page)
+        -- Let the driver's finally block pop this screen even if a later action fails.
+        TheFrontEnd:PushScreen(screen)
+        if screen.refresh_task then screen.refresh_task:Cancel() screen.refresh_task = nil end
         if id=="roles" or id=="areas" then
             screen.work_plan = {id=selected.id,step=id=="roles" and 2 or 3,role="chop"}
             screen:Render()
@@ -70,17 +77,9 @@ return function(factories)
         elseif id == "vein" then
             screen.facility_tab = "vein"
             screen:Render()
-        elseif id == "pair" then
-            local parents = data.nursery.parents
-            assert(#parents >= 2, "Need both nursery parents")
-            screen:Render()
         elseif id == "warehouse2" then
             assert(screen.controls.bbox_pageNext, "Need five warehouses").onclick()
         end
-        -- Freeze the snapshot, not the engine. Font metrics and textures are native.
-        if screen.refresh_task then screen.refresh_task:Cancel() screen.refresh_task = nil end
-        q.Close()
-        TheFrontEnd:PushScreen(screen)
         screen.studio_id = id
     end
     local function verify(id)

@@ -196,11 +196,17 @@ function M.Camp(snapshot, base, player)
         row.count, row.name, row.shortage = row.available, row.label, row.gap > 0
     end
     for _, preset in ipairs({ "pioneer", "winter", "expedition" }) do
-        local preview = logistics.SeasonSupply(base, preset, 5)
+        local preview = preset == snapshot.stock.preset and copy(snapshot.season_supply) or logistics.SeasonSupply(base,preset,base.supply_days or 5)
         preview.available = true
         for _, row in ipairs(preview.items) do
             row.label = S.ItemName(row.prefab)
-            row.name, row.minimum, row.maximum = row.label, row.available, row.available + row.gap
+            row.name, row.goals = row.label, logistics.SupplyGoals(row,preset)
+            if row.prefab=="meatballs" and row.expiring>0 then
+                row.freshGaps = {}
+                for days,target in pairs(row.goals) do
+                    row.freshGaps[days] = logistics.FreshMealGap(target,row.available,row.expiring)
+                end
+            end
         end
         snapshot.stock.presets[preset] = preview
     end

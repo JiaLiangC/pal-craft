@@ -44,12 +44,29 @@ function pages.base(self, data)
     self:Button("summary", "查看离营收获", 305, -157, 186, 42, goto_page(self, "summary"))
 end
 function pages.upgrade(self, data)
-    self:Label("upgradeTitle", "监工台科技直升", 25, 100, 203, 620)
     local capacities, followers = { 4, 8, 12, 16, 20 }, { 1, 1, 2, 3, 3 }
     local current = data.level or 1
-    local upgrade = data.upgrade or {}
     local selected = self.view_level or math.min(5,current+1)
-    local requirements = {"科学机器","炼金引擎","四季巨兽首杀","荒野强敌首杀","织影者或天体英雄"}
+    local dual = current>=2 and current<5 and data.industry_upgrade
+    local industry = dual and self.upgrade_route~="boss"
+    local route = industry and "industry" or "boss"
+    local upgrade = industry and data.industry_upgrade or data.upgrade or {}
+    if self.pending and self.pending.operation=="terminal_upgrade" and
+        (self.pending.args.level~=current+1 or self.pending.args.route~=route or not upgrade.available) then
+        self:InvalidateConfirmation("terminal_upgrade")
+    end
+    if dual then
+        self:Label("upgradeTitle","升级路线",19,-214,201,141,C.ink)
+        for i,id in ipairs({"industry","boss"}) do
+            local option=id
+            self:Button("path"..i,i==1 and "经营建设" or "首领讨伐",i==1 and -10 or 213,201,210,36,
+                function() self.upgrade_route=option self.view_level=current+1 self:Render() end,option==route)
+        end
+    else
+        self:Label("upgradeTitle","监工台建设进度",23,0,202,590)
+    end
+    local requirements = industry and {"科学机器","炼金引擎","农业与物流","多产业协作","大型生态营地"}
+        or {"科学机器","炼金引擎","四季巨兽首杀","荒野强敌首杀","织影者或天体英雄"}
     self:Meter("techPath",0,94,676,(current-1)/4,C.gold)
     for level=1,5 do
         local x=-336+(level-1)*168
@@ -62,23 +79,34 @@ function pages.upgrade(self, data)
         self:Label("levelCap"..n,"驻守 "..capacities[n].." / 随行 "..followers[n],14,x,24,139,C.muted)
     end
     local missing={}
-    for item,amount in pairs(upgrade.missing or {}) do missing[#missing+1]=S.ItemName(item).."x"..amount end
+    for item,amount in pairs(upgrade.missing or {}) do
+        missing[#missing+1]=(item=="boss_drop" and "对应首领掉落" or S.ItemName(item).."x"..amount)
+    end
     table.sort(missing)
-    local headline="Lv."..selected.." · "..requirements[selected]
+    local headline="Lv."..selected.." · "..(selected<=current and "已建成" or requirements[selected])
+    local materials={}
+    for item,n in pairs(upgrade.materials or {}) do materials[#materials+1]=S.ItemName(item).."x"..n end
+    table.sort(materials)
+    if upgrade.alternatives then materials[#materials+1]=current==4 and "对应阵营材料x3" or "强敌掉落x1" end
+    local cost=table.concat(materials,"、")
     local hint=selected<=current and "已建成 · 可驻守 "..capacities[selected].." 位伙伴，同时携带 "..followers[selected].." 位。"
         or selected~=current+1 and "需要先完成前一等级的建设。"
+        or not upgrade.boss_ready and upgrade.boss_hint
         or #missing>0 and "还缺 "..table.concat(missing,"、")
-        or upgrade.reason or "请携带材料，或存入允许取料的授权仓。"
+        or upgrade.reason or "材料已备齐，可确认升级。"
     self:Card("upgrade",0,-55,836,100,"strip")
     self:Label("levelCost",headline,21,-107,-32,556,C.ink,29,ANCHOR_LEFT)
     self:Label("upgradeMissing",hint,16,-107,-72,556,C.muted,47,ANCHOR_LEFT)
     local nextLevel=selected==current+1
     self:Button("doUpgrade",current==5 and "已满级" or nextLevel and "升级监工台" or "查看下一级",298,-55,194,45,
         current<5 and (not nextLevel and function() self.view_level=current+1 self:Render() end
-        or upgrade.available and function() self:Confirm("消耗材料升级至 Lv."..selected.."？","terminal_upgrade") end)
+        or upgrade.available and function()
+            self:Confirm((industry and "经营建设" or current==1 and "科技升级" or "首领讨伐").." · Lv."..selected.." · "..cost.."？",
+                "terminal_upgrade",nil,{route=route,level=selected})
+        end)
         or nil,false,nil,upgrade.reason,"primary")
-    self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 待发现相性 · 红虚线冲突 2～2.5 格", 17, 0, -135, 820, C.ink)
-    self:Label("nativeBuild", "在原版制作栏建造设施；选中后在真实地面查看连线。", 17, 0, -169, 820, C.teal)
+    self:Label("groundLines",nextLevel and "所需材料："..cost or "建造时绿线表示相性，金虚线表示待发现，红虚线表示冲突。",17,0,-135,820,C.ink)
+    self:Label("nativeBuild",dual and "任选一条升级；经营不会解锁首领装备、技能书或勋章。" or "在原版制作栏建造设施，选中后查看连线。",17,0,-169,820,C.teal)
 end
 function pages.pals(self, data, pal)
     self:Button("stockTab", "仓库与备货 >", 318, 203, 190, 30, goto_page(self, "warehouse"))

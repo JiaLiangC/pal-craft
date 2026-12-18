@@ -73,6 +73,10 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `pal_society` 在 v4 存档中保留 `species_seen` 布尔表，另存 `collection[userid][species]` 的拥有、已进化、分支及异色标记。写入通过 `pal_world_loop.RememberCompanion` 合并，读取旧档时以有效实体、球和收藏箱中的记录补录。营地快照仅包含当前玩家的收藏。预览由客户端切换，不发送写入请求。
 
+## 经营升级
+
+`palcraft/camp_progress.lua` 归集监工台本级的种植地块、伙伴实际获得的物品种类、入仓和食槽、厨房、冶炼或制板事件。`UpgradeQuote` 分开计算经营和讨伐报价。客户端只传路线与目标等级；服务端重新核验身份、等级、街区、成果与材料，再走原有仓库扣款。v4 存档的可选字段 `industry` 和 `supply_days` 缺失时不降级，不补造旧记录。现阶段按物品种类聚合，不承诺跨混堆逐件追溯。详见[实施范围](PLAN.md#veteran-review)。
+
 <a id="ui-studio"></a>
 ## UI 实机工作台
 

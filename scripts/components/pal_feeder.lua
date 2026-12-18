@@ -64,6 +64,7 @@ function PalFeeder:FeedNearby()
                 if PalFeeder.Feed(pet, item) then
                     local baseinst = access.BaseFor(self.inst, pet.components.pal_companion.owner)
                     logistics.Record(baseinst and baseinst.components.pal_base_terminal, "used", prefab, 1)
+                    if baseinst then require("palcraft/camp_progress").Fed(baseinst.components.pal_base_terminal,prefab) end
                 end
             elseif pet.components.pal_worker then pet.components.pal_worker:SetStatus("blocked", "食槽缺少适口口粮", "feeder") end
         end

@@ -181,7 +181,7 @@ function PalGenetics:Tick()
         inst.Light:Enable(light == true)
     end
     if stats.mode == "combat" and not (inst.pal_combat_order and inst.pal_combat_order.type == "retreat") then
-        for _, id in ipairs(self.skills) do
+        for _, id in ipairs(skills.AutoOrder(self)) do
             local d = skills.Skills[id]
             if d.category ~= "life" and d.trigger ~= "passive" and skills.TriggerSkill(inst, id, c.combat and c.combat.target) then break end
         end

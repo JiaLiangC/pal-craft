@@ -52,6 +52,7 @@ function PalFurnace:Work(dt, worker)
     logistics.ConsumeEscrow(escrow, base)
     logistics.Record(base, "produced", recipe.output, 1)
     if base then
+        require("palcraft/camp_progress").Process(base,recipe.cost,recipe.output)
         base:MarkActivity("smelted", self.inst, worker)
         if worker then require("palcraft/field_skills").Cooperate(worker, "smelted", self.inst) end
         local chance = require("palcraft/pal_district").GetBonus(base, "fuel_refund_chance")

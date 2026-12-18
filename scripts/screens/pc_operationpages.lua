@@ -1,15 +1,22 @@
 local UI = require("palcraft/forgeui")
 local C = UI.colors
 local S = require("palcraft/strings")
+local function supplyGoal(item, draft)
+    local goal = (item.goals or {})[tostring(draft.days)] or item.target or item.maximum or 0
+    return goal, (item.freshGaps or {})[tostring(draft.days)] or 0
+end
 local function warehouse(self, data)
     self:Label("stockTitle", "授权仓与换季备货", 22, 0, 201, 570)
     local stock = data.stock or {}
+    local draft = self.stock_draft or { preset=stock.preset or "winter", days=stock.horizon or 5 }
+    self.stock_draft = draft
+    local selected = (stock.presets or {})[draft.preset] or stock
     local boxes = data.warehouses or {}
     self:Card("stockLeft", -219, -11, 420, 379)
     self:Card("stockRight", 215, -11, 416, 379)
     self:Image("warehouse", "storage", -387, 154, 32)
     self:Label("warehouse", "授权箱列表", 19, -292, 154, 135, C.ink, 29, ANCHOR_LEFT)
-    self:Label("stockDays", "换季备货 · 最早告急：" .. (stock.earliest_shortage or stock.urgent or "暂无"), 17, 215, 154, 378, C.teal)
+    self:Label("stockDays", "换季备货 · 最早告急：" .. (selected.urgent and S.ItemName(selected.urgent) or "暂无"), 17, 215, 154, 378, C.teal)
     local offset = self:Pager("box_page", boxes, 4, -107, 154)
     local box = boxes[offset + 1]
     for i = offset+1, math.min(offset+4, #boxes) do
@@ -61,8 +68,6 @@ local function warehouse(self, data)
         self:Label("emptyTitle","还没有可用的仓库",20,-218,-39,363,C.ink)
         self:Label("noBoxes","在营地放一个木箱，打开后点击\n「设为授权仓」供伙伴存取物资。",17,-218,-98,360,C.muted,66)
     end
-    local draft = self.stock_draft or { preset = "winter", days = 5 }
-    self.stock_draft = draft
     for i, entry in ipairs({ { "pioneer", "开荒" }, { "winter", "过冬" }, { "expedition", "出征" } }) do
         self:Button("preset" .. i, entry[2], 86 + (i - 1) * 129, 111, 121, 34, function() draft.preset = entry[1] self:Render() end, draft.preset == entry[1])
     end
@@ -70,16 +75,18 @@ local function warehouse(self, data)
         self:Button("stockHorizon" .. i, days == 15 and "全冬" or days .. "天", 86 + (i - 1) * 129, 66, 121, 30,
             function() draft.days = days self:Render() end, draft.days == days)
     end
-    local rows = stock.items or {}
+    local rows = selected.items or {}
     local start = self:Pager("stock_page", rows, 4, 322, -133)
     for i = 1, math.min(4, #rows-start) do
         local item, y = rows[start+i], 31 - (i-1)*40
         local days = item.days and string.format("可撑 %.1f 天", item.days) or item.status or "样本不足"
         local name = item.label or (item.prefab and S.ItemName(item.prefab)) or item.name
-        self:Label("stockItem" .. i, name .. " · 实存 " .. item.count .. " · " .. days, 15, 215, y, 366,
-            item.shortage and C.red or C.ink, 20, ANCHOR_LEFT)
-        local ratio = item.days and item.days/draft.days or item.count/math.max(1, item.count+(item.gap or 0))
-        self:Meter("stock" .. i, 215, y-15, 364, ratio, item.shortage and C.food or C.teal)
+        local goal, fresh = supplyGoal(item,draft)
+        local count = item.available or item.count or 0
+        if fresh>0 then days="临期，需补鲜 "..fresh end
+        self:Label("stockItem" .. i, name .. "  " .. count .. " / " .. goal .. "  ·  " .. days, 15, 215, y, 366,
+            (count<goal or fresh>0) and C.red or C.ink, 20, ANCHOR_LEFT)
+        self:Meter("stock" .. i, 215, y-15, 364, goal>0 and count/goal or 1, (count<goal or fresh>0) and C.food or C.teal)
     end
     self:Label("stockScope", "只算获准实存，不计在途。", 15, 126, -133, 212, C.muted)
     self:Button("stockApply", "预览并启用备货预设", 215, -173, 382, 36, stock.can_edit and function() self:Navigate("stock_preview") end or nil, true, nil, stock.reason, "primary")
@@ -93,9 +100,9 @@ local function stock_preview(self, data)
     self:Card("presetInfo",-272,14,274,309,"specimen")
     self:Image("presetPack","supply",-272,70,141)
     self:Label("presetName",({winter="过冬",pioneer="开荒",expedition="出征"})[draft.preset].."备货",22,-272,-25,245,C.ink)
-    self:Label("presetGuide","低于底线时开始补货，\n达到目标后停止。",17,-272,-85,248,C.muted,66)
+    self:Label("presetGuide","按近三天日耗估算。\n样本不足时用预设数量。",17,-272,-85,248,C.muted,66)
     self:Card("presetList",145,14,536,309)
-    for i,label in ipairs({"物资","底线 / 目标","负责人"}) do
+    for i,label in ipairs({"物资","可用 / 目标","需补"}) do
         self:Label("presetHead"..i,label,17,-22+(i-1)*164,139,153,C.green)
     end
     for i=1,math.min(5,#items-offset) do
@@ -103,8 +110,12 @@ local function stock_preview(self, data)
         local y=94-(i-1)*50
         self:Card("presetRow"..i,145,y,508,44,"inset")
         self:Label("presetItem"..i,item.name,17,-22,y,146,C.ink)
-        self:Label("presetCount"..i,item.minimum.."  /  "..item.maximum,17,145,y,166,C.ink)
-        self:Label("presetWorker"..i,item.worker or "待派工",16,306,y,167,C.muted)
+        local goal,fresh = supplyGoal(item,draft)
+        local count = item.available or item.count or 0
+        self:Label("presetCount"..i,count.."  /  "..goal,17,145,y,166,C.ink)
+        local gap=math.max(goal-count,fresh)
+        local text=gap>0 and ((fresh>0 and fresh>=goal-count and "补鲜 " or "缺 ")..gap) or "已备齐"
+        self:Label("presetGap"..i,text,16,306,y,167,gap>0 and C.red or C.green)
     end
     if #items==0 then self:Label("presetEmpty",preview.reason or "暂无可用预设，返回选择其他方案。",18,145,10,490,C.muted,52) end
     self:Button("stockConfirm", "启用预设", 0, -174, 280, 40, preview.available and function() self:Send("stock_preset", nil, draft) end or nil, true, nil, preview.reason, "primary")

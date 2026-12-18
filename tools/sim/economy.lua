@@ -119,8 +119,13 @@ local function simulate(S,c,bare,offline)
             end
             local target=math.min(stock.capacity,c.mealTarget or count*4)
             local recipe=rt.ingredients
+            local expiring=0
+            for _,batch in ipairs(lots) do
+                if batch.age>food.days*.75 then expiring=expiring+batch.n end
+            end
+            local freshGap=S.logistics.FreshMealGap(target,stock.meatballs,expiring)
             local cooked=math.max(0,math.floor(math.min(pending.kindle,stock.produce/recipe.berries,
-                meat/2/recipe.smallmeat,target-stock.meatballs)))
+                meat/2/recipe.smallmeat,stock.capacity-stock.meatballs,math.max(freshGap,target-stock.meatballs))))
             stock.produce=stock.produce-recipe.berries*cooked
             stock.meatballs=stock.meatballs+cooked
             out.cooked=out.cooked+cooked

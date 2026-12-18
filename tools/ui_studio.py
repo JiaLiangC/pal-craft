@@ -98,7 +98,7 @@ def capture(key, dest, manifest):
     ref = next((dest.parent / 'img').glob(prefix + '_*.webp'), None)
     manifest[key] = dict(title=title, image=name, previous=previous, updated=int(time.time()),
                          baseline='../img/' + ref.name if ref else None,
-                         sample=key in ('young', 'gear', 'pair', 'empty'))
+                         sample=key in ('young', 'gear', 'pair', 'empty', 'upgrade'))
     print(f'{key}: {time.monotonic()-start:.2f}s', flush=True)
 
 
@@ -196,6 +196,8 @@ def bootstrap():
     qa.audio()
     for action, field, expected in (
         ('PCShots.Camp();PCShots.Enrich();PCShots.Open()', 'savedCamp', 'PalCraftManagement'),
+        ('local b=PCShots.base.components.pal_base_terminal;local prev=b.level;b.level=2;'
+         'local ok,why=pcall(PCShots.Open);b.level=prev;assert(ok,why)', 'savedUpgrade', 'PalCraftManagement'),
         ('PCShots.ProfileEvolution()', 'savedGrowth', 'PalCraftManagement'),
         ('PCShots.Archive()', 'savedArchive', 'PalCraftArchive'),
         ('PCShots.Incubate()', 'savedNest', 'PalCraftManagement'),

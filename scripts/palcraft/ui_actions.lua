@@ -139,7 +139,7 @@ function M.Handle(player, action, request)
     end
     if not base or not logistics.CanManage(base, player) then return nil, "NO_CAMP_PERMISSION" end
     if action == "refresh" then return result(true)
-    elseif action == "terminal_upgrade" then return result(base:Upgrade(player))
+    elseif action == "terminal_upgrade" then return result(base:Upgrade(player,args.route,args.level))
     elseif action == "warehouse_authorize" or action == "warehouse_rename" then
         local box = Ents[args.box_guid]
         local storage = near(player, box) and box.components.pal_storage_owner
@@ -165,9 +165,7 @@ function M.Handle(player, action, request)
         end
         return result(true)
     elseif action == "stock_preset" then
-        local preview = logistics.SeasonSupply(base, args.preset, args.days)
-        base.supply_preset, base.supply_preview = args.preset, preview
-        for _, row in ipairs(preview.items) do base.production_targets[row.prefab] = row.available + row.gap end
+        logistics.ApplySupply(base, args.preset, args.days)
         return result(true)
     elseif action == "tribute_pack" then
         for _, box in ipairs(logistics.Warehouses(base)) do

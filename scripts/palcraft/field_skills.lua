@@ -233,6 +233,7 @@ function M.Cook(pet, pot, dt)
                 if logistics.Quantity(item) > (before[item] or 0) then
                     if math.random() < chance then M.TagAroma(item, base) end
                     logistics.Record(base, "produced", item.prefab, logistics.Quantity(item) - (before[item] or 0))
+                    require("palcraft/camp_progress").Output(base,"cooked",item.prefab)
                 end
             end
         end
@@ -263,6 +264,7 @@ function M.Cook(pet, pot, dt)
     if stewer.StartCooking then stewer:StartCooking(pet) end
     if stewer:IsCooking() or stewer.IsDone and stewer:IsDone() then
         logistics.Record(base, "used", "smallmeat", 1) logistics.Record(base, "used", "berries", 3)
+        require("palcraft/camp_progress").Process(base,{berries=3,smallmeat=1},"meatballs")
         if has(pet, "frugal_recipe") and math.random() < 0.2 then
             local saved = SpawnPrefab("berries")
             if saved then

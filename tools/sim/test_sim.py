@@ -67,6 +67,16 @@ class Simulation(unittest.TestCase):
         self.assertEqual(stress["repairs"], 0)
         self.assertEqual(stress["cooked"], 0)
 
+    def test_first_camp_replaces_aging_meals_without_free_food(self):
+        for offline in (0, .8, 1):
+            cfg = dict(engine="economy", level=1, offline=offline)
+            camp = simulate(cfg)
+            self.assertEqual(camp["missing"], 0)
+            self.assertGreater(camp["days"][10]["meals"], 0)
+            empty = simulate(dict(cfg, meatPerDay=0))
+            self.assertEqual(empty["cooked"], 0)
+            self.assertGreater(empty["missing"], 0)
+
     def test_offline_staff_and_rate(self):
         def output(n, rate, offline=1, haul=0, **options):
             staff = dict(chop=n, harvest=0, kindle=0, mine=0, apiary=0, haul=haul)

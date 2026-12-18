@@ -273,6 +273,7 @@ function M.Record(base, event, prefab, count)
     local book = base.ledger
     local totals = book[1][event]
     totals[prefab] = math.min(1000000000, (totals[prefab] or 0) + count)
+    if event=="received" then require("palcraft/camp_progress").Deposit(base,prefab) end
 end
 
 function M.Copy(value)
@@ -466,30 +467,70 @@ M.Presets = {
     expedition = { meatballs = 20, pc_pal_ration = 40, healingsalve = 8 },
 }
 
+local function goal(average, days, fallback)
+    return average and average>0 and math.ceil(average * days) or fallback
+end
+
+function M.UsableStock(base, prefab, warehouses)
+    local usable, expiring = 0, 0
+    for _, box in ipairs(warehouses or M.Warehouses(base)) do
+        local available, stale = M.Available(base, box, prefab), 0
+        usable = usable + available
+        if available>0 then
+            for _, item in pairs(box.components.container.slots) do
+                if item.prefab == prefab and item.components.perishable and item.components.perishable:GetPercent() < .25 then
+                    stale = stale + M.Quantity(item)
+                end
+            end
+            expiring = expiring + math.min(available, stale)
+        end
+    end
+    return usable, expiring
+end
+
+-- A same-age batch can spoil before stock drops below the reorder point.
+-- Replace only the missing fresh reserve, not the whole expiring batch.
+function M.FreshMealGap(target, stock, expiring)
+    if target<=0 or expiring<=0 then return 0 end
+    return math.max(0,math.ceil(target/4)-math.max(0,stock-expiring))
+end
+
 function M.SeasonSupply(base, preset, days)
     local result = { preset = preset or "pioneer", items = {}, sample_days = 3 }
     days = tonumber(days) or 3
     days = math.max(1, math.min(100, days))
+    result.horizon = days
+    local warehouses = M.Warehouses(base)
     for prefab, target in pairs(M.Presets[result.preset] or M.Presets.pioneer) do
-        local usable, expiring = 0, 0
-        for _, box in ipairs(M.Warehouses(base)) do
-            local available, stale = M.Available(base, box, prefab), 0
-            usable = usable + available
-            for _, item in pairs(box.components.container.slots) do
-                if item.prefab == prefab and item.components.perishable and item.components.perishable:GetPercent() < 0.25 then stale = stale + M.Quantity(item) end
-            end
-            expiring = expiring + math.min(available, stale)
-        end
+        local usable, expiring = M.UsableStock(base, prefab, warehouses)
         local average, samples = M.DailyAverage(base, "used", prefab)
         local row = { prefab = prefab, available = usable, expiring = expiring, daily_use = average, samples = samples,
             status = not average and "样本不足" or average == 0 and "暂无消耗" or "已实测",
             days = average and average > 0 and usable / average or nil,
-            gap = math.max(0, math.ceil(average and average * days or target) - usable) }
+            target = goal(average,days,target) }
+        row.gap = math.max(0,row.target - usable,
+            prefab=="meatballs" and M.FreshMealGap(row.target,usable,expiring) or 0)
         result.items[#result.items + 1] = row
         if row.days and (not result.days or row.days < result.days) then result.days, result.urgent = row.days, prefab end
     end
     table.sort(result.items, function(a, b) return a.prefab < b.prefab end)
     return result
+end
+function M.SupplyGoals(row, preset)
+    local goals = {}
+    for _,days in ipairs({3,5,15}) do
+        goals[tostring(days)] = goal(row.daily_use,days,M.Presets[preset][row.prefab])
+    end
+    return goals
+end
+
+function M.ApplySupply(base, preset, days)
+    local preview = M.SeasonSupply(base,preset,days)
+    base.supply_preset, base.supply_days, base.supply_preview = preset, preview.horizon, preview
+    for _,row in ipairs(preview.items) do
+        base.production_targets[row.prefab] = row.target
+        base.production_active[row.prefab] = row.gap > 0
+    end
 end
 local function summarize(counts, limit)
     local keys, total, summary = {}, 0, {}

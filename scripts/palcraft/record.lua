@@ -125,11 +125,28 @@ function M.Validate(data)
     local career, medals = M.CleanCareer(data.career), strings(data.medals, 128)
     if not abilities or not equipped or #equipped < 1 or #equipped > skills.SlotCount(data) or not learned or not career or not medals then return nil end
     local known = {}
+    local def = species.Get(data.species)
     for _, id in ipairs(learned) do
-        if not skills.Compatible(data, id) then return nil end
+        -- Old v4 workers could inherit the fallback attack pool. Preserve
+        -- that history but never allow it in the active loadout.
+        local skill = skills.Skills[id]
+        local legacy = not def.can_fight and skill.category ~= "life"
+            and (skill.roles.all_combat or skill.roles[def.combat_role])
+        if not legacy and not skills.Compatible(data, id) then return nil end
         known[id] = true
     end
     for _, id in ipairs(equipped) do if not known[id] then return nil end end
+    if not def.can_fight then
+        career.mode = "work"
+        local slots = #equipped
+        for i=slots,1,-1 do
+            if not skills.Compatible(data,equipped[i]) then table.remove(equipped,i) end
+        end
+        if #equipped < slots then
+            skills.UnlockDefaults({species=data.species,level=data.level,stage=data.stage,
+                career=career,skills=equipped,learned_skills=learned})
+        end
+    end
     if data.gear ~= nil and not gear.Gear[data.gear] then return nil end
     if data.release_at ~= nil and not finite(data.release_at, 0, 1000000000000) then return nil end
     if career.xp_budget and (career.xp_budget.day ~= data.xp_day

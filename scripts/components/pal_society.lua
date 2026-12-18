@@ -43,7 +43,17 @@ function PalSociety:ObservePlayer(player)
         if def then require("palcraft/pal_world_loop").MarkSpeciesSeen(player.userid, def.id) end
     end
     player:ListenForEvent("oninspectother", inspect)
-    self._player_listeners[player] = { hit = hit, killed = killed, inspect = inspect }
+    local function built(_,event)
+        local item=event and event.item
+        if not item or (item.prefab~="boards" and item.prefab~="cutstone") then return end
+        local site=require("palcraft/access").BaseFor(player,player.userid)
+        if site then
+            local material=item.prefab=="boards" and "log" or "rocks"
+            require("palcraft/camp_progress").Process(site.components.pal_base_terminal,{[material]=true},item.prefab)
+        end
+    end
+    player:ListenForEvent("builditem",built)
+    self._player_listeners[player] = { hit = hit, killed = killed, inspect = inspect, built=built }
 end
 function PalSociety:RecordLoss(id)
     if type(id) ~= "string" or self.losses[id] then return end
@@ -125,6 +135,7 @@ function PalSociety:OnRemoveFromEntity()
             player:RemoveEventCallback("onattackother", callbacks.hit)
             player:RemoveEventCallback("killed", callbacks.killed)
             player:RemoveEventCallback("oninspectother", callbacks.inspect)
+            player:RemoveEventCallback("builditem", callbacks.built)
         end
     end
     self._player_listeners = {}

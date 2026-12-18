@@ -4,6 +4,7 @@ local access = require("palcraft/access")
 local items = require("palcraft/items")
 local forestry = require("palcraft/forestry")
 local alife = require("palcraft/pal_alife")
+local progress = require("palcraft/camp_progress")
 local PalWorker = Class(function(self, inst)
     self.inst, self.working, self.status = inst, false, "idle"
     self.followonly, self.standby = false, false
@@ -432,6 +433,8 @@ function PalWorker:Complete()
         end
     end
     local c, completed = target.components, true
+    local before=progress.Before(base,kind,self.inst)
+    local plot=base and (kind=="plant" or kind=="harvest") and progress.Plot(target)
     if kind == "tribute" then
         local delivery, crate = self.tribute_delivery, nil
         for _, item in pairs(self.inst.components.inventory.itemslots) do if item._pal_tribute and delivery and item._pal_tribute.id == delivery.id then crate = item break end end
@@ -469,7 +472,9 @@ function PalWorker:Complete()
         if seed and seed.components.farmplantable then
             local prefab = seed.prefab
             completed = seed.components.farmplantable:Plant(target, self.inst)
-            if completed then logistics.Record(base, "used", prefab, 1)
+            if completed then
+                logistics.Record(base, "used", prefab, 1)
+                progress.Plant(base,plot)
             elseif seed:IsValid() and not source.components.container:GiveItem(seed) then items.Drop(seed, self.inst) end
         else completed = false end
     elseif kind == "tend" then if c.farmplanttendable then c.farmplanttendable:TendTo(self.inst) end
@@ -489,6 +494,7 @@ function PalWorker:Complete()
         if c.burnable then c.burnable:Extinguish() end
         if c.propagator then c.propagator:StopSpreading() end
     end
+    if completed then progress.After(base,kind,self.inst,before,plot) end
     self:StowScavenge()
     if completed then
         local cargo = self:Cargo()

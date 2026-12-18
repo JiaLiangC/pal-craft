@@ -236,6 +236,7 @@ function M.GetStats(inst, work_role)
     local role = f and f.role or def.primary
     local s = genetics(inst)
     local mode = s.career and s.career.mode or (role == "guard" and "combat" or "work")
+    if not def.can_fight then mode = "work" end
     if mode == "combat" then role = "guard"
     elseif role == "guard" then
         local best = 0
@@ -260,7 +261,9 @@ function M.GetStats(inst, work_role)
         hunger = traits.GetEffect(inst, "hunger"), mood_drain = traits.GetEffect(inst, "mood_drain") * item.mood_drain,
         tool_wear = traits.GetEffect(inst, "tool_wear") * item.tool_wear,
         perish = traits.GetEffect(inst, "perish") * item.perish * work.perish, melt = item.melt,
-        planar_damage = traits.GetEffect(inst, "planar_damage") + item.planar_damage, planar_defense = item.planar_defense,
+        -- Keep a flat endgame badge from dominating a low-attack worker's basic hit.
+        planar_damage = math.min(damage_base * .4, traits.GetEffect(inst, "planar_damage") + item.planar_damage),
+        planar_defense = item.planar_defense,
         reduction = math.min(0.5, item.reduction), healing = traits.GetEffect(inst, "healing") * item.healing,
         care = traits.GetEffect(inst, "care") * item.care, scale = M.GetVisualScale(inst),
         ecology = { light = def.permanent_light or item.light, cleanse = def.cleanse, temperature_forms = def.temperature_forms,

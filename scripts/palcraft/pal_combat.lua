@@ -394,7 +394,7 @@ function M.TrySynergy(owner, target, trigger_type)
             local match = trigger_type == "combo" and role == "attack" or trigger_type == "heavy_hit" and role == "guard"
                 or trigger_type == "elemental" and M.Element(pet) == owner.pal_weapon_element
             if match and M.CanTarget(pet, target) then
-                for _, id in ipairs(state(pet).skills) do
+                for _, id in ipairs(skills.AutoOrder(state(pet))) do
                     local d = skills.Skills[id]
                     if d.category ~= "life" and d.trigger == "active" and skills.TriggerSkill(pet, id, target) then
                         pet._pal_synergy_after, used = now() + 8, true

@@ -5,6 +5,42 @@ H.test("T06: public protect order maps to the combat guard state", function()
     H.equal(pet.pal_combat_order.type, "guard")
 end)
 local combat = require("palcraft/pal_combat")
+H.test("T06: work-only companions reject attack defaults and keep old v4 records usable", function()
+    local skills,record=require("palcraft/pal_skills"),require("palcraft/record")
+    for _,id in ipairs({"butterfly","rabbit","mole"}) do
+        local data=S.data("KU_legacy",id,1)
+        data.skills,data.learned_skills,data.career.mode={"void_raid"},{"void_raid"},"combat"
+        H.equal(skills.Compatible(data,"void_raid"),false)
+        local saved=assert(record.Validate(data))
+        H.equal(saved.career.mode,"work")
+        H.equal(saved.learned_skills[1],"void_raid")
+        H.equal(saved.skills[1],skills.DefaultSkillFor(id,"stage1"))
+        H.equal(skills.SetMode(saved,"combat"),false)
+        H.equal(record.Validate(saved)~=nil,true)
+    end
+    H.equal(skills.Compatible({species="pigman"},"void_raid"),true)
+end)
+H.test("T06: attack finishers share a six-second window but not support cooldowns",function()
+    local skills=require("palcraft/pal_skills")
+    local p=S.pet("hound",S.player(),20)
+    local g=p.components.pal_genetics
+    g.skills={"void_raid","despair_hammer","abyss_devour"}
+    g.skill_cooldowns.void_raid=GetTime()+skills.Skills.void_raid.cooldown
+    g.last_finisher="void_raid"
+    H.equal(skills.CanUseSkill(p,"despair_hammer"),false)
+    H.equal(skills.AutoOrder(g)[1],"despair_hammer")
+    g.last_finisher="despair_hammer"
+    H.equal(skills.AutoOrder(g)[1],"abyss_devour")
+    H.equal(g.skills[1],"void_raid")
+    g.skills[1]="shadow_curtain"
+    H.equal(skills.CanUseSkill(p,"despair_hammer"),false)
+    S.time=S.time+6
+    H.equal(skills.CanUseSkill(p,"despair_hammer"),true)
+    local worker=S.pet("bee",S.player(),1)
+    worker.components.pal_genetics.gear="pc_void_fang"
+    local stats=require("palcraft/pal_growth").GetStats(worker)
+    H.near(stats.planar_damage,stats.base_damage*.4)
+end)
 H.test("T06: six elements use +25/-15 percent and lunar shadow oppose at +20 percent", function()
     local n = 0 for _ in pairs(combat.Elements) do n = n + 1 end H.equal(n, 6)
     local grass = { element = "grass", pal_world_context = {} }
