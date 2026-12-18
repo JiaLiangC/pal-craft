@@ -17,3 +17,5 @@
 
 - **单点维护**：详细数值与清单维护在本目录各专文，[BLUEPRINT.md](../BLUEPRINT.md) 与 [PLAN.md](../PLAN.md) 只保留顶层规则与直达链接。
 - **变更顺序**：先定稿总纲与专项明细，再同步 [10 核心 ASCII 原型](../ui-ascii/README.md) 与 `mock/` 演示，最后进入游戏实现。
+
+伙伴专精专题：[能力预算与岗位](species-and-evolution.md#career-budget) · [四层能力与双预设](traits-and-moves.md#career-skills) · [花谱与遗传](bond-breeding-and-multiplayer.md#individual-collections) · [兼职调度](work-and-logistics.md#job-priority) · [出征补给讨论稿](work-and-logistics.md#expedition-supply) · [实现状态](../PLAN.md#career-rollout)
