@@ -415,7 +415,7 @@ H.test("Assets: appearance handles omitted state and species without forms", fun
     end
 end)
 
-H.test("Assets: growth tiles preserve branch, ascension and shiny previews", function()
+H.test("Assets: growth tiles only reveal reached stages, including shiny companions", function()
     require("ui_support")()
     local pal = require("palcraft/snapshot").Pal(S.data(ThePlayer.userid, "hound", 12))
     pal.form = "flame_wolf"
@@ -424,18 +424,24 @@ H.test("Assets: growth tiles preserve branch, ascension and shiny previews", fun
         pal.stage, pal.shiny = stage, shiny
         profile.content:KillAllChildren()
         profile:Growth()
-        local images = {}
+        local images, questions = {}, 0
         for _, tile in ipairs(profile.content.children) do
             for _, child in ipairs(tile.children) do
                 if child.name == "WoodcutCompanionPortrait" then images[#images + 1] = child.image end
+                for _, mark in ipairs(child.children) do
+                    if mark.text == "?" then questions = questions+1 end
+                end
             end
         end
-        H.equal(#images, 3)
+        H.equal(#images,stage=="ascended" and 3 or stage=="evolved" and 2 or 1)
+        H.equal(questions,3-#images)
         return images
     end
+    tiles("morphed",false)
+    tiles("stage1",true)
+    tiles("evolved",true)
     local evolved = tiles("evolved", false)
     H.equal(evolved[2].texture, "pc_pet_evo_hound_flame_wolf.tex")
-    H.equal(evolved[3].texture, "pc_pet_hound_shiny.tex")
     local ascended = tiles("ascended", false)
     H.equal(ascended[3].texture, "pc_pet_evo_hound_flame_wolf.tex")
     local shiny = tiles("ascended", true)

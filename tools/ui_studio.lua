@@ -21,7 +21,7 @@ return function(factories)
         return result
     end
     local function show(id, page, species, level)
-        local data = copy(page == "facilities" and q.savedNest or q.savedCamp)
+        local data = copy(id=="growth" and q.savedGrowth or page == "facilities" and q.savedNest or q.savedCamp)
         data.message = nil
         if id == "empty" then data.warehouses = {} end
         if id == "pair" then
@@ -51,8 +51,8 @@ return function(factories)
             screen.selected_pal = selected.id
             screen:Render()
             local card = assert(screen.controls.profile)
-            if id == "growth" or id == "mentor" then
-                card.tab = id == "growth" and 2 or 3
+            if id == "growth" or id == "evolved" or id == "mentor" then
+                card.tab = id == "mentor" and 3 or 2
                 card:Render()
             elseif id == "branches" then
                 card.tab = 2

@@ -216,6 +216,14 @@ function M.Seal(parent, x, y, size)
     return disc
 end
 
+function M.UnknownForm(parent, x, y, size)
+    local seal = M.Card(parent, x, y, size, size, "secondary")
+    local inner = size - math.max(4, math.floor(size*.10))
+    M.Card(seal, 0, 0, inner, inner, "dark")
+    M.Label(seal, "?", math.floor(size*.82), 0, 1, size, size, C.paper_deep, { font=HEADERFONT })
+    return seal
+end
+
 function M.Medallion(parent, icon, x, y, label, action)
     local node
     if action then

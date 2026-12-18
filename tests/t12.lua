@@ -558,6 +558,8 @@ H.test("T12: compare uses real peers and locked growth branches still show requi
     H.equal(has(profile.content,"确认变身"),false)
     a.shiny=true
     profile:Render()
+    H.equal(has(profile.content,"?"),true)
+    profile:SetPal(a,{encyclopedia={hound={forms={pack_leader=true,flame_wolf=true}}}})
     local art={}
     for _,tile in ipairs(profile.content.children[1].children) do
         for _,child in ipairs(tile.children) do
@@ -608,8 +610,18 @@ H.test("T12: single-page journal filters and preview buttons never award a colle
     H.equal(journal.dex_selected,"hound")
     journal.controls.bform6.onclick()
     H.equal(journal.dex_form,6)
+    H.equal(journal.controls.pspecimen,nil)
+    H.equal(journal.controls.unknownspecimen~=nil,true)
+    H.equal(journal.controls.pthumb6,nil)
     H.equal(seen.hound.shiny,nil)
     H.equal(seen.hound.owned,nil)
+    seen.hound.shiny=true
+    journal:Render()
+    H.equal(journal.controls.unknownspecimen,nil)
+    H.equal(journal.controls.pspecimen.data.stage,"stage1")
+    seen.hound.shiny_evolved=true
+    journal:Render()
+    H.equal(journal.controls.pspecimen.data.stage,"evolved")
     journal.controls.bdexFilter4.onclick()
     H.equal(journal.dex_selected,nil)
     H.equal(journal.controls.tdexPrompt~=nil,true)

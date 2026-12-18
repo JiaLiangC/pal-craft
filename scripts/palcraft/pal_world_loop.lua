@@ -182,6 +182,7 @@ function M.RememberCompanion(data)
     if data.shiny then page.shiny = true end
     if data.stage == "evolved" or data.stage == "ascended" then
         page.evolved = true
+        if data.shiny then page.shiny_evolved = true end
         if data.form then page.forms[data.form] = true end
     end
     return true

@@ -131,16 +131,20 @@ function Profile:Growth()
     local current = pal.stage == "ascended" and 3 or pal.stage == "evolved" and 2 or 1
     local choices = pal.evolution_choices or {}
     local target = choices[1]
-    local names = {"基础形态", "进化形态", current == 3 and "裂隙升华" or "异色示意"}
+    local names = {"基础形态", "进化形态", "裂隙升华"}
     for i, stage in ipairs({ "stage1", "evolved", "ascended" }) do
         local x = (i-2)*208
         local tile = UI.Card(parent, x, 52, 184, 176, current == i and "active" or "card")
-        local portrait = tile:AddChild(Portrait({ species_id=pal.species_id, stage=stage,
-            form=i>1 and (pal.form or target and target.id) or nil,
-            shiny=pal.shiny == true or (i==3 and current~=3), preview=true }, 122))
-        portrait:SetPosition(0, 22)
+        if i <= current then
+            local portrait = tile:AddChild(Portrait({ species_id=pal.species_id, stage=stage,
+                form=i>1 and pal.form or nil, shiny=pal.shiny, preview=true }, 122))
+            portrait:SetPosition(0, 22)
+        else
+            UI.UnknownForm(tile,0,22,91)
+        end
         UI.Label(tile, (i == current and "当前 · " or "") .. names[i], 17, 0, -51, 171, 23, C.ink)
         local desc = i==1 and (S.Species[pal.species_id] or pal.name)
+            or i>current and (i==2 and "进化后解锁" or "升华后解锁")
             or i==2 and (#choices .. " 个进化分支") or "暗影 / 月亮"
         UI.Label(tile, desc, 15, 0, -73, 163, 21, C.muted)
         if i < 3 then UI.Image(parent, "journal_arrow", x+104, 52, 34,14) end
@@ -248,10 +252,17 @@ function Profile:Branches(root, choices, evolution)
             UI.Image(tile,"journal_arrow",-44,9,48,18)
             UI.Label(tile,"当前形态",16,-136,-73,168,23,C.muted)
         end
-        UI.Image(tile,"journal_pedestal",shift,15,126,32)
-        -- Shiny art is shared per species and would hide the different branch silhouettes.
-        local portrait=tile:AddChild(Portrait({species_id=pal.species_id,stage="evolved",form=form,preview=true},104))
-        portrait:SetPosition(shift,57)
+        local learned = (self.snapshot.encyclopedia or {})[pal.species_id] or {}
+        local unlocked = evolution and ((learned.forms or {})[choice.id] or
+            ((pal.stage=="evolved" or pal.stage=="ascended") and pal.form==choice.id))
+            or not evolution and pal.stage=="ascended" and pal.faction==choice.id
+        if unlocked then
+            UI.Image(tile,"journal_pedestal",shift,15,126,32)
+            local portrait=tile:AddChild(Portrait({species_id=pal.species_id,stage="evolved",form=form,preview=true},104))
+            portrait:SetPosition(shift,57)
+        else
+            UI.UnknownForm(tile,shift,57,77)
+        end
         UI.Label(tile,choice.name,19,shift,-6,252,24,C.ink)
         local change=evolution and ((roles[pal.role] or "当前").." > "..(choice.role or "进化")) or "切换阵营"
         UI.Label(tile,change,15,shift,-32,245,23,C.green)
@@ -273,7 +284,7 @@ function Profile:Branches(root, choices, evolution)
             end)
         end
     end
-    UI.Label(root,pal.shiny and "标准造型对比 · 进化保留异色" or "预览不扣料，确认后立即变身",15,0,-158,314,23,C.muted)
+    UI.Label(root,"完成变身后解锁对应立绘",15,0,-158,314,23,C.muted)
 end
 function Profile:Drawer()
     local pal, kind = self.pal, self.drawer

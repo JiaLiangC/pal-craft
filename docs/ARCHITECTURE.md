@@ -94,7 +94,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 | 场景名 | 内容 |
 |---|---|
-| `profile young growth branches mentor gear` | 详情、幼年技能锁、进化、分支条件、同职对比、无装备 |
+| `profile young growth evolved branches mentor gear` | 详情、幼年技能锁、进化前、进化后、分支条件、同职对比、无装备 |
 | `nursery pair archive vein` | 孵化中、选择双亲、收藏箱、矿脉 |
 | `base upgrade jobs warehouse warehouse2 empty` | 营地、升级、派工、仓库首页、翻页、空仓 |
 | `bosses wanderers tribute encyclopedia` | 讨伐录、访客、贡箱、图鉴 |

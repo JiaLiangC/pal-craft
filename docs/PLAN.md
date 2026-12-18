@@ -38,7 +38,7 @@
 
 [实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) 与美术画廊已增加双向切换和全屏灯箱，页面及抽样 WebP 均返回 HTTP 200。[发布脚本](../tools/publish_game_review.py) 从原始 PNG 和实际客户端控件记录生成 Q88 WebP、数字质检清单及小于 110 KB 的带文件名缩略总览。尺寸、亮度、像素方差、区域对比度和实际 UI 页面检查通过；图片没有读入代理上下文，外部人工视觉验收仍待完成。启动、控制台布景、客户端状态检查分别保留在 `tools/game_review_qa.py`、`tools/game_review_scenes.lua` 和 `tools/game_review_client.lua`；QA 存档与进程在采集后清理，不上传工坊，也不推送 Git 远程。
 
-[UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) 已覆盖 20 个预览场景，支持读取真实测试存档、指定样例状态、按模块增量重拍、对比上一版和正式画廊。[运行说明](ARCHITECTURE.md#ui-studio)。这是单客户端布局检查，不替代实际操作、多人同步或正式发布验收。
+[UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) 已覆盖 21 个预览场景，包括进化前后对照，支持读取真实测试存档、指定样例状态、按模块增量重拍、对比上一版和正式画廊。[运行说明](ARCHITECTURE.md#ui-studio)。这是单客户端布局检查，不替代实际操作、多人同步或正式发布验收。
 
 ## 模块推进总表
 

@@ -354,13 +354,25 @@ local function dexDetail(self, id, entry)
         forms[#forms+1]={id=f.id,name=f.name,role=f.role,element=f.element,unlocked=(entry.forms or {})[f.id]}
     end
     forms[#forms+1]={name="异色",shiny=true,unlocked=entry.shiny}
+    local function drawForm(key, form, x, y, size)
+        if form ~= forms[1] and not form.unlocked then
+            local seal = self:Keep("unknown"..key,function()
+                return UI.UnknownForm(self.content,x,y,math.floor(size*.7))
+            end)
+            seal:SetPosition(x,y)
+            return
+        end
+        local view=specimen(id,form~=forms[1] and form or nil)
+        if form.shiny and not entry.shiny_evolved then view.stage="stage1" end
+        self:Portrait(key,view,x,y,size)
+    end
     local index = self.dex_form or 1
     local selected = forms[index] or forms[1]
     self:Image("habitat","journal_"..habitat,70,22,193,68)
-    self:Portrait("specimen",specimen(id,index>1 and selected or nil),70,55,143)
+    drawForm("specimen",selected,70,55,143)
     self:Label("speciesName",S.Species[id].." · "..selected.name,20,288,100,247,C.ink)
     self:Label("specialty",(S.Attributes[selected.element or def.element] or "普通").." · "..(roles[selected.role or def.primary] or "工作")..
-        " · "..(selected.unlocked and "已获得" or "预览"),16,288,69,242,C.green)
+        " · "..(selected.unlocked and "已获得" or index==1 and "已见闻" or "未解锁"),16,288,69,242,C.green)
     for i,stat in ipairs({{"生命",def.health,550,C.red},{"攻击",def.damage,60,C.gold}}) do
         local y=61-i*30
         self:Label("stat"..i,stat[1],15,188,y,43,C.ink)
@@ -376,8 +388,8 @@ local function dexDetail(self, id, entry)
         local x=190+(i-(#forms+1)/2)*stride
         self:Button("form"..i,"",x,-146,stride-5,78,function()
             self.dex_form=i self:Render()
-        end,i==index,nil,f.name.." · "..(f.unlocked and "已获得" or "尚未获得，仅预览"),"card")
-        self:Portrait("thumb"..i,specimen(id,i>1 and f or nil),x,-136,49)
+        end,i==index,nil,f.name.." · "..(f.unlocked and "已获得" or i==1 and "已见闻" or "获得后解锁立绘"),"card")
+        drawForm("thumb"..i,f,x,-136,49)
         self:Label("formLabel"..i,i==1 and "基础" or f.shiny and "异色" or "进化 "..(i-1),14,x,-171,stride-8,C.ink)
         if f.unlocked then self:Image("earned"..i,"journal_seal",x+stride/2-14,-119,19) end
     end

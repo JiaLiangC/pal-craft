@@ -26,7 +26,8 @@ MODULES = (
 SCENES = {
     'profile': ('伙伴详情', 'pals', '12', 'icehound'),
     'young': ('幼年猎犬 · Lv.1', 'pals', '12', 'hound', 1),
-    'growth': ('进化 · 猪人', 'pals', '12b', 'pigman'),
+    'growth': ('进化前 · 猪人', 'pals', '12b', 'pigman'),
+    'evolved': ('进化后 · 猪人', 'pals', '12b', 'pigman'),
     'branches': ('进化条件 · 猪人', 'pals', '12b', 'pigman'),
     'mentor': ('同职对比 · 猎犬', 'pals', '12', 'hound'),
     'gear': ('换装 · 无装备', 'pals', '12', 'bee'),
@@ -188,6 +189,7 @@ def bootstrap():
     qa.audio()
     for action, field, expected in (
         ('PCShots.Camp();PCShots.Enrich();PCShots.Open()', 'savedCamp', 'PalCraftManagement'),
+        ('PCShots.ProfileEvolution()', 'savedGrowth', 'PalCraftManagement'),
         ('PCShots.Archive()', 'savedArchive', 'PalCraftArchive'),
         ('PCShots.Incubate()', 'savedNest', 'PalCraftManagement'),
     ):

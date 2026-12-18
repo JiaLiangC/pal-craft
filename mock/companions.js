@@ -370,7 +370,7 @@ function evolutionPanel(p) {
   ]
     .map(
       ([name, lv, detail, scale], i) =>
-        `<article class="evo-node ${i === 2 ? "final-node" : ""}"><span>${lv}</span><div style="--pet-scale:${scale}">${avatar(p, "evo-art")}</div><h3>${name}</h3><small>${detail}</small></article>${i < 2 ? '<span class="evo-arrow">→</span>' : ""}`,
+        `<article class="evo-node ${i === 2 ? "final-node" : ""}"><span>${lv}</span><div style="--pet-scale:${scale}">${i === 0 || (i === 1 ? p.level >= 5 : p.evolved && p.form === r.name) ? avatar(p, "evo-art") : '<strong class="evo-unknown" aria-label="形态未解锁">?</strong>'}</div><h3>${name}</h3><small>${detail}</small></article>${i < 2 ? '<span class="evo-arrow">→</span>' : ""}`,
     )
     .join(
       "",
