@@ -22,6 +22,9 @@ return function(self, data)
     end
     if draft.step == 1 then
         local list = data.pals or {}
+        if not (pal and pal.last_plan) then
+            self:Label("chooseHint", "选择要派工的伙伴  ·  " .. #list .. " 位在册", 19, -96, 152, 620, C.ink, 29, ANCHOR_LEFT)
+        end
         local offset = self:Pager("plan_pal_page", list, 6, 319, 151)
         for i = 1, 6 do
             local entry = list[offset + i]
@@ -31,10 +34,12 @@ return function(self, data)
                     draft.id, draft.step = entry.id, 2 self:Render()
                 end or nil, false, nil, entry.blocked_reason, "card")
                 self:Portrait("candidate" .. i, entry, x-160, y, 58)
-                self:Label("candidate" .. i, (entry.name or "伙伴") .. " Lv." .. (entry.level or 1), 18, x+33, y+13, 300, C.ink, 24, ANCHOR_LEFT)
+                self:Label("candidate" .. i, (entry.name or "伙伴") .. " Lv." .. (entry.level or 1), 19, x-24, y+13, 192, C.ink, 25, ANCHOR_LEFT)
                 local role = entry.plan and entry.plan.role or entry.last_plan and entry.last_plan.role
                 local status = ({blocked="受阻", resting="休息", departed="已出发", idle="待命"})[entry.state] or entry.status or "待命"
-                self:Label("duty" .. i, status .. " / " .. (roleNames[role] or S.Roles[role] or "自动分工"), 15, x+33, y-14, 306, C.muted, 24, ANCHOR_LEFT)
+                self:Label("duty" .. i, roleNames[role] or S.Roles[role] or "自动分工", 16, x-24, y-14, 192, C.muted, 24, ANCHOR_LEFT)
+                self:Card("dutyBadge" .. i, x+133, y, 111, 34, entry.fighting and "inset" or "active")
+                self:Label("dutyBadge" .. i, entry.fighting and "战斗中" or status, 16, x+133, y, 100, C.ink)
             end
         end
         self:Card("routeSummary", 0, -162, 825, 72, "inset")

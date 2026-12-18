@@ -49,34 +49,35 @@ function Profile:Back()
 end
 function Profile:Header()
     local pal, parent = self.pal, self.content
-    UI.Card(parent, -225, 103, 150, 164, "specimen")
+    UI.Card(parent, 0, 102, 604, 166, "card")
+    UI.Card(parent, -224, 102, 143, 154, "specimen")
     local face = parent:AddChild(Portrait(pal, 124, 124))
     face:SetPosition(-225, 119)
     local gear_id = idof(pal.gear)
     if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 48, -40, 34) end
-    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 24, 69, 169, 425, 30, C.ink, { font = HEADERFONT })
-    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 16, 72, 143, 425, 21, C.muted)
+    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 22, -37, 161, 199, 31, C.ink, { font = HEADERFONT, align = ANCHOR_LEFT })
+    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 15, 176, 161, 217, 24, C.muted, { align = ANCHOR_RIGHT })
     local attribute = S.Attributes[pal.attribute] or ""
     if attribute ~= "" and pal.attribute ~= "neutral" then UI.Image(parent, "attribute_" .. pal.attribute, -280, 39, 26) end
     UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 15, -211, 39, 108, 23, C.teal)
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
     for i, meter in ipairs(meters) do
-        local y = 121 - (i - 1) * 21
-        UI.Label(parent, meter[1], 15, -98, y, 46, 23)
-        UI.Bar(parent, 40, y, 214, meter[2], meter[3], meter[4])
-        UI.Label(parent, math.ceil(meter[2]) .. "/" .. math.ceil(meter[3]), 15, 220, y, 115, 23, C.muted)
+        local y = 132 - (i - 1) * 22
+        UI.Label(parent, meter[1], 16, -117, y, 46, 23)
+        UI.Bar(parent, 40, y, 244, meter[2], meter[3], meter[4], 10)
+        UI.Label(parent, math.ceil(meter[2]) .. "/" .. math.ceil(meter[3]), 16, 228, y, 106, 23, C.ink, { align = ANCHOR_RIGHT })
     end
-    UI.Label(parent, "经验", 15, -98, 58, 46, 23)
-    UI.Bar(parent, 40, 58, 214, pal.xp or 0, pal.xp_next or 1, C.gold)
-    UI.Label(parent, (pal.level or 1) >= 20 and "Lv.20 满级" or (pal.xp or 0) .. "/" .. (pal.xp_next or 0), 15, 220, 59, 134, 22, C.muted)
+    UI.Label(parent, "经验", 16, -117, 66, 46, 23)
+    UI.Bar(parent, 40, 66, 244, pal.xp or 0, pal.xp_next or 1, C.gold, 10)
+    UI.Label(parent, (pal.level or 1) >= 20 and "Lv.20 满级" or (pal.xp or 0) .. "/" .. (pal.xp_next or 0), 16, 228, 66, 106, 23, C.ink, { align = ANCHOR_RIGHT })
     local medals = pal.medals or {}
     for i = 1, math.min(4, #medals) do
         local id, x = idof(medals[i]), -94 + (i - 1) * 36
-        local button = self:Button("", x, 32, 31, 28, function() self:OpenDrawer("medals") end, (S.Bosses[id] or {}).medal)
+        local button = self:Button("", x, 38, 31, 28, function() self:OpenDrawer("medals") end, (S.Bosses[id] or {}).medal)
         UI.Image(button, "medal_" .. id, 0, 0, 28)
     end
-    if #medals == 0 then UI.Label(parent, "参战勋章会刻在这里", 15, -21, 32, 220, 22, C.muted) end
-    if #medals > 4 then self:Button("全部 " .. #medals, 164, 32, 130, 25, function() self:OpenDrawer("medals") end) end
+    if #medals == 0 then UI.Label(parent, "与伙伴一起讨伐首领，获得参战勋章", 15, 71, 38, 400, 22, C.muted) end
+    if #medals > 4 then self:Button("全部 " .. #medals, 164, 38, 130, 25, function() self:OpenDrawer("medals") end) end
     local recovery = pal.revival or {}
     local revival_label = recovery.state == "ready" and "领回原球" or recovery.state == "healing" and "复活中" or "开始复活"
     local shortcuts = pal.downed and { { revival_label, "revive" } } or { { "派工", "work" }, { pal.following and "待命" or "跟随", pal.following and "stay" or "follow" }, { "喂食", "feed" }, { "驮包", "bag" } }
@@ -134,8 +135,15 @@ function Profile:Growth()
     self:Button(pal.everstone and "不变之石：开" or "不变之石：关", -201, -120, 192, 29, function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
     self:Button("催化进化", 0, -120, 192, 29, pal.can_evolve and function() self:OpenDrawer("evolution") end or nil, pal.evolve_reason, false, "primary")
     self:Button("裂隙升华", 201, -120, 192, 29, pal.can_ascend and function() self:OpenDrawer("ascension") end or nil, pal.ascend_reason)
-    for i = 1, math.min(2, #(pal.abilities or {})) do
-        local id, x = idof(pal.abilities[i]), #pal.abilities == 1 and 0 or i == 1 and -153 or 153
+    local abilities = pal.abilities or {}
+    if #abilities < 2 then
+        local x = #abilities == 1 and 153 or 0
+        local hint = current == 3 and "已完成裂隙升华" or current == 2 and (pal.ascend_reason or "选择裂隙升华查看材料") or (pal.evolve_reason or "选择催化进化查看分支")
+        UI.Card(parent, x, -166, #abilities == 1 and 297 or 602, 54, "inset")
+        UI.Label(parent, hint, 16, x, -166, #abilities == 1 and 272 or 560, 46, C.ink)
+    end
+    for i = 1, math.min(2, #abilities) do
+        local id, x = idof(abilities[i]), i == 1 and -153 or 153
         local trait = S.Traits[id]
         if trait then
             UI.Card(parent, x, -166, 297, 54)

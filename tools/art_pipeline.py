@@ -255,9 +255,9 @@ def outline(image):
 
 
 SKINS = {
-    "card": ("#F3E7CE", "#BDA77D"), "inset": ("#E2D1AE", "#B8A27A"),
-    "btnp": ("#49674E", "#2B3F2F"), "btns": ("#EDE0C4", "#AD9770"),
-    "btna": ("#E0D4B2", "#B19B68"), "btnd": ("#25332E", "#17211D"),
+    "card": ("#FAEED6", "#AE946A"), "inset": ("#E7D4AF", "#AA885D"),
+    "btnp": ("#335848", "#1F382A"), "btns": ("#F2D9A6", "#926F41"),
+    "btna": ("#C5DFC9", "#286052"), "btnd": ("#25332E", "#17211D"),
     "btng": ("#B85038", "#7B3122"), "strip": ("#F2E6CD", "#3A3124"),
     "specimen": ("#DDD6B8", "#AC9A71"),
 }
@@ -274,9 +274,11 @@ def skin(key, fill, edge):
     # Draw once across all seams. A seeded, low-contrast grain keeps rebuilds reproducible.
     tile = Image.new("RGBA", (96, 96))
     pen = ImageDraw.Draw(tile)
-    pen.rounded_rectangle((0, 0, 95, 95), 12, fill=edge)
-    bevel = 5 if key.startswith("btn") else 3
-    pen.rounded_rectangle((3, 3, 92, 95-bevel), 9, fill=fill)
+    radius = 21 if key.startswith("btn") else 25
+    pen.rounded_rectangle((0, 0, 95, 95), radius, fill=edge)
+    bevel = 6 if key.startswith("btn") else 3
+    rim = 5 if key == "btna" else 3
+    pen.rounded_rectangle((rim, rim, 95-rim, 95-bevel), radius-rim, fill=fill)
     grain = Image.new("RGBA", tile.size)
     pen = ImageDraw.Draw(grain)
     seed = random.Random(key)
@@ -284,7 +286,7 @@ def skin(key, fill, edge):
         x, y = seed.randrange(96), seed.randrange(96)
         length = seed.randrange(2, 15) if key == "btnd" else seed.randrange(3)
         pen.line((x, y, x+length, y), fill=seed.choice(((255, 244, 207, 11), (56, 33, 14, 9))))
-    pen.line((11, 4, 84, 4), fill=(30, 18, 5, 36) if key == "inset" else (255, 245, 217, 68))
+    pen.line((radius, rim+1, 95-radius, rim+1), fill=(30, 18, 5, 36) if key == "inset" else (255, 245, 217, 68))
     grain.putalpha(ImageChops.multiply(grain.getchannel("A"), tile.getchannel("A")))
     tile.alpha_composite(grain)
     if tile.getbbox() != (0, 0, 96, 96):
@@ -319,6 +321,8 @@ def seal(art, color, medal=False):
 
 def interface(images):
     ui = {}
+    with Image.open(ROOT / "mock/art/journal_knot.webp") as clasp:
+        ui["journal_knot"] = icon(clasp.convert("RGBA"), 64, 1)
     for key in FUNCTIONS:
         path = ROOT / "mock/art" / (key + ".webp")
         if path.is_file():

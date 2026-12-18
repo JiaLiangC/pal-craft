@@ -65,6 +65,8 @@ PAGES = {
 
 
 def validate_capture(name, audit):
+    if 9 <= int(name[:2]) <= 16:
+        assert not audit.get('bag_open'), f"Sphere bag obscures {name}"
     assert 14 <= audit['distance'] <= 24 and abs(audit['pitch'] - 32) < .1, name
     if name[:2] not in ('03', '04', '17'):
         assert audit['distance'] <= 22, name

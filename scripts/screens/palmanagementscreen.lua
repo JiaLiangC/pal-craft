@@ -3,6 +3,12 @@ local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local C = UI.colors
 local network = require("palcraft/network")
+local titles = {
+    upgrade="建造与升级", pals="伙伴详情", jobs="派工与物流", warehouse="仓库与备货",
+    stock_preview="备货预览", box_detail="授权仓设置", summary="离营摘要", facilities="营地设施",
+    world="荒野见闻", wanderers="流浪伙伴", tribute="猪王贡箱", tribute_delivery="贡箱运输",
+    bosses="讨伐录", encyclopedia="物种图鉴",
+}
 local pages = require("screens/pc_managementpages")
 local nav = { { "base", "营地总览" }, { "pals", "伙伴与备货" }, { "jobs", "派工与物流" }, { "facilities", "收藏箱与繁育" }, { "world", "图鉴与讨伐录" } }
 local function find(list, id)
@@ -129,8 +135,9 @@ end
 function Management:Render()
     local data = self.snapshot
     self.generation = (self.generation or 0) + 1
-    self:Label("star", "★", 25, -413, 262, 34, C.gold)
-    self:Label("title", (data.name or "我的营地") .. "  Lv." .. (data.level or 1), 24, -223, 262, 330, C.cream_light, 34, ANCHOR_LEFT)
+    self:Image("clasp", "journal_knot", -406, 262, 60)
+    local title = titles[self.page] or data.name or "我的营地"
+    self:Label("title", title .. "  ·  营地 Lv." .. (data.level or 1), 24, -214, 262, 319, C.cream_light, 34, ANCHOR_LEFT)
     local season = data.season or {}
     local seasonName = ({ spring="春季", summer="夏季", autumn="秋季", winter="冬季" })[season.name]
     local remaining = season.days_remaining and (" · 剩余 " .. season.days_remaining .. " 天") or ""

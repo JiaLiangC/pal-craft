@@ -195,10 +195,12 @@ H.test("T12: nine-slice button bounds, selection, focus and disabled state", fun
     local button = ui.Button(root, "test", 0, 0, 162, 218, function() end, false, nil, "panel")
     local tiles = button.pc_skin.tiles
     H.equal(tiles[11].texture, "pc_card_11.tex")
-    H.equal(tiles[21].width + tiles[22].width + tiles[23].width, 162)
-    H.equal(tiles[12].height + tiles[22].height + tiles[32].height, 218)
+    H.equal(tiles[11].width, 20)
+    H.equal(tiles[21].width + tiles[22].width + tiles[23].width, 162+2)
+    H.equal(tiles[12].height + tiles[22].height + tiles[32].height, 218+2)
     ui.Style(button, "next", true, "tab")
     H.equal(tiles[33].texture, "pc_btna_33.tex")
+    H.equal(tiles[33].height, 20)
     button:OnGainFocus() H.equal(tiles[11].tint[1] > 1, true)
     button:OnLoseFocus() H.equal(tiles[11].tint[1], 1)
     ui.Available(button, false) H.equal(tiles[22].tint[4] < 1, true)
@@ -217,8 +219,8 @@ H.test("T12: retained cards and buttons resize tiles, hitbox and label together"
     H.equal(screen:Card("resize",0,0,168,37),card)
     H.equal(screen:Button("resize","B",0,0,168,37),button)
     for _,tiles in ipairs({card.tiles,button.pc_skin.tiles}) do
-        H.equal(tiles[11].width+tiles[12].width+tiles[13].width,168)
-        H.equal(tiles[11].height+tiles[21].height+tiles[31].height,37)
+        H.equal(tiles[11].width+tiles[12].width+tiles[13].width,168+2)
+        H.equal(tiles[11].height+tiles[21].height+tiles[31].height,37+2)
     end
     H.equal(button.pc_width,168)
     H.equal(hit[1],168)
@@ -245,7 +247,18 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     screen:Navigate("pals")
     H.equal(screen.controls.bnav2.pc_skin.prefix, "btna")
     H.equal(screen.controls.proster1.width, 36)
+    local roster = data.pals
+    data.pals = { roster[1] }
+    for i = 2, 7 do data.pals[i] = { id="test"..i, species_id="pigman", level=i } end
     screen:UpdateSnapshot(data)
+    screen.controls.brosterNext.onclick()
+    H.equal(screen.selected_pal, "test7")
+    H.equal(screen.controls.broster2, nil)
+    screen.controls.brosterPrev.onclick()
+    H.equal(screen.selected_pal, roster[1].id)
+    data.pals = roster
+    screen:UpdateSnapshot(data)
+    H.equal(screen.controls.brosterNext, nil)
     H.equal(screen.controls.bnav2.pc_skin.prefix, "btna")
     screen:Navigate("facilities")
     screen.controls.bfacilityTab3.onclick()
@@ -262,9 +275,10 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
         H.equal(disabled.tooltip,"条件未满足")
         disabled:OnGainFocus()
         H.equal(disabled.onclick,nil)
-        H.equal(disabled.pc_skin.tiles[11].width,12)
-        H.near(disabled.pc_skin.tiles[11].tint[1],.72)
-        H.near(disabled.pc_skin.tiles[11].tint[4],.92)
+        H.equal(disabled.pc_skin.tiles[11].width,15.5)
+        H.equal(disabled.pc_skin.tiles[22].height,3)
+        H.near(disabled.pc_skin.tiles[11].tint[1],.88)
+        H.near(disabled.pc_skin.tiles[11].tint[4],.94)
     end
     local profile = require("widgets/pccompanionprofile")(data.pals[1])
     for tab = 1, 3 do profile.tab = tab profile:Render() end

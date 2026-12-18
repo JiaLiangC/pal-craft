@@ -270,6 +270,12 @@ def aim(prefab):
 
 def capture(part=None):
     from publish_game_review import validate_capture
+    # The client can still be moving from spawn while the server sets up the camp.
+    log = (QA / 'Master-output.log').read_text(errors='replace')
+    origins = re.findall(r'SHOT_SCENES_READY\s+\S+\s+([-\d.]+)\s+([-\d.]+)', log)
+    if origins:
+        x, z = map(float, origins[-1])
+        client(f'PCShotsClient.origin=Vector3({x},0,{z})')
     def take(name):
         shot(name)
         validate_capture(name, json.loads((RAW / 'audits.json').read_text())[name])
@@ -312,6 +318,7 @@ def capture(part=None):
         aim('pigman')
         time.sleep(1)
         take('07_ui_A01_capture_field')
+    if part in (None, 'ui', 'panels'):
         frame(22)
         server('PCShots.Camp(); PCShots.Bag(); local q=PCShots; q.player.Physics:Teleport(q.pets[6].Transform:GetWorldPosition()); assert(require("palcraft/quick").Open(q.player,q.pets[6],q.base.components.pal_base_terminal))')
         time.sleep(1)
@@ -325,6 +332,10 @@ def capture(part=None):
                'if inst.prefab=="pc_sphere_bag" then w:SetPosition(-260,0) end end')
         take('08_ui_A02_bag_and_radial')
         client('PCShotsClient.Close()')
+        # The disposable bag automatically reopens when switching screens.
+        server('local q=PCShots; q.player.sg:GoToState("idle"); '
+               'q.bag.components.container:Close(q.player); q.bag:Remove(); q.bag=nil')
+        time.sleep(.5)
         server('local q=PCShots; for _,i in pairs(q.player.components.inventory.itemslots) do if i.components.container then i.components.container:Close(q.player) end end; for i=1,3 do q.pets[i].components.pal_sanity.hunger=20; q.pets[i].components.pal_sanity.mood=15; require("palcraft/activity_log").Needs(q.pets[i]) end')
         client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')
         time.sleep(1.2)
@@ -348,8 +359,10 @@ def capture(part=None):
         client('PCShotsClient.Close()')
         server('local q=PCShots; local p=q.player; local x,y,z=q.wood.Transform:GetWorldPosition(); '
                'p.components.locomotor:Stop(); p.components.locomotor:SetExternalSpeedMultiplier(p,"qa_chest",0); '
-               'p.Physics:Teleport(x,0,z+1.5); q.wood.components.container:Open(p)')
+               'p.Physics:Teleport(x,0,z+1.5)')
         try:
+            time.sleep(.6)
+            server('local q=PCShots; q.wood.components.container:Open(q.player)')
             take('14b_container_buttons')
         finally:
             server('local q=PCShots; q.wood.components.container:Close(q.player); '
@@ -364,6 +377,7 @@ def capture(part=None):
         client('local s=TheFrontEnd:GetActiveScreen(); s.facility_tab="vein"; s:Render()')
         take('15c_ancient_vein')
         client('PCShotsClient.Close()')
+    if part in (None, 'ui'):
         server('PCShots.Camp(); PCShots.Winter()')
         frame(24)
         time.sleep(2)

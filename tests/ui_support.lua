@@ -59,7 +59,7 @@ return function()
     package.loaded["widgets/widget"], package.loaded["widgets/screen"] = Widget, Widget
     package.loaded["widgets/image"], package.loaded["widgets/imagebutton"] = Image, Image
     package.loaded["widgets/text"], package.loaded["widgets/textedit"] = Text, Text
-    local card = require("palcraft/forgeui").NineSlice(Widget("parent"), "btns", 0, 0, 152, 32)
+    local card = require("palcraft/forgeui").NineSlice(Widget("parent"), "btns", 0, 0, 152, 32, 12)
     for _, skin in ipairs({ "btna", "btns" }) do
         for _, tile in pairs(card.tiles) do
             tile:SetSize(31, 31)

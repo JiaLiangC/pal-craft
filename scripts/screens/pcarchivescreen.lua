@@ -61,7 +61,8 @@ end
 function Archive:Render()
     local parent, data = self.content, self.snapshot
     parent:KillAllChildren()
-    UI.Label(parent, "E02 · 伙伴收藏箱", 24, -211, 262, 440, 38, C.cream_light, { font = HEADERFONT, align = ANCHOR_LEFT })
+    UI.Image(parent, "journal_knot", -406, 262, 60)
+    UI.Label(parent, "伙伴收藏箱", 24, -154, 262, 440, 38, C.cream_light, { font = HEADERFONT, align = ANCHOR_LEFT })
     UI.Label(parent, (data.count or #(data.entries or {})) .. "/" .. (data.capacity or 0) .. " 藏位", 18, 250, 262, 205, 30, C.cream_light)
     UI.Button(parent, "关闭", 401, 262, 76, 31, function() TheFrontEnd:PopScreen(self) end, false, nil, "dark")
     for slot = 1, 3 do

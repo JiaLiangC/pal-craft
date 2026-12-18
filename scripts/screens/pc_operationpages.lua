@@ -2,7 +2,7 @@ local UI = require("palcraft/forgeui")
 local C = UI.colors
 local S = require("palcraft/strings")
 local function warehouse(self, data)
-    self:Label("stockTitle", "D02 · 原版仓库与换季备货", 23, 110, 203, 600)
+    self:Label("stockTitle", "授权仓与换季备货", 22, 0, 201, 570)
     local stock = data.stock or {}
     local boxes = data.warehouses or {}
     self:Card("stockLeft", -219, -11, 420, 379)
@@ -110,7 +110,10 @@ end
 local function summary(self, data)
     local report = data.offscreen or {}
     self:Label("summaryTitle", "回营摘要 · 只记实际入库", 25, 100, 202, 630)
-    self:Label("summaryElapsed", "离营 " .. (report.days or 0) .. " 天 · " .. (report.status or "暂无离屏结算"), 20, 0, 140, 800, C.teal)
+    self:Card("summaryElapsed", 0, 140, 824, 58, "active")
+    self:Label("summaryElapsed", "离营 " .. (report.days or 0) .. " 天 · " .. (report.status or "暂无离屏结算"), 20, 0, 140, 800, C.ink)
+    self:Card("summaryItems", -208, -1, 408, 202)
+    self:Card("summaryInfo", 208, -1, 408, 202, "inset")
     for i, item in ipairs(report.items or {}) do
         if i <= 4 then self:Label("summaryItem" .. i, item.name .. " 入库 +" .. item.count, 22, -190, 79 - (i - 1) * 48, 400) end
     end

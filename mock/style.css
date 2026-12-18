@@ -125,7 +125,7 @@ em {
   background: transparent;
   color: #d4cfb9;
   padding: 10px 14px;
-  border-radius: 6px;
+  border-radius: 10px;
   min-height: 42px;
   white-space: nowrap;
 }
@@ -196,7 +196,7 @@ main {
 }
 .paper {
   border: 1px solid #bda77d;
-  border-radius: 10px 8px 11px 7px;
+  border-radius: 16px;
   background:
     radial-gradient(ellipse at 20% 0, #fff8e25e, transparent 60%),
     repeating-linear-gradient(35deg, #77694b04 0 1px, transparent 1px 4px),
@@ -233,7 +233,7 @@ main {
   background: #ede0c4;
   color: var(--ink);
   padding: 9px 15px;
-  border-radius: 6px;
+  border-radius: 10px;
   line-height: 1.4;
   transition:
     background 0.15s,
@@ -267,9 +267,9 @@ main {
 }
 .btn.selected,
 .btn.active {
-  background: #d8c89f;
-  border-color: #876b39;
-  box-shadow: inset 0 0 0 1px #9e824b;
+  background: #c5dfc9;
+  border-color: #286052;
+  box-shadow: inset 0 0 0 1px #286052;
 }
 .btn[aria-disabled] {
   opacity: 0.65;

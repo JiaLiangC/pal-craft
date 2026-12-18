@@ -1,7 +1,7 @@
 local M = { atlas = "images/pc_forge.xml", texture = "images/pc_forge.tex" }
 local function rgb(r, g, b) return { r/255, g/255, b/255, 1 } end
 local C = {
-    ink = rgb(48,43,35), muted = rgb(118,107,86), wood = rgb(37,51,46), paper = rgb(243,231,206),
+    ink = rgb(48,43,35), muted = rgb(91,78,62), wood = rgb(37,51,46), paper = rgb(243,231,206),
     paper_deep = rgb(229,210,176), gold = rgb(189,138,54), green = rgb(79,114,84), teal = rgb(63,125,117),
     red = rgb(194,75,64), food = rgb(217,155,60), cream_light = {1, .968, .902, 1},
     blue = rgb(77,126,157), purple = rgb(134,95,151), white = rgb(161,150,127),
@@ -95,13 +95,16 @@ function M.NineSlice(parent, prefix, x, y, w, h, edge)
     function root:Resize(width,height)
         if self.pc_width == width and self.pc_height == height then return end
         self.pc_width,self.pc_height = width,height
-        local rim = math.min(edge or 12,(width-1)/2,(height-1)/2)
+        local rim = math.min(edge or 20,(width-1)/2,(height-1)/2)
+        -- A one-pixel overlap at each internal seam prevents the paper from
+        -- showing through when DST rounds scaled tile positions independently.
+        local bleed = edge and 0 or 2
         for row = 1, 3 do
             for col = 1, 3 do
                 local id = row*10+col
                 local tile = self.tiles[id] or M.Image(self, prefix .. "_" .. id, 0, 0)
                 self.tiles[id] = tile
-                tile:SetSize(col == 2 and width-2*rim or rim,row == 2 and height-2*rim or rim)
+                tile:SetSize(col == 2 and width-2*rim+bleed or rim,row == 2 and height-2*rim+bleed or rim)
                 tile:SetPosition((col-2)*(width-rim)/2,(2-row)*(height-rim)/2)
             end
         end
@@ -130,7 +133,7 @@ end
 local function refresh(button)
     local bright = button.pc_focus and button.pc_enabled
     for _, tile in pairs(button.pc_skin.tiles) do
-        if not button.pc_enabled then tile:SetTint(.72,.72,.72,.92)
+        if not button.pc_enabled then tile:SetTint(.88,.87,.83,.94)
         elseif bright then tile:SetTint(1.22,1.10,.84,1)
         else tile:SetTint(1,1,1,1) end
     end
