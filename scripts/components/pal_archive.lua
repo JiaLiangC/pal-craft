@@ -205,7 +205,10 @@ function Archive:OnLoad(saved)
     self.serial = math.max(serial, math.floor(tonumber(saved.serial) or 0))
     self.entries = {}
     for _, entry in ipairs(cooldown.Archive(saved.entries, cooldown.LoadRecord)) do
-        if clean(entry.record) and entry.record.owner == self.owner then self.entries[#self.entries + 1] = entry end
+        if clean(entry.record) and entry.record.owner == self.owner then
+            self.entries[#self.entries + 1] = entry
+            require("palcraft/pal_world_loop").RememberCompanion(entry.record)
+        end
     end
 end
 

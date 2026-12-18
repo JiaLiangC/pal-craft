@@ -152,6 +152,10 @@ end
 local function transformed(inst, g, form_id)
     skills.UnlockDefaults(inst)
     refresh(inst)
+    local companion = inst.components and inst.components.pal_companion
+    if companion and companion.GetRecord then
+        require("palcraft/pal_world_loop").RememberCompanion(companion:GetRecord())
+    end
     emit(inst, "pal_evolution_started", { form = form_id, stage = g.stage, duration = 1.5 })
     if inst.DoTaskInTime then
         inst:DoTaskInTime(1.5, function() emit(inst, "pal_evolution_finished", { form = form_id, stage = g.stage }) end)

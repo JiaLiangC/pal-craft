@@ -14,7 +14,7 @@ class StudioTest(unittest.TestCase):
     def test_dependencies(self):
         self.assertEqual(studio.affected([Path('pcworkplan.lua')]), ['jobs'])
         self.assertEqual(studio.affected([Path('pccompanionprofile.lua')]),
-                         ['profile', 'young', 'growth', 'mentor', 'gear'])
+                         ['profile', 'young', 'growth', 'branches', 'mentor', 'gear'])
         for shared in ('pc_forge.tex', 'forgeui.lua', 'pcportrait.lua'):
             self.assertEqual(studio.affected([Path(shared)]), list(studio.SCENES))
 

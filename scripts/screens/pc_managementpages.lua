@@ -10,19 +10,22 @@ local function tabs(self, selected)
     end
 end
 function pages.base(self, data)
-    self:Card("care", 0, 186, 838, 48, "strip")
-    self:Image("ration", "pal_ration", -380, 186, 33)
-    self:Label("care", type(data.food_days) == "number" and string.format("口粮可撑 %.1f 天", data.food_days) or "口粮 · 样本不足", 19, -152, 186, 405, C.ink, 30, ANCHOR_LEFT)
-    self:Card("tax", 306, 186, 202, 32, "primary")
-    self:Label("tax", "吃饱睡好 · 零维护税", 16, 306, 186, 193, C.cream_light)
     local districts = data.districts or {}
+    local active = 0
+    for _, id in ipairs(S.DistrictOrder) do if (districts[id] or {}).active then active=active+1 end end
+    self:Image("panorama","camp_settlement",-242,163,342,114)
+    self:Image("ration","pal_ration",-30,182,54)
+    self:Label("care", type(data.food_days) == "number" and string.format("口粮可撑 %.1f 天", data.food_days) or "口粮 · 样本不足", 22, 152, 184, 290, C.ink, 33, ANCHOR_LEFT)
+    self:Label("districtProgress","已激活 "..active.." / "..#S.DistrictOrder.." 个区域", 17, 79, 135, 239,C.ink)
+    self:Meter("districtProgress",300,135,205,active/#S.DistrictOrder,C.green)
+    self:Button("upgrade","建造与升级",302,184,195,40,goto_page(self,"upgrade"),false,nil,nil,"primary")
     for i, id in ipairs(S.DistrictOrder) do
         local definition, state = S.Districts[id], districts[id] or {}
-        local x, y = -282 + (i - 1) % 3 * 282, i <= 3 and 98 or -8
-        self:Button("district" .. id, "", x, y, 270, 97, goto_page(self, "upgrade"), state.active, nil, state.active and definition.effect or state.missing or definition.need, "panel")
+        local x, y = -282 + (i - 1) % 3 * 282, i <= 3 and 62 or -23
+        self:Button("district" .. id, "", x, y, 270, 80, goto_page(self, "upgrade"), false, nil, state.active and definition.effect or state.missing or definition.need, "panel")
         self:Image("districtIcon" .. id, "district_" .. id, x - 98, y, 60)
-        self:Label("districtName" .. id, (state.active and "★ " or "") .. definition.name, 19, x + 32, y + 24, 183, state.active and C.green or C.ink, 26, ANCHOR_LEFT)
-        self:Label("districtNeed" .. id, state.active and definition.effect or state.missing or definition.need, 14, x + 32, y - 12, 183, C.muted, 46, ANCHOR_LEFT)
+        self:Label("districtName" .. id, (state.active and "★ " or "") .. definition.name, 18, x + 32, y + 19, 183, state.active and C.green or C.ink, 24, ANCHOR_LEFT)
+        self:Label("districtNeed" .. id, state.active and definition.effect or state.missing or definition.need, 14, x + 32, y - 13, 183, C.muted, 38, ANCHOR_LEFT)
     end
     local reminder = data.priority_notice
     self:Card("priority", 0, -88, 838, 47, "strip")
@@ -38,28 +41,42 @@ function pages.base(self, data)
     local today = history and history[1]
     local received = today and today.day == (TheWorld.state.cycles or 0)+1 and today.received
     self:Label("today", data.today_text or received or "成果会随着伙伴的真实劳作记在这里。", 16, -131, -170, 524, C.muted, 28, ANCHOR_LEFT)
-    self:Button("upgrade", "建造与升级", 314, -140, 181, 30, goto_page(self, "upgrade"))
-    self:Button("summary", "离屏摘要", 314, -175, 181, 30, goto_page(self, "summary"))
+    self:Button("summary", "查看离营收获", 305, -157, 186, 42, goto_page(self, "summary"))
 end
 function pages.upgrade(self, data)
     self:Label("upgradeTitle", "监工台科技直升", 25, 100, 203, 620)
     local capacities, followers = { 4, 8, 12, 16, 20 }, { 1, 1, 2, 3, 3 }
-    local requirements = { "科学机器\n木板4 石砖2 噩梦燃料2", "炼金引擎\n木板6 石砖4 金块4", "四季巨兽首杀\n齿轮4 红蓝宝石各1", "荒野强敌首杀\n紫宝石2 强敌掉落1", "织影者或天体英雄\n纯粹恐惧或辉煌3" }
-    for level = 1, 5 do
-        local x = -340 + (level - 1) * 170
-        self:Card("level" .. level, x, 68, 162, 214, level <= (data.level or 1) and "active" or "parchment")
-        local current = data.level or 1
-        self:Image("levelIcon" .. level, level < current and "unlock" or level == current and "terminal" or "lock", x-38, 145, 38)
-        self:Label("levelName" .. level, "Lv." .. level, 22, x+19, 145, 72, C.ink)
-        self:Label("levelCap" .. level, "驻守 " .. capacities[level] .. " · 随行 " .. followers[level], 16, x, 111, 155)
-        self:Label("levelCost" .. level, requirements[level], 15, x, 51, 150, C.ink, 84)
-        self:Card("levelState" .. level, x, -11, 135, 34, level == current and "primary" or "inset")
-        self:Label("levelState" .. level, level == current and "当前等级" or level < current and "已解锁" or level == current+1 and "下一级" or "未解锁", 16, x, -11, 130, level == current and C.cream_light or C.ink)
-    end
+    local current = data.level or 1
     local upgrade = data.upgrade or {}
-    self:Card("upgrade", 0, -79, 854, 61, "strip")
-    self:Label("upgradeMissing", upgrade.reason or ((data.level or 1) == 5 and "营地已经满级。" or "把升级材料带来，或放进允许取料的授权仓。"), 18, -92, -80, 610, C.muted, 55)
-    self:Button("doUpgrade", "升至下一级", 318, -79, 190, 40, upgrade.available and function() self:Confirm("按所列材料升级监工台？", "terminal_upgrade") end or nil, true, nil, upgrade.reason, "primary")
+    local selected = self.view_level or math.min(5,current+1)
+    local requirements = {"科学机器","炼金引擎","四季巨兽首杀","荒野强敌首杀","织影者或天体英雄"}
+    self:Meter("techPath",0,94,676,(current-1)/4,C.gold)
+    for level=1,5 do
+        local x=-336+(level-1)*168
+        local n=level
+        self:Button("level"..n,"",x,91,145,168,function() self.view_level=n self:Render() end,
+            n==selected,nil,"查看这一等级的条件与人口上限","card")
+        self:Image("building"..n,"journal_lv"..n,x,113,106)
+        self:Image("levelIcon"..n,n==current and "journal_seal" or n<current and "unlock" or "lock",x-50,151,31)
+        self:Label("levelName"..n,"Lv."..n.." · "..(n==current and "当前" or n<current and "已建" or n==current+1 and "下一级" or "未建"),16,x,49,137,C.ink)
+        self:Label("levelCap"..n,"驻守 "..capacities[n].." / 随行 "..followers[n],14,x,24,139,C.muted)
+    end
+    local missing={}
+    for item,amount in pairs(upgrade.missing or {}) do missing[#missing+1]=S.ItemName(item).."x"..amount end
+    table.sort(missing)
+    local headline="Lv."..selected.." · "..requirements[selected]
+    local hint=selected<=current and "已建成 · 可驻守 "..capacities[selected].." 位伙伴，同时携带 "..followers[selected].." 位。"
+        or selected~=current+1 and "需要先完成前一等级的建设。"
+        or #missing>0 and "还缺 "..table.concat(missing,"、")
+        or upgrade.reason or "请携带材料，或存入允许取料的授权仓。"
+    self:Card("upgrade",0,-55,836,100,"strip")
+    self:Label("levelCost",headline,21,-107,-32,556,C.ink,29,ANCHOR_LEFT)
+    self:Label("upgradeMissing",hint,16,-107,-72,556,C.muted,47,ANCHOR_LEFT)
+    local nextLevel=selected==current+1
+    self:Button("doUpgrade",current==5 and "已满级" or nextLevel and "升级监工台" or "查看下一级",298,-55,194,45,
+        current<5 and (not nextLevel and function() self.view_level=current+1 self:Render() end
+        or upgrade.available and function() self:Confirm("消耗材料升级至 Lv."..selected.."？","terminal_upgrade") end)
+        or nil,false,nil,upgrade.reason,"primary")
     self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 待发现相性 · 红虚线冲突 2～2.5 格", 17, 0, -135, 820, C.ink)
     self:Label("nativeBuild", "在原版制作栏建造设施；选中后在真实地面查看连线。", 17, 0, -169, 820, C.teal)
 end
@@ -86,7 +103,9 @@ function pages.pals(self, data, pal)
             self:Label("rosterName" .. i, entry.name or S.Species[entry.species_id] or "伙伴",
                 17, -327, y+10, 97, C.ink, 21, ANCHOR_LEFT)
             self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 15, -257, y+10, 50, C.ink, 21, ANCHOR_RIGHT)
-            self:Label("rosterStatus" .. i, (S.Attributes[entry.attribute] or "伙伴") .. " · " .. (entry.downed and "倒下" or entry.status or "待命"),
+            local state = entry.downed and "倒下" or entry.status or "待命"
+            if state:find("库存达标",1,true) then state="库存达标" end
+            self:Label("rosterStatus" .. i, (S.Attributes[entry.attribute] or "伙伴") .. " · " .. state,
                 14, -302, y-10, 145, C.muted, 20, ANCHOR_LEFT)
         end
     end
@@ -145,66 +164,69 @@ function pages.facilities(self, data)
         self:Label("veinHint", vein.reason or "每次维护消耗 1 份地脉精华", 16, 125, -140, 456, C.muted, 45)
     else
         local nursery = data.nursery or {}
-        local draft = self.nursery_draft or { advanced = false, shared = false, rainbow = false }
-        self.nursery_draft = draft
-        self:Card("pairing", 0, 19, 138, 222, "specimen")
-        self:Image("nest", "nursery", 0, 67, 110)
-        self:Image("egg", "egg", 0, -12, 44)
-        local pair = not draft.parent1 and "选择亲代一" or not draft.parent2 and "选择亲代二"
-            or draft.parent1 == draft.parent2 and "亲代不能相同" or "已选两位"
-        self:Label("pairHint", nursery.locked and "孵化中" or pair, 16, 0, -60, 129, C.ink)
-        for slot = 1, 2 do
-            local index = slot
-            local field, x = slot == 1 and "parent1" or "parent2", slot == 1 and -247 or 247
-            self:Card("parents" .. slot, x, 19, 342, 222, "inset")
-            self:Label("parentLabel" .. slot, "亲代 " .. slot, 19, x-69, 105, 90, C.ink)
-            local candidates = nursery.parents or {}
-            if #candidates == 0 then self:Label("parentEmpty" .. slot, "请将亲代球放入孵化巢", 17, x, 22, 306, C.ink) end
-            local offset = self:Pager("parentPage" .. slot, candidates, 3, x+72, 105)
-            for i = 1, 3 do
-                local pal = candidates[offset + i]
-                if pal then
-                    local chosen = draft[field] == pal.id
-                    local caption = pal.name .. (chosen and "  ·  已选" or "")
-                    self:Button("parent" .. index .. i, caption, x, 63 - (i - 1) * 41, 316, 36,
-                        not nursery.locked and function() draft[field] = pal.id draft["trait" .. index] = nil self:Render() end or nil, chosen, nil, pal.reason)
-                end
-            end
-            local selected
-            for _, entry in ipairs(candidates) do if entry.id == draft[field] then selected = entry end end
-            if selected then
-                local portrait = selected
-                local site = (data.nurseries or {})[1]
-                for _, entry in ipairs(site and site.parents or {}) do
-                    if entry.id == selected.id then portrait = entry break end
-                end
-                for _, entry in ipairs(data.pals or {}) do if entry.id == selected.id then portrait = entry break end end
-                self:Portrait("parent" .. slot, portrait, x - 136, 106, 38)
-            end
-            local trait_field = "trait" .. index
-            local traits = selected and selected.abilities or {}
-            local trait = S.Traits[draft[trait_field]]
-            self:Button("inheritTrait" .. index, trait and "遗传：" .. trait.name or "点选遗传特性", x, -64, 316, 30,
-                #traits > 0 and not nursery.locked and function()
-                    local chosen = 0
-                    for i, id in ipairs(traits) do if id == draft[trait_field] then chosen = i end end
-                    draft[trait_field] = traits[chosen % #traits + 1]
-                    if not draft.advanced then draft["trait" .. (index == 1 and 2 or 1)] = nil end
-                    self:Render()
-                end or nil, trait ~= nil, nil, "普通档只选一个特性；高级档双亲各选一个。")
+        local parents = {}
+        for i,p in ipairs(nursery.parents or {}) do parents[p.slot or i] = p end
+        local a, b = parents[1], parents[2]
+        local advanced, shared, rainbow = nursery.advanced == true, nursery.shared == true, nursery.has_rainbow == true
+        local ready = a and b and a.id ~= b.id and not nursery.locked and nursery.ready ~= false
+        local draft = self.nursery_draft
+        if not draft or draft.parent1 ~= (a and a.id) or draft.parent2 ~= (b and b.id)
+            or draft.advanced ~= advanced or draft.shared ~= shared or draft.rainbow ~= rainbow
+            or self.nest_id ~= nursery.id then
+            draft = { parent1=a and a.id, parent2=b and b.id, advanced=advanced, shared=shared, rainbow=rainbow }
+            self.nursery_draft, self.nest_id = draft, nursery.id
+            self:InvalidateConfirmation("nursery_start")
         end
-        self:Button("rainbowGem", draft.rainbow and "彩虹宝石必出：开" or "彩虹宝石必出：关", 0, -105, 262, 30,
-            nursery.has_rainbow and not nursery.locked and function() draft.rainbow = not draft.rainbow self:Render() end or nil, draft.rainbow, nil, "冰火亲代可放彩虹宝石必出变种；确认开孵才扣料。")
-        self:Button("nurseryAdvanced", draft.advanced and "高级：蜂王浆x1 双亲各选一特性" or "普通：蜂蜜x3 选一特性", -245, -149, 320, 34, not nursery.locked and function()
-            draft.advanced = not draft.advanced
-            if not draft.advanced then draft.trait2 = nil end
-            self:Render()
-        end or nil)
-        self:Button("nurseryShared", draft.shared and "双人联姻：开" or "双人联姻：关", 34, -149, 210, 34, function() draft.shared = not draft.shared self:Render() end)
-        self:Button("nurseryStart", nursery.locked and "孵化中 · 已锁果" or "开始孵化", 294, -149, 230, 34, not nursery.locked and draft.parent1 and draft.parent2 and draft.parent1 ~= draft.parent2 and function()
-            self:Confirm("开始孵化后锁定结果与亲代，确认？", "nursery_start", nil, draft)
-        end or nil, true, nil, nursery.reason, "primary")
-        self:Label("nurseryPreview", nursery.preview or "选两位同科亲代；蛋孵出 Lv.1 幼崽，初亲密 25。", 16, 0, -187, 810, C.ink)
+        if not ready or (self.pending and self.pending.facility ~= data.facility_id) then
+            self:InvalidateConfirmation("nursery_start")
+        end
+        for slot = 1, 2 do
+            local p, x = parents[slot], slot == 1 and -277 or 277
+            self:Card("parents"..slot, x, 13, 280, 231, "card")
+            self:Label("parentLabel"..slot, slot == 1 and "亲代一 · 左槽" or "亲代二 · 右槽", 16, x, 107, 253, C.muted)
+            if p then
+                self:Portrait("parent"..slot, p, x, 47, 96)
+                self:Label("parentName"..slot, (p.name or S.Species[p.species_id] or "伙伴") .. "  Lv." .. (p.level or 1), 19, x, -13, 254)
+                local key, choices = "trait"..slot, {}
+                for _,id in ipairs(p.abilities or {}) do choices[#choices+1] = type(id)=="table" and id.id or id end
+                table.sort(choices)
+                local inherit = slot == 1 or advanced
+                local trait = S.Traits[draft[key] or p.selected or choices[1]]
+                local text = not inherit and "高级档可继承第二项" or "遗传 · "..(trait and trait.name or "无特性")
+                local canPick = inherit and #choices > 1 and not nursery.locked and p.owned ~= false
+                self:Button("inheritTrait"..slot, text, x, -50, 246, 32, canPick and function()
+                    local current = draft[key] or p.selected or choices[1]
+                    for i,id in ipairs(choices) do if id == current then draft[key] = choices[i % #choices + 1] break end end
+                    self:Render()
+                end or nil, draft[key] ~= nil, nil, canPick and "点击切换可继承的特性" or text)
+                local owner = p.owned == false and "队友" or "我的"
+                self:Label("parentAuth"..slot, owner.."伙伴"..(shared and (p.approved and " · 已授权" or " · 待授权") or ""), 15, x, -83, 255, C.ink)
+            else
+                self:Image("absent"..slot, "sphere", x, 33, 78)
+                self:Label("parentEmpty"..slot, "在巢的第 "..slot.." 格放入伙伴球", 17, x, -41, 245, C.muted, 50)
+            end
+        end
+        self:Image("nest", "nursery", 0, 59, 130)
+        self:Image("egg", "egg", 0, -15, 46)
+        local result = "放入同科的两只伙伴"
+        if a and b then
+            result = "幼崽随双亲之一 · Lv.1"
+            if advanced and ((a.species_id=="firehound" and b.species_id=="icehound") or
+                (a.species_id=="icehound" and b.species_id=="firehound")) then
+                result = (rainbow or nursery.guaranteed) and "冰火变种猎犬 · 必出" or "冰火变种猎犬 · 10%"
+            end
+        end
+        self:Label("pairHint", nursery.locked and "孵化中 · "..(nursery.progress or 0).."%" or result, 17, 0, -60, 257, C.ink)
+        if nursery.locked then self:Meter("nest",0,-86,214,(nursery.progress or 0)/100,C.green)
+        else self:Label("shiny", a and b and ("异色概率 "..(a.shiny and b.shiny and "10%" or (a.shiny or b.shiny) and "5%" or "0.5%")) or "等待双亲",15,0,-86,255,C.teal) end
+        local cost = nursery.cost or (advanced and "蜂王浆x1" or "蜂蜜x3")
+        self:Card("recipe", -117, -135, 600, 47, "inset")
+        self:Label("recipe", (advanced and "高级" or "普通").." · "..cost.."    "..(shared and "双人联姻 · 幼崽归左槽主人" or "单人孵化"), 16, -117, -135, 579)
+        self:Button("nurseryStart", nursery.locked and "双亲已锁定" or shared and "授权并开孵" or "开始孵化", 304, -135, 227, 44,
+            ready and (a.owned ~= false or b.owned ~= false) and function()
+                self:Confirm("锁定双亲 · "..cost..(shared and " · 双方同意后交给左槽主人" or " · 确认开孵？"), "nursery_start", nil, draft)
+            end or nil, true, nil, nursery.reason, "primary")
+        self:Label("nurseryPreview", nursery.preview or "第3格放蜂蜜或蜂王浆，材料决定档位。", 16, 0, -182, 828, C.ink, 38)
     end
 end
 function pages.world(self, data) pages.wanderers(self, data) end
@@ -234,7 +256,7 @@ function pages.tribute(self, data)
     for i, entry in ipairs({ { "timber", "林木贡箱" }, { "meals", "料理贡箱" }, { "honey_ore", "蜂蜜矿石贡箱" } }) do
         local state = (tribute.categories or {})[entry[1]] or {}
         local x = -278 + (i - 1) * 278
-        self:Card("tribute" .. i, x, -42, 265, 158, state.available and "active" or "parchment")
+        self:Card("tribute" .. i, x, -42, 265, 158, "parchment")
         self:Image("crate" .. i, ({ "lumber", "pal_ration", "honey" })[i], x-88, 2, 58)
         self:Label("tribute" .. i, entry[2], 19, x+28, 12, 180)
         self:Label("tributeState" .. i, state.used and "已交付" or state.available and "可申请打包" or "条件未满足", 15, x+28, -10, 180, state.available and C.green or C.muted)
@@ -268,19 +290,29 @@ end
 function pages.bosses(self, data)
     tabs(self, "bosses")
     local defeats = data.bosses or {}
-    self:Label("winters", "一起熬过的寒冬：" .. (data.winters or 0), 16, 230, 201, 360, C.muted)
+    local cleared = 0
+    for id in pairs(S.Bosses) do if (defeats[id] or {}).cleared then cleared=cleared+1 end end
+    self:Image("trophy","journal_crest",-285,201,37)
+    self:Label("wins","已击败 "..cleared.." / 16",18,-170,201,182,C.ink)
+    self:Meter("wins",60,201,238,cleared/16,C.gold)
+    self:Label("winters", "共度 "..(data.winters or 0).." 个寒冬", 16, 310, 201, 205, C.muted)
     for row, entries in ipairs(S.BossRows) do
         local y = 96 - (row - 1) * 75
-        self:Label("bossRow" .. row, entries[1], 17, -382, y, 108, C.ink, 44)
+        local clearedRow=0
+        for col=2,5 do if (defeats[entries[col]] or {}).cleared then clearedRow=clearedRow+1 end end
+        self:Card("rank"..row,-367,y,112,62,"dark")
+        self:Label("bossRow" .. row, entries[1], 16, -367, y+10, 107, C.cream_light, 29)
+        self:Label("bossProgress"..row,clearedRow.." / 4",15,-367,y-14,93,C.paper_deep)
         for col = 2, 5 do
             local id, x = entries[col], -194 + (col - 2) * 176
             local definition, state = S.Bosses[id], defeats[id] or {}
             self:Button("boss" .. id, "", x, y, 168, 66, function()
                 if self.boss_detail == id then self.boss_detail = nil else self.boss_detail = id end
                 self:Render()
-            end, state.cleared, nil, definition.unlock, "panel")
-            self:Image("bossArt" .. id, "boss_" .. id .. (state.cleared and "_cleared" or "_silhouette"), x - 53, y, 46)
-            self:Label("bossName" .. id, definition.name, 15, x + 24, y + 10, 102, C.ink, 34, ANCHOR_RIGHT)
+            end, self.boss_detail == id, nil, definition.unlock, "panel")
+            self:Image("bossArt" .. id, "boss_" .. id .. (state.cleared and "_cleared" or "_silhouette"), x - 51, y, 62)
+            if state.cleared then self:Image("cleared"..id,"journal_seal",x-72,y-19,25) end
+            self:Label("bossName" .. id, definition.name, 15, x + 30, y + (state.cleared and 10 or 0), 99, C.ink, 34)
             for i, pal in ipairs(state.contributors or {}) do
                 if i <= 3 then self:Portrait("hero" .. id .. i, pal, x + 13 + (i - 1) * 25, y - 18, 20) end
             end
@@ -294,24 +326,115 @@ function pages.bosses(self, data)
         self:Label("bossHint", "选择首领，查看解锁条件和参战勋章", 16, 0, -185, 813, C.ink)
     end
 end
+local species = require("palcraft/species")
+local roles = require("palcraft/career_data").RoleNames
+local habitats = {
+    forest="森林", plain="草原", rock="矿区", marsh="湿地", ice="冰原", rift="裂隙",
+    pigman="forest", beefalo="plain", hound="plain", firehound="rock", icehound="ice",
+    bee="plain", rabbit="plain", grassgekko="plain", otter="marsh", penguin="ice",
+    rocky="rock", rook="rock", spider_warrior="forest", tallbird="rock", leif="forest",
+    lavae="rock", frostfirehound="ice", bunnyman="rock", mole="plain", crow="plain",
+    butterfly="plain", lightninggoat="plain", catcoon="forest", moonmoth="rift",
+    saladmander="marsh", shadow_monkey="rift", cave_bat="rock",
+}
+local diets = { herbivore="草食", carnivore="肉食", omnivore="杂食", seeds="种子", nectar="花蜜",
+    fuel="燃料", mineral="矿物", mechanical="机械" }
+local activity = { day="白天", night="夜间", cave="洞穴", dusk="黄昏", all="全天" }
+
+local function specimen(id, form)
+    return {species_id=id, stage=form and "evolved" or "stage1",
+        form=form and form.id, shiny=form and form.shiny, preview=true}
+end
+
+local function dexDetail(self, id, entry)
+    local def = species.Get(id)
+    local habitat = habitats[id]
+    local forms = {{name="基础", unlocked=entry.owned}}
+    for _,f in ipairs(def.forms) do
+        forms[#forms+1]={id=f.id,name=f.name,role=f.role,element=f.element,unlocked=(entry.forms or {})[f.id]}
+    end
+    forms[#forms+1]={name="异色",shiny=true,unlocked=entry.shiny}
+    local index = self.dex_form or 1
+    local selected = forms[index] or forms[1]
+    self:Image("habitat","journal_"..habitat,70,22,193,68)
+    self:Portrait("specimen",specimen(id,index>1 and selected or nil),70,55,143)
+    self:Label("speciesName",S.Species[id].." · "..selected.name,20,288,100,247,C.ink)
+    self:Label("specialty",(S.Attributes[selected.element or def.element] or "普通").." · "..(roles[selected.role or def.primary] or "工作")..
+        " · "..(selected.unlocked and "已获得" or "预览"),16,288,69,242,C.green)
+    for i,stat in ipairs({{"生命",def.health,550,C.red},{"攻击",def.damage,60,C.gold}}) do
+        local y=61-i*30
+        self:Label("stat"..i,stat[1],15,188,y,43,C.ink)
+        self:Meter("value"..i,279,y,118,stat[2]/stat[3],stat[4])
+        self:Label("number"..i,stat[2],16,378,y,52,C.ink)
+    end
+    self:Label("habits",habitats[habitat].."  /  "..(activity[def.activity] or "全天").."  /  "..(diets[def.diet] or "杂食").."  ·  同级形态共享基础数值",15,190,-33,424,C.muted)
+    self:Label("how",id=="frostfirehound" and "火猎犬与冰猎犬高级孵化，加入彩虹宝石必出" or
+        def.faction and "裂隙伙伴 · 留意阵营与对应球种" or "收服提示 · 先削弱野生伙伴，再投球",16,190,-62,425,C.ink)
+    self:Label("formsTitle","形态记录  /  选择立绘预览",15,190,-91,416,C.muted)
+    local stride=math.min(102,420/#forms)
+    for i,f in ipairs(forms) do
+        local x=190+(i-(#forms+1)/2)*stride
+        self:Button("form"..i,"",x,-146,stride-5,78,function()
+            self.dex_form=i self:Render()
+        end,i==index,nil,f.name.." · "..(f.unlocked and "已获得" or "尚未获得，仅预览"),"card")
+        self:Portrait("thumb"..i,specimen(id,i>1 and f or nil),x,-136,49)
+        self:Label("formLabel"..i,i==1 and "基础" or f.shiny and "异色" or "进化 "..(i-1),14,x,-171,stride-8,C.ink)
+        if f.unlocked then self:Image("earned"..i,"journal_seal",x+stride/2-14,-119,19) end
+    end
+end
+
 function pages.encyclopedia(self, data)
-    tabs(self, "encyclopedia")
+    tabs(self,"encyclopedia")
     local seen = data.encyclopedia or {}
-    local count = 0
-    for _, id in ipairs(S.SpeciesOrder) do if seen[id] then count = count+1 end end
-    self:Label("dexCount", "已见闻  " .. count .. " / " .. #S.SpeciesOrder, 18, -138, 201, 182)
-    self:Meter("dexProgress", 85, 201, 232, count/#S.SpeciesOrder, C.green)
-    local offset = self:Pager("dex_page", S.SpeciesOrder, 12, 300, 201)
-    for i = 1, 12 do
-        local id = S.SpeciesOrder[offset + i]
-        if id then
-            local x, y = -310 + (i - 1) % 4 * 207, 79 - math.floor((i - 1) / 4) * 111
-            self:Card("dexCard" .. i, x, y, 197, 103, seen[id] and "card" or "inset")
-            if seen[id] then self:Portrait("dex" .. i, { species_id = id, shiny = seen[id].shiny }, x - 54, y, 70)
-            else self:Image("dexLock" .. i, "lock", x - 54, y, 42) end
-            self:Label("dexIndex" .. i, string.format("No.%02d", offset+i), 15, x+35, y+17, 109, C.muted)
-            self:Label("dexName" .. i, seen[id] and S.Species[id] or "未见闻", 17, x + 35, y-12, 115, seen[id] and C.cream or C.muted)
+    local total, owned, variant, list, selected = 0,0,0,{},nil
+    self.dex_filter=self.dex_filter or 1
+    for _,id in ipairs(S.SpeciesOrder) do
+        local state=seen[id]
+        if state then
+            total=total+1
+            if state.owned then owned=owned+1 end
+            if state.shiny then variant=variant+1 end
         end
+        local role=species.Get(id).primary
+        local category=role=="guard" and 3 or role=="haul" and 4 or 2
+        if self.dex_filter==1 or self.dex_filter==category then
+            list[#list+1]=id
+            if state and (not selected or id==self.dex_selected) then selected=id end
+        end
+    end
+    if self.dex_selected~=selected then self.dex_selected,self.dex_form=selected,1 end
+    self:Image("dexBook","journal_book",-286,201,41)
+    self:Label("dexCount","见闻 "..total.." / "..#S.SpeciesOrder,18,-182,201,155)
+    self:Meter("dexProgress",0,201,184,total/#S.SpeciesOrder,C.gold)
+    self:Label("collected","收服 "..owned.."  ·  异色 "..variant,17,266,201,290,C.ink)
+    self:Card("indexPage",-233,-34,378,331,"inset")
+    self:Card("fieldPage",190,-34,458,331,"parchment")
+    for i,label in ipairs({"全部","生产","守卫","运输"}) do
+        self:Button("dexFilter"..i,label,-368+(i-1)*90,105,85,31,function()
+            self.dex_filter=i self:Render()
+        end,i==self.dex_filter)
+    end
+    local cols = #list>20 and 7 or #list>9 and 5 or 3
+    local rows = math.ceil(#list/cols)
+    local side = math.min(92,math.floor(358/cols)-3,math.floor(256/rows)-3)
+    for i,id in ipairs(list) do
+        local row = math.floor((i-1)/cols)
+        local inRow = math.min(cols,#list-row*cols)
+        local x = -233+((i-1)%cols-(inRow-1)/2)*(side+3)
+        local y = -49+((rows-1)/2-row)*(side+6)
+        local known = seen[id]
+        self:Button("dexCard"..i,"",x,y,side,side,known and function()
+            self.dex_selected,self.dex_form=id,1 self:Render()
+        end,selected==id,nil,known and S.Species[id] or "尚未见闻","card")
+        -- The key contains the size: portrait widgets retain their original dimensions.
+        local icon=self:Portrait("dex"..i.."s"..side,specimen(id),x,y,side-6)
+        if not known then icon.image:SetTint(.15,.13,.10,1) end
+        if known and known.owned then self:Image("seal"..i,"journal_seal",x+side/2-7,y-side/2+7,16) end
+    end
+    if selected then dexDetail(self,selected,seen[selected])
+    else
+        self:Image("blankBook","journal_book",190,12,165)
+        self:Label("dexPrompt","尚未见闻 · 靠近荒野生物即可记录",19,190,-106,423,C.ink)
     end
 end
 pages.jobs = require("screens/pcworkplan")

@@ -257,7 +257,7 @@ def outline(image):
 SKINS = {
     "card": ("#FAEED6", "#AE946A"), "inset": ("#E7D4AF", "#AA885D"),
     "btnp": ("#335848", "#1F382A"), "btns": ("#F2D9A6", "#926F41"),
-    "btna": ("#C5DFC9", "#286052"), "btnd": ("#25332E", "#17211D"),
+    "btna": ("#F7D38B", "#80431D"), "btnd": ("#25332E", "#17211D"),
     "btng": ("#B85038", "#7B3122"), "strip": ("#F2E6CD", "#3A3124"),
     "specimen": ("#DDD6B8", "#AC9A71"),
 }
@@ -277,8 +277,16 @@ def skin(key, fill, edge):
     radius = 21 if key.startswith("btn") else 25
     pen.rounded_rectangle((0, 0, 95, 95), radius, fill=edge)
     bevel = 6 if key.startswith("btn") else 3
-    rim = 5 if key == "btna" else 3
+    rim = 6 if key == "btna" else 3
+    if key == "btna":
+        pen.rounded_rectangle((3,3,92,92),radius-3,fill="#D7943F")
     pen.rounded_rectangle((rim, rim, 95-rim, 95-bevel), radius-rim, fill=fill)
+    if key == "btna":
+        pen.rounded_rectangle((7,7,88,88),radius-7,outline="#FFE9B2",width=2)
+        for cx in (12,83):
+            for cy in (12,83):
+                pen.ellipse((cx-3,cy-3,cx+3,cy+3), "#945B26")
+                pen.ellipse((cx-2,cy-2,cx,cy), "#FFF3BC")
     grain = Image.new("RGBA", tile.size)
     pen = ImageDraw.Draw(grain)
     seed = random.Random(key)
@@ -321,6 +329,13 @@ def seal(art, color, medal=False):
 
 def interface(images):
     ui = {}
+    for key in ("forest", "plain", "rock", "marsh", "ice", "rift", "lv1", "lv2", "lv3", "lv4", "lv5",
+                "book", "arrow", "seal", "crest", "slot", "pedestal"):
+        with Image.open(ROOT / "mock/art" / ("journal_" + key + ".webp")) as source:
+            ui["journal_" + key] = source.convert("RGBA")
+    for key, size in (("camp_settlement", (512, 128)), ("camp_sign", (256, 64))):
+        with Image.open(ROOT / "mock/art" / (key + ".webp")) as source:
+            ui[key] = source.convert("RGBA").resize(size, Image.Resampling.LANCZOS)
     with Image.open(ROOT / "mock/art/journal_knot.webp") as clasp:
         ui["journal_knot"] = icon(clasp.convert("RGBA"), 64, 1)
     for key in FUNCTIONS:

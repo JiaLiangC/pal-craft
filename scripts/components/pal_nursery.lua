@@ -181,6 +181,7 @@ function PalNursery:Finish()
     local stored = container:GiveItem(sphere, 5)
     self.inst._pal_insertoutput = nil
     if not stored and sphere:IsValid() then items.Drop(sphere, self.inst) end
+    require("palcraft/pal_world_loop").RememberCompanion(self.offspring)
     local society = getSociety()
     if society then society.breeding_locks[self.id] = nil end
     self.offspring, self.parents_locked, self.endtime, self.busy = nil, nil, nil, nil

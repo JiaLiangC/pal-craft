@@ -8,24 +8,59 @@ local function warehouse(self, data)
     self:Card("stockLeft", -219, -11, 420, 379)
     self:Card("stockRight", 215, -11, 416, 379)
     self:Image("warehouse", "storage", -387, 154, 32)
-    self:Label("warehouse", "授权箱列表", 19, -220, 154, 266, C.ink, 29, ANCHOR_LEFT)
+    self:Label("warehouse", "授权箱列表", 19, -292, 154, 135, C.ink, 29, ANCHOR_LEFT)
     self:Label("stockDays", "换季备货 · 最早告急：" .. (stock.earliest_shortage or stock.urgent or "暂无"), 17, 215, 154, 378, C.teal)
-    local offset = self:Pager("box_page", boxes, 4, -219, -124)
+    local offset = self:Pager("box_page", boxes, 4, -107, 154)
+    local box = boxes[offset + 1]
+    for i = offset+1, math.min(offset+4, #boxes) do
+        if boxes[i].id == self.selected_box then box = boxes[i] break end
+    end
+    if not box or box.id ~= self.selected_box then
+        self.selected_box, self.box_draft = box and box.id, nil
+    end
+    local pending = self.pending
+    if pending and pending.operation == "warehouse_authorize" and
+        (not box or not box.can_edit or pending.args.box_guid ~= box.guid or pending.args.enabled == box.authorized) then
+        self:InvalidateConfirmation("warehouse_authorize")
+    end
     for i = 1, 4 do
         local box = boxes[offset + i]
         if box then
-            self.selected_box = self.selected_box or box.id
-            self:Button("box" .. i, (box.prefab == "fish_box" and (box.authorized and "[已授权·鱼仓] " or "[未授权·鱼仓] ") or box.authorized and "[已授权] " or "[未授权] ") .. box.name, -219, 106 - (i - 1) * 56, 386, 46,
+            local y=109-(i-1)*44
+            self:Button("box" .. i,"", -219, y, 386, 40,
                 function() self.selected_box = box.id self.box_draft = nil self:Render() end, box.id == self.selected_box, nil, box.reason, "card")
+            self:Image("boxType"..i,box.prefab=="fish_box" and "fish" or "storage",-384,y,30)
+            self:Label("boxName"..i,box.name,17,-262,y,197,C.ink,25,ANCHOR_LEFT)
+            self:Label("boxState"..i,box.authorized and "已授权" or "未授权",15,-93,y,113,box.authorized and C.green or C.muted)
         end
     end
-    local box
-    for _, candidate in ipairs(boxes) do if candidate.id == self.selected_box then box = candidate end end
     if box then
+        local top=84-math.min(4,#boxes-offset)*44
+        local h=top+184
+        local y=top+44-h/2
+        self:Card("boxSummary",-219,y,381,h,"inset")
+        local slots,used=box.slots or 0,box.used or 0
+        self:Label("selectedBox",box.name.." · "..used.."/"..slots.." 格",16,-265,top+21,265,C.ink,23,ANCHOR_LEFT)
+        self:Label("expiring",(box.expiring or 0)>0 and ("临期 "..box.expiring) or "无临期",15,-85,top+21,99,C.muted)
+        self:Meter("boxFill",-219,top+1,346,used/math.max(1,slots),C.green)
+        self:Label("selectedStock",box.summary or "空箱",16,-219,top-24,351,C.ink,30)
+        if h>125 then
+            self:Label("stockLimits","保留 "..(box.minimum or 0).." · 上限 "..(box.maximum or 100),16,-219,top-58,338,C.muted)
+        end
+        if h>165 then
+            self:Label("stockFilter","收货类别 · "..(box.filter_name or "不限"),16,-219,top-88,338,C.muted)
+        end
+        if h>205 then
+            self:Label("distance","距监工台 "..(box.distance or 0).." 格",16,-219,top-117,338,C.muted)
+        end
         self:Button("authorize", box.authorized and "撤销授权" or "设为授权仓", -321, -174, 178, 32,
-            box.can_edit and function() self:Confirm("调整原版箱子的营地取料授权？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
+            box.can_edit and function() self:Confirm((box.authorized and "撤销" or "允许") .. "营地从「" .. box.name .. "」取料？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
         self:Button("rename", "改名 / 样品 / 底线", -122, -174, 198, 32, box.can_edit and function() self:Navigate("box_detail") end or nil, false, nil, box.reason)
-    else self:Label("noBoxes", "打开原版箱子，点「设为授权仓」。", 18, -230, 0, 360, C.muted, 70) end
+    else
+        self:Image("emptyStorage","storage",-218,48,122)
+        self:Label("emptyTitle","还没有可用的仓库",20,-218,-39,363,C.ink)
+        self:Label("noBoxes","在营地放一个木箱，打开后点击\n「设为授权仓」供伙伴存取物资。",17,-218,-98,360,C.muted,66)
+    end
     local draft = self.stock_draft or { preset = "winter", days = 5 }
     self.stock_draft = draft
     for i, entry in ipairs({ { "pioneer", "开荒" }, { "winter", "过冬" }, { "expedition", "出征" } }) do

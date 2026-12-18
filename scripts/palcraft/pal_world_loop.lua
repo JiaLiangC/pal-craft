@@ -169,6 +169,23 @@ function M.MarkSpeciesSeen(userid, species_id)
     s.species_seen[userid][species_id] = true
     return true
 end
+-- Presence in the wild is not ownership. Keep the old boolean map intact
+-- because stray spawning and the yearbook depend on its exact semantics.
+function M.RememberCompanion(data)
+    if not data or not M.MarkSpeciesSeen(data.owner, data.species) then return false end
+    local s = society()
+    s.collection = s.collection or {}
+    local book = s.collection[data.owner] or {}
+    s.collection[data.owner] = book
+    local page = book[data.species] or { owned=true, forms={} }
+    book[data.species] = page
+    if data.shiny then page.shiny = true end
+    if data.stage == "evolved" or data.stage == "ascended" then
+        page.evolved = true
+        if data.form then page.forms[data.form] = true end
+    end
+    return true
+end
 function M.HasSeenSpecies(userid, species_id)
     local s = society()
     return s and s.species_seen[userid] and s.species_seen[userid][species_id] == true or false
@@ -297,7 +314,7 @@ function M.AdoptStray(stray_inst, player, empty_sphere)
         return false, "SPHERE_FAILED"
     end
     s.strays[baseid], s.stray_entities[baseid] = nil, nil
-    M.MarkSpeciesSeen(player.userid, entry.species)
+    M.RememberCompanion(clean)
     stray_inst:Remove()
     return true
 end

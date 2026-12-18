@@ -132,6 +132,10 @@ function M.Card(parent, x, y, w, h, style)
 end
 local function refresh(button)
     local bright = button.pc_focus and button.pc_enabled
+    if button.pc_plank then
+        if bright then button.pc_plank:SetTint(1.28,1.21,1,1)
+        else button.pc_plank:SetTint(1,1,1,1) end
+    end
     for _, tile in pairs(button.pc_skin.tiles) do
         if not button.pc_enabled then tile:SetTint(.88,.87,.83,.94)
         elseif bright then tile:SetTint(1.22,1.10,.84,1)
@@ -152,6 +156,17 @@ function M.Style(button, caption, selected, style)
     if selected and (prefix == "card" or prefix == "btns") then prefix = "btna" end
     button.pc_skin:Skin(prefix)
     button.pc_light = prefix == "btnp" or prefix == "btnd" or prefix == "btng"
+    if button.pc_plank then
+        local use = style == "primary" and button.pc_action ~= nil
+        if use then
+            button.pc_skin:Hide()
+            button.pc_plank:Show()
+            button.pc_light = true
+        else
+            button.pc_plank:Hide()
+            button.pc_skin:Show()
+        end
+    end
     button.pc_caption = caption
     M.SetLabel(button.pc_label, caption, button.pc_width)
     refresh(button)
@@ -162,6 +177,9 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     button:SetPosition(x, y)
     button.scale_on_focus = false
     button.pc_skin = M.Card(button, 0, 0, w, h, style or "secondary")
+    if style == "primary" then
+        button.pc_plank = M.Image(button, "camp_sign", 0, 0, w, h)
+    end
     button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1, nil, nil, nil, { font = UIFONT })
     function button:Resize(width,height)
         if self.pc_width == width and self.pc_height == height then return end
@@ -169,6 +187,7 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
         self.pc_label.pc_padding = width < 50 and 6 or 12
         self:ForceImageSize(width,height)
         self.pc_skin:Resize(width,height)
+        if self.pc_plank then self.pc_plank:SetSize(width,height) end
         self.pc_label.pc_size = height < 34 and 16 or 18
         self.pc_label:SetSize(self.pc_label.pc_size)
         self.pc_label:SetRegionSize(width,height)

@@ -476,4 +476,145 @@ H.test("T12: warehouse min/max values chosen in the UI survive v4 save and load"
     local data = c:OnSave() local loaded = require("components/pal_storage_owner")(S.entity("treasurechest"))
     loaded:OnLoad(data) H.equal(loaded.reserve, 10) H.equal(loaded.limit, 130)
 end)
+H.test("T12: warehouse actions target only a visible box, refresh preserves a valid confirmation", function()
+    environment()
+    require("ui_support")()
+    local data = {warehouses={}, pals={}}
+    for i=1,5 do
+        data.warehouses[i]={id="box"..i,guid=i,name="箱"..i,authorized=true,can_edit=true}
+    end
+    local screen = require("screens/palmanagementscreen")(data,"warehouse")
+    screen.controls.bbox_pageNext.onclick()
+    H.equal(screen.selected_box,"box5")
+    screen.controls.bauthorize.onclick()
+    H.equal(screen.pending.args.box_guid,5)
+    H.equal(screen.controls.bbox_pagePrev.onclick,nil)
+    screen:Send("refresh")
+    screen:UpdateSnapshot(data)
+    H.equal(screen.pending.args.box_guid,5)
+    data.warehouses[5]=nil
+    screen:UpdateSnapshot(data)
+    H.equal(screen.pending,nil)
+    H.equal(screen.selected_box,"box1")
+    data.warehouses={}
+    screen:UpdateSnapshot(data)
+    H.equal(screen.controls.bauthorize,nil)
+end)
+H.test("T12: nursery uses real slots and freezes costs until cancellation or invalidation", function()
+    environment()
+    require("ui_support")()
+    local nursery={id="nest",ready=true,parents={
+        {id="left",slot=1,name="小火",species_id="firehound",abilities={"tough_claws","keen"}},
+        {id="right",slot=2,name="小冰",species_id="icehound",abilities={}}}}
+    local data={pals={},nursery=nursery,facility_id="nest"}
+    local screen=require("screens/palmanagementscreen")(data,"facilities")
+    screen.controls.bnurseryStart.onclick()
+    H.equal(screen.controls.binheritTrait1.onclick,nil)
+    H.equal(screen.pending.args.parent1,"left")
+    H.equal(screen.pending.args.advanced,false)
+    H.equal(network.Validate("nursery_start",screen.pending.args),true)
+    screen.nursery_draft.advanced=true
+    H.equal(screen.pending.args.advanced,false)
+    screen.nursery_draft.advanced=false
+    screen:Send("refresh")
+    screen:UpdateSnapshot(data)
+    H.equal(screen.pending.args.parent2,"right")
+    nursery.advanced=true
+    screen:UpdateSnapshot(data)
+    H.equal(screen.pending,nil)
+    screen.controls.bnurseryStart.onclick()
+    H.equal(screen.pending.args.advanced,true)
+    nursery.locked=true
+    screen:UpdateSnapshot(data)
+    H.equal(screen.pending,nil)
+    H.equal(screen.controls.bnurseryStart.onclick,nil)
+end)
+H.test("T12: compare uses real peers and locked growth branches still show requirements", function()
+    environment()
+    require("ui_support")()
+    local function has(node, value)
+        if type(node.text)=="string" and node.text:find(value,1,true) then return true end
+        for _,child in ipairs(node.children or {}) do if has(child,value) then return true end end
+        return false
+    end
+    local function row(level)
+        local pet = S.pet("hound", ThePlayer, level)
+        return require("palcraft/snapshot").Pal(pet.components.pal_companion:GetRecord(),pet,ThePlayer)
+    end
+    local a,b=row(1),row(5)
+    b.name="同职测试伙伴"
+    local profile=require("widgets/pccompanionprofile")(a)
+    profile.tab=3
+    profile:SetPal(a,{pals={a,b}})
+    H.equal(has(profile.content,b.name),true)
+    b.role="different"
+    profile:Render()
+    H.equal(has(profile.content,b.name),false)
+    H.equal(a.can_evolve,false)
+    H.equal(a.evolve_reason,"升到 Lv.12")
+    profile.tab=2
+    profile:OpenDrawer("evolution")
+    H.equal(has(profile.content,"升到 Lv.12"),true)
+    H.equal(has(profile.content,"确认变身"),false)
+    a.shiny=true
+    profile:Render()
+    local art={}
+    for _,tile in ipairs(profile.content.children[1].children) do
+        for _,child in ipairs(tile.children) do
+            if child.name=="WoodcutCompanionPortrait" then art[child.image.texture]=true end
+        end
+    end
+    H.equal(art["pc_pet_hound_alpha.tex"],true)
+    H.equal(art["pc_pet_evo_hound_flame_wolf.tex"],true)
+    H.equal(a.shiny,true)
+end)
+H.test("T12: existing sightings stay sightings, collection is per owner and survives saves", function()
+    local loop = require("palcraft/pal_world_loop")
+    local society = TheWorld.components.pal_society
+    local player = S.player()
+    local user = player.userid
+    society:OnLoad({version=4,species_seen={[user]={hound=true}}})
+    H.equal(loop.HasSeenSpecies(user,"hound"),true)
+    H.equal(society.collection[user],nil)
+    local data=S.data(user,"hound",12)
+    data.shiny=true
+    H.equal(loop.RememberCompanion(data),true)
+    local other=S.data("KU_second","hound",1)
+    loop.RememberCompanion(other)
+    local save=society:OnSave()
+    society.collection={}
+    society:OnLoad(save)
+    local page=society.collection[user].hound
+    H.equal(page.shiny,true)
+    H.equal(page.owned,true)
+    H.equal(page.forms[data.form],true)
+    H.equal(society.collection[other.owner].hound.shiny,nil)
+    H.equal(society.collection[other.owner].hound.evolved,nil)
+    loop.RememberCompanion(S.data(user,"hound",1))
+    H.equal(page.shiny,true)
+    H.equal(page.forms[data.form],true)
+end)
+
+H.test("T12: single-page journal filters and preview buttons never award a collection mark", function()
+    environment()
+    require("ui_support")()
+    local seen={hound={},pigman={owned=true}}
+    local data={pals={},encyclopedia=seen}
+    local journal=require("screens/palmanagementscreen")(data,"encyclopedia")
+    H.equal(journal.controls.bdexCard27~=nil,true)
+    H.equal(journal.controls.bdexCard2.onclick,nil)
+    H.equal(journal.dex_selected,"pigman")
+    journal.controls.bdexCard3.onclick()
+    H.equal(journal.dex_selected,"hound")
+    journal.controls.bform6.onclick()
+    H.equal(journal.dex_form,6)
+    H.equal(seen.hound.shiny,nil)
+    H.equal(seen.hound.owned,nil)
+    journal.controls.bdexFilter4.onclick()
+    H.equal(journal.dex_selected,nil)
+    H.equal(journal.controls.tdexPrompt~=nil,true)
+    journal.controls.bdexFilter1.onclick()
+    H.equal(journal.dex_form,1)
+    H.equal(journal.controls.bdexCard27~=nil,true)
+end)
 return { environment = environment, swap_scene = swap_scene }

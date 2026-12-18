@@ -225,14 +225,21 @@ function M.Handle(player, action, request)
         if not nursery then return nil, "NURSERY" end
         local a, b, _, advanced, rainbow = nursery:Parents()
         if not a or a.id ~= args.parent1 or b.id ~= args.parent2 or advanced ~= args.advanced or rainbow ~= args.rainbow then return nil, "PARENTS_OR_MATERIALS_CHANGED" end
+        if args.shared ~= (a.owner ~= b.owner) then return nil, "PARENTS_OR_MATERIALS_CHANGED" end
+        if player.userid ~= a.owner and player.userid ~= b.owner then return nil, "PARENT_OWNER_REQUIRED" end
         for slot, data in ipairs({ a, b }) do
             local selected = args["trait" .. slot]
             if selected then
                 local owned = false for _, id in ipairs(data.abilities) do if id == selected then owned = true end end
                 if not owned or data.owner ~= player.userid then return nil, "PARENT_OWNER_REQUIRED" end
-                nursery.selection[slot] = { id = data.id, ability = selected }
             end
-            if data.owner == player.userid then nursery:AuthorizeParent(player, slot, a.owner) end
+        end
+        for slot, data in ipairs({ a, b }) do
+            if data.owner == player.userid then
+                if not nursery:AuthorizeParent(player, slot, a.owner) then return nil, "BUSY_OR_TOO_FAR" end
+                local selected = args["trait" .. slot]
+                if selected then nursery.selection[slot] = { id = data.id, ability = selected } end
+            end
         end
         return result(nursery:Begin(player))
     elseif action == "vein_maintain" then

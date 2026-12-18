@@ -27,7 +27,8 @@ SCENES = {
     'profile': ('伙伴详情', 'pals', '12', 'icehound'),
     'young': ('幼年猎犬 · Lv.1', 'pals', '12', 'hound', 1),
     'growth': ('进化 · 猪人', 'pals', '12b', 'pigman'),
-    'mentor': ('师徒 · 皮弗娄牛', 'pals', '12', 'beefalo'),
+    'branches': ('进化条件 · 猪人', 'pals', '12b', 'pigman'),
+    'mentor': ('同职对比 · 猎犬', 'pals', '12', 'hound'),
     'gear': ('换装 · 无装备', 'pals', '12', 'bee'),
     'nursery': ('孵化中', 'facilities', '15b'),
     'pair': ('选择双亲', 'facilities', '15b'),
@@ -264,8 +265,10 @@ def versions():
 def run(args):
     session = Session()
     last = versions()
-    selections = args.pages or list(SCENES)
+    selections = [] if args.standby else (args.pages or list(SCENES))
     restart = False
+    if args.standby:
+        status('正在监听，修改后自动唤醒')
     try:
         while True:
             if selections:
@@ -320,8 +323,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pages', nargs='*', help='Scene names, default: all')
     parser.add_argument('--watch', action='store_true', help='Refresh after UI edits')
+    parser.add_argument('--standby', action='store_true', help='Wait for the first edit before starting DST')
     parser.add_argument('--idle', type=int, default=900, help='Seconds until client shutdown')
     args = parser.parse_args()
+    if args.standby and (not args.watch or args.pages or not (DEST / 'index.json').is_file()):
+        parser.error('--standby requires --watch, an existing gallery and no page arguments')
     if set(args.pages)-SCENES.keys():
         parser.error('Available scenes: '+', '.join(SCENES))
     DEST.mkdir(parents=True, exist_ok=True)

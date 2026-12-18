@@ -69,6 +69,10 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `tools/dst_e2e.sh` 通过 FIFO 加载 `tools/blueprint_e2e_check.lua`，仅使用 `/tmp/palcraft-dst-qa` 的离线小世界，拒绝复用已有目录，退出时终止专服并删除存档，保留外部日志。专服断言不代表真实客户端或洞穴验收完成；`tools/package.sh` 独立生成源码包，不隐式执行测试。
 
+## 图鉴记录
+
+`pal_society` 在 v4 存档中保留 `species_seen` 布尔表，另存 `collection[userid][species]` 的拥有、已进化、分支及异色标记。写入通过 `pal_world_loop.RememberCompanion` 合并，读取旧档时以有效实体、球和收藏箱中的记录补录。营地快照仅包含当前玩家的收藏。预览由客户端切换，不发送写入请求。
+
 <a id="ui-studio"></a>
 ## UI 实机工作台
 
@@ -86,9 +90,11 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 ### 场景与校验
 
+已有画廊时，`python3 tools/ui_studio.py --watch --standby` 仅启动监听器，首次改动再唤醒客户端，不会因为重启监听服务替换对比画面。
+
 | 场景名 | 内容 |
 |---|---|
-| `profile young growth mentor gear` | 详情、幼年技能锁、进化、师徒、无装备 |
+| `profile young growth branches mentor gear` | 详情、幼年技能锁、进化、分支条件、同职对比、无装备 |
 | `nursery pair archive vein` | 孵化中、选择双亲、收藏箱、矿脉 |
 | `base upgrade jobs warehouse warehouse2 empty` | 营地、升级、派工、仓库首页、翻页、空仓 |
 | `bosses wanderers tribute encyclopedia` | 讨伐录、访客、贡箱、图鉴 |

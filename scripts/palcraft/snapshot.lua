@@ -48,11 +48,39 @@ function M.Mentor(inst, player)
     result.reason = not result.available and "需要同营 Lv.20 师傅、本人徒弟与尚未学会的同工种技能" or nil
     return result
 end
+local function branch(id, name, form, ok, why, ctx, stats)
+    local cost, missing = {}, {}
+    local function material(item, n)
+        local label = S.ItemName(item) .. "x" .. n
+        cost[#cost+1] = label
+        if not (ctx.inventory and ctx.inventory:Has(item, n)) then missing[#missing+1] = label end
+    end
+    for item, count in pairs(form.materials or {}) do material(item, count) end
+    table.sort(cost)
+    table.sort(missing)
+    if form.catalyst_any then
+        local options = {}
+        for _, item in ipairs(form.catalyst_any) do options[#options+1] = S.ItemName(item) end
+        cost[#cost+1] = (form.condition_any and "救援或" or "") .. table.concat(options, "或")
+    end
+    local requirements = {LEVEL="升到 Lv.12", EVOLVED="已经进化", BOND="亲密达到 "..(form.bond or 0),
+        FULLMOON="等待满月", THUNDERSTORM="等待雷暴", EVOLVE_FIRST="先完成进化",
+        AFFINITY_UNCHANGED="已是该阵营", RESCUE_OR_CATALYST="救援一次或带催化物",
+        BOSS=form.faction == "shadow" and "先击败远古织影者" or "先击败天体英雄",
+        MATERIALS="缺 "..table.concat(#missing > 0 and missing or cost,"、")}
+    local target = form.role or stats.role
+    local change = target and ((require("palcraft/career_data").RoleNames[target] or S.Roles[target] or target)) or ""
+    return { id=id, name=name, cost_text=#cost > 0 and table.concat(cost, "、") or "无需材料",
+        role=change, reason=not ok and (requirements[why] or "暂不满足条件") or nil }
+end
+
 function M.Pal(data, inst, player)
     local stats = growth.GetStats(inst or data)
     local row = { id = data.id, species_id = data.species, name = data.nickname, nature = data.nature,
         level = data.level, stage = data.stage, form = data.form, shiny = data.shiny, everstone = data.everstone,
         attribute = stats.element, faction = stats.faction, health = data.health * stats.health, maxhealth = stats.health,
+        role = stats.role, work_percent = math.floor(stats.work*100+.5),
+        attack = math.floor(stats.damage+.5), cargo = stats.cargo, pack = stats.pack,
         hunger = data.hunger, mood = data.mood, bond = data.bond, xp = data.xp,
         xp_next = growth.XpThresholds[math.min(20, data.level + 1)], skills = copy(data.skills),
         learned_skills = copy(data.learned_skills), abilities = copy(data.abilities), gear = data.gear,
@@ -88,16 +116,17 @@ function M.Pal(data, inst, player)
     for _, f in ipairs(inst.pal_species.forms) do
         ctx.form_id = f.id
         local ok, why = growth.CanEvolve(inst, ctx)
-        row.evolution_choices[#row.evolution_choices + 1] = { id = f.id, name = f.name, reason = not ok and tostring(why) or nil }
+        row.evolution_choices[#row.evolution_choices + 1] = branch(f.id, f.name, f, ok, why, ctx, stats)
         row.can_evolve = row.can_evolve or ok
     end
     for _, faction in ipairs({ "shadow", "lunar" }) do
         local ok, why = growth.CanAscend(inst, faction, ctx)
-        row.ascension_choices[#row.ascension_choices + 1] = { id = faction, name = faction == "shadow" and "暗影升华" or "月亮升华", reason = not ok and tostring(why) or nil }
+        row.ascension_choices[#row.ascension_choices + 1] = branch(faction, faction == "shadow" and "暗影升华" or "月亮升华",
+            {faction=faction, materials=growth.AscensionCost(inst, faction)}, ok, why, ctx, stats)
         row.can_ascend = row.can_ascend or ok
     end
-    row.evolve_reason = not row.can_evolve and "需要 Lv.12 与对应条件" or nil
-    row.ascend_reason = not row.can_ascend and "需要已进化、终局首杀与材料" or nil
+    row.evolve_reason = not row.can_evolve and (row.evolution_choices[1] or {}).reason or nil
+    row.ascend_reason = not row.can_ascend and row.ascension_choices[1].reason or nil
     return row
 end
 function M.Camp(snapshot, base, player)
@@ -109,6 +138,9 @@ function M.Camp(snapshot, base, player)
     snapshot.followers = require("palcraft/registry").CountFollowing(player.userid)
     snapshot.encyclopedia = copy(TheWorld.components.pal_society.species_seen[player.userid] or {})
     for id, value in pairs(snapshot.encyclopedia) do if type(value) ~= "table" then snapshot.encyclopedia[id] = {} end end
+    for id, page in pairs((TheWorld.components.pal_society.collection or {})[player.userid] or {}) do
+        snapshot.encyclopedia[id] = copy(page)
+    end
     local bosses = snapshot.bosses
     snapshot.bosses = {}
     for _, boss in ipairs(bosses) do
@@ -213,15 +245,35 @@ function M.Camp(snapshot, base, player)
             math.floor(100 * (1 - nursery.remaining / (nursery.duration or 480))))) or nil
         snapshot.facility_id = nursery.id
         local container = Ents[nursery.guid].components.container
+        local nest = snapshot.nursery
+        local ingredient = container:GetItemInSlot(3)
+        nest.advanced = ingredient ~= nil and ingredient.prefab == "royal_jelly"
+        nest.ready = nursery.ready
         for slot = 1, 2 do
             local entity = container:GetItemInSlot(slot)
             local capture = entity and entity.components.pal_capture
             local data = capture and capture.record
             if data and base:IsMember(data.owner) then
-                snapshot.nursery.parents[#snapshot.nursery.parents + 1] = { id = data.id, name = data.nickname, abilities = copy(data.abilities) }
+                nest.parents[#nest.parents + 1] = { id = data.id, slot=slot, name = data.nickname, abilities = copy(data.abilities),
+                    species_id=data.species, level=data.level, shiny=data.shiny, form=data.form, stage=data.stage,
+                    owner=data.owner, owned=data.owner==player.userid }
             end
         end
         snapshot.nursery.has_rainbow = container:GetItemInSlot(4) and container:GetItemInSlot(4).prefab == "opalpreciousgem"
+        local a, b = nest.parents[1], nest.parents[2]
+        if a and b then
+            nest.shared = a.owner ~= b.owner
+            nest.guaranteed = (nursery.misses or 0) >= 9
+            for i,parent in ipairs(nest.parents) do
+                local auth = (nursery.authorizations or {})[i]
+                local selected = (nursery.selection or {})[i]
+                parent.selected = selected and selected.id == parent.id and selected.ability or nil
+                parent.approved = auth ~= nil and auth.id == parent.id and auth.owner == parent.owner and auth.recipient == a.owner
+            end
+            local family = species.Get(a.species_id).family
+            local extra = family == "bird" and "高脚鸟蛋" or family == "lavae" and "龙蝇蛋" or nest.has_rainbow and "彩虹宝石"
+            nest.cost = (nest.advanced and "蜂王浆x1" or "蜂蜜x3") .. (extra and " + "..extra or "")
+        end
         snapshot.nursery.reason = nursery.reason
         snapshot.nursery.preview = nursery.remaining and ("孵化中 · " .. snapshot.nursery.progress .. "% · 剩余 "
             .. math.ceil(nursery.remaining) .. " 秒 · 双亲与幼崽已锁定")

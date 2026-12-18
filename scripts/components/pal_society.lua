@@ -1,6 +1,6 @@
 local logistics = require("palcraft/logistics")
 local fields = { "losses", "order", "archive", "mutation_pity", "guide_seen", "guide_order", "boss_global", "boss_personal",
-    "species_seen", "tribute_weeks", "tribute_crates", "tribute_redeemed", "mentors", "lessons", "duos", "ink_kills",
+    "species_seen", "collection", "tribute_weeks", "tribute_crates", "tribute_redeemed", "mentors", "lessons", "duos", "ink_kills",
     "strays", "stray_days", "breeding_locks", "notifications", "invitations", "winter_records" }
 local PalSociety = Class(function(self, inst)
     self.inst, self.revivals, self.stray_entities = inst, {}, {}

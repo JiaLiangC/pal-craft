@@ -12,8 +12,8 @@ return function(self, data)
     if not pal then draft.step = 1 end
     for i, caption in ipairs({ "1 选伙伴", "2 做什么", "3 去哪里", "4 怎么送" }) do
         local x = -223 + (i-1)*182
-        self:Card("step" .. i, x, 201, 154, 32, i == draft.step and "primary" or i < draft.step and "active" or "inset")
-        self:Label("step" .. i, caption, 17, x, 201, 145, i == draft.step and C.cream_light or C.ink)
+        self:Card("step" .. i, x, 201, 154, 32, i == draft.step and "active" or "inset")
+        self:Label("step" .. i, caption, 17, x, 201, 145, C.ink)
         if i < 4 then self:Label("stepArrow" .. i, "→", 18, x+91, 201, 24, C.gold) end
     end
     if pal and pal.last_plan then
@@ -22,6 +22,14 @@ return function(self, data)
     end
     if draft.step == 1 then
         local list = data.pals or {}
+        local best, counts = {}, {}
+        for _, p in ipairs(list) do
+            if p.role and p.work_percent and not (p.downed or p.fighting) then
+                counts[p.role] = (counts[p.role] or 0) + 1
+                local value = p.role == "guard" and p.attack or p.work_percent
+                best[p.role] = math.max(best[p.role] or 0, value)
+            end
+        end
         if not (pal and pal.last_plan) then
             self:Label("chooseHint", "选择要派工的伙伴  ·  " .. #list .. " 位在册", 19, -96, 152, 620, C.ink, 29, ANCHOR_LEFT)
         end
@@ -30,16 +38,21 @@ return function(self, data)
             local entry = list[offset + i]
             if entry then
                 local x, y = i % 2 == 1 and -210 or 210, 89 - math.floor((i - 1) / 2) * 84
-                self:Button("choosePal" .. i, "", x, y, 405, 70, not entry.fighting and function()
+                self:Button("choosePal" .. i, "", x, y, 405, 75, not entry.downed and not entry.fighting and function()
                     draft.id, draft.step = entry.id, 2 self:Render()
                 end or nil, false, nil, entry.blocked_reason, "card")
                 self:Portrait("candidate" .. i, entry, x-160, y, 58)
                 self:Label("candidate" .. i, (entry.name or "伙伴") .. " Lv." .. (entry.level or 1), 19, x-24, y+13, 192, C.ink, 25, ANCHOR_LEFT)
-                local role = entry.plan and entry.plan.role or entry.last_plan and entry.last_plan.role
+                local role = entry.plan and entry.plan.role or entry.role
                 local status = ({blocked="受阻", resting="休息", departed="已出发", idle="待命"})[entry.state] or entry.status or "待命"
-                self:Label("duty" .. i, roleNames[role] or S.Roles[role] or "自动分工", 16, x-24, y-14, 192, C.muted, 24, ANCHOR_LEFT)
-                self:Card("dutyBadge" .. i, x+133, y, 111, 34, entry.fighting and "inset" or "active")
-                self:Label("dutyBadge" .. i, entry.fighting and "战斗中" or status, 16, x+133, y, 100, C.ink)
+                self:Image("task"..i,roleNames[role] and role~="home" and role or "workpost",x-108,y-14,24)
+                self:Label("duty" .. i, (roleNames[role] or S.Roles[role] or "自动分工").." · "..(entry.downed and "需复活" or entry.fighting and "战斗中" or status), 15, x-5, y-14, 176, C.muted, 24, ANCHOR_LEFT)
+                local guard = entry.role=="guard"
+                local value = guard and entry.attack or entry.work_percent
+                local top = not entry.downed and not entry.fighting and (counts[entry.role] or 0)>1 and best[entry.role]==value
+                self:Card("dutyBadge"..i,x+139,y,105,57,top and "primary" or "inset")
+                self:Label("aptitude"..i, (top and "优选 " or "")..(roleNames[entry.role] or "工作"), 14, x+139,y+11,100,top and C.cream_light or C.ink)
+                self:Label("dutyBadge"..i, value and (guard and "攻击 "..value or "效率 "..value.."%") or "待评估", 16, x+139,y-11,100,top and C.cream_light or C.ink)
             end
         end
         self:Card("routeSummary", 0, -162, 825, 72, "inset")
@@ -79,7 +92,13 @@ return function(self, data)
         local offset = self:Pager("plan_role_page", roles, 4, 309, -150)
         for i = 1, 4 do
             local role = roles[offset + i]
-            if role then option("Role" .. i, i, roleNames[role] or S.Roles[role] or role, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role) end
+            if role then
+                local def = require("palcraft/species").Get(pal.species_id)
+                local rank = def and def.work_roles[role]
+                local caption = (roleNames[role] or S.Roles[role] or role) ..
+                    (type(rank)=="number" and "    适性 "..rank or "")..(role==pal.role and "    当前专长" or "")
+                option("Role" .. i, i, caption, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role)
+            end
         end
         option("Auto", 5, "自动分工", function() draft.role, draft.step = "auto", 3 self:Render() end)
     elseif draft.step == 3 then

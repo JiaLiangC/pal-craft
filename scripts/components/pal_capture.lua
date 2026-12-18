@@ -176,7 +176,7 @@ function PalCapture:Land(timedout)
                     if target.components.inventory then target.components.inventory:DropEverything() end
                     if target.components.container then target.components.container:DropEverything() end
                     target:Remove()
-                    require("palcraft/pal_world_loop").MarkSpeciesSeen(doer.userid, data.species)
+                    require("palcraft/pal_world_loop").RememberCompanion(data)
                     local network = require("palcraft/network")
                     if network.Reply then network.Reply(doer, { version = 4, request_id = 0, ok = true, captured = data }) end
                     self.inst:PushEvent("pal_captured", { owner = doer, record = data, duration = 1.5 })
@@ -223,7 +223,7 @@ function PalCapture:Adopt(doer, target, food)
     if target.components.inventory then target.components.inventory:DropEverything() end
     if target.components.container then target.components.container:DropEverything() end
     target:Remove()
-    require("palcraft/pal_world_loop").MarkSpeciesSeen(doer.userid, data.species)
+    require("palcraft/pal_world_loop").RememberCompanion(data)
     self._busy = nil
     self.inst:PushEvent("pal_adopted", { owner = doer, record = data })
     return true
@@ -340,6 +340,7 @@ end
 function PalCapture:OnLoad(saved)
     if type(saved) ~= "table" or saved.version ~= 4 then return end
     self:SetRecord(cooldown.LoadRecord(saved.record), saved.binding)
+    if self.record then require("palcraft/pal_world_loop").RememberCompanion(self.record) end
     local p = saved.landing
     if type(p) == "table" and type(p.x) == "number" and type(p.z) == "number" and p.x == p.x and p.z == p.z
         and rules.SafeGround(p.x, 0, p.z) then self.inst:DoTaskInTime(0, function() self.inst.Transform:SetPosition(p.x, 0, p.z) end) end

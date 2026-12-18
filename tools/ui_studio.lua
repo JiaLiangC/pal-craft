@@ -26,6 +26,7 @@ return function(factories)
         if id == "empty" then data.warehouses = {} end
         if id == "pair" then
             data.nursery = copy(data.nursery)
+            data.nursery.ready = true
             data.nursery.locked, data.nursery.preview, data.nursery.reason = false, nil, nil
         end
         local selected
@@ -53,6 +54,9 @@ return function(factories)
             if id == "growth" or id == "mentor" then
                 card.tab = id == "growth" and 2 or 3
                 card:Render()
+            elseif id == "branches" then
+                card.tab = 2
+                card:OpenDrawer("evolution")
             elseif id == "gear" then
                 card:OpenDrawer("gear")
             end
@@ -62,7 +66,6 @@ return function(factories)
         elseif id == "pair" then
             local parents = data.nursery.parents
             assert(#parents >= 2, "Need both nursery parents")
-            screen.nursery_draft = {parent1=parents[1].id, parent2=parents[2].id}
             screen:Render()
         elseif id == "warehouse2" then
             assert(screen.controls.bbox_pageNext, "Need five warehouses").onclick()

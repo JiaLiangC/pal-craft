@@ -75,6 +75,7 @@ function Management:Portrait(key, pal, x, y, size)
     return control
 end
 function Management:Button(key, caption, x, y, w, h, action, active, _, tip, texture)
+    if self.pending and key ~= "confirmYes" and key ~= "confirmNo" then action = nil end
     local control = self:Keep("b" .. key, function()
         local button = UI.Button(self.content, caption, x, y, w, h, nil, active, tip, texture)
         return button
@@ -115,14 +116,26 @@ end
 function Management:Send(action, palid, args)
     if self.waiting and action ~= "refresh" then return false end
     local ok, request = network.Request(action, { base_id = self.snapshot.id, pal_id = palid, facility_id = self.snapshot.facility_id }, args or {})
+    if action == "refresh" then return ok end
     if ok and action ~= "refresh" then self.waiting, self.waiting_since = request, GetTime() end
     self.notice = ok and "指令已送出，等伙伴回话。" or "现在无法提交这条指令。"
     self.pending = nil
     return ok
 end
 function Management:Confirm(message, operation, palid, args)
-    self.pending = { message = message, operation = operation, palid = palid, args = args }
+    if self.pending or self.waiting then return end
+    -- Confirmation actions only carry scalar RPC fields. Never retain the editable draft.
+    local frozen = {}
+    for key, value in pairs(args or {}) do frozen[key] = value end
+    self.pending = { message = message, operation = operation, palid = palid, args = frozen,
+        facility = self.snapshot.facility_id }
     self:Render()
+end
+function Management:InvalidateConfirmation(operation)
+    if self.pending and self.pending.operation == operation then
+        self.pending = nil
+        self.notice = "目标或材料已变化，请重新核对。"
+    end
 end
 function Management:UpdateSnapshot(data)
     self.snapshot = data
@@ -183,6 +196,7 @@ function Management:Back()
 end
 function Management:OnControl(control, down)
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then self:Back() return true end
+    if self.pending then return Management._base.OnControl(self, control, down) end
     if self.page == "pals" and not down and (control == CONTROL_MOVE_UP or control == CONTROL_MOVE_DOWN) then
         local list = self.snapshot.pals or {}
         for i, pal in ipairs(list) do

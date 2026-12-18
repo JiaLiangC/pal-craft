@@ -1,5 +1,8 @@
 local M = {}
 M.Items = {
+    purebrilliance="纯粹辉煌", horrorfuel="纯粹恐惧", moonglass_charged="充能月亮碎片",
+    voidcloth="暗影碎布", dreadstone="绝望石", tallbirdegg="高脚鸟蛋", lavae_egg="龙蝇蛋",
+    opalpreciousgem="彩虹宝石",
     log="原木", meatballs="肉丸", rocks="石头", seeds="种子", honey="蜂蜜", charcoal="木炭",
     goldnugget="金块", flint="燧石", cutgrass="草", twigs="树枝", boards="木板", rope="绳子",
     cutstone="石砖", nitre="硝石", ice="冰块", berries="浆果", berries_juicy="多汁浆果",

@@ -151,7 +151,7 @@ function PalCompanion:ApplyRecord(data)
     end
     require("palcraft/field_skills").Tick(self.inst, true, self:GetOwnerPlayer())
     self.inst:PushEvent("pal_record_applied", { record = logistics.Copy(clean) })
-    require("palcraft/pal_world_loop").MarkSpeciesSeen(self.owner, clean.species)
+    require("palcraft/pal_world_loop").RememberCompanion(clean)
     return true
 end
 function PalCompanion:GetRecord(health_override)

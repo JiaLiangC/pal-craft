@@ -267,9 +267,9 @@ main {
 }
 .btn.selected,
 .btn.active {
-  background: #c5dfc9;
-  border-color: #286052;
-  box-shadow: inset 0 0 0 1px #286052;
+  background: #f7d38b;
+  border-color: #80431d;
+  box-shadow: inset 0 0 0 2px #d7943f, inset 0 0 0 3px #ffe9b2;
 }
 .btn[aria-disabled] {
   opacity: 0.65;
