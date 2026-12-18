@@ -3,22 +3,25 @@ local UI = require("palcraft/forgeui")
 local network = require("palcraft/network")
 local C = UI.colors
 local directions = {
-    { "protect", "护主 · 5 格", 0, 105 }, { "focus", "集火目标", 105, 0 },
-    { "retreat", "全员撤回", 0, -105 }, { "hold", "守点", -105, 0 },
+    { "protect", "护主 · 5 格", 0, 88, "guard", "优先拦截近身敌人" },
+    { "focus", "集火", 88, 0, "attack", "集中攻击指向的目标" },
+    { "retreat", "全员撤回", 0, -88, "bell", "脱离战斗，避开范围攻击" },
+    { "hold", "守点", -88, 0, "workpost", "驻守指向的位置" },
 }
 local Wheel = Class(Widget, function(self)
     Widget._ctor(self, "PalCombatWheel")
     self:SetClickable(false)
-    self.ring = UI.Image(self, "combat_wheel", 0, 0, 155)
-    self.labels = {}
+    self.ring = UI.Image(self, "combat_wheel", 0, 0, 190)
+    self.ring:SetTint(.65,.55,.4,.94)
+    self.nodes = {}
     for i, entry in ipairs(directions) do
-        UI.Card(self, entry[3], entry[4], 105, 36, "strip")
-        self.labels[i] = UI.Label(self, entry[2], 17, entry[3], entry[4], 97, 29)
+        self.nodes[i] = UI.Medallion(self, entry[5], entry[3], entry[4])
     end
-    UI.Card(self, 0, 0, 88, 36, "active")
-    self.center = UI.Label(self, "常规", 19, 0, 0, 90, 36, C.teal)
-    UI.Card(self, 0, -151, 293, 36, "strip")
-    self.help = UI.Label(self, "松开按键下令 · 中央切策略", 16, 0, -151, 275, 29, C.muted)
+    UI.Seal(self, 0, 0, 66)
+    self.center = UI.Label(self, "常规", 19, 0, 0, 62, 30, C.cream_light)
+    local caption = UI.Card(self, 0, -151, 332, 34, "dark")
+    for _, tile in pairs(caption.tiles) do tile:SetTint(1,1,1,.88) end
+    self.help = UI.Label(self, "", 16, 0, -151, 320, 29, C.cream_light, {font=HEADERFONT})
     self.strategy = "normal"
     self:Hide()
 end)
@@ -37,16 +40,16 @@ function Wheel:Cancel()
     self:Hide()
     self:StopUpdating()
 end
-function Wheel:OnUpdate()
+function Wheel:OnUpdate(dt)
     if not self:CanControl() then self:Cancel() return end
-    if not self.opened and self.held_at and GetTime() - self.held_at >= 1 then
+    if not self.opened and self.held_at and GetTime() - self.held_at >= .18 then
         self.opened = true
         local width, height = TheSim:GetScreenSize()
         local pos = TheInput:GetScreenPosition()
         self.screen_scale = math.min(width / 1280, height / 720)
         local scale = self.screen_scale
-        self.center_x, self.center_y = math.max(160 * scale, math.min(width - 160 * scale, pos.x)),
-            math.max(180 * scale, math.min(height - 160 * scale, pos.y))
+        self.center_x, self.center_y = math.max(172 * scale, math.min(width - 172 * scale, pos.x)),
+            math.max(180 * scale, math.min(height - 172 * scale, pos.y))
         self:SetPosition((self.center_x - width / 2) / self.screen_scale, (self.center_y - height / 2) / self.screen_scale)
         self:Show()
     end
@@ -57,8 +60,9 @@ function Wheel:OnUpdate()
     elseif x * x + y * y < 35 ^ 2 then self.selection = 0
     elseif math.abs(x) > math.abs(y) then self.selection = x > 0 and 2 or 4
     else self.selection = y > 0 and 1 or 3 end
-    for i, label in ipairs(self.labels) do label:SetColour(unpack(self.selection == i and C.red or C.cream)) end
-    self.center:SetColour(unpack(self.selection == 0 and C.red or C.teal))
+    for i, node in ipairs(self.nodes) do node:Highlight(self.selection == i, dt) end
+    local entry = directions[self.selection]
+    self.help:SetString(entry and entry[2] .. " · " .. entry[6] or self.selection == 0 and "松开切换策略" or "松开取消")
 end
 function Wheel:Release()
     if self.opened and self:CanControl() then

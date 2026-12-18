@@ -11,7 +11,7 @@ local Archive = Class(Screen, function(self, data)
     self.root:SetHAnchor(ANCHOR_MIDDLE)
     self.root:SetVAnchor(ANCHOR_MIDDLE)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Frame(self.root, 0, 0, 930, 584, true)
+    UI.Frame(self.root, 0, 0, 930, 610, true)
     self.content = self.root:AddChild(Widget("Collection"))
     self.slot, self.page, self.filter = 1, 1, "all"
     self:UpdateSnapshot(data)
@@ -61,9 +61,9 @@ end
 function Archive:Render()
     local parent, data = self.content, self.snapshot
     parent:KillAllChildren()
-    UI.Label(parent, "E02 · 伙伴收藏箱", 25, -211, 249, 440, 38, C.cream_light, { font = HEADERFONT, align = ANCHOR_LEFT })
-    UI.Label(parent, (data.count or #(data.entries or {})) .. "/" .. (data.capacity or 0) .. " 藏位", 18, 250, 249, 205, 30, C.paper)
-    UI.Button(parent, "关闭", 401, 249, 76, 31, function() TheFrontEnd:PopScreen(self) end, false, nil, "dark")
+    UI.Label(parent, "E02 · 伙伴收藏箱", 24, -211, 262, 440, 38, C.cream_light, { font = HEADERFONT, align = ANCHOR_LEFT })
+    UI.Label(parent, (data.count or #(data.entries or {})) .. "/" .. (data.capacity or 0) .. " 藏位", 18, 250, 262, 205, 30, C.cream_light)
+    UI.Button(parent, "关闭", 401, 262, 76, 31, function() TheFrontEnd:PopScreen(self) end, false, nil, "dark")
     for slot = 1, 3 do
         local index, x = slot, -285 + (slot - 1) * 285
         local team = (data.squads or {})[slot] or {}
@@ -77,7 +77,7 @@ function Archive:Render()
         else self:EditTeam() end
     end)
     local team = (data.squads or {})[self.slot] or {}
-    UI.Button(parent, "一键整队换出", 176, 126, 393, 34, not self.waiting and team.can_swap and function()
+    UI.Button(parent, "一键整队换出", 176, 126, 393, 38, not self.waiting and team.can_swap and function()
         self:Send("squad_swap", { slot = self.slot })
     end or nil, true, team.reason or "需要脱战、亲代未锁定、球袋空位与当前随行上限。", "primary")
     local filters = { { "all", "全部" }, { "shadow", "暗影 ☾" }, { "lunar", "月亮 ☽" }, { "fire", "火" }, { "ice", "冰" }, { "thunder", "雷" }, { "grass", "草" }, { "rock", "岩" }, { "dark", "暗" } }

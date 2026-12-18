@@ -182,12 +182,16 @@ function M.Fish(pet, pond, rod)
     if not fishable or not uses or uses:GetUses() < 1 or not fishable.HookFish
         or type(fishable.fishleft) ~= "number" or fishable.fishleft < 1 then return false end
     local stock = fishable.fishleft
-    local caught = fishable:HookFish(rod)
+    local caught = fishable:HookFish(pet)
     local fish = type(caught) == "string" and SpawnPrefab(caught) or type(caught) == "table" and caught
     if not fish or not fish.IsValid or not fish:IsValid() or not fish.components.inventoryitem then
         fishable.fishleft = stock return false
     end
     fishable.fishleft = math.min(fishable.fishleft, stock - 1)
+    if fishable.RemoveFish then fishable:RemoveFish(fish) end
+    fish.persists = true
+    if fish.entity and fish.entity.Show then fish.entity:Show() end
+    if fish.DynamicShadow and fish.DynamicShadow.Enable then fish.DynamicShadow:Enable(true) end
     if fish.ReturnToScene then fish:ReturnToScene() end
     fish.Transform:SetPosition(pet.Transform:GetWorldPosition())
     uses:Use(1)

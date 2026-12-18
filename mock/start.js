@@ -58,7 +58,7 @@ document.addEventListener("keydown", (e) => {
         if (v.id !== "A03") go("A03");
         else toast("战斗轮盘已呼出");
       }
-    }, 1000);
+    }, 180);
   }
   if (
     v.id === "C01" &&

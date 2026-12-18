@@ -211,9 +211,9 @@ function debugTools() {
 }
 const debug = (label, fn) => scenarios.push([label, fn]);
 function bubble(msg, p, urgent = false) {
-  const event = { msg, pet: p?.id ?? null, urgent, owner: true };
+  const event = { expires: Date.now() + (urgent ? 12000 : 6000), msg, pet: p?.id ?? null, urgent, owner: true };
   S.events.unshift(event);
   S.events.length = Math.min(30, S.events.length);
-  if (S.quiet !== 2 && !p?.mute && (!S.quiet || urgent)) toast(msg);
+  if (v.id !== "A03" && S.quiet !== 2 && !p?.mute && (!S.quiet || urgent)) toast(msg);
 }
 const ownerOnly = () => (S.member ? "仅基地主人可修改" : "");

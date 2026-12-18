@@ -5,7 +5,21 @@ local registry = require("palcraft/registry")
 local places = require("palcraft/place_names")
 local M = {}
 
-local field_chests = { treasurechest = true, dragonflychest = true }
+M.FISH_HINT = "请先在船上建造并授权锡鱼宾（鱼仓）以存放活鱼"
+local live = { pondfish=true, pondeel=true, wobster_sheller_land=true, wobster_moonglass_land=true }
+function M.IsLiveFish(item)
+    local name = type(item) == "string" and item or item and item.prefab
+    if name and (live[name] or name:match("^oceanfish_.+_inv$")) then return true end
+    return type(item) == "table" and item.HasTag ~= nil and (item:HasTag("oceanfish")
+        or item:HasTag("pondfish") or (item:HasTag("fish") and item.components.murderable ~= nil))
+end
+
+function M.CatchPrefab(pond)
+    local fish = pond.components.fishable.fish
+    return fish and fish.pondeel and "pondeel" or "pondfish"
+end
+
+local field_chests = { treasurechest = true, dragonflychest = true, fish_box = true }
 local function warehouseType(name)
     return field_chests[name] == true or name == "pc_pal_supply_crate" or name == "icebox" or name == "saltbox"
 end
@@ -125,7 +139,13 @@ function M.Find(base, id)
 end
 function M.Stock(base, prefab)
     local count = 0
-    for _, inst in ipairs(M.Warehouses(base)) do count = count + items.Count(inst.components.container, prefab) end
+    for _, inst in ipairs(M.Warehouses(base)) do
+        if prefab == "fish" and inst.prefab == "fish_box" then
+            for _, item in pairs(inst.components.container.slots) do
+                if M.IsLiveFish(item) then count = count + M.Quantity(item) end
+            end
+        else count = count + items.Count(inst.components.container, prefab) end
+    end
     return count
 end
 function M.AllowsWithdrawal(base, inst)
@@ -146,6 +166,8 @@ function M.Priority(inst, item)
     return storage ~= nil and storage.filter == category(item) and 500 or 0
 end
 local function acceptsItem(inst, item)
+    if inst and M.IsLiveFish(item) ~= (inst.prefab == "fish_box") then return false, 0 end
+    if inst and inst.prefab == "fish_box" and not inst.components.pal_storage_owner.auto then return false, 0 end
     if inst == nil or not inst:IsValid() or not inst.components.container
         or item == nil or not item:IsValid() or item:HasTag("irreplaceable")
         or item:HasTag("pal_sphere") or item.components.container ~= nil then return false, 0 end
@@ -471,7 +493,7 @@ function M.DescribeBox(base, inst)
         end
     end
     local x, _, z = inst.Transform:GetWorldPosition()
-    return { id = storage.id, name = places.Name(storage), owner = access.Owner(inst),
+    return { id = storage.id, prefab = inst.prefab, name = places.Name(storage), owner = access.Owner(inst),
         location = places.Location(base, inst), custom_name = storage.box_name,
         x = x, z = z, distance = math.floor(math.sqrt(base.inst:GetDistanceSqToInst(inst)) * 2.5) / 10,
         filter = storage.filter, filter_name = labels[storage.filter], auto = M.AllowsWithdrawal(base, inst),

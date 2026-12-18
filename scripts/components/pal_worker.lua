@@ -357,7 +357,10 @@ function PalWorker:Unload(base, target)
     local zone = logistics.Zone(base, self.inst)
     local ok, room
     if field then ok, room = logistics.FieldAccepts(base, zone.inst, target, cargo) else ok, room = logistics.Accepts(base, target, cargo) end
-    if not ok or room <= 0 then return 0 end
+    if not ok or room <= 0 then
+        if logistics.IsLiveFish(cargo) then self:SetStatus("blocked", logistics.FISH_HINT, "warehouse") end
+        return 0
+    end
     local count, prefab = math.min(room, logistics.Quantity(cargo)), cargo.prefab
     local part = items.TakeAmount(cargo, count)
     if not part then return 0 end
@@ -415,6 +418,12 @@ function PalWorker:Complete()
     if not job or not job.target:IsValid() then self:CancelJob() return false end
     local target, kind = job.target, job.kind
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
+    if not require("palcraft/pal_alife_policies").FarmTarget(target, kind) then self:CancelJob("blocked") return false end
+    if kind == "fish" and (not base or not base:FishStorage(logistics.CatchPrefab(target))) then
+        self:CancelJob()
+        self:SetStatus("blocked", logistics.FISH_HINT, "warehouse")
+        return false
+    end
     local c, completed = target.components, true
     if kind == "tribute" then
         local delivery, crate = self.tribute_delivery, nil
@@ -490,7 +499,7 @@ function PalWorker:Complete()
         self.inst:PushEvent("pal_work_completed", { kind = kind, target = target })
     end
     if target:IsValid() then target._pal_work_cooldown = GetTime() + ((kind == "tend" or kind == "water") and 30 or 1) end
-    if completed then self:CancelJob() else self:CancelJob("blocked") end
+    if completed or self.status_text == logistics.FISH_HINT then self:CancelJob() else self:CancelJob("blocked") end
     return completed
 end
 function PalWorker:StationStep(kind, target, dt)
@@ -552,7 +561,8 @@ function PalWorker:Step(dt)
     point = alife.RoutePoint(self,job,point)
     local here = self.inst:GetPosition()
     local distance = (here.x - point.x) ^ 2 + (here.z - point.z) ^ 2
-    if distance > 3 ^ 2 then
+    local reach = job.kind == "deliver" and target.prefab == "fish_box" and 4.5 or 3
+    if distance > reach ^ 2 then
         if not self.lastdistance or distance < self.lastdistance - 0.2 then self.lastdistance, self.lastmove, self.deadline = distance, GetTime(), GetTime() + 120
         elseif GetTime() - self.lastmove > 20 then self:CancelJob("blocked") return false end
         if not move.dest then move:GoToPoint(point, nil, true) end

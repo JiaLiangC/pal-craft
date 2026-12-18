@@ -32,7 +32,7 @@ local function nodeAvailable(node, kind)
     if kind == "chop" or kind == "mine" then return c.workable and c.workable:CanBeWorked() end
     if kind == "apiary" then return c.harvestable and c.harvestable:CanBeHarvested() end
     if kind == "fish" then return c.fishable and c.fishable.HookFish and (c.fishable.fishleft or 0) >= 1 end
-    return c.pickable and c.pickable:CanBePicked()
+    return c.pickable and c.pickable:CanBePicked() and require("palcraft/pal_alife_policies").FarmTarget(node,kind)
 end
 local function nodeState(node, kind)
     local c = node.components
@@ -80,6 +80,11 @@ local function routeValid(base, route)
         end
     end
     local box = logistics.Find(base, route.destination)
+    if route.kind == "fish" and (not valid(box) or box.prefab ~= "fish_box"
+        or not logistics.IsLiveFish(route.prefab) or not base:FishStorage(route.prefab)) then
+        collector:SetStatus("blocked", logistics.FISH_HINT, "warehouse")
+        return false, logistics.FISH_HINT
+    end
     if not valid(box) then return false, "收货箱已拆或授权改变" end
     if route.kind == "fish" and (not collector:HasRod() or route.tool ~= collector.work_tool
         or not base:NeedsProduct("fish")) then return false, "钓竿不可用或鱼已达标" end
@@ -1076,11 +1081,12 @@ local function unload(base,pet,a)
     end
     local probe = spawnLot(a.escrow)
     if not probe then return false end
-    local target = base:StorageFor(probe,pet)
+    local target, reason = base:StorageFor(probe,pet)
+    if not target then pet.components.pal_worker:SetStatus("blocked", reason, "warehouse") end
     probe:Remove()
     if not target or not restore(a,pet) then return false end
     local w = pet.components.pal_worker
-    teleport(pet,position(target))
+    if target.prefab ~= "fish_box" then teleport(pet,position(target)) end
     local prefab = w:Cargo().prefab
     local count = w:Unload(base,target)
     if count > 0 and base:IsStorage(target) then

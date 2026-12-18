@@ -67,3 +67,133 @@ H.test("T07: stray spawning requires a seen species and adoption creates a valid
     H.equal(capture.record.version, 4) H.equal(capture.record.stage, "stage1") H.equal(capture.record.bond, 25)
     H.equal(p.components.sanity.current, 0) H.equal(TheWorld.components.pal_society.strays[base.id], nil)
 end)
+
+H.test("T07: tilling, occupancy and crop maturity gate dispatch and completion", function()
+    local p = S.player()
+    local terminal, base = S.base(p)
+    local box = S.box(p, base)
+    local pet = S.pet("grassgekko", p)
+    local w = pet.components.pal_worker
+    w.base, w.plan = terminal, {role="plant"}
+    local seed = S.item("seeds", false)
+    local planted, picked = 0, 0
+    seed.components.farmplantable = {Plant=function(_, hole)
+        planted = planted+1
+        hole:Remove()
+        return true
+    end}
+    box.components.container:GiveItem(seed)
+    local soil = S.entity("farm_soil", 4)
+    soil:AddTag("soil")
+    base:Scan()
+    H.equal(base:JobFor(pet),nil)
+    S.tilled["4:0"] = true
+    for _,tag in ipairs({"NOCLICK","soil_taken"}) do
+        soil:AddTag(tag)
+        H.equal(base:JobFor(pet),nil)
+        soil:RemoveTag(tag)
+    end
+    local weed = S.entity("weed_forgetmelots",4.5)
+    H.equal(base:JobFor(pet),nil)
+    weed:Remove()
+    w.job = assert(base:JobFor(pet))
+    local crop = S.entity("farm_plant_carrot",4)
+    crop:AddTag("farm_plant")
+    H.equal(base:JobFor(pet),nil)
+    H.equal(w:Complete(),false)
+    H.equal(planted,0)
+    crop.x = 8
+    w.job = assert(base:JobFor(pet))
+    H.equal(w:Complete(),true)
+    H.equal(planted,1)
+    local farmer = S.pet("otter",p)
+    w = farmer.components.pal_worker
+    w.base,w.plan = terminal,{role="harvest"}
+    for _,name in ipairs({"berrybush","grass","sapling"}) do
+        S.entity(name,2).components.pickable = {CanBePicked=function() return true end,
+            Pick=function() error("wild harvest") end}
+    end
+    local ripe = true
+    crop.components.pickable = {CanBePicked=function() return ripe end, Pick=function() picked=picked+1 end}
+    base:Scan()
+    H.equal(base:JobFor(farmer),nil)
+    S.tilled["8:0"] = true
+    ripe = false
+    H.equal(base:JobFor(farmer),nil)
+    ripe = true
+    crop:AddTag("farm_plant_killjoy")
+    H.equal(base:JobFor(farmer),nil)
+    crop:RemoveTag("farm_plant_killjoy")
+    w.job = assert(base:JobFor(farmer))
+    H.equal(w.job.target,crop)
+    H.equal(w:Complete(),true)
+    H.equal(picked,1)
+end)
+
+H.test("T07: live fish need an authorized boat bin at dispatch and delivery", function()
+    local logistics = require("palcraft/logistics")
+    local p = S.player()
+    local terminal, base = S.base(p)
+    local pet = S.pet("otter",p)
+    local worker = pet.components.pal_worker
+    worker.base,worker.plan = terminal,{role="fish"}
+    local pond = S.entity("pond", 3)
+    pond.components.fishable = {fishleft=2}
+    local ordinary = {}
+    for _,name in ipairs({"treasurechest","icebox","pc_pal_supply_crate"}) do
+        ordinary[#ordinary+1] = S.box(p,base,name)
+    end
+    base:Scan()
+    H.equal(base:JobFor(pet),nil)
+    H.equal(worker.status_text,"请先在船上建造并授权锡鱼宾（鱼仓）以存放活鱼")
+    local bin = S.box(p,base,"fish_box",4.4)
+    base:Scan()
+    for _,name in ipairs({"pondfish","pondeel","oceanfish_medium_1_inv","wobster_sheller_land","wobster_moonglass_land"}) do
+        local fish = S.item(name,false)
+        H.equal(logistics.IsLiveFish(name),true)
+        for _,box in ipairs(ordinary) do H.equal(logistics.Accepts(base,box,fish),false) end
+        H.equal(base:StorageFor(fish,pet),bin)
+        fish:Remove()
+    end
+    for _,name in ipairs({"log","meatballs"}) do H.equal(logistics.Accepts(base,bin,S.item(name)),false) end
+    bin.components.pal_storage_owner.auto = false
+    H.equal(base:JobFor(pet),nil)
+    bin.components.pal_storage_owner.auto = true
+    H.equal(base:JobFor(pet).kind,"fish")
+    local fish = S.item("pondfish",false)
+    pet.components.inventory:GiveItem(fish)
+    bin.components.container.full = true
+    H.equal(base:JobFor(pet),nil)
+    H.equal(worker.status_text,logistics.FISH_HINT)
+    H.equal(worker:Unload(base,ordinary[1]),0)
+    H.equal(worker:Cargo(),fish)
+    bin.components.container.full = false
+    H.equal(worker:Unload(base,bin),1)
+    H.equal(worker:Cargo(),nil)
+end)
+
+H.test("T07: field logistics and offline ledger reject invalid bins and crops",function()
+    local p = S.player()
+    local _,base = S.base(p)
+    local sign = S.station(base,"area",nil,base.radius+10)
+    local bin = S.box(p,base,"fish_box",base.radius+11)
+    local box = S.box(p,base,"treasurechest",base.radius+12)
+    local logistics = require("palcraft/logistics")
+    local fish = S.item("tagged_catch",false)
+    fish:AddTag("fish")
+    fish.components.murderable = {}
+    H.equal(logistics.FieldAccepts(base,sign,bin,fish),true)
+    H.equal(logistics.FieldAccepts(base,sign,box,fish),false)
+    H.equal(logistics.FieldAccepts(base,sign,bin,S.item("log")),false)
+    bin.components.pal_storage_owner.auto = false
+    H.equal(logistics.FieldAccepts(base,sign,bin,fish),false)
+    local policy = require("palcraft/pal_alife_policies")
+    H.equal(policy.StorageMatches({prefab="treasurechest"},"pondfish"),false)
+    H.equal(policy.StorageMatches({prefab="fish_box",authorized=true},"pondfish"),true)
+    local a = {state="working",role="plant"}
+    local s = {farm={tilled=false},sinks={seeds={count=5}}}
+    H.equal(policy.resolve_work(a,nil,s,{},1),false)
+    s.farm.tilled,s.farm.weed = true,true
+    H.equal(policy.resolve_work(a,nil,s,{},1),false)
+    H.equal(s.sinks.seeds.count,5)
+end)

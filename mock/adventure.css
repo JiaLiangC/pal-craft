@@ -3,6 +3,36 @@
   grid-template-columns: 1fr 1.1fr;
   gap: 22px;
 }
+.brass.battle-wheel {
+  width: min(100%, 324px); grid-template: repeat(3, 96px) / repeat(3, 1fr);
+  gap: 4px; place-items: center; position: relative; margin: 18px auto 44px;
+  background: radial-gradient(circle, #39271d99 96px, #c49a54 98px, #39271d 102px, transparent 105px);
+}
+.brass .btn.wheel-command, .brass .battle-center {
+  width: 80px; height: 80px; padding: 0; justify-content: center; gap: 0;
+  border-radius: 50%; background: #30241c; border: 3px double #ac8753;
+  color: #fff7e6; transform: scale(.95); transition: transform .14s;
+}
+.brass .wheel-command:is(:hover,:focus-visible) {
+  transform: scale(1.22); border-color: #e8c677; box-shadow: 0 0 12px #f4bc55;
+}
+.brass .wheel-command small { display: none }
+.brass .wheel-command:is(:hover,:focus-visible) small {
+  display: block; position: absolute; top: 100%; white-space: nowrap;
+  padding: 4px 10px; color: #fff7e6; background: #211b17ed; border-radius: 18px;
+}
+.brass .battle-center b { white-space: nowrap; font-size: 12px; background: #30241c; padding: 2px 6px; }
+.brass .wheel-pet { width: 54px; height: 54px }
+.wood-drawer, .compact-log .btn, .compact-log .log-entry {
+  color: #fff7e6; background: #261e19ef; border: 1px solid #bd9358;
+  border-radius: 18px; padding: 6px 12px; text-align: center;
+}
+.compact-log .bell-pill img { width: 21px; height: 21px }
+.compact-log .log-entry { border-left: 4px solid teal; animation: fade-event var(--ttl) forwards }
+.compact-log .urgent { border-left-color: #cc4837 }
+.compact-log .log-entry p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+body:has(dialog[open]) .compact-log { visibility: hidden }
+@keyframes fade-event { 90% {opacity:1} 100% {opacity:0;visibility:hidden} }
 .encounter {
   border: 1px solid #889675;
   border-radius: 12px;

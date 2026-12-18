@@ -14,7 +14,7 @@ local Management = Class(Screen, function(self, snapshot, page)
     self.root:SetHAnchor(ANCHOR_MIDDLE)
     self.root:SetVAnchor(ANCHOR_MIDDLE)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Frame(self.root, 0, 0, 930, 584, true)
+    UI.Frame(self.root, 0, 0, 930, 610, true)
     UI.Card(self.root, 0, -232, 886, 49, "inset")
     self.content = self.root:AddChild(Widget("CampContent"))
     self.controls, self.history, self.page = {}, {}, page or "base"
@@ -35,6 +35,11 @@ function Management:Keep(key, create)
 end
 function Management:Label(key, value, size, x, y, width, color, height, align)
     local control = self:Keep("t" .. key, function() return UI.Label(self.content, "", size, x, y, width, height, color, { align = align, font = size >= 21 and HEADERFONT or BODYTEXTFONT }) end)
+    control.pc_size = size
+    control:SetSize(size)
+    control:SetFont(size >= 21 and HEADERFONT or BODYTEXTFONT)
+    control:SetHAlign(align or ANCHOR_MIDDLE)
+    control:EnableWordWrap(height ~= nil and height > size * 2)
     control:SetRegionSize(width, height or size * 1.5)
     UI.SetLabel(control, value, width, height and height > size * 2)
     control:SetPosition(x, y)
@@ -70,7 +75,6 @@ function Management:Button(key, caption, x, y, w, h, action, active, _, tip, tex
     -- Rebinding keeps focused controls alive across incoming snapshots.
     control:Resize(w,h)
     control.pc_action = action
-    control:SetOnClick(function() if control.pc_action then control.pc_action() end end)
     UI.Style(control, caption, active, texture)
     control:SetPosition(x, y)
     UI.Available(control, action ~= nil, tip)
@@ -124,14 +128,14 @@ end
 function Management:Render()
     local data = self.snapshot
     self.generation = (self.generation or 0) + 1
-    self:Label("star", "★", 25, -413, 249, 34, C.gold)
-    self:Label("title", (data.name or "我的营地") .. "  Lv." .. (data.level or 1), 24, -223, 249, 330, C.cream_light, 34, ANCHOR_LEFT)
+    self:Label("star", "★", 25, -413, 262, 34, C.gold)
+    self:Label("title", (data.name or "我的营地") .. "  Lv." .. (data.level or 1), 24, -223, 262, 330, C.cream_light, 34, ANCHOR_LEFT)
     local season = data.season or {}
     local seasonName = ({ spring="春季", summer="夏季", autumn="秋季", winter="冬季" })[season.name]
     local remaining = season.days_remaining and (" · 剩余 " .. season.days_remaining .. " 天") or ""
-    self:Label("season", data.season_text or (seasonName or "营地与荒野") .. remaining, 16, 140, 260, 395, C.paper_deep, 20, ANCHOR_RIGHT)
-    self:Label("capacity", "驻守 " .. (data.workers or 0) .. "/" .. (data.worker_limit or 4) .. " · 随行 " .. (data.followers or 0) .. "/" .. (data.follower_limit or data.followers_limit or 1), 16, 140, 238, 395, C.cream_light, 20, ANCHOR_RIGHT)
-    self:Button("close", "关闭", 395, 249, 76, 33, function() TheFrontEnd:PopScreen(self) end, false, nil, nil, "dark")
+    self:Label("season", data.season_text or (seasonName or "营地与荒野") .. remaining, 16, 140, 273, 395, C.paper_deep, 20, ANCHOR_RIGHT)
+    self:Label("capacity", "驻守 " .. (data.workers or 0) .. "/" .. (data.worker_limit or 4) .. " · 随行 " .. (data.followers or 0) .. "/" .. (data.follower_limit or data.followers_limit or 1), 16, 140, 251, 395, C.cream_light, 20, ANCHOR_RIGHT)
+    self:Button("close", "关闭", 395, 262, 76, 33, function() TheFrontEnd:PopScreen(self) end, false, nil, nil, "dark")
     if self.page ~= "base" then self:Button("back", "< 返回", -382, 201, 102, 30, function() self:Back() end, false, nil, nil, "dark") end
     pages[self.page](self, data, find(data.pals, self.selected_pal))
     local sections = { upgrade="base", summary="base", warehouse="pals", stock_preview="pals", box_detail="pals",
@@ -148,7 +152,7 @@ function Management:Render()
         self:Button("confirmYes", "确认", 276, -232, 80, 31, function() self:Send(pending.operation, pending.palid, pending.args) self:Render() end, false, nil, nil, "primary")
         self:Button("confirmNo", "取消", 369, -232, 80, 31, function() self.pending = nil self:Render() end)
     end
-    self:Label("notice", self.notice or "Esc 逐层返回 · 打开卷轴时世界继续运转", 16, 0, -268, 850, C.muted)
+    self:Label("notice", self.notice or "Esc 逐层返回 · 打开卷轴时世界继续运转", 16, 0, -266, 850, C.ink)
     for key, control in pairs(self.controls) do
         if control.pc_generation ~= self.generation then control:Kill() self.controls[key] = nil end
     end

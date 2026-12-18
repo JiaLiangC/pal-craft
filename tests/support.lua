@@ -317,7 +317,11 @@ function S.reset()
     GetTime = function() return S.time end
     TheWorld = S.entity("world") TheWorld.ismastersim = true
     TheWorld.state = { cycles = 0, time = 0, temperature = 20, season = "autumn", isnight = false, isdusk = false, timeinphase = 0 }
-    TheWorld.Map = { IsPassableAtPoint = function() return true end, IsOceanAtPoint = function() return false end,
+    WORLD_TILES = { FARMING_SOIL = 42, GRASS = 1 }
+    S.tilled = {}
+    TheWorld.Map = { GetTileAtPoint = function(_,x,_,z)
+            return S.tilled[x..":"..z] and WORLD_TILES.FARMING_SOIL or WORLD_TILES.GRASS
+        end, IsPassableAtPoint = function() return true end, IsOceanAtPoint = function() return false end,
         IsPointNearHole = function() return false end }
     TheSim = { FindEntities = function(_, x, y, z, radius, must, exclude, oneof)
         local result = {}
@@ -348,7 +352,7 @@ function S.reset()
     for e in r.Members() do r.Remove(e) end for e in r.Bases() do r.RemoveBase(e) end
     for e in r.Stations() do r.RemoveStation(e) end for e in r.Supplies() do r.RemoveSupply(e) end
     require("palcraft/tuning").COMPANION_LIMIT = 25
-    package.loaded["containers"] = { params = {} }
+    package.loaded["containers"] = { params = { fish_box = { itemtestfn = function(_, item) return item:HasTag("smalloceancreature") end } } }
     require("palcraft/containers").Install()
     TheWorld:AddComponent("pal_society")
 end

@@ -209,12 +209,12 @@ async function run() {
           if (["B01", "A02"].includes(id) || (id === "C01" && sub < 2)) {
             await t.evaluate(() => document.activeElement.blur());
             const name = `/tmp/pal-craft-${id}${id === "C01" ? "-" + sub : ""}-${width}.png`;
-            await t.screenshot({
+            if (!process.env.PC_NO_SCREENSHOTS) await t.screenshot({
               path: name,
               fullPage: true,
               animations: "disabled",
             });
-            screenshots.push(name);
+            if (!process.env.PC_NO_SCREENSHOTS) screenshots.push(name);
             // Check actual hit targets, including scrollable roster buttons.
             for (const button of await t.locator("#screen button").all()) {
               await button.scrollIntoViewIfNeeded();
@@ -353,6 +353,7 @@ async function run() {
       ],
       [11, 1, true, false],
     );
+    await click("随行", ".brass");
     await click("收回球内");
     await text(/卸货预览/, "#overlay");
     await esc();
@@ -372,6 +373,7 @@ async function run() {
     await t.evaluate(() => recall(S.pets[0]));
     await eq(() => S.stock.木头, 8);
     await reset("A02");
+    await click("互动");
     await click("打开驮包");
     await text(/木头 ×4/, "#overlay");
     await click("放入食物", "#overlay");
@@ -380,6 +382,7 @@ async function run() {
     for (let i = 0; i < 3; i++) {
       await click("体验第 1 天");
       await eq(() => [S.level, followCap(), followers().length], [1, 1, 1]);
+      await click("派工", ".brass");
       await click("跟着拾荒");
       await eq(() => S.pets[0].scavenging, true);
       await click("返回营地场景");
@@ -398,7 +401,7 @@ async function run() {
     await reset("A03");
     await eq(
       () => document.querySelectorAll(".compact-log .log-entry").length,
-      3,
+      0,
     );
     await click("主人攻击一次");
     await click("主人攻击一次");
@@ -413,7 +416,7 @@ async function run() {
     );
     await eq(
       () => document.querySelectorAll(".compact-log .log-entry").length,
-      3,
+      1,
     );
     await click("铃铛");
     await eq(
@@ -441,10 +444,12 @@ async function run() {
         S.events.length,
         document.querySelectorAll(".compact-log .log-entry").length,
       ],
-      [30, 3],
+      [30, 1],
     );
-    await click("展开最近 30 条");
-    assert.equal(await t.locator("dialog .log-entry").count(), 30);
+    await click("伙伴动态");
+    assert.equal(await t.locator("dialog .log-entry").count(), 5);
+    await click("较早", "#overlay");
+    await text(/事件 34/, "#overlay");
     assertions++;
     await esc();
     await reset();
@@ -1227,7 +1232,7 @@ async function run() {
     console.log(
       `PASS ${assertions} assertions; 10 views; 0 page errors; 0 failed requests`,
     );
-    console.log("PASS screenshots (8):\n" + screenshots.join("\n"));
+    if (screenshots.length) console.log("PASS screenshots (8):\n" + screenshots.join("\n"));
   } finally {
     await browser.close();
   }

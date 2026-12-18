@@ -540,10 +540,11 @@ end
 
 H.test("AL10: pond, rod, transit and fish target balance exactly",function()
     local b,pet,w,id,p,box = camp("otter","fish")
+    box.prefab = "fish_box"
     local pond = S.entity("pond",20)
     pond.components.fishable = {fishleft=4,HookFish=function(self)
         self.fishleft = self.fishleft-1
-        return "fish"
+        return "pondfish"
     end}
     local rod = S.item("fishingrod",false)
     rod.components.fishingrod = {}
@@ -560,11 +561,11 @@ H.test("AL10: pond, rod, transit and fish target balance exactly",function()
     for i=1,90 do
         host.Tick(b,2)
         local lot = b.alife_agents[id].escrow
-        H.equal(pond.components.fishable.fishleft+items.Count(box.components.container,"fish")+(lot and lot.count or 0),4)
+        H.equal(pond.components.fishable.fishleft+items.Count(box.components.container,"pondfish")+(lot and lot.count or 0),4)
     end
     H.equal(pond.components.fishable.fishleft,2)
     H.equal(rod.components.finiteuses.uses,1)
-    H.equal(items.Count(box.components.container,"fish"),2)
+    H.equal(items.Count(box.components.container,"pondfish"),2)
     H.equal(#b:BuildOffscreenRoutes(),0)
     b.production_targets.fish = 8
     rod.components.finiteuses.uses = 0
@@ -576,7 +577,7 @@ H.test("AL10: pond, rod, transit and fish target balance exactly",function()
     host.Tick(b,480)
     H.equal(rod.components.finiteuses.uses,0)
     H.equal(pond.components.fishable.fishleft,1)
-    H.equal(items.Count(box.components.container,"fish"),3)
+    H.equal(items.Count(box.components.container,"pondfish"),3)
     assert(host.Detach(pet))
     w.route_open = true
     rod.components.finiteuses.uses = 2
@@ -584,7 +585,7 @@ H.test("AL10: pond, rod, transit and fish target balance exactly",function()
     assert(host.WakeAndCommit(b,240))
     H.equal(pond.components.fishable.fishleft,0)
     H.equal(rod.components.finiteuses.uses,1)
-    H.equal(items.Count(box.components.container,"fish"),4)
+    H.equal(items.Count(box.components.container,"pondfish"),4)
 end)
 
 H.test("AL11: stationary smelting protects inputs and output space",function()
@@ -699,7 +700,7 @@ H.test("AL12: aromatic meals obey reserves and retry one held harvest",function(
 end)
 
 H.test("AL13: soil, seed authorization, actual moisture and tending",function()
-    local farm = {}
+    local farm = {tilled=true,crop=true}
     local s = {agents={},farm=farm,sinks={seeds={count=2,reserve=1}}}
     for _,role in ipairs({"plant","water","tend"}) do s.agents[role]={state="working",role=role} end
     P.StepLedger(s,4,{})
@@ -709,7 +710,8 @@ H.test("AL13: soil, seed authorization, actual moisture and tending",function()
     H.equal(farm.tended,true)
 
     local b,pet,w,id,p,box = camp("grassgekko","plant")
-    local soil,other = S.entity("soil",4),S.entity("soil",9)
+    local soil,other = S.entity("farm_soil",4),S.entity("farm_soil",9)
+    S.tilled["4:0"] = true
     soil:AddTag("soil")
     other:AddTag("soil")
     local planted,watered,tended = 0,0,0

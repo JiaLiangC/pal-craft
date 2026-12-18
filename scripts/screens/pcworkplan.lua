@@ -1,5 +1,6 @@
 local S = require("palcraft/strings")
 local C = require("palcraft/forgeui").colors
+local roleNames = require("palcraft/career_data").RoleNames
 local jobIcons = { harvest=true, plant=true, water=true, apiary=true, kindle=true, smelt=true, cool=true, extinguish=true }
 local function find(list, id)
     for _, entry in ipairs(list or {}) do if entry.id == id then return entry end end
@@ -30,9 +31,29 @@ return function(self, data)
                     draft.id, draft.step = entry.id, 2 self:Render()
                 end or nil, false, nil, entry.blocked_reason, "card")
                 self:Portrait("candidate" .. i, entry, x-160, y, 58)
-                self:Label("candidate" .. i, (entry.name or "伙伴") .. " · " .. (entry.status or "待命"), 18, x+33, y, 300, C.ink, 30, ANCHOR_LEFT)
+                self:Label("candidate" .. i, (entry.name or "伙伴") .. " Lv." .. (entry.level or 1), 18, x+33, y+13, 300, C.ink, 24, ANCHOR_LEFT)
+                local role = entry.plan and entry.plan.role or entry.last_plan and entry.last_plan.role
+                local status = ({blocked="受阻", resting="休息", departed="已出发", idle="待命"})[entry.state] or entry.status or "待命"
+                self:Label("duty" .. i, status .. " / " .. (roleNames[role] or S.Roles[role] or "自动分工"), 15, x+33, y-14, 306, C.muted, 24, ANCHOR_LEFT)
             end
         end
+        self:Card("routeSummary", 0, -162, 825, 72, "inset")
+        self:Label("routeSummary", "营地活跃路线与中转状态", 18, 0, -147, 795, C.ink)
+        local active, line = 0, "设置野外木牌和中转箱可接力运输"
+        for _, area in ipairs(data.routes or {}) do
+            if area.bound and (#(area.workers or {}) > 0 or area.source) then
+                active = active + 1
+                if area.source then
+                    local relay = find(area.sources, area.source)
+                    local carrier = find(list, (area.haulers or {})[1])
+                    local dest = find(data.warehouses, area.destination)
+                    line = (relay and relay.name or "野外中转箱") .. " ↔ "
+                        .. (carrier and carrier.stationed and carrier.name or "缺在岗运输伙伴") .. " ↔ "
+                        .. (dest and dest.name or "主仓")
+                elseif active == 1 then line = area.name .. " · 自送回营" end
+            end
+        end
+        self:Label("routeState", "活跃路线 " .. active .. " · " .. line, 16, 0, -176, 800, C.teal)
         if #list == 0 then self:Label("planEmpty", "先放出一位伙伴，再一起安排工作。", 22, 0, 0, 800, C.muted) end
         return
     end
@@ -41,19 +62,19 @@ return function(self, data)
     self:Label("workerName", pal.name, 24, -293, -51, 235)
     self:Label("workerState", pal.status or "待命", 17, -293, -87, 236, C.muted, 48)
     local function option(key, i, caption, action, reason, selected, role)
-        local y = 93 - (i - 1) * 52
-        self:Button("plan" .. key, "", 123, y, 550, 44, not reason and action or nil, selected, nil, reason, "card")
+        local y = 93 - (i - 1) * (draft.step == 4 and 58 or 52)
+        self:Button("plan" .. key, "", 123, y, 550, draft.step == 4 and 52 or 44, not reason and action or nil, selected, nil, reason, "card")
         local icon = draft.step == 3 and "workpost" or draft.step == 4 and "haul" or "gear"
         if role and (S.Roles[role] or jobIcons[role]) and role ~= "auto" then icon = role end
         self:Image("plan" .. key, icon, -118, y, 32)
-        self:Label("plan" .. key, caption, 18, 145, y, 466, reason and C.muted or C.ink, 30, ANCHOR_LEFT)
+        self:Label("plan" .. key, caption, 16, 145, y, 466, reason and C.muted or C.ink, 42, ANCHOR_LEFT)
     end
     if draft.step == 2 then
         local roles = pal.roles or {}
         local offset = self:Pager("plan_role_page", roles, 4, 309, -150)
         for i = 1, 4 do
             local role = roles[offset + i]
-            if role then option("Role" .. i, i, S.Roles[role] or role, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role) end
+            if role then option("Role" .. i, i, roleNames[role] or S.Roles[role] or role, function() draft.role, draft.step = role, 3 self:Render() end, nil, false, role) end
         end
         option("Auto", 5, "自动分工", function() draft.role, draft.step = "auto", 3 self:Render() end)
     elseif draft.step == 3 then
@@ -72,7 +93,7 @@ return function(self, data)
         local offset = self:Pager("plan_relay_page", relays, 2, 309, -150)
         for i = 1, 2 do
             local relay = relays[offset + i]
-            if relay then option("Relay" .. i, i + 1, relay.name .. " · " .. (relay.carrier_name or "尚无运输伙伴"), function()
+            if relay then option("Relay" .. i, i + 1, "野外中转箱 ↔ 运输伙伴 ↔ 主仓\n" .. relay.name .. " · " .. (relay.carrier_name or "请先安排运输伙伴在岗"), function()
                 draft.transport, draft.box_id, draft.carrier_id = "relay", relay.box_id, relay.carrier_id self:Render()
             end, relay.reason or not relay.carrier_id and "中转需要运输伙伴同时在岗。" or nil, draft.box_id == relay.box_id) end
         end
@@ -80,6 +101,6 @@ return function(self, data)
             self:Send("work_plan", pal.id, { role = draft.role, area_id = draft.area_id, transport = draft.transport, box_id = draft.box_id, carrier_id = draft.carrier_id })
         end or nil, true, nil, pal.blocked_reason, "primary")
     end
-    self:Label("planStep", "第 " .. draft.step .. " 步 / 4 · " .. (S.Roles[draft.role] or "选择工作"), 19, -293, -152, 243, C.teal)
+    self:Label("planStep", "第 " .. draft.step .. " 步 / 4 · " .. (roleNames[draft.role] or S.Roles[draft.role] or "选择工作"), 19, -293, -152, 243, C.teal)
     self:Label("planHint", "确认前不改原工作；中转空间和双宠在岗由服务端校验。", 16, 0, -192, 820, C.muted)
 end

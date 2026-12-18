@@ -60,6 +60,7 @@ function M.Pal(data, inst, player)
     if not inst then return row end
     local worker, g = inst.components.pal_worker, inst.components.pal_genetics
     row.following, row.status, row.plan, row.last_plan = worker.followonly, worker.status_text, copy(worker.plan), copy(worker.last_plan)
+    row.state = worker.status
     row.stationed = worker.base ~= nil and not worker.followonly
     row.roles = {}
     for role in pairs(inst.pal_species.skills) do row.roles[#row.roles + 1] = role end
@@ -222,9 +223,14 @@ function M.Camp(snapshot, base, player)
     snapshot.relays = {}
     for _, area in ipairs(snapshot.routes) do
         for _, source in ipairs(area.sources or {}) do
+            local before = #snapshot.relays
             for _, pal in ipairs(snapshot.pals) do
                 if pal.species_id == "beefalo" then snapshot.relays[#snapshot.relays + 1] = {
                     name = source.name, box_id = source.id, carrier_id = pal.id, carrier_name = pal.name, area_id = area.id } end
+            end
+            if #snapshot.relays == before then
+                snapshot.relays[before+1] = { name=source.name, box_id=source.id, area_id=area.id,
+                    reason="请先安排运输伙伴在岗" }
             end
         end
     end

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from preview_portal import navigation
@@ -85,11 +86,11 @@ def validate_capture(name, audit):
     elif name.startswith('05_'):
         assert audit['visible_pets'] == audit['equipped_pets'] == 7
     elif name.startswith('06_'):
-        assert audit['crafting']
+        assert audit['crafting'] and audit.get('recipe', '').startswith('pc_')
     elif name.startswith('07_'):
         assert audit['capture_hint']
     elif name.startswith('08_'):
-        assert audit['screen'] == 'PalCraftQuickOrders' and audit['radial']
+        assert audit['screen'] == 'PalCraftQuickOrders' and audit['radial'] and audit['bag_open']
     elif name.startswith('09_'):
         assert audit['wheel'] and audit['event_entries'] >= 3
     elif name.startswith('14b_'):
@@ -110,7 +111,7 @@ def validate_capture(name, audit):
     elif name.startswith('19_'):
         assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] == 'walk' for p in pets)
     elif name.startswith('20_'):
-        assert evidence.get('plant', 0) > 0 and any(p.get('job') in ('tend','water') for p in pets)
+        assert evidence.get('plant', 0) > 0 and evidence.get('harvest', 0) > 0 and any(p.get('job') in ('tend','water') for p in pets)
     elif name.startswith('21_'):
         assert evidence.get('mine', 0) > 0 and evidence.get('gather', 0) > 0
     elif name.startswith('22_'):
@@ -165,6 +166,11 @@ def main():
     shots.sort(key=lambda shot: (shot[3], shot[0]))
     audit_path = args.source / 'audits.json'
     audits = json.loads(audit_path.read_text())
+    log = args.source / 'client-output.log'
+    if not log.exists() and args.source == Path('/tmp/palcraft-final-shots-raw'):
+        log = Path('/tmp/palcraft-client-qa/client-output.log')
+    version = re.search(r'^\[\d+:\d+:\d+\]: Version: (\d+)', log.read_text(errors='replace'), re.M) if log.exists() else None
+    engine_build = int(version[1]) if version else None
     checked = {}
     for name, _, _, _ in shots:
         checked[name] = statistics(args.source / (name + '.png'))
@@ -179,7 +185,7 @@ def main():
         with Image.open(path) as image:
             image.save(dest, 'WEBP', quality=88, method=6)
         report.append(dict(file=dest.name, statistics=stats, capture=audit,
-                           parameters=dict(display=':93', viewport=[1280, 800], engine_build=765779,
+                           parameters=dict(display=':93', viewport=[1280, 800], engine_build=engine_build,
                                            renderer='Mesa llvmpipe', quality=88, offline=True)))
         files[name] = path
         caption = f"1280 × 800 · Xvfb :93 · Mesa llvmpipe · {audit['season']} / 第 {audit['day'] + 1} 天 · WebP Q88"

@@ -1,6 +1,6 @@
 local M = {}
 local kinds = { pc_pal_workpost = "岗位牌",
-    pc_pal_supply_crate = "补给箱", treasurechest = "木箱", dragonflychest = "龙鳞箱" }
+    pc_pal_supply_crate = "补给箱", fish_box = "锡鱼宾（鱼仓）", treasurechest = "木箱", dragonflychest = "龙鳞箱" }
 
 function M.Clean(value)
     if type(value) ~= "string" or #value > 36 or value:find("%c") then return nil end

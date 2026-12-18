@@ -92,7 +92,13 @@ end
 AddPrefabPostInit("world", function(inst)
     if inst.ismastersim and not inst.components.pal_society then inst:AddComponent("pal_society") end
 end)
-for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", "cookpot", "pc_pal_supply_crate" }) do
+-- Vanilla accepts only smalloceancreature. Pond catches need a slot on both peers.
+local fishbin = G.require("containers").params.fish_box
+local vanillaFishTest = fishbin.itemtestfn
+fishbin.itemtestfn = function(container, item, slot)
+    return vanillaFishTest(container, item, slot) or G.require("palcraft/logistics").IsLiveFish(item)
+end
+for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", "fish_box", "cookpot", "pc_pal_supply_crate" }) do
     AddPrefabPostInit(name, function(inst)
         inst._pc_authorized = G.net_bool(inst.GUID, "pc_warehouse.authorized", "pc_warehouse_dirty")
         inst._pc_base = G.net_string(inst.GUID, "pc_warehouse.base", "pc_warehouse_dirty")
@@ -109,7 +115,7 @@ for _, name in ipairs({ "treasurechest", "dragonflychest", "icebox", "saltbox", 
         end
     end)
 end
-for _, prefab in ipairs({ "pc_pal_workpost", "pc_pal_supply_crate", "treasurechest", "dragonflychest" }) do
+for _, prefab in ipairs({ "pc_pal_workpost", "pc_pal_supply_crate", "treasurechest", "dragonflychest", "fish_box" }) do
     AddPrefabPostInit(prefab, G.require("palcraft/place_names").Install)
 end
 for name, role in pairs({ cookpot = "kindle", icebox = "cool", saltbox = "cool" }) do

@@ -1,9 +1,9 @@
 local M = {}
 M.Roles = { "plant", "harvest", "gather", "haul", "water", "tend", "apiary", "mine", "chop", "kindle", "smelt", "cool", "extinguish", "guard" }
-M.RoleNames = { plant = "播种", harvest = "收割", haul = "搬运", deliver = "送货", water = "浇水",
+M.RoleNames = { fish = "钓鱼", plant = "播种", harvest = "收割", haul = "搬运", deliver = "送货", water = "浇水",
     mine = "采矿", chop = "伐木", gather = "浆果采集", tend = "农田照料", apiary = "养蜂采蜜",
     kindle = "生火", smelt = "冶炼", cool = "制冷", extinguish = "灭火", guard = "守卫", home = "住所" }
-M.JobHints = { chop = "范围内需要成熟树；幼树和禁伐区不采伐", plant = "需要空耕地与种子箱内的种子",
+M.JobHints = { fish = "需要钓竿、池塘和有空位的已授权鱼仓", chop = "范围内需要成熟树；幼树和禁伐区不采伐", plant = "需要空耕地与种子箱内的种子",
     kindle = "等待范围内的锅开始烹饪", cool = "需要范围内有冰箱或盐箱", smelt = "需要熔炉、矿料与燃料",
     haul = "需要可拾取产物及可用仓库", mine = "普通矿石需要采矿岗位牌标记，且伙伴采矿等级足够",
     harvest = "等待作物成熟", gather = "等待浆果成熟", tend = "需要待照料的农作物", apiary = "蜂箱至少有三份蜂蜜，并准备木炭",

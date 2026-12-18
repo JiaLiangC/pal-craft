@@ -201,7 +201,7 @@ def audio():
 def shot(name):
     from PIL import Image
     assert name.replace('_', '').isalnum()
-    time.sleep(.2 if name.startswith('25_') else 1)
+    time.sleep(.2 if name.startswith(('20_', '25_')) else 1)
     client_offset = (QA / 'client-output.log').stat().st_size
     server_offset = (QA / 'Master-output.log').stat().st_size
     server('PCShots.Audit("' + name + '")')
@@ -292,9 +292,14 @@ def capture(part=None):
         take('04_district_lines_and_bubbles')
         server('PCShots.Spawn("researchlab2",-2,0,true); PCShots.player.Physics:Teleport(PCShots.x,0,PCShots.z)')
         frame(22)
-        client('ThePlayer.HUD.controls.craftingmenu:OpenCraftingMenu()')
+        subprocess.run(['xdotool', 'mousemove', '845', '400'], env=ENV, check=True)
+        client('ThePlayer.HUD.controls.craftingmenu:Open()')
+        time.sleep(.5)
+        client('local h=ThePlayer.HUD.controls.craftingmenu; local m=h.craftingmenu; '
+               'local d=assert(h.valid_recipes.pc_pal_sphere); '
+               'm:SelectFilter("CRAFTING_STATION",true); m:PopulateRecipeDetailPanel(d)')
         take('06_crafting_menu_recipes')
-        client('ThePlayer.HUD.controls.craftingmenu:CloseCraftingMenu()')
+        client('ThePlayer.HUD.controls.craftingmenu:Close()')
     if part in (None, 'ui'):
         server('PCShots.Capture()')
         frame(16)
@@ -304,6 +309,10 @@ def capture(part=None):
         frame(22)
         server('PCShots.Camp(); PCShots.Bag(); local q=PCShots; q.player.Physics:Teleport(q.pets[6].Transform:GetWorldPosition()); assert(require("palcraft/quick").Open(q.player,q.pets[6],q.base.components.pal_base_terminal))')
         time.sleep(1)
+        server('local q=PCShots; q.bag.components.container:Open(q.player); assert(q.bag.components.container:IsOpenedBy(q.player))')
+        client('local s=TheFrontEnd:GetActiveScreen(); s.root:SetPosition(235,65); '
+               'for inst,w in pairs(ThePlayer.HUD.controls.containers) do '
+               'if inst.prefab=="pc_sphere_bag" then w:SetPosition(-260,0) end end')
         take('08_ui_A02_bag_and_radial')
         client('PCShotsClient.Close()')
         server('local q=PCShots; for _,i in pairs(q.player.components.inventory.itemslots) do if i.components.container then i.components.container:Close(q.player) end end; for i=1,3 do q.pets[i].components.pal_sanity.hunger=20; q.pets[i].components.pal_sanity.mood=15; require("palcraft/activity_log").Needs(q.pets[i]) end')
@@ -357,10 +366,12 @@ def capture(part=None):
         for scene, name, distance in actions:
             frame(distance)
             server('PCShots.' + scene + '()')
-            time.sleep(1.5)
+            time.sleep(.25 if scene == 'ActionFarm' else 1.5)
             if scene=='ActionCombat':
+                subprocess.run(['xdotool', 'mousemove', '230', '235'], env=ENV, check=True)
                 client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')
-                time.sleep(1.2)
+                time.sleep(.35)
+                subprocess.run(['xdotool', 'mousemove', '318', '235'], env=ENV, check=True)
             if scene=='ActionEvolve':
                 server('PCShots.TriggerEvolution()')
             take(name)

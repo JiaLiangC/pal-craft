@@ -184,7 +184,15 @@ pages.A02 = () => {
     )
     .join(
       "",
-    )}</div></div><div class="interaction-wheel" aria-label="四象限伙伴环形菜单"><section class="quadrant q-north"><h3>① 指令</h3>${row(
+    )}</div></div><div class="battle-wheel brass" aria-label="四象限伙伴环形菜单">${[
+      ["north", "chop", "派工"], ["west", "cargo", "互动"],
+      ["east", "paw", "详情"], ["south", "sphere_full", "随行"],
+    ].map(([pos, icon, label]) => btn(art(icon, "command-art") + "<b>" + label + "</b>",
+      pos === "east" ? () => go("C01", { pet: p.id }) : set("drawer", pos),
+      "wheel-command " + pos)).join("")}<div class="battle-center">${btn(
+    avatar(p, "wheel-pet"), change(() => directInteract(p, v.held || "")), "pet-target", "", "pet-target",
+  )}<b>${titleOf(p)} Lv.${p.level}</b></div></div>
+  <div class="wood-drawer">${v.drawer === "north" ? `${row(
     btn(
       "派工",
       () => go("D01", { pet: p.id, step: 1 }),
@@ -198,16 +206,10 @@ pages.A02 = () => {
       combat(p) ? "生活伙伴可拾荒" : "",
     ),
     btn("战斗", "A03"),
-  )}</section><section class="quadrant q-west"><h3>② 打开驮包</h3>${btn(art("cargo", "wheel-icon") + '<span class="sr-only">打开驮包</span>', () => pack(p), "round-action", "", "wheel-pack")}<small>随身补给，随时取用</small></section><div class="wheel-center">${btn(
-    avatar(p, "wheel-pet"),
-    change(() => directInteract(p, v.held || "")),
-    "pet-target",
-    "",
-    "pet-target",
-  )}<b>${titleOf(p)} <small>Lv.${p.level}</small></b><span>HP ${p.hp}/${p.maxHp} ${badge(p)}</span><small>${p.scavenging ? "主人 10 格圈内拾荒中" : duty(p)}</small></div><section class="quadrant q-east"><h3>③ 摸摸 / 详情</h3>${btn(
+  )}` : v.drawer === "west" ? `${btn(art("cargo", "wheel-icon") + '<span class="sr-only">打开驮包</span>', () => pack(p), "round-action", "", "wheel-pack")}${btn(
     "♡ 摸摸互动",
     change(() => petting(p)),
-  )}${btn("打开详情卡 →", () => go("C01", { pet: p.id }))}</section><section class="quadrant q-south"><h3>④ 随行与收球</h3>${row(
+  )}` : v.drawer === "south" ? `${row(
     btn(
       "跟随",
       change(() => movePet(p, "随行")),
@@ -227,7 +229,7 @@ pages.A02 = () => {
       moveReason(p, "球内"),
     ),
     btn("收回球内", () => recall(p), "", moveReason(p, "球内")),
-  )}</section></div><p class="wheel-footnote">空手右键伙伴，也可以选择四象限；带货收球会先预览卸货。</p></section></div>`;
+  )}` : duty(p)}</div><p class="wheel-footnote">空手右键伙伴，也可以选择四象限；带货收球会先预览卸货。</p></section></div>`;
 };
 function combatCommand(cmd) {
   S.command = cmd;
@@ -254,16 +256,30 @@ const visibleEvents = () =>
     .filter(
       (e) => S.quiet !== 2 && (!S.quiet || e.urgent) && !S.pets[e.pet]?.mute,
     );
-function logs(expanded = false) {
+function logHistory(page = 0) {
+  const pages = Math.max(1, Math.ceil(visibleEvents().length / 5));
+  const body = logs(true, page) + row(
+    btn("较新", () => logHistory((page + pages - 1) % pages)),
+    tag(`${page + 1} / ${pages}`),
+    btn("较早", () => logHistory((page + 1) % pages)),
+  );
+  if (dlg.open) $("history-list").innerHTML = body;
+  else {
+    for (const event of visibleEvents()) event.read = true;
+    popup("营地日志 · 最近30条", `<div id="history-list">${body}</div>`);
+  }
+}
+function logs(expanded = false, page = 0) {
   return `<div class="log-list">${
     visibleEvents()
-      .slice(0, expanded ? 30 : 3)
+      .filter((e) => expanded || (!e.read && e.expires > Date.now()))
+      .slice(page * 5, expanded ? page * 5 + 5 : 1)
       .map(
         (e) =>
-          `<article class="log-entry ${e.urgent ? "urgent" : ""}"><i>${e.urgent ? "!" : "✦"}</i><p>${html(e.msg)}</p>${btn("定位", () => (e.msg.includes("访客") ? go("F01") : e.pet !== null ? go("C01", { pet: e.pet }) : go("B01")), "small")}</article>`,
+          `<article style="--ttl:${e.expires - Date.now()}ms" class="log-entry ${e.urgent ? "urgent" : ""}"><i>${e.urgent ? "!" : "✦"}</i><p>${html(e.msg)}</p>${!expanded && e.urgent ? btn("撤回", change(() => combatCommand("全员紧急撤回")), "small") : btn("定位", () => (e.msg.includes("访客") ? go("F01") : e.pet !== null ? go("C01", { pet: e.pet }) : go("B01")), "small")}</article>`,
       )
       .join("") ||
-    note(S.member ? "遇袭、倒下等日志仅发给主人。" : "安静一点，听听风。")
+    (expanded ? note("暂无动态") : "")
   }</div>`;
 }
 function rebindKey() {
@@ -294,7 +310,7 @@ pages.A03 = () => {
     S.level = 5;
     S.pets[7].place = "随行";
   });
-  return `<div class="combat-layout"><section class="paper combat-field"><div class="section-heading"><div><span class="eyebrow">STAND TOGETHER, STAY ALIVE</span><h2>你的声音，就是他们的方向。</h2></div>${tag(`随行 ${followers().length}/${followCap()}`, "gold")}</div><div class="battle-wheel" aria-label="四向战斗轮盘">${[
+  return `<div class="combat-layout"><section class="paper combat-field"><div class="section-heading"><div><span class="eyebrow">STAND TOGETHER, STAY ALIVE</span><h2>你的声音，就是他们的方向。</h2></div>${tag(`随行 ${followers().length}/${followCap()}`, "gold")}</div><div class="battle-wheel brass" aria-label="四向战斗轮盘">${[
     ["护主", "north", "5 格内，保护主人", "guard"],
     ["守点", "west", "留守指定位置", "workpost"],
     ["集火目标", "east", "跟着主人攻击", "chop"],
@@ -309,7 +325,7 @@ pages.A03 = () => {
     )
     .join(
       "",
-    )}<div class="battle-center">${art("sphere_full", "battle-sphere")}<strong>${S.hotkey.toUpperCase()}</strong><small>长按 1 秒</small></div></div><div class="combat-settings">${btn(
+    )}<div class="battle-center">${art("sphere_full", "battle-sphere")}<strong>${S.careful ? "稳妥" : "常规"}</strong><small>${S.hotkey.toUpperCase()} · 0.18 秒</small></div></div><div class="combat-settings">${btn(
     "策略：" + (S.careful ? "稳妥" : "常规"),
     change(() => {
       S.careful = !S.careful;
@@ -338,13 +354,13 @@ pages.A03 = () => {
         bubble("Boss AoE 前摇预警！请撤回", S.pets[2], true);
       }),
     ),
-  )}</section><aside class="paper compact-log"><div class="section-heading"><h2>营地来信</h2>${btn(
+  )}</section><aside class="compact-log"><div class="section-heading">${btn(art("copper_bell") + "伙伴动态 " + visibleEvents().filter(e => !e.read && e.expires).length, () => logHistory(), "bell-pill")}${btn(
     "铃铛 · " + ["正常", "仅急", "静默"][S.quiet],
     change(() => {
       S.quiet = (S.quiet + 1) % 3;
     }),
     "small",
-  )}</div><small>只留最近 3 条，好消息轻轻说。</small>${logs()}${btn("展开最近 30 条", () => popup("营地日志 · 最近30条", logs(true)), "text-button")}</aside></div>`;
+  )}</div>${logs()}</aside></div>`;
 };
 const orderRecipes = {
   林木订单: { 木头: 80 },

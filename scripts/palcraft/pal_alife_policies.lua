@@ -41,6 +41,34 @@ local recipes = {
     ley = { cost={nightmarefuel=2,livinglog=1,charcoal=4}, output="pc_ley_essence", seconds=36 },
     meatballs = { cost={smallmeat=1,berries=3}, output="meatballs", seconds=15 },
 }
+local function weed(target)
+    return target:HasTag("weed") or (target.prefab or ""):match("^weed_") ~= nil
+end
+
+-- Repeat at completion: another player may have planted a reserved hole.
+function P.FarmTarget(target, kind)
+    local crop = target:HasTag("farm_plant")
+    if kind == "gather" then return not crop and not weed(target) end
+    if kind ~= "plant" and kind ~= "water" and kind ~= "tend" and kind ~= "harvest" then return true end
+    if target:IsInLimbo() or weed(target) or target:HasTag("NOCLICK") then return false end
+    local x, _, z = target.Transform:GetWorldPosition()
+    local map = TheWorld and TheWorld.Map
+    if not (map and map.GetTileAtPoint and WORLD_TILES and WORLD_TILES.FARMING_SOIL)
+        or map:GetTileAtPoint(x, 0, z) ~= WORLD_TILES.FARMING_SOIL then return false end
+    if kind == "plant" then
+        if target.prefab ~= "farm_soil" or target:HasTag("soil_taken") or crop then return false end
+        for _, other in ipairs(TheSim:FindEntities(x, 0, z, .6, nil, {"INLIMBO"})) do
+            if other:HasTag("farm_plant") or weed(other) then return false end
+        end
+        return true
+    end
+    if not crop or target:HasTag("farm_plant_killjoy") or target:HasTag("rotten") or target:HasTag("withered") or target:HasTag("wilted") then return false end
+    local c = target.components
+    if kind == "harvest" then return c.pickable ~= nil and c.pickable:CanBePicked() end
+    if kind == "tend" then return c.farmplanttendable ~= nil and target:HasTag("tendable_farmplant") end
+    return TheWorld.components.farming_manager ~= nil
+end
+
 P.Stations = { smelt=true, kindle=true, plant=true, water=true, tend=true, cool=true }
 local function recipe(a)
     if role(a) == "kindle" then return recipes.meatballs end
@@ -174,12 +202,14 @@ end
 
 local function cultivate(a,s,pay)
     local farm = s.farm
-    if not farm or farm.active == false then return false end
+    if not farm or farm.active == false or farm.tilled ~= true or farm.weed then return false end
     local kind = role(a)
     if kind == "plant" then
         local seeds = (s.sinks or {})[a.seed or "seeds"]
-        if not available(seeds,1) or not pay() or not consume(seeds,1) then return false end
+        if farm.occupied or farm.soil_taken or farm.noclick or not available(seeds,1) or not pay() or not consume(seeds,1) then return false end
         farm.crops_planted = (farm.crops_planted or 0)+1
+        farm.occupied, farm.crop = true, true
+    elseif not farm.crop then return false
     elseif kind == "water" then
         if (farm.moisture or 0) >= 100 or not pay() then return false end
         farm.moisture = math.min(100,(farm.moisture or 0)+10)
@@ -190,12 +220,21 @@ local function cultivate(a,s,pay)
     return true
 end
 
+function P.StorageMatches(dst, item)
+    if not dst then return false end
+    if require("palcraft/logistics").IsLiveFish(item) then
+        return dst.prefab == "fish_box" and dst.authorized == true
+    end
+    return dst.prefab ~= "fish_box"
+end
+
 -- Native ports use the same boundary decisions, with vanilla loot and
 -- container operations replacing the in-memory source/sink transactions.
 function P.resolve_work(a, next_id, s, ctx, elapsed)
     if a.state == "unloading" then
         if ctx.unload then return ctx.unload(a) end
         local dst = (a.to_relay and s.relays or s.sinks)[a.destination]
+        if a.escrow and not P.StorageMatches(dst, a.escrow.item_id) then return false end
         return core.CommitEscrow(a,dst)
     end
     if a.state ~= "working" then return true end
@@ -212,6 +251,10 @@ function P.resolve_work(a, next_id, s, ctx, elapsed)
     local dst = (a.to_relay and s.relays or s.sinks)[a.destination]
     local n = a.batch or 1
     local seed = a.replant and s.sinks[a.seed or "pinecone"]
+    if not src or not P.StorageMatches(dst, src.item_id) then return false end
+    if kind == "fish" and not require("palcraft/logistics").IsLiveFish(src.item_id) then return false end
+    if kind == "harvest" and not (src.tilled and src.crop and src.mature and not src.weed and not src.rotten) then return false end
+    if kind == "gather" and (src.crop or src.weed) then return false end
     if a.escrow or not available(src,n) or not canDeposit(dst,src.item_id,n)
         or a.replant and not available(seed,1) or a.rate and a.credit < n then return false end
     if not pay() or not core.MoveToEscrow(src,a,n) then return false end

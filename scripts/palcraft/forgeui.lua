@@ -3,7 +3,7 @@ local function rgb(r, g, b) return { r/255, g/255, b/255, 1 } end
 local C = {
     ink = rgb(48,43,35), muted = rgb(118,107,86), wood = rgb(37,51,46), paper = rgb(243,231,206),
     paper_deep = rgb(229,210,176), gold = rgb(189,138,54), green = rgb(79,114,84), teal = rgb(63,125,117),
-    red = rgb(194,75,64), food = rgb(217,155,60), cream_light = rgb(255,245,217),
+    red = rgb(194,75,64), food = rgb(217,155,60), cream_light = {1, .968, .902, 1},
     blue = rgb(77,126,157), purple = rgb(134,95,151), white = rgb(161,150,127),
 }
 C.cream = C.ink
@@ -95,7 +95,7 @@ function M.NineSlice(parent, prefix, x, y, w, h, edge)
     function root:Resize(width,height)
         if self.pc_width == width and self.pc_height == height then return end
         self.pc_width,self.pc_height = width,height
-        local rim = math.min(edge or 18,(width-1)/2,(height-1)/2)
+        local rim = math.min(edge or 12,(width-1)/2,(height-1)/2)
         for row = 1, 3 do
             for col = 1, 3 do
                 local id = row*10+col
@@ -125,18 +125,18 @@ function M.Card(parent, x, y, w, h, style)
 end
 local function refresh(button)
     local bright = button.pc_focus and button.pc_enabled
-    local alpha = button.pc_enabled and 1 or .53
-    local light = button.pc_light
     for _, tile in pairs(button.pc_skin.tiles) do
-        if bright then tile:SetTint(1.22, 1.10, .84, alpha)
-        else tile:SetTint(1, 1, 1, alpha) end
+        if not button.pc_enabled then tile:SetTint(.72,.72,.72,.92)
+        elseif bright then tile:SetTint(1.22,1.10,.84,1)
+        else tile:SetTint(1,1,1,1) end
     end
-    local color = light and C.cream_light or C.ink
-    button.pc_label:SetColour(color[1], color[2], color[3], alpha)
+    local color = button.pc_light and (button.pc_enabled and C.cream_light or {.90,.87,.80,.94}) or C.ink
+    button.pc_label:SetColour(unpack(color))
 end
 function M.Available(button, enabled, tip)
     button:SetTooltip(tip)
-    if enabled then button:Enable() else button:Disable() end
+    button:SetClickable(enabled == true)
+    button:SetOnClick(enabled and button.pc_action or nil)
     button.pc_enabled = enabled
     if button.pc_skin then refresh(button) end
 end
@@ -179,11 +179,48 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
         self.pc_focus = false
         refresh(self)
     end
-    if action then button:SetOnClick(action) end
+    button.pc_action = action
     M.Style(button, caption, selected, style)
     M.Available(button, action ~= nil, tip)
     return button
 end
+function M.Seal(parent, x, y, size)
+    local disc = M.NineSlice(parent, "btnd", x, y, size, size, size/2)
+    disc.rim = M.Image(disc, "ui_radial_ring", 0, 0, size+6)
+    return disc
+end
+
+function M.Medallion(parent, icon, x, y, label, action)
+    local node
+    if action then
+        node = M.Button(parent, "", x, y, 56, 56, action)
+        node.pc_skin:Hide()
+    else
+        node = parent:AddChild(require("widgets/widget")("CommandSeal"))
+        node:SetPosition(x,y)
+    end
+    node.seal = M.Seal(node, 0, 0, 54)
+    node.icon = M.Image(node, icon, 0, 0, 34)
+    if label then
+        M.Card(node, 0, -38, 78, 23, "dark")
+        M.Label(node, label, 15, 0, -38, 74, 22, C.cream_light)
+    end
+    function node:Highlight(active, dt)
+        local goal = active and 1.22 or .95
+        self.zoom = (self.zoom or .95) + (goal - (self.zoom or .95)) * math.min(1, (dt or .033)*16)
+        self:SetScale(self.zoom)
+        if active then
+            self.seal.rim:SetTint(.91,.776,.467,1)
+            self.icon:SetTint(1.22,1.15,1,1)
+        else
+            self.seal.rim:SetTint(.68,.54,.34,.9)
+            self.icon:SetTint(.86,.82,.74,1)
+        end
+    end
+    node:Highlight(false)
+    return node
+end
+
 function M.Rect(parent, x, y, width, height, color)
     local image = parent:AddChild(require("widgets/image")("images/global.xml", "square.tex"))
     image:SetSize(math.max(.01, width), height)

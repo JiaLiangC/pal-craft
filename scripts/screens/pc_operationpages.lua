@@ -10,12 +10,12 @@ local function warehouse(self, data)
     self:Image("warehouse", "storage", -387, 154, 32)
     self:Label("warehouse", "授权箱列表", 19, -220, 154, 266, C.ink, 29, ANCHOR_LEFT)
     self:Label("stockDays", "换季备货 · 最早告急：" .. (stock.earliest_shortage or stock.urgent or "暂无"), 17, 215, 154, 378, C.teal)
-    local offset = self:Pager("box_page", boxes, 4, -219, -135)
+    local offset = self:Pager("box_page", boxes, 4, -219, -124)
     for i = 1, 4 do
         local box = boxes[offset + i]
         if box then
             self.selected_box = self.selected_box or box.id
-            self:Button("box" .. i, (box.authorized and "[已授权] " or "[未授权] ") .. box.name, -219, 107 - (i - 1) * 58, 382, 48,
+            self:Button("box" .. i, (box.prefab == "fish_box" and (box.authorized and "[已授权·鱼仓] " or "[未授权·鱼仓] ") or box.authorized and "[已授权] " or "[未授权] ") .. box.name, -219, 106 - (i - 1) * 56, 386, 46,
                 function() self.selected_box = box.id self.box_draft = nil self:Render() end, box.id == self.selected_box, nil, box.reason, "card")
         end
     end
@@ -36,9 +36,9 @@ local function warehouse(self, data)
             function() draft.days = days self:Render() end, draft.days == days)
     end
     local rows = stock.items or {}
-    local start = self:Pager("stock_page", rows, 4, 323, -139)
+    local start = self:Pager("stock_page", rows, 4, 322, -133)
     for i = 1, math.min(4, #rows-start) do
-        local item, y = rows[start+i], 30 - (i-1)*41
+        local item, y = rows[start+i], 31 - (i-1)*40
         local days = item.days and string.format("可撑 %.1f 天", item.days) or item.status or "样本不足"
         local name = STRINGS and STRINGS.NAMES and STRINGS.NAMES[string.upper(item.prefab or "")] or item.name
         self:Label("stockItem" .. i, name .. " · 实存 " .. item.count .. " · " .. days, 15, 215, y, 366,
@@ -46,8 +46,8 @@ local function warehouse(self, data)
         local ratio = item.days and item.days/draft.days or item.count/math.max(1, item.count+(item.gap or 0))
         self:Meter("stock" .. i, 215, y-15, 364, ratio, item.shortage and C.food or C.teal)
     end
-    self:Label("stockScope", "只算获准实存，不计在途。", 14, 131, -139, 215, C.muted)
-    self:Button("stockApply", "预览并启用备货预设", 215, -174, 382, 34, stock.can_edit and function() self:Navigate("stock_preview") end or nil, true, nil, stock.reason, "primary")
+    self:Label("stockScope", "只算获准实存，不计在途。", 15, 126, -133, 212, C.muted)
+    self:Button("stockApply", "预览并启用备货预设", 215, -173, 382, 36, stock.can_edit and function() self:Navigate("stock_preview") end or nil, true, nil, stock.reason, "primary")
 end
 local function stock_preview(self, data)
     local draft = self.stock_draft or { preset = "winter", days = 5 }

@@ -11,7 +11,7 @@ local Orders = Class(Screen, function(self, data)
     local width, height = TheSim:GetScreenSize()
     local scale = math.min(width / 1280, height / 720)
     local x = math.max(248 * scale, math.min(width - 248 * scale, position.x))
-    local y = math.max(302 * scale, math.min(height - 157 * scale, position.y))
+    local y = math.max(302 * scale, math.min(height - 185 * scale, position.y))
     self.root:SetPosition((x - width / 2) / scale, (y - height / 2) / scale)
     self.default_focus = self.menu.buttons[1]
 end)

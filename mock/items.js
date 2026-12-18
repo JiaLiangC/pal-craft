@@ -620,6 +620,10 @@ function initial() {
         reserved: 0,
         samples: ["石头"],
       },
+      {
+        name: "锡鱼宾（鱼仓）", type: "鱼仓", item: "活鱼", qty: 2, min: 0,
+        max: 12, physical: 12, allow: true, take: true, reserved: 0, samples: ["活鱼"],
+      },
     ],
     routes: [
       {

@@ -13,7 +13,7 @@ function M.Decorate(window, inst, _, spec)
     end
 end
 function M.AttachNative(window, inst)
-    if not inst or (inst.prefab ~= "treasurechest" and inst.prefab ~= "dragonflychest" and inst.prefab ~= "icebox" and inst.prefab ~= "saltbox" and inst.prefab ~= "pc_pal_supply_crate") then return end
+    if not inst or (inst.prefab ~= "fish_box" and inst.prefab ~= "treasurechest" and inst.prefab ~= "dragonflychest" and inst.prefab ~= "icebox" and inst.prefab ~= "saltbox" and inst.prefab ~= "pc_pal_supply_crate") then return end
     if window.pc_native_buttons then window.pc_native_buttons:Kill() end
     local root = window:AddChild(require("widgets/widget")("NativeWarehouseTools"))
     window.pc_native_buttons = root

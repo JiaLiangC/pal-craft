@@ -1,13 +1,14 @@
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local network = require("palcraft/network")
-local S = require("palcraft/strings")
 local C = UI.colors
 local modes = { normal = "urgent", urgent = "silent", silent = "normal" }
-local urgent = { hit = true, death = true, boss_aoe = true, danger = true }
+local urgent = require("palcraft/activity_log").Urgent
 local EventLog = Class(Widget, function(self)
     Widget._ctor(self, "PalCraftEventLog")
-    self:SetPosition(-225, -170)
+    self:SetPosition(-242, -172)
+    self.expanded, self.unread = false, 0
+    self:StartUpdating()
     self.entries, self.mode, self.muted, self.page = {}, "normal", {}, 1
     self.content = self:AddChild(Widget("EventLogContent"))
     network.Subscribe(self, function(message)
@@ -31,47 +32,66 @@ end
 function EventLog:Expand(open)
     self.expanded, self.page = open, 1
     if open then
+        self.toast, self.unread = nil, 0
         self.reading = {}
         for i, entry in ipairs(self.entries) do self.reading[i] = entry end
     else self.reading = nil end
     self:Render()
 end
+function EventLog:Allowed(entry)
+    return not self.muted[entry.id] and self.mode ~= "silent" and (self.mode == "normal" or urgent(entry))
+end
+function EventLog:OnUpdate()
+    if self.toast and GetTime() >= self.expires_at then
+        self.toast = nil
+        self:Render()
+    end
+    if not ThePlayer or TheFrontEnd:GetActiveScreen() ~= ThePlayer.HUD then self.content:Hide()
+    else self.content:Show() end
+end
+
+local function retreat()
+    network.Request("combat_order", {}, { order = "retreat" })
+end
 function EventLog:Render()
     local parent = self.content
     parent:KillAllChildren()
-    UI.Button(parent, self.expanded and "收起日志" or "伙伴日志 " .. #self.entries, -71, 0, 221, 31, function() self:Expand(not self.expanded) end, false, nil, "dark")
-    local bell = UI.Button(parent, S.DND[self.mode], 119, 0, 154, 31, function() self:CycleMode() end, false, "仅影响自己的伙伴提醒；点击切换正常 / 仅紧急 / 全部静默。")
-    UI.Image(bell, self.mode == "normal" and "bell" or self.mode == "urgent" and "bell_urgent" or "bell_muted", -59, 0, 22)
-    local entries = {}
-    if self.expanded then entries = self.reading or self.entries
-    else
-        for _, entry in ipairs(self.entries) do
-            if not self.muted[entry.id] and self.mode ~= "silent" and (self.mode == "normal" or urgent[entry.kind] or entry.urgent) then entries[#entries + 1] = entry end
-            if #entries >= 3 then break end
-        end
-    end
-    local count = self.expanded and 5 or 3
-    local pages = math.max(1, math.ceil(#entries / count))
-    self.page = math.max(1, math.min(self.page, pages))
-    for i = 1, count do
-        local entry = entries[(self.page - 1) * count + i]
+    local pill = UI.Button(parent, self.expanded and "收起动态" or "伙伴动态  " .. self.unread, -19, 0, 168, 30,
+        function() self:Expand(not self.expanded) end, false, nil, "dark")
+    UI.Image(pill, "bell", -63, 0, 21)
+    local mode = UI.Button(parent, "", 86, 0, 34, 30, function() self:CycleMode() end, false,
+        require("palcraft/strings").DND[self.mode] .. " · 切换正常 / 仅紧急 / 静默", "dark")
+    UI.Image(mode, self.mode == "normal" and "bell" or self.mode == "urgent" and "bell_urgent" or "bell_muted", 0, 0, 19)
+    if self.toast and not self:Allowed(self.toast) then self.toast = nil end
+    local entries = self.expanded and self.reading or {self.toast}
+    local pages = math.max(1, math.ceil(#entries / 5))
+    self.page = math.min(self.page, pages)
+    if self.expanded then UI.Card(parent, -46, -152, 370, 260, "dark") end
+    for i = 1, 5 do
+        local entry = entries[(self.page - 1) * 5 + i]
         if entry then
-            local y = -49 - (i - 1) * 64
-            local card = UI.Button(parent, "", 0, y, 396, 61, function()
+            local alert = urgent(entry)
+            local w, x, y = self.expanded and 350 or 270, self.expanded and -46 or -32, -47 - (i-1)*42
+            local card = UI.Button(parent, "", x, y, w, 34, function()
                 if entry.x and entry.z then network.Track(entry) end
-            end, false, entry.text, "strip")
-            UI.Rect(card, -189, 0, 5, 45, (entry.urgent or urgent[entry.kind]) and C.red or C.teal)
-            local left = { align = ANCHOR_LEFT }
-            UI.Label(card, entry.name or "营地动态", 16, -23, 13, 300, 22, C.ink, left)
-            UI.Label(card, entry.text or "", 15, -23, -12, 300, 24, C.muted, left)
-            if entry.id then UI.Button(card, self.muted[entry.id] and "开" or "静", 174, 13, 30, 25, function() self:Mute(entry.id) end, false, "仅静音这位伙伴") end
-            if entry.kind == "boss_aoe" then UI.Button(card, "撤回", 162, -15, 58, 24, function() network.Request("combat_order", {}, { order = "retreat" }) end, false, nil, "danger") end
+            end, false, entry.text, "dark")
+            for _,tile in pairs(card.pc_skin.tiles) do tile:SetTint(1,1,1,.9) end
+            UI.Rect(card, 7-w/2, 0, 4, 23, alert and C.red or C.teal)
+            local right = w/2-6
+            if self.expanded and entry.id then
+                UI.Button(card, self.muted[entry.id] and "开" or "静", right-16, 0, 32, 26, function() self:Mute(entry.id) end, false, "单宠静音")
+                right = right-36
+            end
+            if alert then UI.Button(card, "撤回", right-26, 0, 52, 26, retreat, false, nil, "danger") right = right-56 end
+            local left = 14-w/2
+            local text = (entry.name and entry.name .. " · " or "") .. entry.text:gsub("[\r\n]+"," ")
+            UI.Label(card, text, 15, (right+left)/2, 0, right-left, 24, C.cream_light, {align=ANCHOR_LEFT})
         end
     end
     if self.expanded then
-        UI.Button(parent, "< 较新", -126, -383, 111, 28, function() self.page = (self.page - 2) % pages + 1 self:Render() end)
-        UI.Label(parent, self.page .. "/" .. pages .. " · 最多30条", 15, 0, -383, 170, 26)
-        UI.Button(parent, "较早 >", 126, -383, 111, 28, function() self.page = self.page % pages + 1 self:Render() end)
+        UI.Button(parent, "较新", -166, -256, 86, 28, function() self.page = (self.page - 2) % pages + 1 self:Render() end)
+        UI.Label(parent, self.page .. "/" .. pages, 15, -46, -256, 100, 26, C.cream_light)
+        UI.Button(parent, "较早", 74, -256, 86, 28, function() self.page = self.page % pages + 1 self:Render() end)
     end
 end
 function EventLog:Push(entry)
@@ -79,6 +99,10 @@ function EventLog:Push(entry)
     if entry.owner and (not ThePlayer or entry.owner ~= ThePlayer.userid) then return end
     if entry.seq then
         for i, old in ipairs(self.entries) do if old.seq == entry.seq then table.remove(self.entries, i) break end end
+    end
+    if not self.expanded and self:Allowed(entry) then
+        if not self.toast or not entry.seq or self.toast.seq ~= entry.seq then self.unread = math.min(30,self.unread+1) end
+        self.toast, self.expires_at = entry, GetTime() + (urgent(entry) and 12 or 6)
     end
     table.insert(self.entries, 1, entry)
     while #self.entries > 30 do table.remove(self.entries) end

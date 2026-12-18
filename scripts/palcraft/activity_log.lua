@@ -1,5 +1,9 @@
 local catalog = require("palcraft/career_data")
 local M = {}
+local urgent = { hit=true, death=true, boss_aoe=true, danger=true }
+function M.Urgent(entry)
+    return entry.urgent or urgent[entry.kind]
+end
 local namespace, serial = nil, 0
 function M.CanNotify(pet, urgent)
     local owner = pet.components.pal_companion and pet.components.pal_companion.owner

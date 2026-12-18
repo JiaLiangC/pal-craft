@@ -95,7 +95,7 @@ function Q.Tier1()
     local ids = { "pigman", "beefalo", "hound", "firehound", "icehound", "bee" }
     for col, id in ipairs(ids) do
         for row = 1, 3 do
-            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * 2.9, (row - 2) * 3.6)
+            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * 2.7, (row - 2) * 3.6)
         end
     end
     print("SHOT_SCENE tier1", #Q.pets)
@@ -174,20 +174,23 @@ function Q.Gear()
     Q.Clear()
     local gear = { "pc_dragon_collar", "pc_queen_crown", "pc_dreadstone_collar", "pc_void_fang", "pc_lunar_blade", "pc_lunar_collar", "pc_precision_gear" }
     local ids = { "pigman", "bee", "rook", "hound", "icehound", "beefalo", "pigman" }
-    for i, id in ipairs(ids) do Q.Pet(id, 12, i % 2 == 0, ((i-1)%4-1.5)*3.5, -3+math.floor((i-1)/4)*3.5, gear[i]) end
+    for i, id in ipairs(ids) do
+        local pet = Q.Pet(id, 12, i % 2 == 0, ((i-1)%4-1.5)*3, -3+math.floor((i-1)/4)*3, gear[i])
+        pet.sg:GoToState("idle")
+        pet.AnimState:PlayAnimation("idle", true)
+    end
     local spheres = { "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }
     for i, prefab in ipairs(spheres) do
-        Q.Spawn(prefab, (i - 3.5) * 2.3, 4)
-        local full = Q.Spawn(prefab, (i - 3.5) * 2.3, 5.5)
+        Q.Spawn(prefab, (i - 3.5) * 1.75, 2.4)
+        local full = Q.Spawn(prefab, (i - 3.5) * 1.75, 3.9)
         assert(full.components.pal_capture:SetRecord(Q.Data("pigman", 12, i == 1)))
     end
-    Q.Spawn("pigking", 8, 0)
-    Q.Spawn("pc_tribute_crate", 7, 3)
+    Q.Spawn("pc_tribute_crate", 4.5, 0)
     print("SHOT_SCENE gear", #Q.pets)
 end
 function Q.Districts()
     local b = Q.base.components.pal_base_terminal
-    b.radius = 12
+    b.radius = 12 * .60 -- Keep the scaled field post and relay chest outside camp.
     Q.wood.Transform:SetPosition(Q.x - 6.6, 0, Q.z + 5.4)
     Q.dest = Q.Box(2, 2, "wood", "一号木材仓")
     Q.Spawn("pc_pal_bed", 6.3, -2.4, true)
@@ -221,6 +224,7 @@ function Q.Bag()
         assert(bag.components.container:GiveItem(ball))
     end
     Q.player.components.inventory:ReturnActiveItem()
+    Q.bag = bag
     bag.components.container:Open(Q.player)
     print("SHOT_BAG_OPEN", bag.GUID)
 end
@@ -378,6 +382,7 @@ function Q.ActionHaul()
     w.route_open = true
     bull.components.locomotor.walkspeed, bull.components.locomotor.runspeed = .8, .8
     Q.Work(bull, "deliver", Q.dest)
+    bull.components.locomotor:GoToPoint(Q.dest:GetPosition(), nil, false)
     Q.evidence.loaded = 12
 end
 function Q.ActionFarm()
@@ -385,19 +390,30 @@ function Q.ActionFarm()
     local box = Q.Box(0, -7, "all", "种子仓")
     Q.Fill(box, "seeds", 40)
     Q.base.components.pal_base_terminal:Scan()
-    local soil = Q.Spawn("farm_soil", -3, 0)
+    local function plot(prefab, x, z, stage)
+        local map = TheWorld.Map
+        local tx, tz = map:GetTileCoordsAtPoint(Q.x+x, 0, Q.z+z)
+        map:SetTile(tx, tz, WORLD_TILES.FARMING_SOIL)
+        assert(map:GetTileAtPoint(Q.x+x, 0, Q.z+z) == WORLD_TILES.FARMING_SOIL)
+        local target = Q.Spawn(prefab, x, z)
+        if stage then target.components.growable:SetStage(stage) end
+        return target
+    end
+    local soil = plot("farm_soil", -3, 0)
+    for i=1,5 do
+        if i == 2 then plot("farm_soil", -6+i*2, -3)
+        else plot("farm_plant_carrot", -6+i*2, -3, 5) end
+    end
+    local crop = plot("farm_plant_carrot", 0, 0, 3)
+    local ripe = plot("farm_plant_carrot", 3, 0, 5)
     local gekko = Q.Pet("grassgekko", 5, false, -4, 0)
+    local rabbit = Q.Pet("bunnyman", 5, false, 4, 0)
+    local butterfly = Q.Pet("butterfly", 5, false, 1, -1)
     local w = Q.Work(gekko, "plant", soil)
     assert(w:Complete(), "real seed planting")
-    local crop = Q.Spawn("farm_plant_carrot", 0, 0)
-    local rabbit = Q.Pet("bunnyman", 5, false, 1, 0)
-    Q.Work(rabbit, "tend", crop):Complete()
-    Q.Work(rabbit, "water", crop)
-    local bee = Q.Pet("bee", 5, false, 3, -1)
-    Q.Work(bee, "tend", crop)
-    for i=1,5 do Q.Spawn("farm_plant_carrot", -7+i*2.5, -4) end
-    -- Retain a live tending task beside the newly planted seedling.
-    assert(w:Assign({kind="tend",target=crop,field=true}))
+    assert(Q.Work(rabbit, "harvest", ripe):Complete(), "ripe harvest")
+    assert(w:Assign({kind="water", target=crop, field=true}))
+    Q.Work(butterfly, "tend", crop)
 end
 function Q.ActionGather()
     Q.ActionBase()
@@ -434,8 +450,8 @@ end
 function Q.ActionSleep()
     Q.ActionBase()
     Q.Climate("night")
-    local fire = Q.Spawn("campfire", 0, 1, true)
-    fire.components.fueled:SetPercent(1)
+    local fire = Q.Spawn("campfire", 0, 2.8, true)
+    fire.components.fueled:SetPercent(.65)
     for i,id in ipairs({"hound","pigman"}) do
         local x = i==1 and -3 or 3
         local bed = Q.Spawn("pc_pal_bed", x, 0, true)
@@ -457,15 +473,17 @@ function Q.ActionSpa()
     Q.ActionBase()
     Q.spa=Q.Spawn("pc_shadow_spa",0,0,true)
     for i,id in ipairs({"hound","icehound","catcoon"}) do
-        local pet=Q.Pet(id,12,false,(i-2)*1.3,.4)
+        local angle = (i-1)*2*math.pi/3 + math.pi/2
+        local pet=Q.Pet(id,12,false,1.8*math.cos(angle),1.8*math.sin(angle))
         assert(pet.components.pal_worker:SetFollowOnly(false,Q.base))
+        pet.components.health:SetInvincible(false) -- The spa heals through Health:DoDelta.
         pet.components.health:SetPercent(.5)
         assert(Q.spa.components.pal_rest:Claim(pet))
         pet.components.pal_worker.rest_target=Q.spa
         pet.sg:GoToState("pal_resting")
     end
     Q.spa.components.pal_rest:Tick(10)
-    Q.evidence.recovered=Q.pets[1].components.health:GetPercent()>.5
+    Q.evidence.recovered=false
     for i=1,3 do Q.Spawn("flower",-5+i*2,-3) end
 end
 function Q.ActionEvolve()
@@ -498,6 +516,10 @@ function Q.Compare()
     end
 end
 function Q.Audit(name)
+    -- The clock can still report night on the first tick after ActionSleep.
+    if Q.evidence.recovered ~= nil then
+        Q.evidence.recovered = Q.pets[1].components.health:GetPercent() > .5
+    end
     local pets={}
     for _,pet in ipairs(Q.pets) do
         if pet:IsValid() then

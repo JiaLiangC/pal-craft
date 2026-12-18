@@ -377,7 +377,7 @@ pages.D01 = () => {
       step === 3 ? dispatchBlock(p) : "",
     ),
     btn("继续上次工作", change(continueOrder), "", ownerOnly()),
-  )}<div class="order-receipt">${art("paw")}<span>${S.orderStatus || "路线通畅 · 猪人采集，牛来运回"}</span></div></section><section class="paper route-scene"><h2>木头的回家路</h2><div class="route-visual"><div>${avatar(p)}<b>北林木牌</b><small>采集成熟树</small></div><span>→</span><div>${art("storage", "route-art")}<b>中转箱</b><small>${S.relay} 木头在途</small></div><span>→</span><div>${avatar(S.pets[1])}<b>一号主仓</b><small>仅最终入库记实收</small></div></div>${row(btn("模拟采集入箱", change(collect), "", ownerOnly()), primary("大壮搬运交接", change(handoff), ownerOnly()))}</section></div>${pane("离屏半日轻结算", offscreenPanel())}`;
+  )}<div class="order-receipt">${art("paw")}<span>${S.orderStatus || "路线通畅 · 猪人采集，牛来运回"}</span></div></section><section class="paper route-scene"><h2>活跃路线与中转状态</h2><div class="route-visual"><div>${avatar(p)}<b>北林木牌</b><small>采集成熟树</small></div><span>→</span><div>${art("storage", "route-art")}<b>中转箱</b><small>${S.relay} 木头在途</small></div><span>→</span><div>${avatar(S.pets[1])}<b>一号主仓</b><small>仅最终入库记实收</small></div></div>${row(btn("模拟采集入箱", change(collect), "", ownerOnly()), primary("大壮搬运交接", change(handoff), ownerOnly()))}</section></div>${pane("离屏半日轻结算", offscreenPanel())}`;
 };
 const presets = {
   开荒: { 木头: [20, 40], 肉丸: [2, 6], 饲料: [4, 8] },
@@ -471,7 +471,7 @@ pages.D02 = () => {
   debug("途中木头 +100（不计实存）", () => {
     S.relay += 100;
   });
-  return `<div class="warehouse-layout"><section class="paper"><div class="section-heading"><h2>熟悉的箱子，放心托管。</h2>${tag("原版容器")}</div><div class="box-list">${S.boxes.map((box, i) => btn(`${art("storage")}<span><b>${html(box.name)}</b><small>${box.type} · ${box.item} ${box.qty}/${box.max} · 留 ${box.min}</small></span>${tag(box.allow ? "已授权" : "未授权", box.allow ? "positive" : "")}`, set("box", i), at === i ? "selected" : "")).join("")}</div><div class="warehouse-actions">${row(
+  return `<div class="warehouse-layout"><section class="paper"><div class="section-heading"><h2>熟悉的箱子，放心托管。</h2>${tag("原版容器")}</div><div class="box-list">${S.boxes.map((box, i) => btn(`${art("storage")}<span><b>${html(box.name)}</b><small>${box.type} · ${box.item} ${box.qty}/${box.max} · 留 ${box.min}</small></span>${tag(box.allow ? (box.type === "鱼仓" ? "[已授权·鱼仓]" : "已授权") : "未授权", box.allow ? "positive" : "")}`, set("box", i), at === i ? "selected" : "")).join("")}</div><div class="warehouse-actions">${row(
     btn(
       b.allow ? "取消管理授权" : "授权管理",
       change(() => {

@@ -95,6 +95,11 @@ function Q.Audit(name)
     for _, pal in ipairs(pals) do
         print("SHOT_PET_AUDIT " .. json.encode({ name = name, pet = pal }))
     end
+    local bag_open = false
+    for inst,w in pairs(controls.containers) do
+        if inst.prefab == "pc_sphere_bag" and w:IsVisible() then bag_open = true end
+    end
+    local detail = controls.craftingmenu.craftingmenu.details_root.data
     local nursery = screen.snapshot and screen.snapshot.nursery
     -- Keep console output short: the engine's bitmap font has a fixed text buffer.
     print("SHOT_AUDIT " .. json.encode({ name = name, screen = screen.name, page = screen.page,
@@ -103,6 +108,7 @@ function Q.Audit(name)
         district_links = kinds, line_dots = #lines.pool, event_entries = #controls.pc_eventlog.entries,
         crafting = controls.craftingmenu:IsCraftingOpen(), wheel = controls.pc_combat_wheel and controls.pc_combat_wheel.opened or false,
         capture_hint = controls.pc_capture_hint:IsVisible(), radial = names.CompanionFourQuadrants == true,
+        bag_open = bag_open, recipe = detail and detail.recipe and detail.recipe.name,
         native_buttons = names.NativeWarehouseTools == true,
         bubbles = bubbles,
         day = TheWorld.state.cycles, season = TheWorld.state.season, distance = TheCamera:GetDistance(),

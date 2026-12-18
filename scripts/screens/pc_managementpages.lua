@@ -6,7 +6,7 @@ local function goto_page(self, page) return function() self:Navigate(page) end e
 local function empty(self, text) self:Label("empty", text, 21, 0, 20, 790, C.muted, 80) end
 local function tabs(self, selected)
     for i, entry in ipairs({ { "wanderers", "循香流浪宠" }, { "tribute", "猪王贡箱" }, { "bosses", "Boss 讨伐录" }, { "encyclopedia", "27 物种图鉴" } }) do
-        self:Button("worldTab" .. i, entry[2], -270 + (i - 1) * 180, 156, 172, 32, goto_page(self, entry[1]), selected == entry[1])
+        self:Button("worldTab" .. i, entry[2], -306 + (i - 1) * 204, 158, 196, 36, goto_page(self, entry[1]), selected == entry[1])
     end
 end
 function pages.base(self, data)
@@ -42,23 +42,23 @@ function pages.base(self, data)
     self:Button("summary", "离屏摘要", 314, -175, 181, 30, goto_page(self, "summary"))
 end
 function pages.upgrade(self, data)
-    self:Label("upgradeTitle", "B02 · 监工台科技直升", 23, 100, 203, 620)
+    self:Label("upgradeTitle", "B02 · 监工台科技直升", 25, 100, 203, 620)
     local capacities, followers = { 4, 8, 12, 16, 20 }, { 1, 1, 2, 3, 3 }
     local requirements = { "科学机器\n木板4 石砖2 噩梦燃料2", "炼金引擎\n木板6 石砖4 金块4", "四季巨兽首杀\n齿轮4 红蓝宝石各1", "荒野强敌首杀\n紫宝石2 强敌掉落1", "织影者或天体英雄\n纯粹恐惧或辉煌3" }
     for level = 1, 5 do
         local x = -340 + (level - 1) * 170
         self:Card("level" .. level, x, 68, 162, 214, level <= (data.level or 1) and "active" or "parchment")
-        self:Label("levelName" .. level, "Lv." .. level, 24, x, 150, 142, level <= (data.level or 1) and C.teal or C.cream)
+        self:Label("levelName" .. level, "Lv." .. level, 22, x, 146, 142, level <= (data.level or 1) and C.teal or C.cream)
         self:Label("levelCap" .. level, "驻守 " .. capacities[level] .. " · 随行 " .. followers[level], 16, x, 111, 155)
-        self:Label("levelCost" .. level, requirements[level], 16, x, 48, 143, C.muted, 90)
-        self:Label("levelState" .. level, level <= (data.level or 1) and "已点亮" or "科技与首杀解锁", 15, x, -6, 149, C.teal)
+        self:Label("levelCost" .. level, requirements[level], 15, x, 51, 150, C.ink, 84)
+        self:Label("levelState" .. level, level <= (data.level or 1) and "已点亮" or "科技与首杀解锁", 15, x, -8, 149, level <= (data.level or 1) and C.teal or C.muted)
     end
     local upgrade = data.upgrade or {}
     self:Card("upgrade", 0, -79, 854, 61, "strip")
     self:Label("upgradeMissing", upgrade.reason or ((data.level or 1) == 5 and "营地已经满级。" or "把升级材料带来，或放进允许取料的授权仓。"), 18, -92, -80, 610, C.muted, 55)
-    self:Button("doUpgrade", "升至下一级", 318, -77, 190, 38, upgrade.available and function() self:Confirm("按所列材料升级监工台？", "terminal_upgrade") end or nil, true, nil, upgrade.reason, "primary")
-    self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 ??? · 红虚线冲突 2～2.5 格", 17, 0, -137, 820, C.muted)
-    self:Label("nativeBuild", "在原版制作栏建造设施；选中后在真实地面查看连线。", 17, 0, -174, 820, C.teal)
+    self:Button("doUpgrade", "升至下一级", 318, -79, 190, 40, upgrade.available and function() self:Confirm("按所列材料升级监工台？", "terminal_upgrade") end or nil, true, nil, upgrade.reason, "primary")
+    self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 ??? · 红虚线冲突 2～2.5 格", 17, 0, -135, 820, C.ink)
+    self:Label("nativeBuild", "在原版制作栏建造设施；选中后在真实地面查看连线。", 17, 0, -169, 820, C.teal)
 end
 function pages.pals(self, data, pal)
     self:Button("stockTab", "仓库与备货 >", 318, 203, 190, 30, goto_page(self, "warehouse"))
@@ -118,7 +118,7 @@ function pages.facilities(self, data)
         self:Meter("vein", 125, 42, 389, (vein.durability or 0)/100, C.teal)
         self:Label("veinState", "矿脉耐久 " .. (vein.durability or 0) .. "/100", 24, 125, 78, 456)
         self:Label("veinCare", "地脉精华恢复 30 耐久\n自动维护不动四季核心、紫宝石或裂隙材料。", 18, 125, -9, 456, C.muted, 86)
-        self:Button("veinMaintain", "补充一份地脉精华", 125, -88, 290, 40, vein.available and function() self:Send("vein_maintain", nil, { vein_id = vein.id }) end or nil, true, nil, vein.reason, "primary")
+        self:Button("veinMaintain", "补充一份地脉精华", 125, -86, 306, 42, vein.available and function() self:Send("vein_maintain", nil, { vein_id = vein.id }) end or nil, true, nil, vein.reason, "primary")
     else
         local nursery = data.nursery or {}
         local draft = self.nursery_draft or { advanced = false, shared = false, rainbow = false }
@@ -129,8 +129,9 @@ function pages.facilities(self, data)
             local index = slot
             local field, x = slot == 1 and "parent1" or "parent2", slot == 1 and -247 or 247
             self:Card("parents" .. slot, x, 19, 342, 222, "inset")
-            self:Label("parentLabel" .. slot, "亲代 " .. slot, 19, x, 105, 208, C.muted)
+            self:Label("parentLabel" .. slot, "亲代 " .. slot, 19, x, 105, 208, C.ink)
             local candidates = nursery.parents or {}
+            if #candidates == 0 then self:Label("parentEmpty" .. slot, "请将亲代球放入孵化巢", 17, x, 22, 306, C.ink) end
             local offset = self:Pager("parentPage" .. slot, candidates, 3, x, -109)
             for i = 1, 3 do
                 local pal = candidates[offset + i]
@@ -160,18 +161,18 @@ function pages.facilities(self, data)
                     self:Render()
                 end or nil, trait ~= nil, nil, "普通档只选一个特性；高级档双亲各选一个。")
         end
-        self:Button("rainbowGem", draft.rainbow and "彩虹宝石必出：开" or "彩虹宝石必出：关", 0, -110, 310, 29,
+        self:Button("rainbowGem", draft.rainbow and "彩虹宝石必出：开" or "彩虹宝石必出：关", 0, -105, 262, 30,
             nursery.has_rainbow and not nursery.locked and function() draft.rainbow = not draft.rainbow self:Render() end or nil, draft.rainbow, nil, "冰火亲代可放彩虹宝石必出变种；确认开孵才扣料。")
-        self:Button("nurseryAdvanced", draft.advanced and "高级：蜂王浆×1 双亲各选一特性" or "普通：蜂蜜×3 选一特性", -245, -147, 320, 32, not nursery.locked and function()
+        self:Button("nurseryAdvanced", draft.advanced and "高级：蜂王浆×1 双亲各选一特性" or "普通：蜂蜜×3 选一特性", -245, -149, 320, 34, not nursery.locked and function()
             draft.advanced = not draft.advanced
             if not draft.advanced then draft.trait2 = nil end
             self:Render()
         end or nil)
-        self:Button("nurseryShared", draft.shared and "双人联姻：开" or "双人联姻：关", 34, -147, 210, 32, function() draft.shared = not draft.shared self:Render() end)
-        self:Button("nurseryStart", nursery.locked and "孵化中 · 已锁果" or "开始孵化", 294, -147, 230, 32, not nursery.locked and draft.parent1 and draft.parent2 and draft.parent1 ~= draft.parent2 and function()
+        self:Button("nurseryShared", draft.shared and "双人联姻：开" or "双人联姻：关", 34, -149, 210, 34, function() draft.shared = not draft.shared self:Render() end)
+        self:Button("nurseryStart", nursery.locked and "孵化中 · 已锁果" or "开始孵化", 294, -149, 230, 34, not nursery.locked and draft.parent1 and draft.parent2 and draft.parent1 ~= draft.parent2 and function()
             self:Confirm("开始孵化后锁定结果与亲代，确认？", "nursery_start", nil, draft)
         end or nil, true, nil, nursery.reason, "primary")
-        self:Label("nurseryPreview", nursery.preview or "选两位同科亲代；蛋孵出 Lv.1 幼崽，初亲密 25。", 16, 0, -185, 810, C.muted)
+        self:Label("nurseryPreview", nursery.preview or "选两位同科亲代；蛋孵出 Lv.1 幼崽，初亲密 25。", 16, 0, -187, 810, C.ink)
     end
 end
 function pages.world(self, data) pages.wanderers(self, data) end
@@ -236,22 +237,22 @@ function pages.bosses(self, data)
     local defeats = data.bosses or {}
     self:Label("winters", "一起熬过的寒冬：" .. (data.winters or 0), 16, 230, 201, 360, C.muted)
     for row, entries in ipairs(S.BossRows) do
-        local y = 94 - (row - 1) * 77
-        self:Label("bossRow" .. row, entries[1], 18, -357, y, 130, C.muted)
+        local y = 94 - (row - 1) * 72
+        self:Label("bossRow" .. row, entries[1], 17, -382, y, 108, C.ink, 44)
         for col = 2, 5 do
-            local id, x = entries[col], -180 + (col - 2) * 169
+            local id, x = entries[col], -194 + (col - 2) * 176
             local definition, state = S.Bosses[id], defeats[id] or {}
-            self:Button("boss" .. id, "", x, y, 156, 73, function() self.boss_detail = self.boss_detail == id and nil or id self:Render() end, state.cleared, nil, definition.unlock, "panel")
-            self:Image("bossArt" .. id, "boss_" .. id .. (state.cleared and "_cleared" or "_silhouette"), x - 47, y + 3, 53)
-            self:Label("bossName" .. id, definition.name, 14, x + 27, y + 12, 89, C.ink, 33)
+            self:Button("boss" .. id, "", x, y, 168, 66, function() self.boss_detail = self.boss_detail == id and nil or id self:Render() end, state.cleared, nil, definition.unlock, "panel")
+            self:Image("bossArt" .. id, "boss_" .. id .. (state.cleared and "_cleared" or "_silhouette"), x - 53, y, 46)
+            self:Label("bossName" .. id, definition.name, 15, x + 24, y + 10, 102, C.ink, 34, ANCHOR_RIGHT)
             for i, pal in ipairs(state.contributors or {}) do
-                if i <= 3 then self:Portrait("hero" .. id .. i, pal, x - 13 + (i - 1) * 25, y - 20, 24) end
+                if i <= 3 then self:Portrait("hero" .. id .. i, pal, x + 13 + (i - 1) * 25, y - 18, 20) end
             end
         end
     end
     if self.boss_detail then
         local boss = S.Bosses[self.boss_detail]
-        self:Label("bossDetail", boss.name .. "：" .. boss.unlock .. " · 参战勋章「" .. boss.medal .. "」", 16, 0, -191, 830, C.teal, 33)
+        self:Label("bossDetail", boss.name .. "：" .. boss.unlock .. " · 参战勋章「" .. boss.medal .. "」", 16, 0, -180, 830, C.teal, 33)
     end
 end
 function pages.encyclopedia(self, data)
