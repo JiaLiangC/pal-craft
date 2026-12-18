@@ -51,6 +51,10 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 ## 开发导航
 
+[UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
+
+工作台显示测试客户端的原生截图。选择场景后可拖动对比上一版或正式画廊。只看图不需要安装游戏。开发机运行 `python3 tools/ui_studio.py --watch` 监听 UI 源码，或用 `python3 tools/ui_studio.py profile growth nursery` 单次预览。它不会上传 Steam 工坊。
+
 [实施蓝图](docs/BLUEPRINT.md) · [专项设计](docs/design/README.md) · [架构](docs/ARCHITECTURE.md) · [计划](docs/PLAN.md) · [ASCII 原型](docs/ui-ascii/README.md) · [发布记录](docs/RELEASE.md)
 
 资源管线：`python3 tools/art_pipeline.py --check-only`、`python3 tools/art_pipeline.py`。静态与单元检查：`sh tools/check.sh`，要求 Lua 5.1。`tools/package.sh` 只生成源码包，不隐式运行测试。

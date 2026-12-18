@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宠伴同行 · UI 实机工作台</title>
+<style>
+:root{color-scheme:dark;--paper:#f7ecd5;--gold:#ebc282;--mint:#99e3be;--faint:#acb9ae;--rule:#394641;--ink:#12211f}
+*{box-sizing:border-box}
+body{margin:0;color:var(--paper);font:15px/1.55 "Noto Sans CJK SC","PingFang SC",sans-serif;background:radial-gradient(ellipse at 30% 0,#223933,transparent 75%),#101918;min-height:100vh}
+header,main{max-width:1640px;margin:auto;padding:22px 3vw}
+header,.tools,.meta{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid var(--rule)}
+h1,h2{font-family:"Songti SC","Noto Serif CJK SC",serif;margin:0;letter-spacing:.05em}
+h1{font-size:21px}h2{font-size:24px}
+small,footer,.meta{font-size:13px;color:var(--faint)}
+small{letter-spacing:.18em;color:var(--gold)}
+a{color:var(--gold);text-underline-offset:5px}
+main{display:grid;grid-template-columns:206px minmax(0,1fr);gap:3vw}
+nav{align-self:start;max-height:calc(100vh - 140px);overflow:auto;scrollbar-color:var(--rule) transparent}
+button{font:inherit;cursor:pointer;background:none;color:inherit;border:1px solid transparent;padding:7px 13px;border-radius:7px}
+button:hover{background:#ffffff12}
+button[aria-pressed=true]{color:#1c302a;background:var(--gold)}
+button:disabled{opacity:.38;cursor:default}
+nav button{display:block;width:100%;text-align:left;white-space:nowrap}
+nav button::before{content:attr(data-n);margin-right:13px;font:12px monospace;opacity:.7}
+nav button[aria-pressed=true]{background:#304b42;color:var(--mint);border-color:#527864}
+.modes{border:1px solid var(--rule);border-radius:10px;padding:3px;background:#0d1816}
+.modes button{font-size:14px}
+#stage{position:relative;max-width:1280px;margin:16px auto;background:#0b1210;aspect-ratio:8/5;outline:1px solid #627166;overflow:hidden}
+#stage img{display:block;width:100%;height:100%;position:absolute;inset:0}
+#stage img[hidden],#split[hidden]{display:none}
+#split{position:absolute;inset:0;touch-action:pan-y;cursor:ew-resize}
+#split::after{content:"";position:absolute;top:0;bottom:0;left:var(--edge);width:2px;background:var(--paper);box-shadow:0 0 6px #111}
+#split::before{content:"◀ ▶";position:absolute;z-index:1;left:var(--edge);top:50%;transform:translate(-50%,-50%);color:#312718;background:var(--paper);padding:6px 10px;border-radius:17px;white-space:nowrap}
+#split span{position:absolute;top:10px;left:10px;padding:4px 10px;border-radius:6px;background:#101918e6}
+#split span+span{left:auto;right:10px}
+#status{color:var(--mint);font-size:14px}
+footer{margin-top:18px;border-top:1px solid var(--rule);padding-top:14px}
+@media(max-width:850px){main{display:block}nav{display:flex;overflow-x:auto;padding-bottom:10px;margin-bottom:10px}nav button{width:auto}header,main{padding:14px}h2{font-size:20px}.modes button{padding:6px 9px}}
+</style>
+<header>
+  <h1><small>宠伴同行</small> / UI 实机工作台</h1>
+  <div id="status" role="status">正在读取画面</div>
+  <a href="../">实机画廊 ↗</a>
+</header>
+<main>
+  <nav aria-label="预览场景"></nav>
+  <section>
+    <div class="tools">
+      <h2 id="title"></h2>
+      <div class="modes">
+        <button data-mode="latest">最新</button>
+        <button data-mode="previous">对比上一版</button>
+        <button data-mode="baseline">对比画廊</button>
+      </div>
+    </div>
+    <div id="stage">
+      <img id="now" alt="最新实机渲染">
+      <img id="old" alt="对照图" hidden>
+      <div id="split" role="slider" aria-label="对比位置" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden>
+        <span id="left"></span><span>最新</span>
+      </div>
+    </div>
+    <div class="meta"><span id="info"></span><a id="full" target="_blank" rel="noopener">查看原图 ↗</a></div>
+    <footer>由本地《饥荒联机版》客户端渲染。切换场景或用 ↑ ↓ 浏览，拖动分隔线对比。画廊图的存档状态可能不同。画面每 3 秒检查更新，不会操作你的存档。</footer>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const nav = $('nav'), split = $('#split'), modes = [...document.querySelectorAll('[data-mode]')];
+let pages = {}, key, mode='latest', position=50, version='';
+function move(x){
+  position=Math.max(0, Math.min(100,x));
+  split.style.setProperty('--edge',position+'%');
+  split.setAttribute('aria-valuenow',Math.round(position));
+  $('#old').style.clipPath='inset(0 '+(100-position)+'% 0 0)';
+}
+function show(){
+  key = Object.hasOwn(pages,location.hash.slice(1)) ? location.hash.slice(1) : Object.keys(pages)[0];
+  if(!key)return;
+  const p=pages[key];
+  if(mode!=='latest'&&!p[mode])mode='latest';
+  for(const b of nav.children)b.setAttribute('aria-pressed',b.dataset.key===key);
+  for(const b of modes){
+    const name=b.dataset.mode;
+    b.disabled=name!=='latest'&&!p[name];
+    b.setAttribute('aria-pressed',name===mode);
+  }
+  $('#title').textContent=p.title;
+  $('#info').textContent='1280 × 800  /  '+(p.sample?'模拟状态':'测试存档')+'  /  '+new Date(p.updated*1000).toLocaleString('zh-CN');
+  $('#full').href=p.image;
+  if($('#now').getAttribute('src')!==p.image)$('#now').src=p.image;
+  split.hidden=$('#old').hidden=mode==='latest';
+  if(!split.hidden){
+    $('#left').textContent=mode==='previous'?'上一版':'画廊';
+    $('#old').src=p[mode];
+    move(position);
+  }
+}
+async function refresh(){
+  try{
+    const r=await fetch('index.json?t='+Date.now(),{cache:'no-store'});
+    if(!r.ok)throw Error(r.status);
+    const data=await r.json();
+    $('#status').textContent=data.state;
+    pages=data.pages;
+    const list=Object.keys(pages);
+    if(list.join()!==version){
+      version=list.join();
+      nav.replaceChildren(...list.map((id,i)=>{
+        const b=document.createElement('button');
+        b.dataset.key=id;b.dataset.n=String(i+1).padStart(2,'0');
+        b.textContent=pages[id].title;b.onclick=()=>location.hash=id;
+        return b;
+      }));
+    }
+    show();
+  }catch(e){$('#status').textContent='更新暂不可用，正在重试'}
+  finally{setTimeout(refresh,document.hidden?15000:3000)}
+}
+for(const b of modes)b.onclick=()=>{mode=b.dataset.mode;show()};
+function drag(e){const r=split.getBoundingClientRect();move((e.clientX-r.left)*100/r.width)}
+split.onpointerdown=e=>{split.setPointerCapture(e.pointerId);drag(e)};
+split.onpointermove=e=>{if(split.hasPointerCapture(e.pointerId))drag(e)};
+split.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key))move(position+(e.key==='ArrowLeft'?-5:5))};
+onkeydown=e=>{
+  if(!key||!['ArrowUp','ArrowDown'].includes(e.key))return;
+  e.preventDefault();
+  const list=Object.keys(pages);
+  location.hash=list[(list.indexOf(key)+(e.key==='ArrowUp'?-1:1)+list.length)%list.length];
+};
+onhashchange=()=>{show();nav.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})};
+refresh();
+</script>
+</html>

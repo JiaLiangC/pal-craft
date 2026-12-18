@@ -1,0 +1,83 @@
+-- Loaded only inside the disposable DST client. The Python driver supplies
+-- factories for the local UI source files, with a private require cache.
+return function(factories)
+    local q = assert(PCShotsClient)
+    local cache = {
+        ["palcraft/network"] = {
+            Subscribe=function() end, Unsubscribe=function() end,
+            Request=function() return false end, Track=function() end,
+        },
+    }
+    local function ui(name)
+        if not factories[name] then return require(name) end
+        if not cache[name] then cache[name] = assert(factories[name](ui)) end
+        return cache[name]
+    end
+    local Management = ui("screens/palmanagementscreen")
+    local Archive = ui("screens/pcarchivescreen")
+    local function copy(t)
+        local result = {}
+        for key, value in pairs(t) do result[key] = value end
+        return result
+    end
+    local function show(id, page, species, level)
+        local data = copy(page == "facilities" and q.savedNest or q.savedCamp)
+        data.message = nil
+        if id == "empty" then data.warehouses = {} end
+        if id == "pair" then
+            data.nursery = copy(data.nursery)
+            data.nursery.locked, data.nursery.preview, data.nursery.reason = false, nil, nil
+        end
+        local selected
+        if species then
+            data.pals = copy(data.pals)
+            for i, pal in ipairs(data.pals) do
+                if pal.species_id == species then
+                    selected = copy(pal)
+                    data.pals[i] = selected
+                    if level then
+                        selected.level, selected.xp = level, 0
+                        selected.skills = {pal.skills[1]}
+                    end
+                    if id == "gear" then selected.gear, selected.gear_choices = nil, {} end
+                    break
+                end
+            end
+            assert(selected, "Missing preview species: "..species)
+        end
+        local screen = page == "archive" and Archive(q.savedArchive) or Management(data, page)
+        if selected then
+            screen.selected_pal = selected.id
+            screen:Render()
+            local card = assert(screen.controls.profile)
+            if id == "growth" or id == "mentor" then
+                card.tab = id == "growth" and 2 or 3
+                card:Render()
+            elseif id == "gear" then
+                card:OpenDrawer("gear")
+            end
+        elseif id == "vein" then
+            screen.facility_tab = "vein"
+            screen:Render()
+        elseif id == "pair" then
+            local parents = data.nursery.parents
+            assert(#parents >= 2, "Need both nursery parents")
+            screen.nursery_draft = {parent1=parents[1].id, parent2=parents[2].id}
+            screen:Render()
+        elseif id == "warehouse2" then
+            assert(screen.controls.bbox_pageNext, "Need five warehouses").onclick()
+        end
+        -- Freeze the snapshot, not the engine. Font metrics and textures are native.
+        if screen.refresh_task then screen.refresh_task:Cancel() screen.refresh_task = nil end
+        q.Close()
+        TheFrontEnd:PushScreen(screen)
+        screen.studio_id = id
+    end
+    local function verify(id)
+        local s = TheFrontEnd:GetActiveScreen()
+        assert(s.studio_id == id, "Unexpected screen: "..tostring(s.name))
+        local w,h = TheSim:GetScreenSize()
+        assert(w == 1280 and h == 800, "Unexpected viewport")
+    end
+    return {show=show, verify=verify}
+end

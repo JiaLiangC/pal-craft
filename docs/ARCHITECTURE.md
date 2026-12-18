@@ -68,3 +68,33 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 伙伴同时拥有工作 `inventory` 与随身 `container`。原版物品移除入口优先选择 `inventory`，因此 `pal_companion` 根据真实槽位将驮包物品的移除转给 `container`，覆盖丢弃、拆栈、腐烂和实体移除，避免留下隐藏槽位或丢货。工作货物继续使用原版库存路径。
 
 `tools/dst_e2e.sh` 通过 FIFO 加载 `tools/blueprint_e2e_check.lua`，仅使用 `/tmp/palcraft-dst-qa` 的离线小世界，拒绝复用已有目录，退出时终止专服并删除存档，保留外部日志。专服断言不代表真实客户端或洞穴验收完成；`tools/package.sh` 独立生成源码包，不隐式执行测试。
+
+<a id="ui-studio"></a>
+## UI 实机工作台
+
+从仓库根目录运行 `python3 tools/ui_studio.py --watch`，或用 `python3 tools/ui_studio.py profile growth` 单次重拍指定页面。工作台复用 `tools/game_review_qa.py` 的 Linux 本机环境、游戏安装、独立静音存档和 Xvfb :93，不要与正式截图流程同时运行。按 Ctrl+C 停止，`--idle 900` 指定空闲多少秒后释放客户端和专服；文件监听继续运行。
+
+工作台把本地可信 UI 源码和测试存档的快照交给原版客户端，替换预览模块的网络请求，不回写正式存档。预设人物、孵化和空列表等状态是布局样例，不是玩法验证。修改 `tools/ui_studio.py` 中 MODULES 列出的 Lua 模块可热更新；修改已打包的 UI 图集或字符串表会重启测试客户端。其他脚本需手动重启，原画修改要先打包。
+
+静态页面发布到 `/srv/pal-craft-preview/game-review/studio/`，保留每个场景最近两张不同截图供对比；不覆盖正式画廊图片。浏览器不能执行游戏命令。
+
+### 运行要求
+
+当前实现面向项目的 Linux 测试机，不是面向玩家的通用启动器。需要 Python 3、Pillow、Lua 5.1 的 `luac`、Xvfb、xdotool、scrot、PipeWire 的 `pw-dump` 和可用的 Steam 客户端及专服程序。游戏安装路径可用 `DST_DIR` 覆盖，`mods/pal-craft` 须指向当前仓库。启动器要有切换用户和读取 QA 进程音频路由的权限。换机器先检查 `tools/game_review_qa.py` 中的运行用户、UID、静音设备、显示器及本机端口 11018，以及工作台发布目录和静态站点映射。
+
+单次和持续运行共用独立的 QA 存档，禁止复用玩家世界。启动后两次审计音频，拒绝物理 ALSA 或非空输出路由。空闲时短暂停顿测试进程以降低软件渲染开销。默认 15 分钟后关闭游戏，下一次编辑需要冷启动。更改监听器本身后需重启。持续运行可使用 `tmux new-session -s pal-ui 'python3 -u tools/ui_studio.py --watch'`，在该窗口按 Ctrl+C 正常退出。
+
+### 场景与校验
+
+| 场景名 | 内容 |
+|---|---|
+| `profile young growth mentor gear` | 详情、幼年技能锁、进化、师徒、无装备 |
+| `nursery pair archive vein` | 孵化中、选择双亲、收藏箱、矿脉 |
+| `base upgrade jobs warehouse warehouse2 empty` | 营地、升级、派工、仓库首页、翻页、空仓 |
+| `bosses wanderers tribute encyclopedia` | 讨伐录、访客、贡箱、图鉴 |
+
+浏览器每 3 秒读取场景清单。前后对比按图片内容区分，背景动态、角色排序和存档差异也会被记录。页面地址可追加 `#growth` 等场景名。要发布正式画廊，仍需单独执行实机截图审计流程。
+
+运行 `python3 tools/test_ui_studio.py` 检查依赖选择、Lua 编译和失败时保留旧图；该测试不启动游戏。`lua tools/ui_preview.lua` 仅导出离线模拟控件树，适合排查坐标，不用于生成工作台截图。
+
+若页面停止刷新，先查看监听终端及 `.tmp/ui-studio-qa/` 日志，检查客户端是否收到 `SHOT_POLL_READY`。Lua 语法错误时修正对应源文件并保存。如果提示 QA 目录或显示器被占用，先确认之前的会话归属，不要删除正在使用的存档或结束桌面 Steam。

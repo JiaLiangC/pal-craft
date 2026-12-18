@@ -4,7 +4,7 @@
 def navigation(active):
     links = (("/", "WEB 交互原型"), ("/concept-sketches/", "概念草图选秀"),
              ("/art-review/", "美术原画库"), ("/game-review/", "实机截图画廊"),
-             ("/sim/", "数值模拟器"))
+             ("/game-review/studio/", "UI 实机工作台"), ("/sim/", "数值模拟器"))
     items = ''
     for url, label in links:
         selected = url == active
