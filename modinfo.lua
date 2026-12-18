@@ -17,6 +17,8 @@ description = [[【单人开荒与联机皆宜 · 种田探险随心切换】
 161 套纯手绘饥荒木刻素材（98 套独立宠物动画 + 12 座原创建筑 + 暖木羊皮纸管理界面），搭配沃尔特风战斗轮盘与不挡视野的深木动态铃铛；捕获率、快捷键与伙伴上限均可按需自由配置。]]
 author = "Pal-Craft Project"
 version = "0.8.0"
+icon_atlas = "modicon.xml"
+icon = "modicon.tex"
 api_version = 10
 dst_compatible = true
 dont_starve_compatible = false

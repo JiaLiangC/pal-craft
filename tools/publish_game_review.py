@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Publish only audited real-client captures; print numeric checks, never image data."""
+"""Publish the Workshop showcase and a separate gallery of audited client captures."""
 from __future__ import annotations
 
 import argparse
 import html
 import json
 import re
+import shutil
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from preview_portal import navigation
@@ -49,7 +50,7 @@ ACTIONS = [
     ('25_action_evolution_flash', 'ACTION', 'Lv.12 正式进化与播报', 3),
     ('26_state_equipped_gear_compare', 'STATE', '裸装、贴身装备、进化、闪光与不变石幼崽', 3),
 ]
-GROUPS = ['核心契约宠与装备', '建筑与营地', '十大原型 UI（新 9-Slice 羊皮纸）', '动作与多状态实景']
+GROUPS = ['契约伙伴与装备', '建筑与营地', '伙伴图鉴与营地管理', '伙伴的日常与战斗']
 SHOTS = [(n, t, title, 1 if n[:2] in ('03', '04', '17') else 2 if n[:2] not in ('01', '02', '05', '06') else 0)
          for n, t, title, _ in SHOTS]
 EXTRAS = [(n, t, title, 2) for n, t, title, _ in EXTRAS]
@@ -158,6 +159,24 @@ def overview(files, target):
     raise RuntimeError('Overview exceeds 110 KB')
 
 
+def showcase(dest):
+    media = Path(__file__).resolve().parents[1] / 'art_raw/workshop'
+    cards = []
+    for filename, name, title, width, height in (
+        ('pet_together_cover.png', '00_workshop_cover', '工坊封面', 1024, 1024),
+        ('workshop_banner_4grid.png', '00_workshop_banner_4grid', '首图海报', 1920, 1080),
+    ):
+        with Image.open(media / filename) as image:
+            if image.size != (width, height):
+                raise ValueError((filename, image.size))
+            image.save(dest / (name + '.webp'), quality=92, method=6)
+        shutil.copyfile(media / filename, dest / (name + '.png'))
+        cards.append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{title}">
+<img src="img/{name}.webp" width="{width}" height="{height}" alt="宠伴同行 · {title}"></a>
+<div class="info"><h3>{title}</h3><a href="img/{name}.png" download>下载 PNG 原图 · {width} × {height}</a></div></article>''')
+    return '<section id="workshop"><h2>工坊封面与首图海报</h2><div class="showcase">' + ''.join(cards) + '</div></section>'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
@@ -178,11 +197,12 @@ def main():
         checked[name] = statistics(args.source / (name + '.png'))
         validate_capture(name, audits[name])
     report, files, cards = [], {}, [[], [], [], []]
-    for name, tag, title, group in shots:
+    args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
+    hero = showcase(args.dest / 'img')
+    for name, _, title, group in shots:
         path = args.source / (name + '.png')
         stats = checked[name]
         audit = audits[name]
-        args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
         dest = args.dest / 'img' / (name + '.webp')
         with Image.open(path) as image:
             image.save(dest, 'WEBP', quality=88, method=6)
@@ -190,20 +210,25 @@ def main():
                            parameters=dict(display=':93', viewport=[1280, 800], engine_build=engine_build,
                                            renderer='Mesa llvmpipe', quality=88, offline=True)))
         files[name] = path
-        caption = f"1280 × 800 · Xvfb :93 · Mesa llvmpipe · {audit['season']} / 第 {audit['day'] + 1} 天 · WebP Q88"
+        caption = f"第 {audit['day'] + 1} 天 · 1280 × 800"
         escaped = html.escape(title)
         cards[group].append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{escaped}"><img src="img/{name}.webp" width="1280" height="800" alt="{escaped}" loading="lazy"></a>
-<div class="info"><span class="tag">{html.escape(tag)}</span><h3>{escaped}</h3><p>{html.escape(caption)}</p><small>{name}.webp</small></div></article>''')
+<div class="info"><h3>{escaped}</h3><p>{caption}</p></div></article>''')
     sections = ''.join(f'<section id="group-{i}"><h2>{title}</h2><div class="grid">{"".join(cards[i])}</div></section>' for i, title in enumerate(GROUPS))
     page = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pal-Craft · 真实游戏实机画廊</title><style>
+<title>Pet Together 宠伴同行 · 实机画廊</title><style>
 :root{--bg:#14191b;--panel:#1d2326;--line:#4d4336;--ink:#efe1c4;--muted:#b9ad99;--gold:#cca34e}
 *{box-sizing:border-box}body{margin:0;padding:24px 4vw 60px;background:radial-gradient(ellipse at top,#342b20,transparent 65%),var(--bg);color:var(--ink);font:15px/1.6 "Noto Serif CJK SC","Songti SC",serif}header{border-bottom:2px solid var(--line);padding-bottom:20px}h1{color:var(--gold);margin:10px 0;font-size:clamp(25px,4vw,40px)}nav{display:flex;flex-wrap:wrap;gap:10px}nav a,.tag,button{border:1px solid var(--gold);border-radius:5px;background:#30291f;color:var(--ink);padding:7px 13px;text-decoration:none}nav a[aria-current]{background:var(--gold);color:#191611;font-weight:bold}header p{color:var(--muted);max-width:900px}h2{color:#e2c792;border-left:4px solid var(--gold);padding-left:12px;margin-top:35px;font-size:22px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,450px),1fr));gap:22px}article{background:var(--panel);border:1px solid var(--line);box-shadow:0 8px 20px #0003;border-radius:7px;overflow:hidden}.shot{display:block;cursor:zoom-in}.shot img{display:block;width:100%;height:auto;aspect-ratio:8/5}.info{padding:15px 18px;border-top:1px solid var(--line)}h3{font-size:19px;margin:10px 0}.info p,small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.tag{font:12px monospace;padding:3px 7px}dialog{width:98vw;max-width:1600px;max-height:98vh;padding:12px;background:#161c1e;color:var(--ink);border:2px solid var(--gold)}dialog::backdrop{background:#07090beb}.dialogbar{display:flex;align-items:center;justify-content:space-between;gap:12px}dialog img{display:block;max-width:100%;max-height:calc(95vh - 70px);margin:auto;object-fit:contain}button{cursor:pointer;font:inherit}a:focus-visible,button:focus-visible{outline:3px solid #efe1c4;outline-offset:3px}footer{margin-top:32px;color:var(--muted);font-size:12px}
+.showcase{display:grid;grid-template-columns:9fr 16fr;gap:22px}
+.showcase .shot img{aspect-ratio:auto}
+.showcase .info{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px 16px}
+.showcase h3{margin:0}.info a,footer a{color:#e8c97e;text-underline-offset:4px}
+@media(max-width:850px){.showcase{grid-template-columns:1fr}}
 </style></head><body>''' + navigation('/game-review/') + '''<header>
-<h1>灰松营地 · 实机观察册（33/33）</h1><p>青金双叶木刻伙伴与 9-Slice 羊皮纸界面。近景 14～18、建筑 22、全景不超过 24，固定低机位。常规场景晴朗白天，夜间保留火光；冬季场景由专服推进十天。</p>
-<p>点击截图放大，Esc 返回。33 张均来自真实专服与静音客户端，通过尺寸、相机、天气、服务端动作与客户端控件状态检查；外部隔离视觉验收待完成。</p></header>''' + sections + '''
+<h1>Pet Together 宠伴同行</h1><p>从林间相遇到并肩迎战，看看伙伴们在营地内外的生活。点击图片放大，按 Esc 返回。</p>
+</header>''' + hero + '<h2>33 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
-<footer>数字质检与拍摄记录：<a href="manifest.json">manifest.json</a> · 不代表真实双客户端、洞穴与长期平衡验收。</footer>
+<footer><a href="manifest.json">查看 33 张实机截图的拍摄记录</a></footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''
     (args.dest / 'index.html').write_text(page, encoding='utf-8')
     (args.dest / 'manifest.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -74,6 +74,13 @@ Play solo or bring friends. Tame 27 native creatures, discover rare colors and c
 Let pigs replant your forest, beefalo haul supplies and hounds patrol your camp. Keep everyone fed and rested so work can continue while you explore. When you’re ready to face the 16 bosses, take up to three companions along. Hold V for 0.18 seconds and release to order them to protect you, hold a position, focus fire or fall back. The key is configurable.
 ```
 
+### 工坊封面与首图海报
+
+从预览站 `/game-review/` 下载 PNG 原图，发布前依次核对：
+
+- [ ] `00_workshop_cover.png`（1024 × 1024）用作工坊方形封面，确认列表缩略图中能看清 Pet Together。
+- [ ] `00_workshop_banner_4grid.png`（1920 × 1080）放在轮播第 1 位，随后按下表顺序放入 33 张实机截图。
+
 ### 33 张实机截图黄金上传顺序
 
 | 顺序 | 原图文件名 | 玩家图注 |

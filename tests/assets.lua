@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path("tools").resolve()))
-from dxt5 import validate_assets
+from dxt5 import validate_assets, validate_ktex
 
 atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
@@ -33,7 +33,18 @@ for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc"):
         paths.add(path)
         print("source", key, out)
 assert len(ids) == len(paths) == 161
-assert paths == {p.resolve() for p in root.rglob("*.png")}
+workshop = {root / "workshop" / name for name in (
+    "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
+assert paths.isdisjoint(workshop)
+assert paths | workshop == {p.resolve() for p in root.rglob("*.png")}
+
+icon = ET.parse("modicon.xml")
+assert icon.find("Texture").get("filename") == "modicon.tex"
+element, = icon.findall("./Elements/Element")
+assert element.get("name") == "modicon.tex"
+assert [float(element.get(k)) for k in ("u1", "u2", "v1", "v2")] == [0, 1, 0, 1]
+levels = validate_ktex(Path("modicon.tex").read_bytes(), "modicon.tex")
+assert [level[:2] for level in levels] == [(256 >> i, 256 >> i) for i in range(9)]
 
 for xml in atlases:
     path = Path("images", xml + ".xml")
@@ -145,6 +156,13 @@ local function registered()
     for image in pairs(elements[inventory]) do assert(icons[image], "Unregistered " .. image) end
     return declared(env.Assets), icons, env
 end
+
+H.test("Assets: mod metadata points to the packaged icon and atlas", function()
+    local info = {}
+    setfenv(assert(loadfile("modinfo.lua")), info)()
+    H.equal(info.icon_atlas, "modicon.xml")
+    H.equal(info.icon, "modicon.tex")
+end)
 
 H.test("Assets: 161 sources, inventory registration, five terminal levels and 48 Boss cards", function()
     H.equal(count(sources), 161)
