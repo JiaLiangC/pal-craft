@@ -8,7 +8,7 @@
 | [特性、技能与属性战斗明细](traits-and-moves.md) | [蓝图 §05–06, §09–10](../BLUEPRINT.md#s5) | 12 纯气质性格、20 个宝可梦式特性、38 个直观技能（生活 14 + 常规战 16 + 暗影/月亮终局 8，最多带 3 个）、6 属性相克 + 暗影/月亮阵营徽记、3 宠战阵（`1/1/2/3/3`）与 V 键轮盘 |
 | [派工、仓储与换季物流明细](work-and-logistics.md) | [蓝图 §08, §14](../BLUEPRINT.md#s8) | 第 1 天跟着拾荒 10 格圈、极简派工 4 步走、原版仓库与野外中转、6 大专业作业线与预设、换季可撑天数算法、并发防死锁与离屏（`EntitySleep`）轻结算 |
 | [亲密、繁育与联机明细](bond-breeding-and-multiplayer.md) | [蓝图 §11–12, §17–18, §23](../BLUEPRINT.md#s11) | 亲密度与日常节奏、5 个暖心互动、免打扰矩阵、12 组经典搭档、Lv.20 师傅与共享师傅带徒、繁育遗传/异色/双人联姻、倒下复活与联机原子一致性 |
-| [营地建设、Boss 讨伐与裂隙生态明细](camp-and-events.md) | [蓝图 §13, §15–16, §19–21](../BLUEPRINT.md#s13) | 监工台 1～5 级科技直升、6 大开罗相性街区、四阶饥荒 Boss 讨伐线（四季入门 → 荒野强敌 → 暗影/月亮双终局）与参战勋章、循香流浪宠、猪王贡箱防越级规则、裂隙营地防护（清亮茄/抗酸雨/抢月光碎片）、省心吃睡与远古矿脉 |
+| [营地建设、Boss 讨伐与裂隙生态明细](camp-and-events.md) | [蓝图 §13, §15–16, §19–21](../BLUEPRINT.md#s13) | 监工台双路线升级与无新增防御建筑的伙伴驻防、6 大开罗相性街区、四阶饥荒 Boss 讨伐线（四季入门 → 荒野强敌 → 暗影/月亮双终局）与参战勋章、循香流浪宠、猪王贡箱防越级规则、裂隙营地防护（清亮茄/抗酸雨/抢月光碎片）、省心吃睡与远古矿脉 |
 | [视觉与 UI 规范](visual-and-ui.md) | [蓝图 §22, §24](../BLUEPRINT.md#s24) | 统一饥荒色板、27 物种原版 `bank` 复用与骨骼挂点、Tier-1/Tier-2 分级异色、原生动作映射、单槽装备挂件（含终局暗影/月亮装）、手绘建筑与地面相性连线、宝可梦详情卡 × 饥荒原生交互 6 条 UI 铁律 |
 | [全量美术、动画与 UI 资源清单](asset-inventory.md) | [蓝图 §24](../BLUEPRINT.md#s24) | 27 物种形态/异色、22 类生命周期动作映射（含伐木/采矿/种植/温泉/战斗/进化）、6 球 + 14 装备纸娃娃、10 套技能 FX 模板、9 类建筑、UI 套件与 Boss 剪影/勋章全量盘点及降本分层 |
 | [分阶段实施细则](roadmap-phases.md) | [开发计划](../PLAN.md) | 阶段 1～6 Lua/美术/UI 交付清单、四宠与终局进度锁 T01～T12 验收用例、双客户端联机与洞穴分片压测标准 |
@@ -18,4 +18,4 @@
 - **单点维护**：详细数值与清单维护在本目录各专文，[BLUEPRINT.md](../BLUEPRINT.md) 与 [PLAN.md](../PLAN.md) 只保留顶层规则与直达链接。
 - **变更顺序**：先定稿总纲与专项明细，再同步 [10 核心 ASCII 原型](../ui-ascii/README.md) 与 `mock/` 演示，最后进入游戏实现。
 
-伙伴专精专题：[能力预算与岗位](species-and-evolution.md#career-budget) · [四层能力与双预设](traits-and-moves.md#career-skills) · [花谱与遗传](bond-breeding-and-multiplayer.md#individual-collections) · [兼职调度](work-and-logistics.md#job-priority) · [出征补给讨论稿](work-and-logistics.md#expedition-supply) · [实现状态](../PLAN.md#career-rollout)
+伙伴专精专题：[能力预算与岗位](species-and-evolution.md#career-budget) · [四层能力与双预设](traits-and-moves.md#career-skills) · [花谱与遗传](bond-breeding-and-multiplayer.md#individual-collections) · [兼职调度](work-and-logistics.md#job-priority) · [守营与远征补给](work-and-logistics.md#expedition-supply) · [实现状态](../PLAN.md#career-rollout) · [可选耗材强化](traits-and-moves.md#supply-skills) · [双线升级](camp-and-events.md#camp-progression)
