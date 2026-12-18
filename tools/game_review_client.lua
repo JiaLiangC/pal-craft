@@ -100,6 +100,13 @@ function Q.Audit(name)
         if inst.prefab == "pc_sphere_bag" and w:IsVisible() then bag_open = true end
     end
     local detail = controls.craftingmenu.craftingmenu.details_root.data
+    if name:match("^26_") then
+        local equipped
+        for _, pal in ipairs(pals) do
+            if pal.gear == "pc_queen_crown" then equipped = pal end
+        end
+        assert(equipped and equipped.gear_attached and equipped.x > 0 and equipped.x < 1280)
+    end
     local nursery = screen.snapshot and screen.snapshot.nursery
     -- Keep console output short: the engine's bitmap font has a fixed text buffer.
     print("SHOT_AUDIT " .. json.encode({ name = name, screen = screen.name, page = screen.page,

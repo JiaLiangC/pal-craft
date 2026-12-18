@@ -48,7 +48,7 @@ function Lines:Preview(inst)
                 if distance <= rule[2] then
                     local kind = rule[1] == "conflict" and "conflict" or self.discovered[rule[1]] and "bonus" or "hidden"
                     result[#result + 1] = { source = origin, target = endpoint, kind = kind,
-                        text = kind == "hidden" and "???" or kind == "conflict" and "高温扰眠" or require("palcraft/strings").Districts[rule[1]].name }
+                        text = kind == "hidden" and "待发现相性" or kind == "conflict" and "高温扰眠" or require("palcraft/strings").Districts[rule[1]].name }
                 end
             end
         end
@@ -77,6 +77,7 @@ function Lines:Dot(index)
 end
 function Lines:Draw(links)
     local used, label_count = 0, 0
+    local placed = {}
     for _, link in ipairs(links or {}) do
         local a, b, kind = link.source, link.target, link.kind
         if a and b and colors[kind] and type(a.x) == "number" and type(a.z) == "number" and type(b.x) == "number" and type(b.z) == "number" then
@@ -94,14 +95,30 @@ function Lines:Draw(links)
                         dot:Show()
                     end
                 end
-                label_count = label_count + 1
-                local label = self.labels[label_count]
-                if not label then label = UI.Label(self, "", 18, 0, 0, 290, 37, UI.colors.paper) self.labels[label_count] = label end
-                local x, y = TheSim:GetScreenPos((a.x + b.x) / 2, .35, (a.z + b.z) / 2)
-                label:SetPosition(x, y)
-                label:SetString(kind == "hidden" and "???" or link.text or "相性加成")
-                label:SetColour(unpack(colors[kind]))
-                label:Show()
+                local text = kind == "hidden" and "待发现相性" or link.text or "相性加成"
+                if not placed[text] then
+                    local x, y = TheSim:GetScreenPos((a.x + b.x) / 2, .35, (a.z + b.z) / 2)
+                    for _ = 1, label_count do
+                        local clear = true
+                        for _, pos in pairs(placed) do
+                            if math.abs(x - pos.x) < 140 and math.abs(y - pos.y) < 28 then
+                                y, clear = pos.y + 28, false
+                            end
+                        end
+                        if clear then break end
+                    end
+                    placed[text] = { x = x, y = y }
+                    label_count = label_count + 1
+                    local label = self.labels[label_count]
+                    if not label then
+                        label = UI.Label(self, "", 18, 0, 0, 140, 28, UI.colors.paper, { font = HEADERFONT })
+                        self.labels[label_count] = label
+                    end
+                    label:SetPosition(x, y)
+                    label:SetString(text)
+                    label:SetColour(unpack(colors[kind]))
+                    label:Show()
+                end
             end
         end
     end
@@ -117,6 +134,18 @@ function Lines:Bubble(entry)
     self.bubble_entry, self.bubble_until = entry, GetTime() + 5
 end
 function Lines:OnUpdate()
+    local player = ThePlayer
+    local hud = player and player.HUD
+    local crafting = hud and hud.IsCraftingOpen and hud:IsCraftingOpen()
+    if crafting then
+        if not self.crafting then self:Draw({}) end
+        if self.bubble then self.bubble:Hide() end
+        self.crafting = true
+        return
+    elseif self.crafting then
+        self.crafting, self.next_refresh = nil, nil
+        if self.bubble then self.bubble:Show() end
+    end
     if self.bubble then
         if GetTime() >= self.bubble_until then self.bubble:Kill() self.bubble = nil
         else
@@ -127,7 +156,6 @@ function Lines:OnUpdate()
     end
     if self.next_refresh and GetTime() < self.next_refresh then return end
     self.next_refresh = GetTime() + .15
-    local player = ThePlayer
     local controller = player and player.components.playercontroller
     local target = controller and (controller.placer or controller.deployplacer) or self.selected
     if not player or not target or not target:IsValid() or TheFrontEnd:GetActiveScreen() ~= player.HUD then self:Draw({}) return end

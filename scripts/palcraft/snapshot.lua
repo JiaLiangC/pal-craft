@@ -1,4 +1,5 @@
 local M = {}
+local S = require("palcraft/strings")
 local copy = require("palcraft/logistics").Copy
 local species = require("palcraft/species")
 local growth = require("palcraft/pal_growth")
@@ -137,7 +138,7 @@ function M.Camp(snapshot, base, player)
         for id in pairs(base.storage_samples and base.storage_samples[storage.id] or {}) do row.samples[#row.samples + 1] = id end
         for _, item in pairs(box.components.container.slots) do
             row.item = row.item or item.prefab
-            row.sample_choices[#row.sample_choices + 1] = { id = item.prefab, name = item.prefab }
+            row.sample_choices[#row.sample_choices + 1] = { id = item.prefab, name = S.ItemName(item.prefab) }
         end
         snapshot.warehouses[#snapshot.warehouses + 1] = row
     end
@@ -158,11 +159,17 @@ function M.Camp(snapshot, base, player)
     snapshot.stock = copy(snapshot.season_supply)
     snapshot.food_days = snapshot.season_supply.days or "样本不足"
     snapshot.stock.can_edit, snapshot.stock.presets = true, {}
-    for _, row in ipairs(snapshot.stock.items or {}) do row.count, row.name, row.shortage = row.available, row.prefab, row.gap > 0 end
+    for _, row in ipairs(snapshot.stock.items or {}) do
+        row.label = S.ItemName(row.prefab)
+        row.count, row.name, row.shortage = row.available, row.label, row.gap > 0
+    end
     for _, preset in ipairs({ "pioneer", "winter", "expedition" }) do
         local preview = logistics.SeasonSupply(base, preset, 5)
         preview.available = true
-        for _, row in ipairs(preview.items) do row.name, row.minimum, row.maximum = row.prefab, row.available, row.available + row.gap end
+        for _, row in ipairs(preview.items) do
+            row.label = S.ItemName(row.prefab)
+            row.name, row.minimum, row.maximum = row.label, row.available, row.available + row.gap
+        end
         snapshot.stock.presets[preset] = preview
     end
     snapshot.tribute.used = snapshot.tribute.week.count
@@ -184,7 +191,7 @@ function M.Camp(snapshot, base, player)
         row.name, row.species_id, row.days_left = species.Get(entry.species).name, entry.species, math.max(0, entry.expires - TheWorld.state.cycles)
         row.can_visit, row.can_adopt = true, true
         local meal = world.FindMeal(player)
-        row.meal_guid, row.meal_name = meal and meal.GUID, meal and meal.prefab
+        row.meal_guid, row.meal_name = meal and meal.GUID, meal and S.ItemName(meal.prefab)
         row.can_adopt = entry.wish_met == true or meal ~= nil
         snapshot.wanderers[#snapshot.wanderers + 1] = row
     end
@@ -236,7 +243,7 @@ function M.Camp(snapshot, base, player)
     end
     snapshot.offscreen = { days = snapshot.offscreen_summary and snapshot.offscreen_summary.days or 0, items = {} }
     for id, count in pairs(snapshot.offscreen_summary and snapshot.offscreen_summary.received or {}) do
-        snapshot.offscreen.items[#snapshot.offscreen.items + 1] = { name = id, count = count }
+        snapshot.offscreen.items[#snapshot.offscreen.items + 1] = { name = S.ItemName(id), count = count }
     end
     return snapshot
 end

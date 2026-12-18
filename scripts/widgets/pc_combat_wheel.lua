@@ -16,7 +16,8 @@ local Wheel = Class(Widget, function(self)
     self.ring:SetTint(.65,.55,.4,.94)
     self.nodes = {}
     for i, entry in ipairs(directions) do
-        self.nodes[i] = UI.Medallion(self, entry[5], entry[3], entry[4])
+        local brightness = entry[1] == "hold" and 1.5 or 1
+        self.nodes[i] = UI.Medallion(self, entry[5], entry[3], entry[4], nil, nil, brightness)
     end
     UI.Seal(self, 0, 0, 66)
     self.center = UI.Label(self, "常规", 19, 0, 0, 62, 30, C.cream_light)

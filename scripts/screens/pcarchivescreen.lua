@@ -4,7 +4,7 @@ local UI = require("palcraft/forgeui")
 local S = require("palcraft/strings")
 local network = require("palcraft/network")
 local C = UI.colors
-local team_names = { "常规探险队", "暗影裂隙队 ☾", "月亮裂隙队 ☽" }
+local team_names = { "常规探险队", "暗影裂隙队", "月亮裂隙队" }
 local Archive = Class(Screen, function(self, data)
     Screen._ctor(self, "PalCraftArchive")
     self.root = self:AddChild(Widget("ArchiveScroll"))
@@ -80,7 +80,7 @@ function Archive:Render()
     UI.Button(parent, "一键整队换出", 176, 126, 393, 38, not self.waiting and team.can_swap and function()
         self:Send("squad_swap", { slot = self.slot })
     end or nil, true, team.reason or "需要脱战、亲代未锁定、球袋空位与当前随行上限。", "primary")
-    local filters = { { "all", "全部" }, { "shadow", "暗影 ☾" }, { "lunar", "月亮 ☽" }, { "fire", "火" }, { "ice", "冰" }, { "thunder", "雷" }, { "grass", "草" }, { "rock", "岩" }, { "dark", "暗" } }
+    local filters = { { "all", "全部" }, { "shadow", "暗影" }, { "lunar", "月亮" }, { "fire", "火" }, { "ice", "冰" }, { "thunder", "雷" }, { "grass", "草" }, { "rock", "岩" }, { "dark", "暗" } }
     for i, entry in ipairs(filters) do UI.Button(parent, entry[2], -376 + (i - 1) * 94, 77, 88, 28, function() self.filter, self.page = entry[1], 1 self:Render() end, self.filter == entry[1]) end
     local entries = {}
     for _, entry in ipairs(data.entries or {}) do

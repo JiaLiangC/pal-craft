@@ -10,7 +10,7 @@ return function()
         end
         return inst
     end
-    HEADERFONT, BODYTEXTFONT = "header", "body"
+    HEADERFONT, BODYTEXTFONT, UIFONT = "header", "body", "ui"
     local Widget = Class(function(self, name)
         self.name, self.children, self.inst, self.enabled = name, {}, S.entity("widget"), true
     end)
@@ -59,6 +59,20 @@ return function()
     package.loaded["widgets/widget"], package.loaded["widgets/screen"] = Widget, Widget
     package.loaded["widgets/image"], package.loaded["widgets/imagebutton"] = Image, Image
     package.loaded["widgets/text"], package.loaded["widgets/textedit"] = Text, Text
+    local card = require("palcraft/forgeui").NineSlice(Widget("parent"), "btns", 0, 0, 152, 32)
+    for _, skin in ipairs({ "btna", "btns" }) do
+        for _, tile in pairs(card.tiles) do
+            tile:SetSize(31, 31)
+            tile:SetPosition(0, 0)
+        end
+        card:Skin(skin)
+        for id, tile in pairs(card.tiles) do
+            local col, row = id % 10, math.floor(id / 10)
+            assert(tile.texture == "pc_" .. skin .. "_" .. id .. ".tex")
+            assert(tile.width == (col == 2 and 128 or 12) and tile.height == (row == 2 and 8 or 12))
+            assert(tile.position.x == (col - 2) * 70 and tile.position.y == (2 - row) * 10)
+        end
+    end
     TheFrontEnd = { GetFocusWidget = function(self) return self.focus end, GetActiveScreen = function(self) return self.active or ThePlayer.HUD end,
         PushScreen = function(self, screen) self.active = screen end, PopScreen = function(self) self.active = nil end }
     TheInput = { position = Vector3(640, 360, 0), GetScreenPosition = function(self) return self.position end,

@@ -134,22 +134,24 @@ def statistics(path):
 
 
 def overview(files, target):
-    width, height = 320, 224
-    columns = 4
-    sheet = Image.new('RGB', (columns * width, ((len(files) + columns - 1) // columns) * height), '#171b1b')
-    draw = ImageDraw.Draw(sheet)
-    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 10)
-    for i, (name, path) in enumerate(files):
-        x, y = i % columns * width, i // columns * height
-        with Image.open(path) as image:
-            image.thumbnail((320, 200), Image.Resampling.LANCZOS)
-            sheet.paste(image.convert('RGB'), (x, y))
-        label = name + '.webp'
-        draw.text((x + 3, y + 201), label[:44], fill='#efe1c4', font=font)
-        if len(label) > 44:
-            draw.text((x + 3, y + 212), label[44:], fill='#efe1c4', font=font)
-    for quality in (55, 45, 35, 25, 18, 12, 8):
-        sheet.save(target, 'WEBP', quality=quality, method=6)
+    assert len(files) == 11
+    font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 11)
+    for width in range(320, 135, -16):
+        height = width * 5 // 8
+        sheet = Image.new('RGB', (3 * width, 4 * (height + 32)), '#171b1b')
+        draw = ImageDraw.Draw(sheet)
+        for i, (name, path) in enumerate(files):
+            x, y = i % 3 * width, i // 3 * (height + 32)
+            with Image.open(path) as image:
+                image.thumbnail((width, height), Image.Resampling.LANCZOS)
+                sheet.paste(image.convert('RGB'), (x, y))
+            label = name + '.webp'
+            if draw.textlength(label, font=font) > width - 8:
+                split = min((j+1 for j, char in enumerate(label) if char == '_'),
+                            key=lambda j: abs(j - len(label)/2))
+                label = label[:split] + '\n' + label[split:]
+            draw.multiline_text((x + 4, y + height + 2), label, fill='#efe1c4', font=font, spacing=2)
+        sheet.save(target, 'WEBP', quality=60, method=6)
         if target.stat().st_size < 110000:
             print('Overview saved (not displayed):', target, target.stat().st_size, 'bytes')
             return
@@ -205,8 +207,9 @@ def main():
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''
     (args.dest / 'index.html').write_text(page, encoding='utf-8')
     (args.dest / 'manifest.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    overview([(s[0], files[s[0]]) for s in SHOTS], Path('/tmp/palcraft_final_game_qa1.webp'))
-    overview([(s[0], files[s[0]]) for s in EXTRAS + ACTIONS], Path('/tmp/palcraft_final_game_qa2.webp'))
+    for index in range(3):
+        group = shots[index * 11:(index + 1) * 11]
+        overview([(s[0], files[s[0]]) for s in group], Path(f'/tmp/palcraft_gamereview_v3_qa_{index+1}.webp'))
     print(f'Published {len(report)} audited real-client captures to {args.dest}')
 
 

@@ -3,6 +3,7 @@ local catalog = require("palcraft/career_data")
 local items = require("palcraft/items")
 local registry = require("palcraft/registry")
 local places = require("palcraft/place_names")
+local S = require("palcraft/strings")
 local M = {}
 
 M.FISH_HINT = "请先在船上建造并授权锡鱼宾（鱼仓）存放活鱼"
@@ -490,16 +491,13 @@ function M.SeasonSupply(base, preset, days)
     table.sort(result.items, function(a, b) return a.prefab < b.prefab end)
     return result
 end
-local function displayName(prefab)
-    return STRINGS.NAMES[string.upper(prefab)] or prefab
-end
 local function summarize(counts, limit)
     local keys, total, summary = {}, 0, {}
     for prefab, count in pairs(counts) do keys[#keys + 1], total = prefab, total + count end
     table.sort(keys, function(a, b) return counts[a] > counts[b] or (counts[a] == counts[b] and a < b) end)
     for i = 1, math.min(limit, #keys) do
         local key = keys[i]
-        summary[i] = displayName(key) .. "×" .. counts[key]
+        summary[i] = S.ItemName(key) .. "×" .. counts[key]
     end
     if #keys > limit then summary[#summary + 1] = "另" .. (#keys - limit) .. "种" end
     return #keys > 0 and table.concat(summary, "、") or "暂无", total

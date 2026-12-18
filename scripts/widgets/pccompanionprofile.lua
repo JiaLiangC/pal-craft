@@ -64,7 +64,7 @@ function Profile:Header()
         local y = 121 - (i - 1) * 21
         UI.Label(parent, meter[1], 15, -98, y, 46, 23)
         UI.Bar(parent, 40, y, 214, meter[2], meter[3], meter[4])
-        UI.Label(parent, math.ceil(meter[2]) .. "/" .. meter[3], 15, 220, y, 115, 23, C.muted)
+        UI.Label(parent, math.ceil(meter[2]) .. "/" .. math.ceil(meter[3]), 15, 220, y, 115, 23, C.muted)
     end
     UI.Label(parent, "经验", 15, -98, 58, 46, 23)
     UI.Bar(parent, 40, 58, 214, pal.xp or 0, pal.xp_next or 1, C.gold)
@@ -206,7 +206,7 @@ function Profile:Drawer()
             if boss then rows[#rows + 1] = { caption = "「" .. boss.medal .. "」 · 与你共同击退" .. boss.name } end
         end
     elseif kind == "evolution" or kind == "ascension" then
-        UI.Label(root, (S.Stages[pal.stage] or "一阶") .. "  >  " .. (kind == "evolution" and "正式进化" or "暗影 ☾ / 月亮 ☽"), 17, 0, -157, 570, 31, C.teal)
+        UI.Label(root, (S.Stages[pal.stage] or "一阶") .. "  >  " .. (kind == "evolution" and "正式进化" or "暗影 / 月亮"), 17, 0, -157, 570, 31, C.teal)
         local choices = kind == "evolution" and pal.evolution_choices or pal.ascension_choices
         for _, choice in ipairs(choices or {}) do
             rows[#rows + 1] = { caption = (choice.name or "形态") .. " · " .. (choice.cost_text or "催化物") .. " · 确认变身", tip = choice.reason,

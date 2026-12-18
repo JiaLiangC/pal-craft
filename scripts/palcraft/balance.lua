@@ -1,3 +1,4 @@
+local S = require("palcraft/strings")
 local M = { LOW_HUNGER = 30, RECOVER_HUNGER = 50, LOW_MOOD = 20 }
 function M.Species(id)
     local p = require("palcraft/ecology").Get(id)
@@ -16,7 +17,7 @@ function M.CostText(cost)
     for id in pairs(cost or {}) do names[#names + 1] = id end
     table.sort(names)
     for _, id in ipairs(names) do
-        local label = STRINGS and STRINGS.NAMES[string.upper(id)] or id
+        local label = S.ItemName(id)
         result[#result + 1] = label .. " x" .. cost[id]
     end
     return #result > 0 and table.concat(result, ", ") or "日常食物"

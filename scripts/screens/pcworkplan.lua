@@ -47,8 +47,8 @@ return function(self, data)
                     local relay = find(area.sources, area.source)
                     local carrier = find(list, (area.haulers or {})[1])
                     local dest = find(data.warehouses, area.destination)
-                    line = (relay and relay.name or "野外中转箱") .. " ↔ "
-                        .. (carrier and carrier.stationed and carrier.name or "缺在岗运输伙伴") .. " ↔ "
+                    line = (relay and relay.name or "野外中转箱") .. " -> "
+                        .. (carrier and carrier.stationed and carrier.name or "缺在岗运输伙伴") .. " -> "
                         .. (dest and dest.name or "主仓")
                 elseif active == 1 then line = area.name .. " · 自送回营" end
             end
@@ -93,7 +93,7 @@ return function(self, data)
         local offset = self:Pager("plan_relay_page", relays, 2, 309, -150)
         for i = 1, 2 do
             local relay = relays[offset + i]
-            if relay then option("Relay" .. i, i + 1, "野外中转箱 ↔ 运输伙伴 ↔ 主仓\n" .. relay.name .. " · " .. (relay.carrier_name or "请先安排运输伙伴在岗"), function()
+            if relay then option("Relay" .. i, i + 1, "野外中转箱 -> 运输伙伴 -> 主仓\n" .. relay.name .. " · " .. (relay.carrier_name or "请先安排运输伙伴在岗"), function()
                 draft.transport, draft.box_id, draft.carrier_id = "relay", relay.box_id, relay.carrier_id self:Render()
             end, relay.reason or not relay.carrier_id and "中转需要运输伙伴同时在岗。" or nil, draft.box_id == relay.box_id) end
         end

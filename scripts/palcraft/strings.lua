@@ -1,9 +1,27 @@
 local M = {}
+M.Items = {
+    log="原木", meatballs="肉丸", rocks="石头", seeds="种子", honey="蜂蜜", charcoal="木炭",
+    goldnugget="金块", flint="燧石", cutgrass="草", twigs="树枝", boards="木板", rope="绳子",
+    cutstone="石砖", nitre="硝石", ice="冰块", berries="浆果", berries_juicy="多汁浆果",
+    nightmarefuel="噩梦燃料", livinglog="活木", moonglass="月亮碎片", moonrocknugget="月岩",
+    royal_jelly="蜂王浆", royal_jellybean="糖豆", jellybean="糖豆", pinecone="松果", acorn="桦栗果",
+    twiggy_nut="多枝树种", palmcone_seed="棕榈松果树芽", pondfish="淡水鱼", pondeel="鳗鱼",
+    fish="鱼肉", meat="大肉", monstermeat="怪物肉", bonestew="炖肉汤", dragonpie="火龙果派",
+    pierogi="饺子", kabobs="肉串", honeyham="蜜汁火腿", thulecite="铥矿", thulecite_pieces="铥矿碎片",
+    silk="蜘蛛丝", pigskin="猪皮", beefalowool="牛毛", manure="便便", ash="灰烬", stinger="蜂刺",
+    healingsalve="治疗药膏", papyrus="莎草纸", purplegem="紫宝石", bluegem="蓝宝石", redgem="红宝石",
+    gears="齿轮", marble="大理石", carrot="胡萝卜", smallmeat="小肉", goldenshovel="黄金铲子",
+    pc_pal_ration="伙伴饲料", pc_ley_essence="地脉精华", pc_season_core_spring="春季核心",
+    pc_season_core_summer="夏季核心", pc_season_core_autumn="秋季核心", pc_season_core_winter="冬季核心",
+}
+function M.ItemName(prefab)
+    return M.Items[prefab] or (STRINGS and STRINGS.NAMES and STRINGS.NAMES[prefab:upper()]) or prefab
+end
 M.SpeciesOrder = { "pigman", "beefalo", "hound", "firehound", "icehound", "bee", "rabbit", "grassgekko", "otter", "penguin", "rocky", "rook", "spider_warrior", "tallbird", "leif", "lavae", "frostfirehound", "bunnyman", "mole", "crow", "butterfly", "lightninggoat", "catcoon", "moonmoth", "saladmander", "shadow_monkey", "cave_bat" }
 M.Species = {}
 for i, name in ipairs({ "猪人", "皮弗娄牛", "猎犬", "火猎犬", "冰猎犬", "蜜蜂", "兔子", "草蜥蜴", "水獭", "冰企鹅", "石虾", "发条战车", "蜘蛛战士", "高脚鸟", "迷你树精", "小火龙蝇", "冰火变种猎犬", "兔人", "鼹鼠", "乌鸦", "蝴蝶", "伏特羊", "浣猫", "月蛾", "沙拉蝾螈", "暗影猴", "洞穴蝙蝠" }) do M.Species[M.SpeciesOrder[i]] = name end
-M.Spheres = { shadow = "暗影球", bait = "诱饵球", dusk = "夜行球", heavy = "重锤球", void = "虚空球 ☾", brilliant = "辉煌球 ☽" }
-M.Attributes = { fire = "火", ice = "冰", thunder = "雷", grass = "草", rock = "岩", dark = "暗", lunar = "月亮 ☽", shadow = "暗影 ☾", neutral = "无阵营" }
+M.Spheres = { shadow = "暗影球", bait = "诱饵球", dusk = "夜行球", heavy = "重锤球", void = "虚空球", brilliant = "辉煌球" }
+M.Attributes = { fire = "火", ice = "冰", thunder = "雷", grass = "草", rock = "岩", dark = "暗", lunar = "月亮", shadow = "暗影", neutral = "无阵营" }
 M.Stages = { cub = "幼崽", stage1 = "一阶", morphed = "成长蜕变", evolved = "正式进化", ascended = "裂隙升华" }
 M.Personalities = { diligent = "勤勉", steady = "稳重", lively = "活泼", quiet = "安静", alert = "警觉", brave = "勇敢", cautious = "谨慎", gluttonous = "贪吃", nocturnal = "夜行", curious = "好奇", stubborn = "倔强", gentle = "温柔" }
 M.PersonalityBubbles = { diligent = "这就接着干！", steady = "我在这里。", lively = "看我的新收获！", quiet = "嗯，陪着你。", alert = "前面有动静。", brave = "我来护着你！", cautious = "这里更安全。", gluttonous = "闻到好吃的了。", nocturnal = "天黑正精神。", curious = "那里是什么？", stubborn = "还差一点就好了。", gentle = "慢慢来，我陪你。" }
@@ -55,9 +73,9 @@ local gear_rows = {
     { "工匠齿轮", "干活更快", 1 }, { "大号驮包", "一次多背些货", 1 }, { "暖心铃铛", "陪伴与休息更舒心", 1 },
     { "坚盾项圈", "替前排挡伤", 1 }, { "尖牙徽章", "咬得更有力", 1 }, { "幸运四叶草", "收获时添些小幸运", 1 },
     { "龙鳞护甲项圈", "红金鳞甲抵挡强敌", 3, "dragonfly" }, { "蜂王蜜冠", "让治疗与照料更强", 3, "beequeen" },
-    { "发条精工齿轮", "精密传动让工作更顺", 3, "scrappy_werepig" }, { "绝望石护领 ☾", "暗影护甲与自愈", 4, "nightmare_werepig" },
-    { "虚空獠牙徽章 ☾", "暗影位面攻坚", 4, "fuelweaver" }, { "亮茄魔刃徽章 ☽", "月亮位面斩击", 4, "celestial_champion" },
-    { "辉煌护甲项圈 ☽", "月辉护甲，免疫洞穴酸雨", 4, "celestial_champion" }, { "辉煌保鲜鞍囊 ☽", "月辉冷藏，守住远途口粮", 4, "celestial_champion" },
+    { "发条精工齿轮", "精密传动让工作更顺", 3, "scrappy_werepig" }, { "绝望石护领", "暗影护甲与自愈", 4, "nightmare_werepig" },
+    { "虚空獠牙徽章", "暗影位面攻坚", 4, "fuelweaver" }, { "亮茄魔刃徽章", "月亮位面斩击", 4, "celestial_champion" },
+    { "辉煌护甲项圈", "月辉护甲，免疫洞穴酸雨", 4, "celestial_champion" }, { "辉煌保鲜鞍囊", "月辉冷藏，守住远途口粮", 4, "celestial_champion" },
 }
 M.Gear = {}
 for i, row in ipairs(gear_rows) do M.Gear[M.GearOrder[i]] = { name = row[1], effect = row[2], tier = row[3], boss = row[4] } end
@@ -73,8 +91,8 @@ M.Districts = {
 M.BossRows = {
     { "四季入门", "deerclops", "moosegoose", "antlion", "bearger" },
     { "荒野强敌", "dragonfly", "beequeen", "klaus", "scrappy_werepig" },
-    { "暗影终局 ☾", "nightmare_werepig", "fuelweaver", "ink_blights", "great_worm" },
-    { "月亮终局 ☽", "celestial_champion", "crystal_deerclops", "armored_bearger", "possessed_varg" },
+    { "暗影终局", "nightmare_werepig", "fuelweaver", "ink_blights", "great_worm" },
+    { "月亮终局", "celestial_champion", "crystal_deerclops", "armored_bearger", "possessed_varg" },
 }
 M.Bosses = {}
 local boss_names = { "独眼巨鹿", "鹿鸭", "蚁狮", "熊獾", "龙蝇", "蜂王", "克劳斯", "拾荒疯猪", "噩梦猪人", "远古织影者", "墨荒三煞", "巨大洞穴蠕虫", "天体英雄", "晶化巨鹿", "装甲熊獾", "附身座狼" }

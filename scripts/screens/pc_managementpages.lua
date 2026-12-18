@@ -42,7 +42,7 @@ function pages.base(self, data)
     self:Button("summary", "离屏摘要", 314, -175, 181, 30, goto_page(self, "summary"))
 end
 function pages.upgrade(self, data)
-    self:Label("upgradeTitle", "B02 · 监工台科技直升", 25, 100, 203, 620)
+    self:Label("upgradeTitle", "监工台科技直升", 25, 100, 203, 620)
     local capacities, followers = { 4, 8, 12, 16, 20 }, { 1, 1, 2, 3, 3 }
     local requirements = { "科学机器\n木板4 石砖2 噩梦燃料2", "炼金引擎\n木板6 石砖4 金块4", "四季巨兽首杀\n齿轮4 红蓝宝石各1", "荒野强敌首杀\n紫宝石2 强敌掉落1", "织影者或天体英雄\n纯粹恐惧或辉煌3" }
     for level = 1, 5 do
@@ -57,7 +57,7 @@ function pages.upgrade(self, data)
     self:Card("upgrade", 0, -79, 854, 61, "strip")
     self:Label("upgradeMissing", upgrade.reason or ((data.level or 1) == 5 and "营地已经满级。" or "把升级材料带来，或放进允许取料的授权仓。"), 18, -92, -80, 610, C.muted, 55)
     self:Button("doUpgrade", "升至下一级", 318, -79, 190, 40, upgrade.available and function() self:Confirm("按所列材料升级监工台？", "terminal_upgrade") end or nil, true, nil, upgrade.reason, "primary")
-    self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 ??? · 红虚线冲突 2～2.5 格", 17, 0, -135, 820, C.ink)
+    self:Label("groundLines", "建造 / 选中建筑：绿线相性 4～5 格 · 金虚线 待发现相性 · 红虚线冲突 2～2.5 格", 17, 0, -135, 820, C.ink)
     self:Label("nativeBuild", "在原版制作栏建造设施；选中后在真实地面查看连线。", 17, 0, -169, 820, C.teal)
 end
 function pages.pals(self, data, pal)
@@ -105,7 +105,7 @@ function pages.facilities(self, data)
     if tab == "archive" then
         self:Card("archive", 0, -17, 806, 270)
         self:Image("archive", "archive", -253, -10, 203)
-        self:Label("archiveDescription", "常规队 / 暗影队 ☾ / 月亮队 ☽\n收藏箱旁可保存三套小队，一键整队换阵。", 21, 106, 40, 525, C.cream, 100)
+        self:Label("archiveDescription", "常规队 / 暗影队 / 月亮队\n收藏箱旁可保存三套小队，一键整队换阵。", 21, 106, 40, 525, C.cream, 100)
         local archive = data.archive
         self:Button("openArchive", "打开收藏箱", 106, -78, 250, 42, archive and function()
             TheFrontEnd:PushScreen(require("screens/pcarchivescreen")(archive))

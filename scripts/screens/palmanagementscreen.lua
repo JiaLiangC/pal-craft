@@ -34,10 +34,11 @@ function Management:Keep(key, create)
     return self.controls[key]
 end
 function Management:Label(key, value, size, x, y, width, color, height, align)
-    local control = self:Keep("t" .. key, function() return UI.Label(self.content, "", size, x, y, width, height, color, { align = align, font = size >= 21 and HEADERFONT or BODYTEXTFONT }) end)
+    local font = size >= 21 and HEADERFONT or color == C.cream_light and UIFONT or BODYTEXTFONT
+    local control = self:Keep("t" .. key, function() return UI.Label(self.content, "", size, x, y, width, height, color, { align = align, font = font }) end)
     control.pc_size = size
     control:SetSize(size)
-    control:SetFont(size >= 21 and HEADERFONT or BODYTEXTFONT)
+    control:SetFont(font)
     control:SetHAlign(align or ANCHOR_MIDDLE)
     control:EnableWordWrap(height ~= nil and height > size * 2)
     control:SetRegionSize(width, height or size * 1.5)

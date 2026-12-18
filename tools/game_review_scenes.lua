@@ -435,17 +435,20 @@ function Q.ActionGather()
 end
 function Q.ActionCombat()
     Q.ActionBase()
-    Q.enemy = Q.Spawn("spider_warrior", 0, 0)
+    Q.enemy = Q.Spawn("tallbird", 0, -1)
     Q.enemy:StopBrain()
+    Q.enemy:FacePoint(Q.x, 0, Q.z + 1)
     Q.enemy.components.health:SetMaxHealth(100000)
     for i,id in ipairs({"hound","firehound","icehound"}) do
-        local pet = Q.Pet(id, 12, false, (i-2)*2.5, 1.5)
+        local pet = Q.Pet(id, 12, false, (i-2)*2.5, i == 2 and 1 or 0)
+        pet:FacePoint(Q.enemy.Transform:GetWorldPosition())
         pet.components.combat:SetTarget(Q.enemy)
         Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(1, function()
             pet:PushEvent("doattack")
         end, i*.2)
     end
     Q.enemy:ListenForEvent("attacked", function() Q.evidence.hits=(Q.evidence.hits or 0)+1 end)
+    Q.enemy.components.combat:SetTarget(Q.pets[2])
 end
 function Q.ActionSleep()
     Q.ActionBase()
@@ -503,19 +506,30 @@ function Q.TriggerEvolution()
     assert(growth.Evolve(Q.evolver))
     Q.evolver.components.talker:Say("Lv.12 正式进化 · 林场领班！")
 end
+function Q.EvolutionFlash()
+    local fx = Q.Spawn("chester_transform_fx")
+    fx.Transform:SetPosition(Q.evolver.Transform:GetWorldPosition())
+end
 function Q.Compare()
     Q.ActionBase()
-    local specs={{"裸装一阶",1,false,nil},{"贴身装备",12,false,"pc_dragon_collar"},
-        {"二阶进化",12,false,nil},{"闪光异色",12,true,"pc_precision_gear"},{"不变石幼崽",12,false,nil}}
+    local specs={{"裸装一阶",1,false,nil},{"二阶进化",12,false,nil},{"闪光异色",12,true,nil},
+        {"随身装备",12,false,"pc_queen_crown"},{"不变石幼崽",12,false,nil}}
     for i,row in ipairs(specs) do
         local pet=Q.Pet("pigman",row[2],row[3],(i-3)*3,0,row[4])
         local d=pet.components.pal_companion:GetRecord()
         d.nickname=row[1]
         if i==5 then d.everstone=true d.career.visual_stage="cub" end
         assert(pet.components.pal_companion:ApplyRecord(d))
+        pet:FacePoint(Q.x + (i-3)*3, 0, Q.z + 5)
     end
 end
 function Q.Audit(name)
+    if name:match("^22_") then
+        assert(Q.enemy:IsValid() and not Q.enemy.components.health:IsDead())
+    end
+    if name:match("^26_") then
+        assert(Q.pets[4].components.pal_companion:GetRecord().gear == "pc_queen_crown")
+    end
     -- The clock can still report night on the first tick after ActionSleep.
     if Q.evidence.recovered ~= nil then
         Q.evidence.recovered = Q.pets[1].components.health:GetPercent() > .5

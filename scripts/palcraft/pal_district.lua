@@ -113,7 +113,7 @@ function M.EvaluateBase(base_inst)
                 local actual = evidence and evidence.anchor == (anchor.GUID or 0)
                 if ready and actual then enabled, found = true, anchor end
                 for _, peer in ipairs(peers) do
-                    result.links[#result.links + 1] = link(anchor, peer, ready and actual and "synergy" or "hint", ready and actual and def.name or "???", def.radius)
+                    result.links[#result.links + 1] = link(anchor, peer, ready and actual and "synergy" or "hint", ready and actual and def.name or "待发现相性", def.radius)
                 end
                 if enabled then break end
             end
@@ -131,7 +131,7 @@ function M.EvaluateBase(base_inst)
                 end
                 if found.components.talker then found.components.talker:Say(def.name .. "！") end
             end
-        else result.hints[#result.hints + 1] = { id = def.id, label = base.district_seen[def.id] and def.name or "???", text = def.hint } end
+        else result.hints[#result.hints + 1] = { id = def.id, label = base.district_seen[def.id] and def.name or "待发现相性", text = def.hint } end
     end
     for i, a in ipairs(all) do
         if a.components.pal_rest and not a.components.pal_rest.spa then
@@ -185,7 +185,7 @@ function M.PreviewPlacement(prefab, pos, base_inst)
                     if d <= (def.radius * TILE) ^ 2 and belongs(def.id, inst) then
                         local known = base.district_seen and base.district_seen[def.id] == true
                         result[#result + 1] = { from = { x = pos.x, z = pos.z, prefab = prefab }, to = inst.GUID,
-                            kind = known and "synergy" or "hint", label = known and def.name or "???", radius = def.radius,
+                            kind = known and "synergy" or "hint", label = known and def.name or "待发现相性", radius = def.radius,
                             color = known and "green" or "gold", dashed = not known, district = def.id }
                     end
                 end

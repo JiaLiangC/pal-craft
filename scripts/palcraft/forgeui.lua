@@ -111,6 +111,10 @@ function M.NineSlice(parent, prefix, x, y, w, h, edge)
         if self.prefix ~= name then
             for id, tile in pairs(self.tiles) do tile:SetTexture(M.Resolve(name .. "_" .. id)) end
             self.prefix = name
+            -- DST resets Image dimensions to the native texture size on a swap.
+            local width, height = self.pc_width, self.pc_height
+            self.pc_width, self.pc_height = nil, nil
+            if width and height then self:Resize(width, height) end
         end
     end
     root.prefix = prefix
@@ -130,7 +134,7 @@ local function refresh(button)
         elseif bright then tile:SetTint(1.22,1.10,.84,1)
         else tile:SetTint(1,1,1,1) end
     end
-    local color = button.pc_light and (button.pc_enabled and C.cream_light or {.90,.87,.80,.94}) or C.ink
+    local color = button.pc_light and (button.pc_enabled and C.cream_light or {.94,.90,.82,1}) or C.ink
     button.pc_label:SetColour(unpack(color))
 end
 function M.Available(button, enabled, tip)
@@ -155,7 +159,7 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     button:SetPosition(x, y)
     button.scale_on_focus = false
     button.pc_skin = M.Card(button, 0, 0, w, h, style or "secondary")
-    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1)
+    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1, nil, nil, nil, { font = UIFONT })
     function button:Resize(width,height)
         if self.pc_width == width and self.pc_height == height then return end
         self.pc_width,self.pc_height = width,height
@@ -190,7 +194,8 @@ function M.Seal(parent, x, y, size)
     return disc
 end
 
-function M.Medallion(parent, icon, x, y, label, action)
+function M.Medallion(parent, icon, x, y, label, action, brightness)
+    brightness = brightness or 1
     local node
     if action then
         node = M.Button(parent, "", x, y, 56, 56, action)
@@ -211,10 +216,10 @@ function M.Medallion(parent, icon, x, y, label, action)
         self:SetScale(self.zoom)
         if active then
             self.seal.rim:SetTint(.91,.776,.467,1)
-            self.icon:SetTint(1.22,1.15,1,1)
+            self.icon:SetTint(1.22*brightness,1.15*brightness,brightness,1)
         else
             self.seal.rim:SetTint(.68,.54,.34,.9)
-            self.icon:SetTint(.86,.82,.74,1)
+            self.icon:SetTint(.86*brightness,.82*brightness,.74*brightness,1)
         end
     end
     node:Highlight(false)

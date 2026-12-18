@@ -40,7 +40,7 @@ local function warehouse(self, data)
     for i = 1, math.min(4, #rows-start) do
         local item, y = rows[start+i], 31 - (i-1)*40
         local days = item.days and string.format("可撑 %.1f 天", item.days) or item.status or "样本不足"
-        local name = STRINGS and STRINGS.NAMES and STRINGS.NAMES[string.upper(item.prefab or "")] or item.name
+        local name = item.label or (item.prefab and S.ItemName(item.prefab)) or item.name
         self:Label("stockItem" .. i, name .. " · 实存 " .. item.count .. " · " .. days, 15, 215, y, 366,
             item.shortage and C.red or C.ink, 20, ANCHOR_LEFT)
         local ratio = item.days and item.days/draft.days or item.count/math.max(1, item.count+(item.gap or 0))

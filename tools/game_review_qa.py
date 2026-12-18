@@ -208,6 +208,7 @@ def shot(name):
     client('PCShotsClient.Audit("' + name + '")')
     time.sleep(.5)
     audits = json.loads((RAW / 'audits.json').read_text()) if (RAW / 'audits.json').exists() else {}
+    audits.pop(name, None)
     pets = []
     def since(path, offset):
         with path.open('rb') as log:
@@ -239,6 +240,9 @@ def shot(name):
     path = RAW / (name + '.png')
     window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--class', 'dontstarve'], env=ENV, text=True).splitlines()[0]
     subprocess.run(['xdotool', 'windowraise', window], env=ENV, check=True)
+    if name.startswith('25_'):
+        server('PCShots.EvolutionFlash()')
+        time.sleep(.12)
     subprocess.run(['scrot', '-o', str(path)], env=ENV, check=True)
     with Image.open(path) as image:
         assert image.size == (1280, 800), image.size
@@ -293,13 +297,13 @@ def capture(part=None):
         server('PCShots.Spawn("researchlab2",-2,0,true); PCShots.player.Physics:Teleport(PCShots.x,0,PCShots.z)')
         frame(22)
         subprocess.run(['xdotool', 'mousemove', '845', '400'], env=ENV, check=True)
-        client('ThePlayer.HUD.controls.craftingmenu:Open()')
+        client('local c=ThePlayer.HUD.controls; c.pc_district_lines.selected=nil; c.craftingmenu:Open()')
         time.sleep(.5)
-        client('ThePlayer.HUD.controls.craftingmenu.craftingmenu:SelectFilter("CRAFTING_STATION",true)')
-        # Let the station grid finish selecting its default recipe first.
+        client('ThePlayer.HUD.controls.craftingmenu.craftingmenu:SelectFilter("EVERYTHING",true)')
+        # Let the grid finish selecting its default recipe first.
         time.sleep(.5)
         client('local h=ThePlayer.HUD.controls.craftingmenu; '
-               'h.craftingmenu:PopulateRecipeDetailPanel(assert(h.valid_recipes.pc_pal_sphere))')
+               'h.craftingmenu:PopulateRecipeDetailPanel(assert(h.valid_recipes.pc_sphere_shadow or h.valid_recipes.pc_pal_sphere))')
         take('06_crafting_menu_recipes')
         client('ThePlayer.HUD.controls.craftingmenu:Close()')
     if part in (None, 'ui'):
@@ -374,8 +378,10 @@ def capture(part=None):
             ('ActionSleep','23_action_sleep_rest',16),
             ('ActionSpa','24_action_hotspring_soak',16),
             ('ActionEvolve','25_action_evolution_flash',14),
-            ('Compare','26_state_equipped_gear_compare',18))
+            ('Compare','26_state_equipped_gear_compare',16))
         for scene, name, distance in actions:
+            if scene in ('ActionFarm', 'ActionGather', 'ActionEvolve', 'Compare'):
+                subprocess.run(['xdotool', 'mousemove', '40', '40'], env=ENV, check=True)
             frame(distance)
             server('PCShots.' + scene + '()')
             time.sleep(.25 if scene == 'ActionFarm' else 1.5)

@@ -331,17 +331,20 @@ def interface(images):
     for key, target in dict(bell="copper_bell", bell_urgent="alert", bell_muted="lock", nest="nursery",
                             fish="water", cook="kindle", attack="fire", support="heart", control="ice").items():
         ui[key] = ui[target]
-    for key, target in zip(DISTRICTS, ("lumber", "feeder", "apiary", "spa", "workpost", "furnace")):
-        ui["district_" + key] = ui[target]
+    for key, target in zip(DISTRICTS, ("lumber", "feeder", None, "spa", "workpost", "furnace")):
+        ui["district_" + key] = ui[target] if target else icon(images["pet_bee_base"], 256)
     for key, colors in SKINS.items():
         tile = skin(key, *colors)
         for y in range(3):
             for x in range(3):
                 ui[f"{key}_{y+1}{x+1}"] = tile.crop((32*x, 32*y, 32*x+32, 32*y+32))
-        aliases = {"card": ("frame", "panel", "leather", "slot_iron", "slot_brass", "slot_leather"),
+        aliases = {"card": ("frame", "panel", "leather"),
                    "btns": ("banner", "button"), "strip": ("bubble", "log_strip")}
         for alias in aliases.get(key, ()):
             ui[alias] = tile.resize((256, 128), Image.Resampling.LANCZOS)
+    for material, border in (("iron", "#68675A"), ("brass", "#A17939"), ("leather", "#865939")):
+        slot = skin("inset", "#D6C19B", border)
+        ui["slot_" + material] = slot.resize((68, 68), Image.Resampling.LANCZOS)
     ui["hitbox"] = Image.new("RGBA", (32, 32), (255, 255, 255, 1))
     return ui
 
@@ -396,7 +399,11 @@ def derive(images):
 
 def validate_canvas(images):
     for key, image in images.items():
-        if not all(power_of_two(n) for n in image.size):
+        # InvSlot uses the atlas region's native size. Only the packed texture needs POT dimensions.
+        if key in ("slot_iron", "slot_brass", "slot_leather"):
+            if image.size != (68, 68):
+                raise ValueError(f"Invalid inventory slot dimensions: {key}")
+        elif not all(power_of_two(n) for n in image.size):
             raise ValueError(f"Non-power-of-two derived canvas: {key}")
         if image.mode != "RGBA" or image.getchannel("A").getbbox() is None:
             raise ValueError(f"Empty or invalid image: {key}")

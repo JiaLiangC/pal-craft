@@ -1,5 +1,5 @@
 local M = {}
-local kinds = { pc_pal_workpost = "岗位牌",
+local kinds = { pc_pal_workpost = "岗位牌", icebox = "冰箱", saltbox = "盐盒",
     pc_pal_supply_crate = "补给箱", fish_box = "锡鱼宾（鱼仓）", treasurechest = "木箱", dragonflychest = "龙鳞箱" }
 
 function M.Clean(value)
@@ -23,7 +23,7 @@ function M.Clean(value)
 end
 
 function M.Name(component)
-    local title = component.route_name or component.box_name
+    local title = M.Clean(component.route_name) or M.Clean(component.box_name)
     return title or ((kinds[component.inst.prefab] or "仓库") .. " #" .. component.id:sub(-4))
 end
 
