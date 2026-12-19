@@ -3,7 +3,7 @@ package.path = "./scripts/?.lua;./tests/?.lua;" .. package.path
 local S = require("support")
 S.reset()
 local Widget = require("ui_support")()
-local UI = require("palcraft/strings")
+local snapshot = require("palcraft/snapshot")
 local Management = require("screens/palmanagementscreen")
 local Archive = require("screens/pcarchivescreen")
 
@@ -44,12 +44,14 @@ end
 
 -- Fixed sample data makes successive renders comparable without a world save.
 local pals = {}
+math.randomseed(42)
 for i, species in ipairs({"icehound","hound","firehound","beefalo","pigman","bee","catcoon","rabbit"}) do
-    pals[i] = {id=i, name=UI.Species[species], species_id=species, active=true,
-        level=i == 5 and 20 or 12, stage="morphed", status="在岗", state="idle",
-        health=138, maxhealth=200, hunger=86, mood=93, xp=76, xp_next=120,
-        attribute=i == 1 and "ice" or "neutral", abilities={"tough_claws"},
-        skills={"work_chant","timber_combo","replant"}, can_evolve=true}
+    local pet = S.pet(species, ThePlayer, i == 5 and 20 or 12)
+    local p = snapshot.Pal(pet.components.pal_companion:GetRecord(),pet,ThePlayer)
+    p.owned, p.status, p.state = true, "在岗", "idle"
+    p.stationed = i <= 6
+    p.health, p.hunger, p.mood = math.ceil(p.maxhealth * .7), 86, 93
+    pals[i] = p
 end
 local data = {name="灰松营地", level=5, workers=6, worker_limit=20, followers=1, follower_limit=3,
     pals=pals, season={name="autumn", days_remaining=16}, food_days=4.5,
@@ -65,8 +67,14 @@ for _, pal in ipairs(pals) do data.encyclopedia[pal.species_id]={} end
 
 local profile = Management(data, "pals")
 shot("profile", "伙伴详情", profile, "12")
+profile.controls.profile:OpenDrawer("talent")
+shot("talent", "天赋与适性", profile, "12c")
+profile.controls.profile:Back()
 profile.controls.broster5.onclick()
 local card = profile.controls.profile
+card:OpenDrawer("skills",1)
+shot("skills", "技能预设",profile)
+card:Back()
 card.tab = 2
 card:Render()
 shot("growth", "进化", profile, "12b")
@@ -84,8 +92,12 @@ shot("warehouse", "备货", warehouse, "14")
 warehouse.controls.bbox_pageNext.onclick()
 shot("warehouse2", "仓库翻页", warehouse)
 shot("archive", "收藏箱", Archive({entries=pals,capacity=48}), "15")
+local butterfly = S.pet("butterfly",ThePlayer,20)
+local garden = require("palcraft/quick").Snapshot(ThePlayer,butterfly)
+shot("garden","蝴蝶花谱",require("screens/pcgarden")(garden,function() end),"13b")
 for _, scene in ipairs({
     {"base","营地","10"}, {"upgrade","升级","11"}, {"jobs","派工","13"},
+    {"defense","守卫排班","13c"}, {"battle_stock","战备授权","14c"},
     {"bosses","讨伐录","16"}, {"wanderers","访客","16b"},
     {"tribute","贡箱","16c"}, {"encyclopedia","图鉴","16d"},
 }) do

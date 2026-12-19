@@ -1,8 +1,11 @@
 local catalog = require("palcraft/career_data")
 local M = {}
-local urgent = { hit=true, death=true, boss_aoe=true, danger=true }
+local urgent = { hit=true, death=true, boss_aoe=true, danger=true, camp_alarm=true }
 function M.Urgent(entry)
     return entry.urgent or urgent[entry.kind]
+end
+function M.Camp(entry)
+    return entry.kind == "camp_alarm" or entry.kind == "camp_clear"
 end
 local namespace, serial = nil, 0
 function M.CanNotify(pet, urgent)
@@ -61,6 +64,16 @@ local function send(pet, kind, text, group)
     SendModRPCToClient(rpc, owner, c.pal_career.profile.id, c.pal_career:Name(), kind, text,
         (TheWorld.state.cycles or 0) + 1, x, z, group and group.seq or tostring(serial),
         group and group.count or 1, pet.GUID)
+end
+
+function M.Defense(base, player, text, active)
+    local rpc = namespace and CLIENT_MOD_RPC and CLIENT_MOD_RPC[namespace] and CLIENT_MOD_RPC[namespace].PC_ACTIVITY
+    if not rpc or not TheWorld.ismastersim or not player:IsValid() or not base:IsMember(player.userid) then return false end
+    serial = serial + 1
+    local x, _, z = base.inst.Transform:GetWorldPosition()
+    SendModRPCToClient(rpc, player.userid, base.id, "营地", active and "camp_alarm" or "camp_clear", text,
+        (TheWorld.state.cycles or 0) + 1, x, z, tostring(serial), 1, base.inst.GUID)
+    return true
 end
 
 function M.Attacked(pet, event)

@@ -36,7 +36,7 @@ local PalCompanion = Class(function(self, inst)
         require("palcraft/pal_world_loop").ObserveBossDeath(event and event.victim, inst)
     end)
     inst:ListenForEvent("pal_skill_used", function(_, event)
-        if event then require("palcraft/field_skills").OnSkillExecuted(inst, event.skill_id, event.target) end
+        if event then require("palcraft/field_skills").OnSkillExecuted(inst, event.skill_id or event.skill, event.target) end
     end)
     inst:ListenForEvent("death", function()
         if inst.components.pal_worker then require("palcraft/pal_alife").Detach(inst) end
@@ -91,9 +91,9 @@ function PalCompanion:Assist(target)
     local worker, combat = self.inst.components.pal_worker, self.inst.components.combat
     if not worker or not combat or not target or not target:IsValid() then return false end
     if worker.scavenge then worker:Retreat(target) return false end
-    if self.inst.pal_species and self.inst.pal_species.role == "life" then return false end
+    if self.inst.pal_species and not self.inst.pal_species.can_fight then return false end
+    if worker.base and not worker.followonly and not self.inst._pal_defense then return false end
     if not require("palcraft/rules").CanFight(self.inst, target) then return false end
-    if worker.base and not worker.rift_guard and not worker.followonly then return false end
     worker:CancelJob("combat") worker:ExitRoutine()
     self.inst._pal_boss_target = target
     combat:SetTarget(target)
@@ -103,6 +103,7 @@ function PalCompanion:UpdateAdventureAbilities()
     local worker, player = self.inst.components.pal_worker, self:GetOwnerPlayer()
     local active = player and worker and not worker.standby and (worker.followonly or not worker.base)
         and not self.inst.components.health:IsDead() and self.inst:GetDistanceSqToInst(player) <= 16 ^ 2
+    if active then require("palcraft/field_skills").Tick(self.inst, true, player) end
     local id = self._record and self._record.species or self.inst.pal_species and self.inst.pal_species.id
     if id == "moonmoth" or id == "lunar_moth" then
         if self.inst.Light then self.inst.Light:Enable(active == true) end

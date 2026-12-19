@@ -25,6 +25,8 @@ input{accent-color:var(--gold)}
 input[type=range]{width:100%;margin:0}
 details{border-top:1px dashed #c29b5d77;margin-top:12px;padding-top:11px}
 summary{cursor:pointer;color:var(--gold);font-weight:bold}
+section summary{color:var(--red)}
+aside p{color:#dfd3ba}
 output{color:var(--gold)}
 article{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
 section,.metrics{min-width:0;color:var(--ink);background:repeating-linear-gradient(0deg,transparent 0 4px,#5c391006 4px 5px),radial-gradient(ellipse at 55% 37%,#fbf0d7,var(--paper) 70%,#e4cb9e);padding:18px;box-shadow:0 4px 12px #0003;animation:enter .22s ease-out}

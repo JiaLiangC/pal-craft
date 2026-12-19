@@ -6,9 +6,31 @@ local species = require("palcraft/species")
 local growth = require("palcraft/pal_growth")
 local skills = require("palcraft/pal_skills")
 local world = require("palcraft/pal_world_loop")
-local Q = { player = AllPlayers[1], entities = {}, pets = {} }
+local previous = rawget(_G, "PCShots")
+local Q = { player = AllPlayers[1], entities = {}, pets = {}, turf = {} }
 PCShots = Q
 Q.x, _, Q.z = Q.player.Transform:GetWorldPosition()
+-- Keep the portal out of the frame. Select existing walkable land before
+-- clearing the disposable set; do not move the portal or alter the terrain.
+local function clearStage(x, z)
+    local map = TheWorld.Map
+    for i = -18, 18, 3 do
+        for j = -12, 12, 3 do
+            if not map:IsPassableAtPoint(x+i, 0, z+j) or map:IsOceanAtPoint(x+i, 0, z+j, true) then return false end
+        end
+    end
+    return true
+end
+if previous and previous.player == Q.player then
+    previous.Clear()
+    Q.x, Q.z = previous.x, previous.z
+else
+    for _, offset in ipairs({{0,24},{0,-24},{24,0},{-24,0},{24,24},{-24,24},{24,-24},{-24,-24}}) do
+        local x,z = Q.x + offset[1], Q.z + offset[2]
+        if clearStage(x,z) then Q.x,Q.z = x,z break end
+    end
+end
+Q.player.Physics:Teleport(Q.x, 0, Q.z + 5)
 Q.player.components.health:SetInvincible(true)
 Q.player.components.hunger:Pause()
 Q.player.components.sanity:SetPercent(1)
@@ -39,6 +61,8 @@ function Q.Clear()
     for _, task in ipairs(Q.tasks or {}) do task:Cancel() end
     Q.tasks, Q.evidence, Q.base = {}, {}, nil
     for _, inst in ipairs(Q.entities) do if inst:IsValid() then inst:Remove() end end
+    for _, tile in pairs(Q.turf) do TheWorld.Map:SetTile(tile.x, tile.z, tile.original) end
+    Q.turf = {}
     Q.entities, Q.pets = {}, {}
     Q.player.components.locomotor:Stop()
     Q.player.Physics:Teleport(Q.x, 0, Q.z + 5)
@@ -50,13 +74,16 @@ end
 function Q.Data(id, level, shiny, gear)
     local d = assert(record.New(id, Q.player.userid))
     d.shiny, d.gear, d.bond = shiny == true, gear, 92
-    if level and level > 1 then
-        d.level, d.xp = level, growth.XpThresholds[level]
-        d.stage = level >= 12 and "evolved" or "morphed"
-        if level >= 12 then
-            local form = species.Get(id).forms[1]
-            d.form, d.rift_affinity = form.id, form.faction
-        end
+    -- A high-level fixture has passed through both unlocks, not just its
+    -- final evolution. Skipping Lv.5 leaves the maintenance slot empty.
+    if level and level >= 5 then
+        d.level, d.xp, d.stage = 5, growth.XpThresholds[5], "morphed"
+        skills.UnlockDefaults(d)
+    end
+    if level and level > 1 then d.level, d.xp = level, growth.XpThresholds[level] end
+    if level and level >= 12 then
+        local form = species.Get(id).forms[1]
+        d.stage, d.form, d.rift_affinity = "evolved", form.id, form.faction
         skills.UnlockDefaults(d)
     end
     return assert(record.Validate(d))
@@ -95,7 +122,10 @@ function Q.Tier1()
     local ids = { "pigman", "beefalo", "hound", "firehound", "icehound", "bee" }
     for col, id in ipairs(ids) do
         for row = 1, 3 do
-            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * 2.7, (row - 2) * 3.6)
+            -- Front row is physically closer. Narrow its world-space pitch
+            -- to keep all six columns inside the same on-screen margins.
+            local pitch = ({3.78, 3.12, 2.46})[row]
+            Q.Pet(id, row == 1 and 1 or 12, row == 3, (col - 3.5) * pitch, (row - 2) * 4.55)
         end
     end
     print("SHOT_SCENE tier1", #Q.pets)
@@ -103,7 +133,10 @@ end
 function Q.Ecology()
     Q.Clear()
     local ids = { "moonmoth", "saladmander", "shadow_monkey", "cave_bat", "rook", "rocky", "leif", "tallbird", "lightninggoat", "catcoon", "bunnyman", "grassgekko", "penguin", "otter", "lavae" }
-    for i, id in ipairs(ids) do Q.Pet(id, 12, i <= 4, ((i - 1) % 5 - 2) * 3.3, (math.floor((i - 1) / 5) - 1) * 3.5) end
+    for i, id in ipairs(ids) do
+        local row = math.floor((i - 1)/5)
+        Q.Pet(id, 12, i <= 4, ((i-1)%5-2) * (4.45-.64*row), (row-1)*4.2)
+    end
     print("SHOT_SCENE ecology", #Q.pets)
 end
 function Q.Camp()
@@ -175,7 +208,7 @@ function Q.Gear()
     local gear = { "pc_dragon_collar", "pc_queen_crown", "pc_dreadstone_collar", "pc_void_fang", "pc_lunar_blade", "pc_lunar_collar", "pc_precision_gear" }
     local ids = { "pigman", "bee", "rook", "hound", "icehound", "beefalo", "pigman" }
     for i, id in ipairs(ids) do
-        local pet = Q.Pet(id, 12, i % 2 == 0, ((i-1)%4-1.5)*3, -3+math.floor((i-1)/4)*3, gear[i])
+        local pet = Q.Pet(id, 12, i % 2 == 0, ((i-1)%4-1.5)*3.8, -3.8+math.floor((i-1)/4)*3.8, gear[i])
         pet.sg:GoToState("idle")
         pet.AnimState:PlayAnimation("idle", true)
     end
@@ -269,6 +302,18 @@ function Q.Open()
     Q.player.Physics:Teleport(Q.x + 1, 0, Q.z + 3)
     require("palcraft/network").Reply(Q.player, { version = 4, request_id = 0, ok = true, open = "management",
         snapshot = require("palcraft/management").BuildCampSnapshot(b, Q.player) })
+end
+function Q.Study()
+    -- A real peer for the comparison and a compatible book for the drawer.
+    Q.peer = Q.Pet("hound", 1, false, 2, 0, nil, true)
+    Q.study = assert(SpawnPrefab("pc_skill_book"))
+    assert(Q.study:SetSkillBook("tidy_pickup", 1, "tribute"))
+    assert(Q.player.components.inventory:GiveItem(Q.study))
+    Q.gear_box = Q.Box(-3, 0, "all", "工具仓")
+    Q.stored_gear = Q.Fill(Q.gear_box, "pc_work_gear", 1)
+    Q.Fill(Q.gear_box, "pc_shield_collar", 1)
+    Q.base.components.pal_base_terminal:Scan()
+    Q.Open()
 end
 function Q.Archive()
     Q.player.Physics:Teleport(Q.x + 4, 0, Q.z + 4)
@@ -393,6 +438,8 @@ function Q.ActionFarm()
     local function plot(prefab, x, z, stage)
         local map = TheWorld.Map
         local tx, tz = map:GetTileCoordsAtPoint(Q.x+x, 0, Q.z+z)
+        local key = tx..":"..tz
+        Q.turf[key] = Q.turf[key] or { x=tx, z=tz, original=map:GetTileAtPoint(Q.x+x,0,Q.z+z) }
         map:SetTile(tx, tz, WORLD_TILES.FARMING_SOIL)
         assert(map:GetTileAtPoint(Q.x+x, 0, Q.z+z) == WORLD_TILES.FARMING_SOIL)
         local target = Q.Spawn(prefab, x, z)
@@ -440,14 +487,22 @@ function Q.ActionCombat()
     Q.enemy:FacePoint(Q.x, 0, Q.z + 1)
     Q.enemy.components.health:SetMaxHealth(100000)
     for i,id in ipairs({"hound","firehound","icehound"}) do
-        local pet = Q.Pet(id, 12, false, (i-2)*2.5, i == 2 and 1 or 0)
+        local pet = Q.Pet(id, 12, false, (i-2)*2.1, i == 2 and 1 or 0)
+        assert(skills.SetMode(pet, "combat"))
         pet:FacePoint(Q.enemy.Transform:GetWorldPosition())
         pet.components.combat:SetTarget(Q.enemy)
         Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(1, function()
             pet:PushEvent("doattack")
         end, i*.2)
     end
-    Q.enemy:ListenForEvent("attacked", function() Q.evidence.hits=(Q.evidence.hits or 0)+1 end)
+    Q.evidence.attackers = {}
+    Q.enemy:ListenForEvent("attacked", function(_, event)
+        local attacker = event.attacker
+        if attacker and attacker.pal_species and (event.damageresolved or event.damage or 0) > 0 then
+            Q.evidence.hits=(Q.evidence.hits or 0)+1
+            Q.evidence.attackers[attacker.pal_species.id] = true
+        end
+    end)
     Q.enemy.components.combat:SetTarget(Q.pets[2])
 end
 function Q.ActionSleep()

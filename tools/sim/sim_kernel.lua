@@ -31,6 +31,11 @@ if optional then
 end
 local districts = {}
 for _,d in ipairs(S.district.Districts) do districts[d.id]=d.bonuses end
+local budgets = {}
+for id,d in pairs(S.species.All) do
+    budgets[id]=d
+    for _,form in ipairs(d.forms) do budgets[form.id]=form end
+end
 local groups = {species=S.species.All, gear=S.gear.Gear, skills=S.skills.Skills, district=districts}
 local function apply(t,fields)
     for key,value in pairs(fields) do
@@ -41,6 +46,16 @@ local function apply(t,fields)
 end
 for group, rows in pairs(cfg.overrides or {}) do
     if group=="tuning" then apply(S.tuning,rows)
+    elseif group=="aptitude" then
+        for id,b in pairs(rows) do
+            local target=assert(budgets[id],"unknown species or branch")
+            local p,c=b.production,b.combat
+            local passive=id=="butterfly" or id=="flower_rambler"
+            assert(type(p)=="number" and type(c)=="number" and p%1==0 and c%1==0 and p>=20 and p<=180
+                and (passive and c==0 or not passive and c>=20) and p+c<=200
+                and (b.support==nil or b.support==200-p-c),"invalid aptitude budget: "..id)
+            target.aptitude={production=p,combat=c,support=200-p-c}
+        end
     else
         for id,fields in pairs(rows) do
             local target=assert(groups[group] and groups[group][id],"unknown override: "..id)
@@ -57,18 +72,28 @@ function S.pet(row,index,bare,work)
     local d=assert(S.species.Get(row.species),"unknown species")
     local lv=S.number(row.level,20,1,20)
     local stage=row.stage or (lv>=12 and "ascended" or lv>=5 and "morphed" or "stage1")
-    local g={id=tostring(index),species=d.id,career={mode=work and "work" or "combat",cautious=row.cautious},
+    assert(lv%1==0 and (stage=="stage1" or stage=="cub" or stage=="morphed" and lv>=5
+        or (stage=="evolved" or stage=="ascended") and lv>=12),"invalid stage for level")
+    local offset=S.number(row.offset,S.number(cfg.offset,0,-20,20),-20,20)
+    assert(offset%1==0,"integer aptitude offset required")
+    local g={id=tostring(index),species=d.id,career={mode=work and "work" or "combat",cautious=row.cautious,aptitude_offset=offset},
         growth={level=lv,stage=stage,form=row.form,rift_affinity=stage=="ascended" and row.affinity or nil},
         abilities={},skills={},skill_cooldowns={}}
     local pet={components={pal_genetics=g},pal_species=d,prefab=d.prefab}
     g.inst=pet
-    if row.form then assert(S.species.Form(d.id,row.form),"unknown branch") end
+    if row.form then
+        assert(lv>=12 and (stage=="evolved" or stage=="ascended") and S.species.Form(d.id,row.form),"invalid branch")
+    end
     if not bare then
         g.gear=row.gear
         if g.gear then assert(S.gear.Gear[g.gear],"unknown gear") end
         if row.traits and #row.traits>0 then g.abilities=assert(S.traits.CleanAbilities(row.traits),"invalid traits") end
+        local equipped={}
         for _,id in ipairs(row.skills or {}) do
-            if #g.skills<S.skills.SlotCount(pet) and S.skills.Compatible(pet,id) then g.skills[#g.skills+1]=id end
+            if not equipped[id] and #g.skills<S.skills.SlotCount(pet) and S.skills.Compatible(pet,id) then
+                g.skills[#g.skills+1]=id
+                equipped[id]=true
+            end
         end
     end
     return pet,g
@@ -76,6 +101,10 @@ end
 function S.full(id,shadow)
     local row={species=id,gear=shadow and "pc_lunar_blade" or "pc_void_fang",
         traits={"tough_claws","planar_bond"},skills={}}
+    local best=-1
+    for _,form in ipairs(S.species.Get(id).forms) do
+        if form.aptitude.combat>best then row.form,best=form.id,form.aptitude.combat end
+    end
     local priority=shadow and {"enlightened_beam","lunar_stomp","crystal_burst"} or {"void_raid","despair_hammer","abyss_devour"}
     for _,list in ipairs({priority,{"firestorm","life_bloom","rock_shell","pack_pounce","honey_aid","shadow_curtain","cold_breath"}}) do
         for _,skill in ipairs(list) do
@@ -93,12 +122,18 @@ end
 local function catalog()
     local pets={}
     for id,d in pairs(S.species.All) do
-        local compatible={}
-        for k in pairs(S.skills.Skills) do
-            if S.skills.Compatible({species=id},k) then compatible[#compatible+1]=k end
+        local function compatible(form)
+            local ids={}
+            local state={species=id,level=form and 20 or 5,stage=form and "evolved" or "morphed",form=form}
+            for _,key in ipairs(S.skills.Ordered) do
+                if S.skills.Compatible(state,key) then ids[#ids+1]=key end
+            end
+            return ids
         end
-        table.sort(compatible)
-        pets[id]={name=d.name,forms=d.forms,skills=compatible,health=d.health,damage=d.damage,tier=d.tier}
+        local branches={}
+        for _,form in ipairs(d.forms) do branches[form.id]=compatible(form.id) end
+        pets[id]={name=d.name,forms=d.forms,skills=compatible(),branchSkills=branches,health=d.health,damage=d.damage,tier=d.tier,
+            aptitude=d.aptitude,work_roles=d.work_roles}
     end
     return {pets=pets,gear=S.gear.Gear,skills=S.skills.Skills,traits=S.traits.Abilities,districts=S.district.Districts,
         tuning=S.tuning,vanilla=dst,party=S.defaultParty(false),alife=S.alife~=nil}

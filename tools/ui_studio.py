@@ -13,6 +13,7 @@ import traceback
 from PIL import Image
 
 import game_review_qa as qa
+from preview_portal import thumbnail
 
 ROOT = qa.REPO
 TOOLS = ROOT / 'tools'
@@ -21,16 +22,19 @@ MODULES = (
     'palcraft/forgeui', 'widgets/pcportrait', 'widgets/pccompanionprofile',
     'screens/palmanagementscreen', 'screens/pc_managementpages',
     'screens/pc_operationpages', 'screens/pcworkplan', 'screens/pcarchivescreen',
+    'screens/pc_defensepages', 'screens/pcgarden',
 )
 # title, native page, published screenshot prefix, optional species and test level
 SCENES = {
     'profile': ('伙伴详情', 'pals', '12', 'icehound'),
+    'talent': ('天赋与适性', 'pals', '12', 'icehound'),
     'young': ('幼年猎犬 · Lv.1', 'pals', '12', 'hound', 1),
     'growth': ('进化前 · 猪人', 'pals', '12b', 'pigman'),
     'evolved': ('进化后 · 猪人', 'pals', '12b', 'pigman'),
     'branches': ('进化条件 · 猪人', 'pals', '12b', 'pigman'),
     'mentor': ('同职对比 · 猎犬', 'pals', '12', 'hound'),
     'gear': ('换装 · 无装备', 'pals', '12', 'bee'),
+    'gear_store': ('换装 · 本人授权仓', 'pals', '12', 'pigman'),
     'skills': ('替换技能', 'pals', '12', 'pigman'),
     'medals': ('参战勋章', 'pals', '12', 'pigman'),
     'nursery': ('孵化中', 'facilities', '15b'),
@@ -41,6 +45,10 @@ SCENES = {
     'summary': ('离营摘要', 'summary', '10'),
     'upgrade': ('建造与升级', 'upgrade', '11'),
     'jobs': ('派工与物流', 'jobs', '13'),
+    'garden': ('蝴蝶花谱与造景', 'garden', '13b'),
+    'defense': ('守卫排班', 'defense', '13'),
+    'defense_active': ('遇袭 · 守卫与避险', 'defense', '13c'),
+    'battle_stock': ('战备授权', 'battle_stock', '14c'),
     'roles': ('选择工种', 'jobs', '13', 'pigman'),
     'areas': ('选择作业区域', 'jobs', '13', 'pigman'),
     'warehouse': ('仓库与备货', 'warehouse', '14'),
@@ -95,10 +103,11 @@ def capture(key, dest, manifest):
     old = current.get('image')
     previous = old if name != old else current.get('previous')
     atomic(dest / name, payload)
+    thumbnail(raw, dest / 'thumb', name)
     ref = next((dest.parent / 'img').glob(prefix + '_*.webp'), None)
-    manifest[key] = dict(title=title, image=name, previous=previous, updated=int(time.time()),
+    manifest[key] = dict(title=title, image=name, thumbnail='thumb/'+name, previous=previous, updated=int(time.time()),
                          baseline='../img/' + ref.name if ref else None,
-                         sample=key in ('young', 'gear', 'pair', 'empty', 'upgrade'))
+                         sample=key in ('gear', 'pair', 'empty', 'upgrade'))
     print(f'{key}: {time.monotonic()-start:.2f}s', flush=True)
 
 
@@ -108,6 +117,17 @@ def publish(dest, manifest, state):
     atomic(dest / 'index.json', json.dumps(data, ensure_ascii=False).encode())
 
 
+def ensure_thumbnails(dest, manifest):
+    for key in SCENES:
+        entry = manifest.get(key, {})
+        name = entry.get('image')
+        if not name or Path(name).name != name or not (dest / name).is_file():
+            continue
+        if not (dest / 'thumb' / name).is_file():
+            thumbnail(dest / name, dest / 'thumb', name)
+        entry['thumbnail'] = 'thumb/' + name
+
+
 def status(message):
     print(message, flush=True)
     current = DEST / 'index.json'
@@ -115,11 +135,13 @@ def status(message):
     publish(DEST, manifest, message)
 
 
+@qa.exclusive
 def render(keys, dest=DEST):
     dest.mkdir(parents=True, exist_ok=True)
     previous = dest / 'index.json'
     manifest = json.loads(previous.read_text())['pages'] if previous.exists() else {}
     try:
+        ensure_thumbnails(dest, manifest)
         reload_ui()
         for index, key in enumerate(keys, 1):
             publish(dest, manifest, f'渲染中 {index}/{len(keys)}')
@@ -134,6 +156,7 @@ def render(keys, dest=DEST):
     live = {p.get(k) for p in manifest.values() for k in ('image', 'previous')}
     for path in dest.glob('*-????????????????.webp'):
         if path.name not in live and path.stat().st_mtime < time.time()-300:
+            (dest / 'thumb' / path.name).unlink(missing_ok=True)
             path.unlink()
 
 
@@ -146,13 +169,13 @@ def wait_log(name, text, timeout=45):
     raise RuntimeError(f'{name}: timed out waiting for {text}')
 
 
-def bootstrap():
-    def console(code):
-        # Keep simulated typing short and avoid keyboard-layout dependent Lua.
-        script = qa.QA / 'studio-init.lua'
-        atomic(script, code.encode())
-        qa.client(f'dofile("{script}")')
+def console(code):
+    # Keep simulated typing short and avoid keyboard-layout dependent Lua.
+    script = qa.QA / 'studio-init.lua'
+    atomic(script, code.encode())
+    qa.client(f'dofile("{script}")')
 
+def bootstrap():
     qa.audio()
     wait_log('Master', 'Begin Session:', 100)
     wait_log('client', 'ModIndex: Load sequence finished')
@@ -165,11 +188,24 @@ def bootstrap():
         except RuntimeError:
             if attempt == 2:
                 raise
-    console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.dialog and s.dialog.actions then '
-              'for _,b in ipairs(s.dialog.actions.items) do if b.text and b.text:GetString()=="Continue" '
-              'then b.onclick() return end end end end')
+    # Offline and modded-server prompts can be separate on a cold Steam launch.
+    for _ in range(6):
+        if 'Client authenticated:' in (qa.QA/'Master-output.log').read_text(errors='replace'):
+            break
+        console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.dialog and s.dialog.actions then '
+                'for _,b in ipairs(s.dialog.actions.items) do if b.text and b.text:GetString()=="Continue" '
+                'then b.onclick() return end end end end')
+        try:
+            wait_log('Master', 'Client authenticated:', 3)
+            break
+        except RuntimeError:
+            pass
     wait_log('Master', '[Join Announcement]', 65)
     time.sleep(11)
+    enter_world()
+
+
+def enter_world():
     for attempt in range(5):
         console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.name=="LobbyScreen" then '
                   'print("STUDIO_SELECT");s.cb("wilson","wilson_none","","","","");return end end;'
@@ -185,8 +221,8 @@ def bootstrap():
     qa.server(f'dofile("{TOOLS}/game_review_scenes.lua")')
     # The player can exist on the server before the frontend accepts console input.
     for attempt in range(3):
-        qa.client(f'dofile("{TOOLS}/game_review_client.lua"); '
-                  'PCShotsClient.origin=ThePlayer:GetPosition();PCShotsClient.Poll()')
+        console(f'dofile("{TOOLS}/game_review_client.lua"); '
+                'PCShotsClient.origin=ThePlayer:GetPosition();PCShotsClient.Poll()')
         try:
             wait_log('client', 'SHOT_POLL_READY', 5)
             break
@@ -194,10 +230,16 @@ def bootstrap():
             if attempt == 2:
                 raise
     qa.audio()
+    qa.prepare_careers()
+    save_camp_previews()
+
+
+def save_camp_previews():
     for action, field, expected in (
         ('PCShots.Camp();PCShots.Enrich();PCShots.Open()', 'savedCamp', 'PalCraftManagement'),
         ('local b=PCShots.base.components.pal_base_terminal;local prev=b.level;b.level=2;'
          'local ok,why=pcall(PCShots.Open);b.level=prev;assert(ok,why)', 'savedUpgrade', 'PalCraftManagement'),
+        ('PCShots.Study()', 'studyCamp', 'PalCraftManagement'),
         ('PCShots.ProfileEvolution()', 'savedGrowth', 'PalCraftManagement'),
         ('PCShots.Archive()', 'savedArchive', 'PalCraftArchive'),
         ('PCShots.Incubate()', 'savedNest', 'PalCraftManagement'),
@@ -251,7 +293,11 @@ class Session:
 def affected(changes):
     pages = set()
     for path in changes:
-        if path.stem == 'pccompanionprofile':
+        if path.stem == 'pcgarden':
+            pages.add('garden')
+        elif path.stem == 'pc_defensepages':
+            pages.update(('defense','battle_stock'))
+        elif path.stem == 'pccompanionprofile':
             pages.add('pals')
         elif path.stem == 'pcworkplan':
             pages.add('jobs')

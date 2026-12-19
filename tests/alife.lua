@@ -424,39 +424,103 @@ H.test("AL06: five days conserve timber and seeds, maintenance and perish rates"
     H.equal(b.offscreen_summary.received.log,6)
 end)
 
-H.test("AL07: shadow guard defeats a lunar outbreak once, syncs damage and loot",function()
-    local b,pet,w,id,p = scene("hound")
+local function husks()
+    local n = 0
+    for _,item in pairs(Ents) do if item.prefab == "lunarplant_husk" then n = n+1 end end
+    return n
+end
+
+H.test("AL07: only an explicit simulation event can resolve a lunar outbreak, once per ID",function()
     local a = {role="guard",lod=1,state="working",pos={x=0,z=0},meta={species="hound",
         health=200,spa={x=9,z=9},modifiers={faction="shadow"}}}
-    local s = b.alife_state
-    s.agents,s.farm = {[id]=a},{pos={x=4,z=6}}
-    P.StepLedger(s,2,{rift_lunar=true})
+    local s = {agents={hound=a},farm={pos={x=4,z=6}}}
+    local world = {rift_lunar=true}
+    P.StepLedger(s,2,world)
+    H.equal(a.schedule,"patrolling")
+    H.equal(a.meta.health,200)
+    H.equal(P.SimulateLunarDefense(s,world,""),nil)
+    H.equal(P.SimulateLunarDefense(s,{},"wave-a"),nil)
+    local event = P.SimulateLunarDefense(s,world,"wave-a")
+    H.equal(event.guard,"hound")
+    H.equal(event.drop,"lunarplant_husk")
+    H.equal(event.loss >= 1 and event.loss <= 5,true)
+    H.equal(a.meta.health,200-event.loss)
     H.equal(a.schedule,"spa")
     H.equal(a.pos.x,9)
-    local hp = pet.components.health.currenthealth
-    H.equal(host.SyncWorldEvolution(b),true)
-    H.equal(host.SyncWorldEvolution(b),false)
-    H.equal(pet.components.health.currenthealth < hp,true)
-    H.equal(pet.components.health.currenthealth >= hp-5,true)
-    local drops=0
-    for _,item in pairs(Ents) do if item.prefab=="lunarplant_husk" then drops=drops+1 H.equal(item.x,4) end end
-    H.equal(drops,1)
-    S.reset()
-    b,pet,w,id,p = scene("hound")
+    s = logistics.Copy(s)
+    s.farm = {pos={x=4,z=6}}
+    P.StepLedger(s,480,world)
+    H.equal(s.agents.hound.schedule,"patrolling")
+    H.equal(P.SimulateLunarDefense(s,world,"wave-a"),nil)
+    H.equal(s.agents.hound.meta.health,200-event.loss)
+    H.equal(P.SimulateLunarDefense(s,world,"wave-b").guard,"hound")
+    H.equal(s.events,nil)
+    H.equal(husks(),0)
+end)
+
+H.test("AL07: rift and crop alone never create combat during repeated sleep and return",function()
+    local b,pet,w,id,p = scene("hound")
     w:Cargo():Remove()
     w.plan.role="guard"
     pet.components.pal_genetics.gear="pc_dreadstone_collar"
     pet.x=4
-    S.entity("farm_plant_carrot",5):AddTag("farm_plant")
+    local crop = S.entity("farm_plant_carrot",5)
+    crop:AddTag("farm_plant")
+    local hp = pet.components.health.currenthealth
     TheWorld.components.riftspawner = {IsLunarPortalActive=function() return true end}
-    host.Tick(b,2)
-    H.equal(b.alife_state.farm.defended,true)
+    for _=1,2 do
+        p.x=600
+        host.Tick(b,2)
+        H.equal(b.alife_agents[id].schedule,"patrolling")
+        host.Tick(b,480)
+        H.equal(b.alife_agents[id].recovering,nil)
+        H.equal(#(b.alife_state.events or {}),0)
+        p.x=0
+        host.Tick(b,0)
+        H.equal(pet.components.health.currenthealth,hp)
+        H.equal(husks(),0)
+        H.equal(crop:IsValid(),true)
+        H.equal(b.offscreen_summary,nil)
+    end
+    local enemy = S.entity("lunarthrall_plant",6)
+    pet.components.combat.target = enemy
+    p.x=600
     host.Tick(b,480)
-    H.equal(#b.alife_state.events,1)
-    p.x=0
-    host.Tick(b,0)
-    H.equal(#b.alife_state.events,0)
-    H.equal(b.offscreen_summary.defended,1)
+    H.equal(b.alife_agents[id].lod,0)
+    H.equal(pet.components.combat.target,enemy)
+    H.equal(pet.components.health.currenthealth,hp)
+    H.equal(husks(),0)
+end)
+
+H.test("AL07: loading a legacy anonymous queue cannot damage a guard or mint drops",function()
+    local b,pet,_,id,_,box = scene("hound")
+    box.components.container:GiveItem(S.item("log",3))
+    pet.components.health:SetPercent(.6)
+    local hp = pet.components.health.currenthealth
+    local saved = b:OnSave()
+    saved.alife_state.farm = {tilled=true,crop=true}
+    saved.alife_state.received = {log=3}
+    saved.alife_state.events = {
+        {guard=id,loss=4,drop="lunarplant_husk"},
+        {guard=id,loss=4,drop="lunarplant_husk",hit=true},
+        {guard=id,loss=4,drop="lunarplant_husk",event_id="unverified"},
+        {kind="other"},
+    }
+    b:OnLoad(saved)
+    H.equal(#b.alife_state.events,2)
+    H.equal(b.alife_state.events[1].event_id,"unverified")
+    H.equal(host.SyncWorldEvolution(b),true)
+    H.equal(b.offscreen_summary.received.log,3)
+    H.equal(b.offscreen_summary.defended,0)
+    local again = b:OnSave()
+    b:OnLoad(again)
+    H.equal(host.SyncWorldEvolution(b),false)
+    H.equal(#b.alife_state.events,2)
+    H.equal(b.alife_state.events[2].kind,"other")
+    H.equal(b.alife_state.farm.crop,true)
+    H.equal(pet.components.health.currenthealth,hp)
+    H.equal(items.Count(box.components.container,"log"),3)
+    H.equal(husks(),0)
 end)
 
 H.test("AL08: isolated Lua and host agree over 100 days including seasonal changes",function()

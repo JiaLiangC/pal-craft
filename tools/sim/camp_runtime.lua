@@ -87,6 +87,15 @@ function M.open(S,stock,workers)
     local cook={components={pal_worker={base=base.inst,CancelJob=noop,SetStatus=noop}}}
     field.Cook(cook,{components={stewer={IsCooking=no},container={slots={}}}},0)
     log.Extract=extract
+    -- A native pot already advances by one second per second. Measure the
+    -- worker's extra progress through the actual station and recipe handler.
+    local extra=0
+    local pot={components={stewer={IsCooking=yes,LongUpdate=function(_,dt)extra=extra+dt end}}}
+    local function cookClock(speed)
+        extra=0
+        assert(field.Cook(cook,pot,speed))
+        return 1+extra
+    end
     local mealProbe=item("meatballs")
     mealProbe.AddTag,mealProbe.PushEvent=noop,noop
     mealProbe.components.perishable={GetPercent=function()return 1 end,SetPercent=noop}
@@ -116,7 +125,7 @@ function M.open(S,stock,workers)
         TheWorld.state.isnight=false
         return dummy.components.health.gain
     end
-    return {base=base,vein=vein(stock),tribute=tribute,recipe=recipe,restore=restore,
+    return {base=base,vein=vein(stock),tribute=tribute,recipe=recipe,restore=restore,cookClock=cookClock,
         ingredients=ingredients,garden=garden,rest=rest,aroma=mealProbe.components.perishable.localPerishMultiplyer}
 end
 

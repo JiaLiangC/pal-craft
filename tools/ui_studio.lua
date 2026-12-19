@@ -21,7 +21,29 @@ return function(factories)
         return result
     end
     local function show(id, page, species, level)
+        if id == "garden" then
+            q.Close()
+            local data = assert(q.gardenData, "Missing native garden snapshot")
+            local screen = ui("screens/pcgarden")(data, function() end)
+            TheFrontEnd:PushScreen(screen)
+            local plan = data.garden.bed
+            if plan then
+                screen.blooms[plan.flower].pc_action()
+                screen.shapes[plan.kind].pc_action()
+                if plan.mix then
+                    for _ = 1, #screen.ids do
+                        if screen.draft.mix == plan.mix then break end
+                        screen.mix.pc_action()
+                    end
+                end
+            end
+            screen.studio_id = id
+            return
+        end
         local data = copy(id=="growth" and q.savedGrowth or id=="upgrade" and q.savedUpgrade
+            or (id=="young" or id=="skills" or id=="mentor" or id=="gear_store")
+                and assert(q.studyCamp, "Missing real comparison pair")
+            or (id=="defense_active" or id=="battle_stock") and assert(q.guardCamp, "Missing native alarm snapshot")
             or page=="facilities" and q.savedNest or q.savedCamp)
         data.message = nil
         if id == "empty" then data.warehouses = {} end
@@ -35,13 +57,9 @@ return function(factories)
         if species then
             data.pals = copy(data.pals)
             for i, pal in ipairs(data.pals) do
-                if pal.species_id == species then
+                if pal.species_id == species and (not level or pal.level == level) and (id~="mentor" or pal.level>1) then
                     selected = copy(pal)
                     data.pals[i] = selected
-                    if level then
-                        selected.level, selected.xp = level, 0
-                        selected.skills = {pal.skills[1]}
-                    end
                     if id == "gear" then selected.gear, selected.gear_choices = nil, {} end
                     break
                 end
@@ -69,9 +87,12 @@ return function(factories)
             elseif id == "branches" then
                 card.tab = 2
                 card:OpenDrawer("evolution")
-            elseif id == "gear" then
+            elseif id == "gear" or id == "gear_store" then
+                if id == "gear_store" then
+                    assert(selected.gear_choices[1] and selected.gear_choices[1].box_id, "Missing warehouse gear")
+                end
                 card:OpenDrawer("gear")
-            elseif id == "skills" or id == "medals" then
+            elseif id == "skills" or id == "medals" or id == "talent" then
                 card:OpenDrawer(id,1)
             end
         elseif id == "vein" then

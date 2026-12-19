@@ -1104,7 +1104,7 @@
     "prefabs/antlion": "ba595ccab1436fc31908664017703315e67405281d9a80f80df60b0c3ea21c42",
     "prefabs/bearger": "75e65d7c8379b6125d5af06bb5b8ee64d25e4c58119ed4efe22eeba5303d7572",
     "prefabs/beequeen": "536af3af09855b75392d7699639b8af706ea7d32f5d8e7dcbbd6b293a4f3799e",
-    "prefabs/crabking": "3eae2c280a325c08f0f4ae973522a8e69b5cc0ff6db87504def924ea577cdc73",
+    "prefabs/crabking": "c35e9e19377a5d79f30b30fb0418af729f6c661b1586b556f344cdeb0ed0fba2",
     "prefabs/daywalker": "4a55327514614228a09ddfd1e750d437764282b6794d3890ccc03b78b7e03027",
     "prefabs/daywalker2": "ddb94f58fddea50f2acae0627644107bc1a7b884637e7cd6940ffa45c73c004f",
     "prefabs/deerclops": "5d1d5e4d12644738e16f1672f05ba74e697d06f441234411b9afe89fa2eba419",
@@ -1130,7 +1130,7 @@
     "prefabs/worm_boss": "457307b3c185816df5dd6a8191ed80950a54b069f0f2e07387548027e908d0c2",
     "preparedfoods": "87644850427abf37a2e3779a357bbf65c37b7a9589f7abd2c3f769e55cd72a2a",
     "recipes": "065fe703c5423246c6f2ad0acf2b946644adada615d8cc783967c5f94ad1a2c7",
-    "tuning": "679f686fb9bf57022d4598ecee469f6c83ac33cbd3eb9e7ed579f0ed600e0004"
+    "tuning": "a13d67712cb11132c48fd97b546471b18e1e32b3d1931df4932010363068b328"
   },
   "weapons": {
     "glasscutter": {

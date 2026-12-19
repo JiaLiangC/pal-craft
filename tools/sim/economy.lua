@@ -2,12 +2,12 @@ local runtime=require("camp_runtime")
 local M={}
 -- Bare daily throughput at work=1 is an input from a map/route survey.
 local jobs={
-    {"chop","pigman","log",12,"work_chant"},
-    {"harvest","bunnyman","produce",24,"replant"},
-    {"kindle","firehound","meatballs",8,"hearth_cook"},
-    {"mine","rocky","rocks",8,"rock_smash"},
-    {"apiary","bee","honey",4,"honey_tend"},
-    {"haul","beefalo","cargo",48,"bulk_haul"},
+    {"chop","pigman","log",12,"work_chant","forest_foreman","lumber_pro"},
+    {"harvest","bunnyman","produce",24,"replant","moon_gardener","flower_veil"},
+    {"kindle","firehound","meatballs",8,"hearth_cook","hearth_chef","frugal"},
+    {"mine","rocky","rocks",8,"rock_smash","rock_miner","lumber_pro"},
+    {"apiary","bee","honey",4,"honey_tend","apiary_steward","flower_veil"},
+    {"haul","beefalo","cargo",48,"bulk_haul","caravan_leader","swift_foot"},
 }
 local function simulate(S,c,bare,offline)
     local level=S.number(c.level,5,1,5)
@@ -28,19 +28,24 @@ local function simulate(S,c,bare,offline)
     local meat=S.number(c.meatPerDay,12,0,1000)
     local greenhouse=S.number(c.winterFarm,0.5,0,1)
     for i,job in ipairs(jobs) do
-        local role,id,key,rate,skill=unpack(job)
+        local role,id,key,rate,skill,branch,trait=unpack(job)
         local n=math.floor(S.number((c.staff or {})[role],math.floor((workers+6-i)/6),0,workers))
         count=count+n
-        local p=S.pet({species=id,level=c.petLevel,gear="pc_precision_gear",traits={"lumber_pro","gourmet"},skills={skill}},i,bare,true)
+        local form=(c.petLevel or 20)>=12 and ((c.forms or {})[role] or branch) or nil
+        local p=S.pet({species=id,level=c.petLevel,form=form,offset=(c.offsets or {})[role],
+            gear="pc_precision_gear",traits={trait,"gourmet"},skills={skill}},i,bare,true)
+        -- Farm plants and bee boxes are the same proximity test as ecology.Context.
+        if trait=="flower_veil" then p.pal_world_context={flower_area=c.flowerArea~=false} end
         if n>0 then crew[role]=p end
         lines[role]={p=p,n=n,key=key,rate=S.number((c.rates or {})[role],rate,0,100)}
     end
     assert(count>0 and count<=workers,"invalid staffing")
     local rt=runtime.open(S,stock,crew)
+    local surveyCookClock=rt.cookClock(1)
     local base,v=rt.base,rt.vein
     base.district_cache={bonuses=bonuses}
     local function bonus(k)return S.district.GetBonus(base,k) end
-    local out={days={},workers=count,crates=0,waste=0,cooked=0,missing=0,gross=0,offTicks=0,
+    local out={days={},jobs={},workers=count,crates=0,waste=0,cooked=0,missing=0,gross=0,offTicks=0,
         repairs=0,regens=0,peakWeek=0,riftEvents=0,foodUsed=0,work=0}
     out.flowers,out.restFraction=0,rt.rest()
     local lots={{n=stock.meatballs,age=0}}
@@ -90,10 +95,16 @@ local function simulate(S,c,bare,offline)
                 local line=lines[role]
                 local p=line.p
                 p.components.pal_genetics.career.meal_day=fed and day-1 or nil
-                local speed=S.growth.GetStats(p,role).work
-                if role=="haul" then speed=speed*(1+bonus("urgent_speed")) end
-                if role=="chop" and crew.haul then speed=math.min(S.ecology.WorkCap(),speed*(1+bonus("loading_speed"))) end
-                local rate=line.rate*speed
+                local stats=S.growth.GetStats(p,role)
+                local boost=role=="haul" and bonus("urgent_speed") or role=="chop" and crew.haul and bonus("loading_speed") or 0
+                local speed=S.growth.WorkSpeed(stats,1+boost)
+                local clock=role=="kindle" and rt.cookClock(speed) or nil
+                local throughput=clock and clock/surveyCookClock or speed
+                if step==1 and line.n>0 then
+                    out.jobs[role]={aptitude=stats.aptitude,index=stats.work_index,base=stats.base_work,speed=speed,
+                        throughput=throughput,clock=clock,baseClock=clock and rt.cookClock(stats.base_work)}
+                end
+                local rate=line.rate*throughput
                 if temperature<=0 and role=="apiary" then rate=0 end
                 if temperature<=0 and role=="harvest" then rate=rate*greenhouse end
                 if rift and half==1 and role=="harvest" and #defense.guards==0 then rate=0 end

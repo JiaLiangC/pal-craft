@@ -4,6 +4,7 @@ local UI = require("palcraft/forgeui")
 local C = UI.colors
 local network = require("palcraft/network")
 local titles = {
+    defense="守卫排班", battle_stock="战备授权",
     upgrade="建造与升级", pals="伙伴详情", jobs="派工与物流", warehouse="仓库与备货",
     stock_preview="备货预览", box_detail="授权仓设置", summary="离营摘要", facilities="营地设施",
     world="荒野见闻", wanderers="流浪伙伴", tribute="猪王贡箱", tribute_delivery="贡箱运输",
@@ -159,7 +160,8 @@ function Management:Render()
     self:Button("close", "关闭", 395, 262, 76, 33, function() TheFrontEnd:PopScreen(self) end, false, nil, nil, "dark")
     if self.page ~= "base" then self:Button("back", "< 返回", -382, 201, 102, 30, function() self:Back() end, false, nil, nil, "dark") end
     pages[self.page](self, data, find(data.pals, self.selected_pal))
-    local sections = { upgrade="base", summary="base", warehouse="pals", stock_preview="pals", box_detail="pals",
+    local sections = { upgrade="base", summary="base", defense="jobs", battle_stock="pals",
+        warehouse="pals", stock_preview="pals", box_detail="pals",
         wanderers="world", tribute="world", tribute_delivery="world", bosses="world", encyclopedia="world" }
     if not self.pending then
         for i, entry in ipairs(nav) do

@@ -10,7 +10,7 @@ import re
 import shutil
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
-from preview_portal import navigation
+from preview_portal import navigation, thumbnail
 
 SHOTS = [
     ('01_pets_tier1_evo_shiny', 'WORLD', '主力六宠：一阶、进化与异色', 0),
@@ -39,6 +39,10 @@ EXTRAS = [
     ('16c_pigking_tribute', 'F01', '猪王贡箱与本周计数', 1),
     ('16d_species_encyclopedia', 'F01', '物种图鉴', 1),
     ('12b_pet_evolution', 'C01', '进化链、特性与不变之石', 1),
+    ('12c_ui_C01_talent', 'C01', '物种天赋与三项能力分配', 1),
+    ('13b_ui_D01_flower_book', 'D01', '蝴蝶花谱与围蜂箱混种', 1),
+    ('13c_ui_D01_watch', 'D01', '营地遇袭：两位守卫截击、蝴蝶避险', 1),
+    ('14c_ui_D02_battle_stock', 'D02', '战备授权与本战用量', 1),
 ]
 ACTIONS = [
     ('18_action_chop_forestry', 'ACTION', '林区砍伐与真实原木掉落', 3),
@@ -50,6 +54,8 @@ ACTIONS = [
     ('24_action_hotspring_soak', 'ACTION', '三位伙伴在温泉中恢复', 3),
     ('25_action_evolution_flash', 'ACTION', 'Lv.12 正式进化与播报', 3),
     ('26_state_equipped_gear_compare', 'STATE', '裸装、贴身装备、进化、闪光与不变石幼崽', 3),
+    ('27_butterfly_scale', 'STATE', '蝴蝶体型对照：野生、收服、进化', 3),
+    ('28_butterfly_garden', 'ACTION', '蝴蝶花艺：蜂箱旁的八株双色花圃', 3),
 ]
 GROUPS = ['契约伙伴与装备', '建筑与营地', '伙伴图鉴与营地管理', '伙伴的日常与战斗']
 SHOTS = [(n, t, title, 1 if n[:2] in ('03', '04', '17') else 2 if n[:2] not in ('01', '02', '05', '06') else 0)
@@ -58,6 +64,7 @@ EXTRAS = [(n, t, title, 2) for n, t, title, _ in EXTRAS]
 PAGES = {
     '10_ui_B01_camp_home': 'base', '11_ui_B02_camp_upgrade_districts': 'upgrade',
     '12_ui_C01_pet_profile_card': 'pals', '12b_pet_evolution': 'pals',
+    '12c_ui_C01_talent': 'pals', '13c_ui_D01_watch': 'defense', '14c_ui_D02_battle_stock': 'battle_stock',
     '13_ui_D01_work_plan': 'jobs', '14_ui_D02_warehouse_stock': 'warehouse',
     '15b_nursery_vein': 'facilities', '15c_ancient_vein': 'facilities',
     '16_ui_F01_boss_ledger_stray_tribute': 'bosses', '16b_stray_visitors': 'wanderers',
@@ -76,7 +83,7 @@ def validate_capture(name, audit):
     assert not audit['rain'] and not audit['snow'], name
     assert audit['phase'] == ('night' if name.startswith('23_') else 'day'), name
     assert all(p['animation_length'] > 0 for p in audit['pets']), name
-    assert audit['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders'), (name, audit['screen'])
+    assert audit['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders', 'PalCraftGarden'), (name, audit['screen'])
     if name in PAGES:
         assert audit['screen'] == 'PalCraftManagement' and audit['page'] == PAGES[name], name
         assert audit['buttons'] >= 5 and audit['widgets'] > 30, name
@@ -109,6 +116,23 @@ def validate_capture(name, audit):
         assert audit['nursery']['locked'] and audit['vein']['durability'] == 70
     evidence = audit['server']['evidence']
     pets = audit['server']['pets']
+    if name.startswith('12c_'):
+        assert audit['profile'].get('drawer') == 'talent'
+    elif name.startswith(('13b_', '28_')):
+        assert evidence['garden_expected'] == evidence['garden_plants'] == 8
+        assert evidence['garden_seeds'] == evidence['garden_petals'] == 8
+        if name.startswith('13b_'):
+            assert audit['screen'] == 'PalCraftGarden'
+            assert audit['garden'] == dict(planted=8, total=8, remaining=4, kind='hive')
+        else:
+            assert audit['screen'] == 'HUD' and audit['visible_pets'] == 1
+    elif name.startswith(('13c_', '14c_')):
+        assert evidence['defense_silk'] == 1 and evidence['defense_engaged'] == 2
+        assert audit['watch']['active'] and audit['watch']['engaged'] == 2
+    elif name.startswith('27_'):
+        assert audit['screen'] == 'HUD' and audit['visible_pets'] == 2
+        assert evidence['wild'] == 'butterfly' and evidence['garden_base'] == 'pc_buddy_butterfly'
+        assert evidence['garden_evolved'] == 'pc_buddy_butterfly_flower_rambler'
     if name.startswith('18_'):
         assert evidence.get('chop', 0) > 0 and audit['server']['ground_logs'] > 0
         assert any(p['animation'] == 'work' and p.get('job') == 'chop' for p in pets)
@@ -120,6 +144,7 @@ def validate_capture(name, audit):
         assert evidence.get('mine', 0) > 0 and evidence.get('gather', 0) > 0
     elif name.startswith('22_'):
         assert evidence.get('hits', 0) > 0 and len(pets) == 3 and audit['wheel']
+        assert set(evidence.get('attackers', {})) == {'hound', 'firehound', 'icehound'}
     elif name.startswith('23_'):
         assert evidence.get('fed') and sum(p['animation'] == 'sleep_loop' for p in pets) >= 2
     elif name.startswith('24_'):
@@ -138,11 +163,11 @@ def statistics(path):
 
 
 def overview(files, target):
-    assert len(files) == 11
+    assert 1 <= len(files) <= 11
     font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 11)
     for width in range(320, 135, -16):
         height = width * 5 // 8
-        sheet = Image.new('RGB', (3 * width, 4 * (height + 32)), '#171b1b')
+        sheet = Image.new('RGB', (3 * width, ((len(files)+2)//3) * (height + 32)), '#171b1b')
         draw = ImageDraw.Draw(sheet)
         for i, (name, path) in enumerate(files):
             x, y = i % 3 * width, i // 3 * (height + 32)
@@ -174,8 +199,9 @@ def showcase(dest):
                 raise ValueError((filename, image.size))
             image.save(dest / (name + '.webp'), quality=92, method=6)
         shutil.copyfile(media / filename, dest / (name + '.png'))
+        thumbnail(media / filename, dest.parent / "thumb", name + ".webp")
         cards.append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{title}">
-<img src="img/{name}.webp" width="{width}" height="{height}" alt="宠伴同行 · {title}"></a>
+<img src="thumb/{name}.webp" width="{width}" height="{height}" loading="lazy" fetchpriority="low" alt="宠伴同行 · {title}"></a>
 <div class="info"><h3>{title}</h3><a href="img/{name}.png" download>下载 PNG 原图 · {width} × {height}</a></div></article>''')
     return '<section id="workshop"><h2>工坊封面与首图海报</h2><div class="showcase">' + ''.join(cards) + '</div></section>'
 
@@ -184,7 +210,7 @@ def motion_gallery(source, dest):
     """Publish only validated recordings. A missing batch must not hide an existing one."""
     from game_review_motion import CLIPS, LINEUPS, LIVE
     folder = dest / "motion"
-    folder.mkdir(exist_ok=True)
+    folder.mkdir(parents=True, exist_ok=True)
     raw = source / "motion"
     index = folder / "index.json"
     records = []
@@ -206,6 +232,16 @@ def motion_gallery(source, dest):
                 expected = LINEUPS[int(key[4:])-1][0].split()
                 if data["species"] != expected or data["evidence"]["clips"] != CLIPS:
                     raise ValueError(f"Incomplete animation sequence: {key}")
+                if "butterfly" in expected and not data["evidence"].get("butterfly_no_attack"):
+                    raise ValueError("The ordinary butterfly must not demonstrate combat")
+            elif key == "garden":
+                for field in ("garden_plants", "garden_seeds", "garden_petals"):
+                    if data["evidence"].get(field) != 8:
+                        raise ValueError(f"Missing garden evidence: {field}")
+            elif key == "guard":
+                proof = data["evidence"]
+                if proof.get("defense_engaged") != 2 or proof.get("defense_silk") != 1 or not proof.get("defense_restored"):
+                    raise ValueError("Invalid guard duty evidence")
             for name in (data["video"],data["poster"]):
                 shutil.copyfile(raw / name,folder / name)
             records.append(data)
@@ -221,9 +257,8 @@ def main():
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
     args = parser.parse_args()
-    motion = motion_gallery(args.source,args.dest)
     shots = SHOTS + EXTRAS + ACTIONS
-    assert len(shots) == 33 and len({s[0] for s in shots}) == 33
+    assert len(shots) == len({s[0] for s in shots})
     shots.sort(key=lambda shot: (shot[3], shot[0]))
     audit_path = args.source / 'audits.json'
     audits = json.loads(audit_path.read_text())
@@ -236,6 +271,7 @@ def main():
     for name, _, _, _ in shots:
         checked[name] = statistics(args.source / (name + '.png'))
         validate_capture(name, audits[name])
+    motion = motion_gallery(args.source,args.dest)
     report, files, cards = [], {}, [[], [], [], []]
     args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
     hero = showcase(args.dest / 'img')
@@ -246,13 +282,14 @@ def main():
         dest = args.dest / 'img' / (name + '.webp')
         with Image.open(path) as image:
             image.save(dest, 'WEBP', quality=88, method=6)
-        report.append(dict(file=dest.name, statistics=stats, capture=audit,
+        thumbnail(path, args.dest / "thumb", dest.name)
+        report.append(dict(file=dest.name, thumbnail="thumb/"+dest.name, statistics=stats, capture=audit,
                            parameters=dict(display=':93', viewport=[1280, 800], engine_build=engine_build,
                                            renderer='Mesa llvmpipe', quality=88, offline=True)))
         files[name] = path
         caption = f"第 {audit['day'] + 1} 天 · 1280 × 800"
         escaped = html.escape(title)
-        cards[group].append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{escaped}"><img src="img/{name}.webp" width="1280" height="800" alt="{escaped}" loading="lazy"></a>
+        cards[group].append(f'''<article><a class="shot" href="img/{name}.webp" data-title="{escaped}"><img src="thumb/{name}.webp" width="512" height="320" alt="{escaped}" loading="lazy" fetchpriority="low"></a>
 <div class="info"><h3>{escaped}</h3><p>{caption}</p></div></article>''')
     sections = ''.join(f'<section id="group-{i}"><h2>{title}</h2><div class="grid">{"".join(cards[i])}</div></section>' for i, title in enumerate(GROUPS))
     page = '''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -267,13 +304,13 @@ def main():
 </style></head><body>''' + navigation('/game-review/') + '''<header>
 <h1>Pet Together 宠伴同行</h1>
 ''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
-</header>''' + motion + '<div id="captures"></div>' + hero + '<h2>33 张游戏实拍</h2>' + sections + '''
+</header>''' + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
-<footer><a href="manifest.json">查看 33 张实机截图的拍摄记录</a></footer>
+<footer><a href="manifest.json">查看实机截图的拍摄记录</a></footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''
     (args.dest / 'index.html').write_text(page, encoding='utf-8')
     (args.dest / 'manifest.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    for index in range(3):
+    for index in range((len(shots)+10)//11):
         group = shots[index * 11:(index + 1) * 11]
         overview([(s[0], files[s[0]]) for s in group], Path(f'/tmp/palcraft_gamereview_v3_qa_{index+1}.webp'))
     print(f'Published {len(report)} audited real-client captures to {args.dest}')

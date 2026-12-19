@@ -14,6 +14,17 @@ local registry = require("palcraft/registry")
 local society = TheWorld.components.pal_society
 local cases, passed, failed, assertions, serial = {}, 0, 0, 0, 0
 local entities = {}
+-- Console survivors have no network peer. As in camp_soak, only collect
+-- packets addressed to these fixtures, without touching real client traffic.
+local toClient, toModClient = SendRPCToClient, SendModRPCToClient
+local fixtures, delivered = {}, 0
+local function capture(send)
+    return function(code, target, ...)
+        if fixtures[target] then delivered = delivered + 1 return end
+        return send(code, target, ...)
+    end
+end
+SendRPCToClient, SendModRPCToClient = capture(toClient), capture(toModClient)
 local origin = Vector3(0, 0, 0)
 for _, e in pairs(Ents) do
     if e.prefab == "multiplayer_portal" then origin = e:GetPosition() break end
@@ -50,6 +61,7 @@ local function player()
     serial = serial + 1
     local p = spawn("wilson")
     p.userid = "KU_palcraft_e2e_" .. serial
+    fixtures[p.userid] = true
     p.components.health:SetInvincible(true)
     p.components.hunger:Pause()
     return p
@@ -73,15 +85,22 @@ local function box(p, x, z, filter)
     e.components.pal_storage_owner.filter = filter or "all"
     return e
 end
-local function pet(p, id, level, b)
-    local e = spawn(species.Get(id).prefab, 2)
-    local d = ok(record.New(id, p.userid), "new record " .. id)
-    if level and level > 1 then
-        d.xp, d.level = growth.XpThresholds[level], level
-        d.stage = level >= 12 and "evolved" or level >= 5 and "morphed" or "stage1"
-        if level >= 12 then d.form = species.Get(id).forms[1].id end
+local function advance(d, level, branch)
+    if level >= 5 then
+        d.xp, d.level, d.stage = growth.XpThresholds[5], 5, "morphed"
         skills.UnlockDefaults(d)
     end
+    d.xp, d.level = growth.XpThresholds[level], level
+    if level >= 12 then
+        local form = branch and assert(species.Form(d.species, branch)) or species.Get(d.species).forms[1]
+        d.stage, d.form, d.rift_affinity = "evolved", form.id, form.faction
+        skills.UnlockDefaults(d)
+    end
+end
+local function pet(p, id, level, b, branch)
+    local e = spawn(species.Get(id).prefab, 2)
+    local d = ok(record.New(id, p.userid), "new record " .. id)
+    if level and level > 1 then advance(d, level, branch) end
     ok(e.components.pal_companion:ApplyRecord(d), "apply " .. id)
     e.components.pal_companion:RefreshOwner()
     if b then ok(e.components.pal_worker:SetFollowOnly(false, b.inst), "station " .. id) end
@@ -198,12 +217,22 @@ test("T02 XP cap branch evolution everstone and rifts", function()
         local item = spawn(name)
         ok(pack:GiveItem(item, slot), "pack before mode shrink") packed[#packed + 1] = item
     end
+    local changed, why = growth.Evolve(pal, "iron_horn_guard", {})
+    eq(changed, false, "full pack blocks shrink")
+    eq(why, "PACK_FULL")
+    eq(g.growth.form, "base")
+    for slot, item in ipairs(packed) do eq(pack:GetItemInSlot(slot),item,"blocked evolution preserves pack") end
+    for slot = 4, 3, -1 do
+        local removed = pack:RemoveItemBySlot(slot)
+        eq(removed, packed[slot])
+        ok(p.components.inventory:GiveItem(removed),"explicitly unload before evolving")
+    end
     ok(growth.Evolve(pal, "iron_horn_guard", {}), "choose second branch")
     eq(g.growth.form, "iron_horn_guard")
     eq(pack:GetNumSlots(), growth.GetStats(pal).pack)
     for slot, item in ipairs(packed) do
         ok(item:IsValid(), "pack shrink preserves items")
-        eq(item.components.inventoryitem.owner, slot <= pack:GetNumSlots() and pal or nil, "excess slots dropped")
+        eq(item.components.inventoryitem.owner, slot <= pack:GetNumSlots() and pal or p, "no items dropped")
     end
     local damage, hunger = growth.GetStats(pal).damage, growth.GetStats(pal).hunger
     ok(growth.SetEverstone(pal, true)) near(growth.GetVisualScale(pal), 1)
@@ -226,12 +255,23 @@ test("T03 skills books one-slot gear and rift defense", function()
     eq(skills.LearnFromBook(pal, "pc_skillbook_enlightened_beam"), false, "finale book gate")
     allprogress(p)
     eq(skills.SlotCount(pal), 3)
+    local compatible = { flame_combo = pet(p, "frostfirehound", 20),
+        ice_shatter = pet(p, "hound", 20, nil, "lunar_wolf"),
+        firestorm = pet(p, "hound", 20, nil, "flame_wolf"), enlightened_beam = pal }
     for _, id in ipairs({ "flame_combo", "ice_shatter", "firestorm", "enlightened_beam" }) do
         local book = give(p, "pc_skill_book")
         local def = skills.Books["pc_skillbook_" .. id]
         ok(book:SetSkillBook(id, def.tier, def.bosses_all and def.bosses_all[1] or "e2e"))
-        ok(require("palcraft/quick").HeldInteract(p, pal, book), "held book " .. id)
-        ok(skills.EquipSkill(pal, 1, id), "replace skill " .. id)
+        local student = compatible[id]
+        local use = require("palcraft/quick").HeldInteract
+        if student ~= pal then
+            eq(use(p, pal, book), false, "incompatible branch rejects " .. id)
+            eq(book.components.inventoryitem.owner, p, "incompatible book stays in inventory")
+            eq(skills.Knows(pal, id),false)
+        end
+        ok(use(p, student, book), "held book " .. id)
+        ok(skills.EquipSkill(student, 1, id), "replace skill " .. id)
+        eq(student.components.pal_genetics.skills[1],id)
     end
     eq(items.Count(p.components.inventory, "pc_skill_book"), 0, "learning consumed the books")
     ok(skills.EquipSkill(pal, 1, "pack_pounce"), "free known-skill replacement")
@@ -530,8 +570,9 @@ test("T08 shared locked breeding ten-attempt pity rainbow and revival", function
     ok(capture:Release(p))
     local pal = ok(registry.Pal(capture.binding.id)) entities[#entities + 1] = pal
     local grown = pal.components.pal_companion:GetRecord()
-    grown.xp, grown.level, grown.stage, grown.form = 1600, 20, "evolved", "pack_leader"
-    grown.medals = { "dragonfly", "deerclops" } skills.UnlockDefaults(grown)
+    advance(grown, 20, "pack_leader")
+    grown.medals = { "dragonfly", "deerclops" }
+    eq(#grown.skills,3,"three genuine growth unlocks before death")
     ok(pal.components.pal_companion:ApplyRecord(grown))
     give(p, "pc_fang_badge") ok(pal.components.pal_bond:Equip(p, "pc_fang_badge"))
     give(pal, "log", 2)
@@ -725,6 +766,17 @@ test("T11 explicit half-day conservative atomic settlement", function()
     w.plan, w.route_open, w.productive_role = { role = "mine", destination = logistics.ID(dest) }, true, "mine"
     for i = 1, 8 do spawn("rock1", 6 + i) end
     b:Scan()
+    eq(#b:BuildOffscreenRoutes(),0,"ordinary rocks need an assigned mining area")
+    local function miningZone(owner,camp,collector)
+        local sign = built(owner,"pc_pal_workpost",10)
+        local zone = sign.components.pal_workplace
+        zone.base = camp.id
+        ok(zone:Assign(collector,false),"bind protected mine")
+        collector.components.pal_worker.plan.area = zone.id
+        ok(logistics.Zone(camp,collector)==zone,"assigned mine is valid")
+    end
+    miningZone(p,b,miner)
+    b:Scan()
     local routes = b:BuildOffscreenRoutes() ok(#routes > 0, "native generated routes")
     local day = TheWorld.state.cycles
     for _, route in ipairs(routes) do
@@ -777,6 +829,8 @@ test("T11 explicit half-day conservative atomic settlement", function()
             zone:SyncHauler(bull.components.pal_career.profile)
             collector.Transform:SetPosition(origin.x + 52, 0, origin.z)
             bull.Transform:SetPosition(origin.x + 52, 0, origin.z)
+        else
+            miningZone(owner,camp,collector)
         end
         for i = 1, 8 do spawn("rock1", (relay and 54 or 6) + i) end
         if mixed then spawn("rock_moon", 10) end
@@ -1005,9 +1059,102 @@ test("T13 A-Life real cargo virtual travel and materialization", function()
     eq(items.Count(output.components.container, "log"), 3, "no duplicate commit")
 end)
 
+test("T14 native damage entry points, attack cadence and material ownership", function()
+    local p = player()
+    local bi, b = base(p, 3)
+    local pal = pet(p, "pigman", 20, b)
+    local c = pal.components
+    local g, combat = c.pal_genetics, require("palcraft/pal_combat")
+    pal:StopBrain()
+    g:InstallCombat()
+    local threat = spawn("spider", 2, 2)
+    threat:StopBrain()
+    local function loss(internal)
+        local health = c.health.currenthealth
+        if internal then c.combat:GetAttacked_Internal(threat, 12, nil, nil, nil, true)
+        else c.combat:GetAttacked(threat, 12) end
+        return health - c.health.currenthealth
+    end
+    local unbuffed = loss(false)
+    near(loss(true),unbuffed)
+    combat.Buff(pal, "test_shell", { reduction=.25 }, 10)
+    local protected = loss(false)
+    ok(protected>0 and protected<unbuffed,"buff reduces actual damage")
+    near(loss(true),protected,"native attack and public skill must apply the same reduction")
+    threat:Remove()
+    c.combat:SetTarget(nil)
+    local inventory = p.components.inventory
+    local book = give(p,"pc_skill_book")
+    ok(book:SetSkillBook("tidy_pickup",1,"tribute"))
+    pal.Transform:SetPosition(origin.x + 11, 0, origin.z)
+    local handle = require("palcraft/ui_actions").Handle
+    local request={base_id=b.id, pal_id=g.id, args={slot=1,skill_id="tidy_pickup",book_guid=book.GUID,preset=skills.ActivePreset(pal)}}
+    ok(handle(p,"skill_replace",request),"camp book at a distant job")
+    eq(book:IsValid(),false)
+    eq(g.skills[1],"tidy_pickup")
+    local chest = box(p,4,2)
+    local tool = give(chest,"pc_work_gear")
+    local args={gear_id=tool.prefab,item_guid=tool.GUID,box_id=logistics.ID(chest)}
+    request.args = args
+    chest.components.pal_storage_owner.auto=false
+    eq(handle(p,"gear_equip",request),nil,"revoked box rejects gear")
+    eq(items.Count(chest.components.container,args.gear_id),1)
+    chest.components.pal_storage_owner.auto=true
+    ok(handle(p,"gear_equip",request),"stationed pet wears stored gear")
+    eq(items.Count(chest.components.container,args.gear_id),0)
+    eq(g.gear,args.gear_id)
+    ok(handle(p,"gear_unequip",request),"return gear")
+    eq(items.Count(inventory,args.gear_id),1)
+    local dog=pet(p,"hound",20,nil,"flame_wolf")
+    allprogress(p)
+    ok(skills.SetMode(dog,"combat"))
+    ok(skills.Learn(dog,"firestorm"))
+    ok(skills.Learn(dog,"void_raid"))
+    ok(skills.EquipSkill(dog,1,"firestorm"))
+    ok(skills.EquipSkill(dog,2,"void_raid"))
+    ok(skills.CommitCooldown(dog,"firestorm"))
+    eq(skills.CanUseSkill(dog,"void_raid"),false,"a normal damage skill also occupies the attack window")
+    local saved=ok(record.FromInst(dog))
+    ok(dog.components.pal_companion:ApplyRecord(saved))
+    eq(skills.CanUseSkill(dog,"void_raid"),false,"record round trip cannot refresh damage skills")
+end)
+
+test("T15 garden click and pollinator tags survive saving",function()
+    local p, visitor = player(), player()
+    local _, camp = base(p,3)
+    local butterfly = pet(p,"butterfly",12,camp)
+    local work = require("palcraft/work_plan")
+    work.Apply(camp,p,butterfly,work.Encode("auto",{},nil,nil))
+    local job=butterfly.components.pal_worker
+    eq(job.plan.role,"auto")
+    local saved=butterfly:GetSaveRecord()
+    ok(saved.data.pal_career and saved.data.pal_career.id,"auto work preserves career history")
+    eq(saved.data.pal_career.duty_role,nil,"automatic is a policy, not a duty")
+    for _,prefab in ipairs({"planted_flower","pc_flower_daisy","pc_flower_moonflower"}) do
+        local plant=spawn(prefab,4)
+        plant:AddComponent("pal_garden_plant")
+        plant.components.pal_garden_plant.owner=p.userid
+        plant=roundtrip(plant)
+        eq(plant:HasTag("pickable"),false,"held action does not harvest the garden")
+        ok(plant:HasTag("noquickpick") and plant:HasTag("pc_garden_plant"),"explicit click")
+        eq(plant:HasTag("flower"),prefab~="pc_flower_moonflower","native nectar eligibility")
+        eq(plant.components.pickable:Pick(visitor),false,"not the owner")
+        local before=items.Count(p.components.inventory,"petals")
+        ok(plant.components.pickable:Pick(p),"owner can pick the saved flower")
+        eq(items.Count(p.components.inventory,"petals"),before+1)
+    end
+end)
+
 local index = 0
 local function cleanup()
-    for i = #entities, 1, -1 do if entities[i]:IsValid() then entities[i]:Remove() end end
+    for i = #entities, 1, -1 do
+        local e = entities[i]
+        if e:IsValid() then e:Remove() end
+        -- In Winter's Feast, the vanilla leave callback removes the first
+        -- match only. Retire the fixture from the other hunt list as well.
+        local hunter = TheWorld.components.gingerbreadhunter
+        if hunter and fixtures[e.userid] then hunter:OnPlayerLeft(e) end
+    end
     entities = {}
 end
 local function nextcase()
@@ -1015,6 +1162,8 @@ local function nextcase()
     index = index + 1
     local case = cases[index]
     if not case then
+        SendRPCToClient, SendModRPCToClient = toClient, toModClient
+        print("E2E_DETAIL: offline fixture messages=" .. delivered)
         print("E2E_DETAIL: assertions=" .. assertions .. " scenarios=" .. #cases)
         print("E2E_SUMMARY: passed=" .. passed .. " failed=" .. failed)
         TheWorld:DoTaskInTime(.2, function() c_shutdown(false) end)

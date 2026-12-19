@@ -3,7 +3,9 @@ import json
 
 import subprocess
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -67,6 +69,111 @@ class Simulation(unittest.TestCase):
         self.assertEqual(stress["repairs"], 0)
         self.assertEqual(stress["cooked"], 0)
 
+    def test_attack_windows_and_simultaneous_synergy(self):
+        pet = dict(species="firehound", form="ash_hound", gear="pc_void_fang",
+                   traits=["glutton", "tough_claws"], skills=["void_raid", "despair_hammer", "firestorm"])
+        for period, counts in ((.4, (150, 15)), (2, (30, 3)), (6, (10, 1)),
+                               (5.999999, (11, 2)), (60, (1, 1))):
+            result = simulate(dict(boss="deerclops", runs=1, pets=[pet],
+                                   overrides={"tuning": {"COMPANION_ATTACK_PERIOD": period}}))
+            hero, pal = result["actors"]
+            self.assertEqual((hero["fixedAttacks"], hero["fixedBurstAttacks"]), (150, 15))
+            self.assertEqual((pal["fixedAttacks"], pal["fixedBurstAttacks"]), counts)
+            # Owner combos and the periodic tick compete for the same direct
+            # attack. Neither timing jitter nor attack speed adds a free cast.
+            self.assertEqual(pal["fixedCasts"], {"void_raid": 4, "despair_hammer": 3, "firestorm": 3})
+
+    def test_supply_and_effective_healing(self):
+        bee = {"species": "bee", "form": "holy_honey_healer",
+               "skills": ["life_bloom", "honey_aid", "shadow_curtain"]}
+        cfg = dict(runs=4, seed=42, boss="dragonfly", dodge=.7, pets=[bee],
+                   supplyMode="auto", honey=8, supplyLimit=6)
+        full = simulate(cfg)
+        self.assertGreater(full["honeyHealing"], 0)
+        self.assertGreater(full["actors"][1]["overheal"], 0)
+        self.assertEqual(len(full["samples"]), cfg["runs"])
+        self.assertAlmostEqual(full["healing"], sum(a["healing"] for a in full["actors"]))
+        self.assertAlmostEqual(full["healing"], sum(a["received"] for a in full["actors"]))
+        self.assertEqual(full["supply"]["totalUsed"], sum(s["used"] for s in full["samples"]))
+        for row in full["samples"]:
+            self.assertEqual(row["logged"], row["used"])
+            self.assertEqual(row["used"]+row["left"], cfg["honey"])
+            self.assertLessEqual(row["honeyHealing"], row["healing"])
+            self.assertEqual(row["used"] > 0, row["honeyHealing"] > 0)
+        empty = simulate(dict(cfg, honey=0))
+        self.assertGreater(empty["healing"], 0)
+        for opts in ({"supplyMode": "off"}, {"honeyReserve": 8}, {"supplyLimit": 0}):
+            protected = simulate(dict(cfg, **opts))
+            self.assertEqual(protected["supply"]["totalUsed"], 0)
+            self.assertEqual(protected["honeyHealing"], 0)
+            self.assertEqual(protected["actors"], empty["actors"])
+        self.assertEqual(full["sustain"], empty["sustain"])
+        healthy = simulate(dict(cfg, dodge=1, aoeExposure=0))
+        self.assertEqual(healthy["supply"]["totalUsed"], 0)
+        self.assertEqual(healthy["healing"], 0)
+        manual = json.loads(cli("combat", "--runs", "1", "--boss", "deerclops", "--armor", "none",
+                                "--dodge", "0", "--pets", json.dumps([bee]), "--supply-mode", "manual",
+                                "--honey", "8", "--honey-reserve", "1", "--supply-limit", "6"))
+        self.assertEqual(manual["samples"][0]["used"], 2)
+        self.assertEqual(manual["samples"][0]["honeyHealing"], 15)
+        for opts in ({"honey": 2.5}, {"supplyMode": "wrong"}, {"supplyLimit": 21}, {"honeyReserve": -1}):
+            with self.assertRaises(ValueError):
+                simulate(dict(cfg, **opts))
+
+    def test_control_and_survival_are_not_damage(self):
+        def run(boss, *pets):
+            return simulate(dict(runs=2, boss=boss, pets=list(pets)))
+
+        web = {"species": "spider_warrior", "form": "web_sentry", "skills": ["web_ambush"]}
+        one, two = run("dragonfly", web), run("dragonfly", web, web)
+        self.assertGreater(one["control"]["slowSeconds"], 0)
+        self.assertLessEqual(two["control"]["slowCoverage"], 1)
+        self.assertEqual(one["fixedControl"]["slowSeconds"], two["fixedControl"]["slowSeconds"])
+        goat = {"species": "lightninggoat", "skills": ["thunder_interrupt"]}
+        self.assertGreater(run("hound", goat)["fixedControl"]["interrupts"], 0)
+        self.assertEqual(run("deerclops", goat)["fixedControl"]["interrupts"], 0)
+        tank = {"species": "beefalo", "form": "iron_horn_guard", "skills": ["horn_intercept"]}
+        defense = run("dragonfly", tank)
+        self.assertGreater(defense["control"]["tauntHits"], 0)
+        self.assertEqual(defense["control"]["tauntHits"], defense["actors"][1]["intercepts"])
+        self.assertEqual(defense["fixedControl"]["tauntHits"], 0)
+        bee = {"species": "bee", "form": "holy_honey_healer"}
+        plain = run("dragonfly", bee)
+        healed = run("dragonfly", dict(bee, skills=["life_bloom", "honey_aid", "shadow_curtain"]))
+        self.assertEqual(plain["sustain"], healed["sustain"])
+        self.assertGreater(healed["heroSurvival"], plain["heroSurvival"])
+        self.assertEqual(healed["petSurvival"], healed["actors"][1]["survival"])
+        self.assertEqual(healed["heroSurvival"], sum(r["heroAlive"] for r in healed["samples"]) / 2)
+        self.assertNotIn("petSurvival", run("deerclops"))
+
+    def test_career_budget(self):
+        job = json.loads(cli("economy", "--offset", "15"))["jobs"]["chop"]
+        self.assertEqual(job["aptitude"]["production"], 180)
+        self.assertEqual(job["aptitude"]["applied_offset"], 10)
+        changed = simulate(dict(engine="economy", forms={"chop": "moon_pig"},
+                                offsets={"chop": 15}))["jobs"]["chop"]
+        self.assertEqual(changed["aptitude"]["production"], 75)
+        self.assertLess(changed["speed"], job["speed"])
+        pets = [{"species": "firehound", "form": form, "skills": ["void_raid"],
+                 "gear": "pc_void_fang", "offset": -5}
+                for form in ("hearth_chef", "ash_hound")]
+        pets.append({"species": "butterfly", "gear": "pc_void_fang", "skills": ["void_raid"]})
+        result = simulate(dict(runs=1, pets=pets))
+        chef, fighter, butterfly = result["actors"][1:]
+        self.assertGreater(chef["dps"], 0)
+        self.assertLess(chef["dps"], fighter["dps"])
+        self.assertEqual(chef["aptitude"]["combat"], 55)
+        self.assertEqual(fighter["aptitude"]["combat"], 175)
+        self.assertEqual(butterfly["dps"], 0)
+        override = {"aptitude": {"hearth_chef": {"production": 50, "combat": 150}}}
+        boosted = simulate(dict(runs=1, pets=pets, overrides=override))
+        self.assertGreater(boosted["actors"][1]["dps"], chef["dps"])
+        for invalid in ({"offset": 21}, {"offset": 1.5},
+                        {"overrides": {"aptitude": {"pigman": {"production": 190, "combat": 40}}}},
+                        {"overrides": {"aptitude": {"butterfly": {"production": 160, "combat": 40}}}}):
+            with self.assertRaises(ValueError):
+                simulate(dict(runs=1, **invalid))
+
     def test_first_camp_replaces_aging_meals_without_free_food(self):
         for offline in (0, .8, 1):
             cfg = dict(engine="economy", level=1, offline=offline)
@@ -76,6 +183,25 @@ class Simulation(unittest.TestCase):
             empty = simulate(dict(cfg, meatPerDay=0))
             self.assertEqual(empty["cooked"], 0)
             self.assertGreater(empty["missing"], 0)
+
+    def test_kitchen_clock_and_input_limits(self):
+        staff = dict(chop=0, harvest=0, kindle=1, mine=0, apiary=0, haul=0)
+        cfg = dict(engine="economy", staff=staff, offline=0, capacity=5000, mealTarget=5000,
+                   initial={"produce": 4000, "meatballs": 20}, rates={"kindle": 8}, meatPerDay=100)
+        chef = simulate(cfg)
+        fighter = simulate(dict(cfg, forms={"kindle": "ash_hound"}))
+        for result in (chef, fighter):
+            task = result["jobs"]["kindle"]
+            self.assertAlmostEqual(task["baseClock"], 1 + .2 * task["base"])
+            self.assertAlmostEqual(task["clock"], 1 + .2 * task["speed"])
+            self.assertAlmostEqual(task["throughput"], task["clock"] / 1.2)
+            self.assertLess(task["clock"] / task["baseClock"], task["speed"] / task["base"])
+        self.assertGreater(chef["cooked"], fighter["cooked"])
+        self.assertEqual(chef["cooked"], 1000)
+        self.assertEqual(fighter["cooked"], 800)
+        self.assertEqual(simulate(dict(cfg, meatPerDay=0))["cooked"], 0)
+        self.assertEqual(simulate(dict(cfg, meatPerDay=2))["cooked"], 200)
+        self.assertEqual(simulate(dict(cfg, initial={"meatballs": 20, "produce": 9}))["cooked"], 3)
 
     def test_offline_staff_and_rate(self):
         def output(n, rate, offline=1, haul=0, **options):
@@ -114,10 +240,28 @@ class Simulation(unittest.TestCase):
 
     def test_report(self):
         lint = json.loads(cli("lint"))
-        self.assertEqual(lint["grid"]["tested"], 27*4*14*38*24)
+        catalog = simulate({"engine": "catalog"})
+        self.assertEqual(lint["grid"]["branches"], 44)
+        self.assertEqual(lint["grid"]["tested"], (27*2+44*2)*14*len(catalog["skills"])*24)
+        self.assertLessEqual(lint["grid"]["peak"], 2.8 + 1e-9)
+        duty = lint["duty"]
+        self.assertEqual((duty["protect"], duty["workers"], duty["workingHits"]), (26, 25, 0))
+        for row in duty["rows"]:
+            eligible = row["species"] != "butterfly"
+            self.assertEqual(row["damage"] > 0, eligible)
+            self.assertEqual(row["skillHits"] > 0, eligible)
+            self.assertEqual(row.get("farmDamage", 0), 0)
+        self.assertLess(duty["pressure"]["hearth_chef"]["dps"], duty["pressure"]["ash_hound"]["dps"])
+        for build in duty["pressure"].values():
+            self.assertLessEqual(build["sustain"], 2.3)
+            self.assertLessEqual(build["burst"], 2.8)
+        self.assertFalse(any(item["status"] != "PASS" for item in lint["checks"]
+                             if item["name"].startswith("同级倍率 / ")))
         self.assertGreater(lint["grid"]["hits"], 0)
         self.assertEqual(len(lint["checks"]), sum(lint["summary"].values()))
-        dist = HERE/"dist"
+        temp = tempfile.TemporaryDirectory(dir=HERE)
+        self.addCleanup(temp.cleanup)
+        dist = Path(temp.name)
         cli("all", "--out", dist)
         self.assertEqual(json.loads((dist/"sim_data.json").read_text())["lint"], lint)
         self.assertIn("蓝图 §16", (dist/"report.md").read_text())

@@ -120,7 +120,9 @@ function M.BuildCampSnapshot(base_inst, player)
         end
     end
     local x, y, z = base.inst.Transform:GetWorldPosition()
-    for _, inst in ipairs(TheSim:FindEntities(x, y, z, base.radius, nil, { "INLIMBO" })) do
+    local entities = TheSim:FindEntities(x, y, z, base.radius, nil, { "INLIMBO" })
+    snapshot.guard_posts, snapshot.guard_posts_omitted = require("palcraft/defense").Posts(base, entities)
+    for _, inst in ipairs(entities) do
         if inst.components.pal_nursery and access.CanUse(base, inst.components.pal_nursery.owner) then
             local nursery = inst.components.pal_nursery
             local a, b, _, advanced, guaranteed, why = nursery:Parents()
@@ -181,6 +183,7 @@ function M.ApplySquad(base, player, slot)
     local archive = nearbyArchive(base, player)
     if not squad or not archive or not archive:CanUse(player) or #squad.ids == 0 or #squad.ids > base:FollowerLimit() then return false, "SQUAD_UNAVAILABLE" end
     local cooldown, record = require("palcraft/cooldown"), require("palcraft/record")
+    local skills = require("palcraft/pal_skills")
     local staged, outgoing, desired, originals, busy = {}, {}, {}, {}, {}
     local function locked(id)
         for _, lock in pairs(TheWorld.components.pal_society.breeding_locks) do
@@ -195,7 +198,8 @@ function M.ApplySquad(base, player, slot)
     for pet in registry.Owned(player.userid) do
         local worker, data = pet.components.pal_worker, pet.components.pal_companion:GetRecord()
         if data and worker and not desired[data.id] and not worker.standby and (worker.followonly or not worker.base) then
-            if locked(data.id) or pet.components.combat.target or cooldown.RecallReason(pet.components.pal_companion) then return false, "LEAVE_COMBAT_OR_COOLDOWN_FIRST" end
+            if locked(data.id) or skills.IsDefending(pet) or pet.components.combat.target
+                or cooldown.RecallReason(pet.components.pal_companion) then return false, "LEAVE_COMBAT_OR_COOLDOWN_FIRST" end
             if pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return false, "BRING_TEAM_HOME" end
             local cargo = require("palcraft/recall").Manifest(pet)
             if cargo > 0 then return false, "UNLOAD_CARGO_FIRST" end
@@ -228,6 +232,7 @@ function M.ApplySquad(base, player, slot)
             worker.base, worker.followonly, worker.standby = state.base, state.followonly, state.standby
             if state.base then state.base.components.pal_base_terminal.workers[pet] = true end
             if pet._pal_followonly then pet._pal_followonly:set(state.followonly == true) end
+            skills.SetPreset(pet, state.preset)
             pet.components.pal_companion:RefreshOwner()
         end
         for _, row in ipairs(outgoing) do
@@ -241,7 +246,7 @@ function M.ApplySquad(base, player, slot)
         local pet = registry.Pal(id)
         if pet then
             if pet.components.pal_companion.owner ~= player.userid or pet:GetDistanceSqToInst(base.inst) > base.radius ^ 2
-                or pet.components.combat.target then cleanup() return false, "PAL_UNAVAILABLE" end
+                or skills.IsDefending(pet) or pet.components.combat.target then cleanup() return false, "PAL_UNAVAILABLE" end
             staged[#staged + 1] = { pet = pet }
         else
             local sphere = findInventory(player, function(item)
@@ -309,7 +314,8 @@ function M.ApplySquad(base, player, slot)
         batch = {}
         for _, row in ipairs(staged) do
             local pet, worker = row.pet, row.pet.components.pal_worker
-            if not row.newpet then originals[pet] = { base = worker.base, followonly = worker.followonly, standby = worker.standby } end
+            if not row.newpet then originals[pet] = { base = worker.base, followonly = worker.followonly,
+                standby = worker.standby, preset = skills.ActivePreset(pet) } end
             if worker.base then worker.base.components.pal_base_terminal.workers[pet] = nil end
             worker:CancelJob() worker:ExitRoutine()
             worker.base, worker.followonly, worker.standby, worker.scavenge, worker.quick = nil, true, false, nil, nil
@@ -317,6 +323,8 @@ function M.ApplySquad(base, player, slot)
             pet.components.pal_companion.recall_after = GetTime() + cooldown.AFTER_RELEASE
             pet.components.pal_companion:RefreshOwner()
         end
+        -- A squad follows its owner; it is not yet a combat order or a pack resize.
+        for _, row in ipairs(staged) do assert(skills.SetPreset(row.pet, "adventure")) end
     end)
     if not ok then cleanup() return false, tostring(failure) end
     -- All fallible allocation and inventory work succeeded before removing any
@@ -436,7 +444,7 @@ local function handle(base, player, op, palid, value)
         local item = findInventory(player, function(candidate) return op == "gear_equip" and candidate.prefab == value or op == "skill_learn" and candidate._pal_skill_book and candidate._pal_skill_book.skill_id == value end)
         local ok, why = require("palcraft/quick").HeldInteract(player, pet, item, true, base.inst) return ok and "已同步伙伴技能与装备" or why
     elseif op == "gear_unequip" then
-        local ok, why = pet.components.pal_bond:Unequip(player) return ok and "已卸下装备" or why
+        local ok, why = pet.components.pal_bond:Unequip(player, nil, base) return ok and "已卸下装备" or why
     elseif op == "mentor_register" then local ok, why = world.RegisterMentor(player.userid, pet, value == "shared") return ok and "师傅已登记" or why
     elseif op == "mentor_remove" then world.RegisterMentor(player.userid, pet, nil) return "已解除师傅登记"
     elseif op == "mentor_pause" then

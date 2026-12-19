@@ -1,4 +1,4 @@
--- W1 delivery: record v4, 27 species, 20 abilities, 38 skills, 14 single-slot items.
+-- Record v4, 27 species, 20 traits, 46 skills, 14 single-slot items.
 -- Phase 2 callers use record.FromInst/ApplyTo and the five pal_* module APIs.
 -- Crafting/network/factory wiring stays with its owners; no legacy save migration.
 -- Boss gates read pal_boss_progress (boolean/count map, optionally under bosses).
@@ -7,6 +7,8 @@
 -- Recipe installers must honor tech/boss gates and use only empty unbound spheres.
 local M = {}
 local species = require("palcraft/species")
+local aptitude = require("palcraft/aptitude")
+local tuning = require("palcraft/tuning")
 local traits = require("palcraft/pal_traits")
 local gear = require("palcraft/pal_gear")
 local skills = require("palcraft/pal_skills")
@@ -54,8 +56,10 @@ function M.AddXp(inst, amount, source)
     used[category], g.xp_today = (used[category] or 0) + gain, (g.xp_today or 0) + gain
     local previous = g.level or 1
     g.xp, g.level = (g.xp or 0) + gain, M.LevelForXp((g.xp or 0) + gain)
-    if g.level >= 5 and (g.stage == "cub" or g.stage == "stage1") then g.stage = "morphed" end
-    skills.UnlockDefaults(inst)
+    if g.level >= 5 and (g.stage == "cub" or g.stage == "stage1") then
+        g.stage = "morphed"
+        skills.UnlockDefaults(inst)
+    end
     if g.level >= 12 and g.stage == "morphed" and #definition(inst).forms == 1 then M.Evolve(inst, nil, { natural_only = true }) end
     if g.level > previous then emit(inst, "pal_level_up", { previous = previous, level = g.level, mentor = g.level == 20 }) end
     refresh(inst)
@@ -143,7 +147,11 @@ function M.CanEvolve(inst, catalyst_or_ctx)
     for _, f in ipairs(def.forms) do
         if not ctx.form_id or ctx.form_id == f.id then
             local ok, cost = checkForm(inst, f, ctx)
-            if ok then return true, f.id, cost end
+            if ok then
+                local allowed, why = skills.CanSetMode(inst, f.role == "guard" and "combat" or "work", 3)
+                if not allowed then return false, why end
+                return true, f.id, cost
+            end
             reason = cost
         end
     end
@@ -207,6 +215,9 @@ function M.Ascend(inst, affinity)
     local g, def = M.State(inst), definition(inst)
     local selected = affinity .. "_" .. def.id
     for _, f in ipairs(def.forms) do if f.faction == affinity then selected = f.id break end end
+    local s = genetics(inst)
+    s.career = s.career or {}
+    if g.stage == "evolved" then s.career.ascended_from = g.form end
     g.stage, g.form, g.rift_affinity = "ascended", selected, affinity
     transformed(inst, g, selected)
     return true, selected
@@ -228,12 +239,17 @@ function M.GetVisualScale(inst)
     if g.everstone then return s.career and s.career.visual_stage == "cub" and 0.72 or 1 end
     return scales[g.stage] or 1
 end
+function M.WorkSpeed(stats, modifier)
+    return math.min(stats.work_cap, stats.work * (modifier or 1))
+end
 function M.GetStats(inst, work_role)
     local def, g = definition(inst), M.State(inst)
     if not def then return nil end
     local level = math.max(1, math.min(20, g.level or M.LevelForXp(g.xp or 0)))
+    local profile = aptitude.Profile(inst)
     local f, item = species.Form(def.id, g.form), gear.GetModifiers(inst)
-    local role = f and f.role or def.primary
+    local branch = species.Form(def.id, profile.form)
+    local role = branch and branch.role or def.primary
     local s = genetics(inst)
     local mode = s.career and s.career.mode or (role == "guard" and "combat" or "work")
     if not def.can_fight then mode = "work" end
@@ -245,26 +261,36 @@ function M.GetStats(inst, work_role)
         end
     end
     local index = level >= 12 and (g.stage == "evolved" or g.stage == "ascended") and 3 or (level >= 5 and 2 or 1)
-    local pack = mode == "combat" and (def.combat_pack or def.pack) or (def.work_pack or def.pack)
+    local pack_mode = s._defense and s._defense.pack_mode or mode
+    local pack = pack_mode == "combat" and (def.combat_pack or def.pack) or (def.work_pack or def.pack)
     role = work_role or role
-    local work = skills.GetWorkModifiers(inst, role)
-    local health_base, damage_base = def.health * (1 + (level - 1) * 0.015), def.damage * (1 + (level - 1) * 0.01)
+    local task = role == "deliver" and "haul" or role
+    local work = skills.GetWorkModifiers(inst, task)
+    local work_index = aptitude.WorkIndex(inst, task, profile)
+    local base_work = aptitude.WorkScale(work_index) * (1 + (level - 1) * 0.02)
+    local work_bonus = traits.GetEffect(inst, "work") * traits.GetEffect(inst, role) * item.work * work.work
+    if task == "haul" then work_bonus = work_bonus * work.handling end
+    local combat_scale = aptitude.CombatScale(profile)
+    local health_base = def.health * (1 + (level - 1) * 0.015)
+    local damage_base = def.damage * (1 + (level - 1) * 0.01) * combat_scale
     local element = f and f.element or def.element
     if def.temperature_forms then element = inst._pal_heated and "fire" or "grass" end
     return { level = level, budget = "standard", role = role, mode = mode, element = element,
+        aptitude = profile, combat_scale = combat_scale,
         faction = item.faction or g.rift_affinity or def.faction,
         base_health = health_base, base_damage = damage_base,
         health = health_base * traits.GetEffect(inst, "health"), damage = damage_base * traits.GetEffect(inst, "damage") * item.damage,
-        work = math.min(2.2, (1 + (level - 1) * 0.02) * traits.GetEffect(inst, "work") * traits.GetEffect(inst, role) * item.work * work.work),
+        work_index = work_index, base_work = base_work, work_cap = base_work * tuning.WORK_SPEED_CAP,
+        work = base_work * math.min(tuning.WORK_SPEED_CAP, work_bonus),
         move = (1 + (level - 1) * 0.005) * traits.GetEffect(inst, "move"), pack = pack[index],
         cargo = math.floor(def.cargo * traits.GetEffect(inst, "cargo") * item.cargo),
         hunger = traits.GetEffect(inst, "hunger"), mood_drain = traits.GetEffect(inst, "mood_drain") * item.mood_drain,
         tool_wear = traits.GetEffect(inst, "tool_wear") * item.tool_wear,
         perish = traits.GetEffect(inst, "perish") * item.perish * work.perish, melt = item.melt,
         -- Keep a flat endgame badge from dominating a low-attack worker's basic hit.
-        planar_damage = math.min(damage_base * .4, traits.GetEffect(inst, "planar_damage") + item.planar_damage),
+        planar_damage = math.min(damage_base * .4, math.min(1, combat_scale) * (traits.GetEffect(inst, "planar_damage") + item.planar_damage)),
         planar_defense = item.planar_defense,
-        reduction = math.min(0.5, item.reduction), healing = traits.GetEffect(inst, "healing") * item.healing,
+        reduction = math.min(0.5, item.reduction), healing = combat_scale * traits.GetEffect(inst, "healing") * item.healing,
         care = traits.GetEffect(inst, "care") * item.care, scale = M.GetVisualScale(inst),
         ecology = { light = def.permanent_light or item.light, cleanse = def.cleanse, temperature_forms = def.temperature_forms,
             insanity_immune = def.insanity_immune or item.insanity_immune, acid_immune = item.acid_immune,

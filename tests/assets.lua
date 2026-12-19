@@ -17,12 +17,12 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path("tools").resolve()))
-from dxt5 import validate_assets, validate_ktex
+from dxt5 import decode_ktex, validate_assets, validate_ktex
 
 atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
 ids, paths = set(), set()
-for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc"):
+for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc", "flowers"):
     for item in json.loads(Path("tools/art", name + ".json").read_text(encoding="utf8"))["items"]:
         key, out = item["id"], Path(item["out"])
         path = (root / out).resolve()
@@ -32,7 +32,7 @@ for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc"):
         ids.add(key)
         paths.add(path)
         print("source", key, out)
-assert len(ids) == len(paths) == 161
+assert len(ids) == len(paths) == 179
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -63,6 +63,10 @@ for path in bundles:
         assert archive.testzip() is None, path
         for member in ("anim.bin", "build.bin", "atlas-0.tex"):
             assert archive.getinfo(member).file_size > 0, (path, member)
+        if path.stem.startswith("pc_flower_"):
+            alpha = decode_ktex(archive.read("atlas-0.tex")).getchannel("a")
+            box = alpha.point(lambda a: 255 if a >= 96 else 0).getbbox()
+            assert box and box[3] - box[1] >= alpha.height * .55, (path, "flower shrunk away", box)
         build = archive.read("build.bin")
         magic, version, length = struct.unpack_from("<4sI8xI", build)
         assert (magic, version) == (b"BILD", 6), path
@@ -164,8 +168,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 161 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 161)
+H.test("Assets: 179 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 179)
     local anim = registered()
     for level = 1, 5 do H.equal(anim["pc_dark_terminal_lv" .. level], true) end
     H.equal(sources.bldg_terminal_lv5, "buildings/terminal_lv5.png")
@@ -298,12 +302,13 @@ local function checkArchives(anim)
     for id in pairs(require("palcraft/tuning").SPHERES) do own(expected(id), "idle filled") end
     for _, id in ipairs(Strings.GearOrder) do own(expected(id)) end
     for _, id in ipairs(supplies) do own("pc_" .. id) end
+    for _, flower in ipairs(require("palcraft/flowers").Pool) do own(flower.prefab) end
     own("pc_skillbook")
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 147)
+    H.equal(count(owned), 165)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -316,7 +321,7 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
         H.equal(inv.imagename, key)
         H.equal(icons[key .. ".tex"], true)
     end
-    local files = { pc_supplies = true, pc_sphere_bag = true, pc_structures = true, pc_pal_sphere = true,
+    local files = { pc_garden_flowers = true, pc_supplies = true, pc_sphere_bag = true, pc_structures = true, pc_pal_sphere = true,
         pc_pal_gear = true, pc_pal_vein = true, pc_pal_archive = true, pc_pals = true, pc_grassgekko = true }
     local prefabs, placers = {}, {}
     for _, file in ipairs(env.PrefabFiles) do
@@ -337,6 +342,9 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 if companions[name] then
                     H.equal(inst.pal_species.id, companions[name])
                     H.equal(inst.animation, "idle")
+                elseif file=="pc_garden_flowers" then
+                    H.equal(inst.animation,"idle")
+                    texture(inventory, name .. ".tex")
                 elseif not buildings[name] then
                     local skill = name:match("^pc_skillbook_(.+)")
                     itemIcon(inst, skill and "pc_skillbook_" .. Strings.SkillArt[skill] or inst.bank)
@@ -375,7 +383,9 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
     H.equal(changed, false)
     H.equal(book._pal_skill_book, nil)
     itemIcon(book, "pc_skillbook")
-    for _, id in ipairs(Strings.SkillOrder) do
+    H.equal(#Strings.SkillOrder,46)
+    H.equal(#Strings.BookOrder,40)
+    for _, id in ipairs(Strings.BookOrder) do
         local name = "pc_skillbook_" .. id
         assert(prefabs[name], name)
         H.equal(book:SetSkillBook(id, require("palcraft/pal_skills").Books[name].tier, "qa"), true)

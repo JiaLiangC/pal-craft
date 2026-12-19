@@ -12,8 +12,8 @@ function P.RouteRate(history,day,bare)
             samples,total = samples+1,total+entry.received
         end
     end
-    if samples == 3 then return total/3*core.EFFICIENCY_FACTOR end
-    return math.max(0,bare or 0)*.7
+    if samples == 3 then return total/3*core.EFFICIENCY_FACTOR, false end
+    return math.max(0,bare or 0)*.7, true
 end
 local function effects(m)
     local def = gear.Gear[m.gear]
@@ -47,6 +47,10 @@ end
 
 -- Repeat at completion: another player may have planted a reserved hole.
 function P.FarmTarget(target, kind)
+    -- A protected planting is not a harvestable resource for online or
+    -- simulated jobs. Urgent non-farming work (e.g. firefighting) stays legal.
+    if (kind == "gather" or kind == "harvest" or kind == "tend" or kind == "plant" or kind == "water")
+        and target:HasTag("pc_garden_plant") then return false end
     local crop = target:HasTag("farm_plant")
     if kind == "gather" then return not crop and not weed(target) end
     if kind ~= "plant" and kind ~= "water" and kind ~= "tend" and kind ~= "harvest" then return true end
@@ -89,11 +93,12 @@ function P.EvaluateSchedule(a, w, m)
         or cool and (hot or w.season == "summer") and "cool" or nil
     a.acid_protected = mods.acid_immune == true
     local acid = (w.rift_shadow or w.shadow_rift or w.shadowrifts) and (w.israining or w.isacidrain)
+    local storm_haul = m.species == "lightninggoat" and role(a) == "haul"
     local rest = m.spa and "spa" or "sleeping"
     if a.recovering or (m.health_percent or 1) < .35 or (m.mood or 100) < 20 then return rest end
     if cold and not (heat or cool or mods.cold_immune or m.cold_resistant)
         or hot and not (cool or heat or mods.heat_immune or m.heat_resistant)
-        or (w.islightning or w.thunderstorm) and not (mods.thunder_fear_immune or m.lightning_resistant)
+        or (w.islightning or w.thunderstorm) and not (storm_haul or mods.thunder_fear_immune or m.lightning_resistant)
         or acid and not a.acid_protected then return "sheltering" end
     if (m.hunger or 100) < (phase == "dusk" and 65 or 20) then return "eating" end
     if phase == "night" and not night then return rest end
@@ -307,16 +312,19 @@ function P.resolve_decay(s, dt, ctx)
     end
 end
 
-local function defend(s,w)
-    if not lunar(w) or not s.farm or s.farm.defended or s.farm.active == false then return end
+-- Explicit simulation only. A lunar portal and a crop are not an encounter.
+-- Never send a simulated result to the host's inventory or health components.
+function P.SimulateLunarDefense(s,w,event_id)
+    if type(event_id) ~= "string" or event_id == "" or not lunar(w) or not s.farm
+        or s.farm.active == false or s.simulated_defenses and s.simulated_defenses[event_id] then return end
     local best, power = nil, 0
     for id,a in pairs(s.agents) do
         if a.lod ~= 0 and a.schedule == "patrolling" then
             local m = a.meta
             local d, mods = species.Get(m.species) or {}, effects(m)
             local element = combat.Elements[m.element or d.element]
-            local strength = ((m.damage or d.damage or 0)+(mods.planar_damage or 0))
-                * combat.FactionMultiplier(mods.faction,"lunar") * (element and element.strong.grass and 1.25 or 1)
+            local strength = d.can_fight and ((m.damage or d.damage or 0) * (element and element.strong.grass and 1.25 or 1)
+                + (m.planar_damage or 0) * combat.FactionMultiplier(m.faction or mods.faction,"lunar")) or 0
             if strength > power or strength == power and tostring(id)<tostring(best) then best,power = id,strength end
         end
     end
@@ -325,12 +333,13 @@ local function defend(s,w)
     local a = s.agents[best]
     local loss = math.max(1,math.ceil(5*threat/power))
     a.meta.health = math.max(1,(a.meta.health or 100)-loss)
-    a.recovering, s.farm.defended = s.time+P.HALF, true
+    a.recovering = s.time+P.HALF
     a.schedule = P.EvaluateSchedule(a,w)
     local point = a.meta.spa or a.meta.bed
     if point then a.route_pos, a.pos = a.pos,point end
-    s.events = s.events or {}
-    s.events[#s.events+1] = { guard = best, loss = loss, drop = "lunarplant_husk",
+    s.simulated_defenses = s.simulated_defenses or {}
+    s.simulated_defenses[event_id] = true
+    return { id = event_id, guard = best, loss = loss, drop = "lunarplant_husk",
         pos = s.farm.pos, power = power }
 end
 local function treat(s,ctx)
@@ -362,7 +371,6 @@ function P.resolve_event(s, dt, ctx)
         tree.days = (s.time+dt-tree.planted)/P.DAY
         tree.stage = math.min(3,1+math.floor(tree.days))
     end
-    defend(s,ctx.world or ctx)
     treat(s,ctx)
 end
 function P.StepLedger(s,dt,ctx) return core.Step(s,dt,ctx,P) end

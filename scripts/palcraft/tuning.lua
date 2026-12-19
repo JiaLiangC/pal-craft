@@ -12,6 +12,7 @@ return {
     },
     COMPANION_LIMIT = 25, FOLLOWER_LIMIT = 1, SUPPORT_LIMIT = 20,
     COMPANION_ATTACK_PERIOD = 2, COMBAT_LEASH = 16, GUARD_RADIUS = 5, OWNER_POLL_PERIOD = 2,
+    DIRECT_SKILL_INTERVAL = 6, SKILL_PLANAR_SHARE = .30,
     BASE_RADIUS = 100, BASE_POLL = 2, BASE_SCAN = 12, BASE_MAX_WORKERS = 20,
     BASE_LEVELS = {
         { workers = 4, followers = 1, tech = "SCIENCE_ONE", upgrade = { boards = 4, cutstone = 2, nightmarefuel = 2 } },

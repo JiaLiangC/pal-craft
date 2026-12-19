@@ -142,12 +142,16 @@ end)
 H.test("Audit08 P1: guard and life assignments switch mode and enforce exclusive executors", function()
     local p = S.player() local inst, base = S.base(p, 3) local pet = S.pet("beefalo", p)
     local plans = require("palcraft/work_plan") local worker = pet.components.pal_worker
+    local skills, g = require("palcraft/pal_skills"), pet.components.pal_genetics
+    H.equal(skills.Learn(pet, "instinct_strike"), true)
+    local count = #g.learned_skills
     plans.Apply(base, p, pet, { role = "guard" }) H.equal(growth.GetStats(pet).mode, "combat")
-    H.equal(pet.components.pal_genetics.skills[1], "horn_intercept")
+    H.equal(g.skills[1], "instinct_strike") H.equal(#g.learned_skills, count)
     local target = S.item("log") H.equal(worker:Assign({ kind = "haul", target = target }), false)
     worker.job = { kind = "haul", target = target, field = true } H.equal(worker:Step(1), false)
     plans.Apply(base, p, pet, { role = "haul" }) H.equal(growth.GetStats(pet).mode, "work")
-    H.equal(pet.components.pal_genetics.skills[1], "bulk_haul") H.equal(worker:Assign({ kind = "haul", target = target }), true)
+    H.equal(g.skills[1], "bulk_haul") H.equal(#g.learned_skills, count)
+    H.equal(worker:Assign({ kind = "haul", target = target }), true)
 end)
 H.test("Audit09 P1: real gear modifiers grant dreadstone guards and lunar collar acid protection", function()
     local p = S.player() local inst, base = S.base(p, 4)

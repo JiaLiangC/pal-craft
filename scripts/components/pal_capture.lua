@@ -304,18 +304,7 @@ function PalCapture.UseItemOn(doer, target, item, form_id)
         or not item.components.inventoryitem or item.components.inventoryitem:GetGrandOwner() ~= doer then return false, "OWNER_OR_ITEM" end
     local skills = require("palcraft/pal_skills")
     if gear.Gear[item.prefab] then return target.components.pal_bond:Equip(doer, item.prefab, item) end
-    if skills.Books[item.prefab] then
-        local ok, reason = skills.LearnFromBook(target, item.prefab)
-        if not ok then return false, reason end
-        local book = require("palcraft/items").TakeOne(item)
-        if not book then
-            local learned = target.components.pal_genetics.learned_skills
-            table.remove(learned)
-            return false, "ITEM"
-        end
-        book:Remove()
-        return true
-    end
+    if skills.ItemBook(item) then return target.components.pal_bond:Study(doer, item) end
     local growth = require("palcraft/pal_growth")
     if not ({ redgem = true, bluegem = true, purplegem = true, royal_jelly = true, gears = true, marble = true,
         moonrocknugget = true, horrorfuel = true, purebrilliance = true, dreadstone = true, voidcloth = true, moonglass_charged = true })[item.prefab] then return false, "CATALYST" end

@@ -17,6 +17,7 @@ local function allowed(player, pet, baseid)
     return base and pet.components.pal_worker.base == base.inst or false
 end
 local function safeField(pet, target)
+    if target:HasTag("pc_garden_plant") then return false end
     for baseinst in registry.Bases() do
         if baseinst:IsValid() then
             local base = baseinst.components.pal_base_terminal
@@ -41,6 +42,7 @@ function M.Step(pet, dt)
     local worker = pet.components.pal_worker
     local player = pet.components.pal_companion:GetOwnerPlayer()
     local quick = worker.quick
+    if quick and quick.kind == "garden" then return require("palcraft/gardening").Step(pet, dt) end
     if not player or not quick or pet.components.health:IsDead() then return false end
     if worker.retreat_until and worker.retreat_until > GetTime() then return true end
     if pet:GetDistanceSqToInst(player) > 56 ^ 2 then
@@ -84,17 +86,11 @@ function M.HeldInteract(player, pet, item, confirmed, base_inst)
     local remote = base and logistics.CanManage(base, player) and pet and pet.components.pal_worker
         and (pet.components.pal_worker.base == base_inst or pet:GetDistanceSqToInst(base_inst) <= base.radius ^ 2)
     if not owned(player, pet) or not remote and pet:GetDistanceSqToInst(player) > 6 ^ 2 then return false, "NO_PERMISSION" end
-    if item:HasTag("pal_gear") or item:HasTag("pal_skillbook") then
-        return require("components/pal_capture").UseItemOn(player, pet, item)
+    if item:HasTag("pal_gear") then
+        return pet.components.pal_bond:Equip(player, item.prefab, item, base)
     end
-    if item._pal_skill_book then
-        local book = item._pal_skill_book
-        if book.tier > 1 and not require("palcraft/pal_world_loop").HasDefeated(player.userid, book.source) then return false, "BOSS_PROGRESS_REQUIRED" end
-        local skills = logistics.Optional("pal_skills")
-        if not skills or not skills.LearnFromBook then return false, "SKILLS_UNAVAILABLE" end
-        local ok, reason = skills.LearnFromBook(pet, "pc_skillbook_" .. book.skill_id)
-        if ok then local one = require("palcraft/items").TakeOne(item) if one then one:Remove() end end
-        return ok, reason
+    if item:HasTag("pal_skillbook") or item._pal_skill_book then
+        return pet.components.pal_bond:Study(player, item, base)
     end
     local capture = item.components.pal_capture
     if capture and not capture.record and not capture.binding and not capture._flight then
@@ -162,6 +158,7 @@ function M.Snapshot(player, pet, terminal)
     if not owned(player, pet) then return { closed = true } end
     local data, worker = pet.components.pal_companion:GetRecord(), pet.components.pal_worker
     return { id = data.id, name = data.nickname, species_id = data.species, level = data.level, shiny = data.shiny, record = data, quadrants = logistics.Copy(M.Quadrants),
+        garden = data.species == "butterfly" and require("palcraft/gardening").Snapshot(player, pet) or nil,
         following = worker.followonly == true, fighting = pet.components.combat.target ~= nil, cargo_count = require("palcraft/items").InventoryCount(pet),
         scavenge = worker.scavenge == true, status = worker.status, status_text = worker.status_text,
         followers = registry.CountFollowing(player.userid), slots = worker:FollowerLimit(), home = terminal and terminal.id,

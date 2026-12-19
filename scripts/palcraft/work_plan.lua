@@ -3,6 +3,9 @@ local registry = require("palcraft/registry")
 local M = { Steps = { "谁", "干什么", "去哪片", "送到哪" } }
 local roles = { auto = true, chop = true, mine = true, fish = true, gather = true, harvest = true, haul = true, plant = true,
     water = true, tend = true, apiary = true, kindle = true, smelt = true, cool = true, extinguish = true, guard = true }
+function M.IsWorkRole(role)
+    return roles[role] == true
+end
 function M.Encode(role, pal, area, destination)
     return table.concat({ role, pal.station_id or "", area and area.id or "", area and area.destination or "", destination or "" }, ":")
 end
@@ -51,12 +54,18 @@ function M.Apply(base, player, pet, payload)
     if zone and plan.oldbox and (zone.destination or "") ~= plan.oldbox then return blocked("收货箱刚刚变更，请重新选择", 4, "warehouse") end
     local mode = plan.role == "guard" and "combat" or plan.role == "auto" and pet.pal_species.default_mode or "work"
     if mode == "work" and pet.pal_species.cargo <= 0 then return blocked("伙伴不具备生活工种", 2) end
-    local ok, failure = worker:SetFollowOnly(false, base.inst)
+    local skills = require("palcraft/pal_skills")
+    local pack_full = "战斗背包放不下，请先清空超出的驮包栏位"
+    local allowed_mode, reason = skills.CanSetMode(pet, mode)
+    if not allowed_mode then return blocked(reason == "PACK_FULL" and pack_full or "当前无法切换岗位", 2) end
+    local ok, failure = worker:SetFollowOnly(false, base.inst, mode)
+    if not ok and failure == "PACK_FULL" then return blocked(pack_full, 2) end
     if not ok then return blocked(failure == "BASE_FULL" and "营地岗位已满，先升级监工台" or "请先回到营地", 1) end
-    if require("palcraft/pal_growth").GetStats(pet).mode ~= mode then require("palcraft/pal_skills").SetMode(pet, mode) end
+    skills.SetMode(pet, mode)
     local career = pet.components.pal_career
     if career then
-        career.profile.duty_role, career.profile.duty_mode = plan.role == "auto" and nil or plan.role, plan.role == "auto" and "auto" or "only"
+        career.profile.duty_role = plan.role ~= "auto" and plan.role or nil
+        career.profile.duty_mode = plan.role == "auto" and "auto" or "only"
         if zone then zone:Assign(pet, false)
         elseif career.ClearArea then career:ClearArea() end
     end
@@ -122,8 +131,9 @@ function M.HandleArea(base, player, op, value, stationid)
             worker:CancelJob() return "已解除搬运安排"
         end
         if worker:Level("haul") <= 0 then return "伙伴不会搬运" end
-        local ok, why = worker:SetFollowOnly(false, base.inst)
+        local ok, why = worker:SetFollowOnly(false, base.inst, "work")
         if not ok then return why end
+        require("palcraft/pal_skills").SetMode(pet, "work")
         career.profile.duty_role, career.profile.duty_mode = "haul", "only"
         zone:Assign(pet, false)
         worker.plan = { role = "haul", area = zone.id, destination = zone.destination or "" }

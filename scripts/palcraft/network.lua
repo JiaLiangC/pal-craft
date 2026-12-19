@@ -7,8 +7,9 @@ M.Actions = {
     refresh = { "management", {} },
     capture_preview = { "management", { target_guid = "guid" } },
     terminal_upgrade = { "management", { route = "upgradeRoute", level = "count" } },
-    skill_replace = { "management", { slot = "slot", skill_id = "id", book_guid = "guid?", mentor_id = "id?" } },
-    gear_equip = { "management", { item_guid = "guid", gear_id = "id" } },
+    skill_preset = { "management", { preset = "loadout" } },
+    skill_replace = { "management", { slot = "slot", skill_id = "id", preset = "loadout?", book_guid = "guid?", mentor_id = "id?" } },
+    gear_equip = { "management", { item_guid = "guid", gear_id = "id", box_id = "id?" } },
     gear_unequip = { "management", {} },
     evolve = { "management", { branch = "id", catalyst_guid = "guid?" } },
     ascend = { "management", { faction = "faction", catalyst_guid = "guid?" } },
@@ -20,6 +21,8 @@ M.Actions = {
     open_profile = { "management", {} }, open_management = { "management", {} },
     work_plan = { "management", { role = "id", area_id = "id", transport = "transport", box_id = "id?", carrier_id = "id?" } },
     work_repeat = { "management", {} },
+    guard_duty = { "management", { enabled="bool", post="guid?" } },
+    supply_policy = { "management", { box_id="id", purpose="supplyPurpose", mode="supplyMode", limit="count" } },
     warehouse_authorize = { "management", { box_guid = "guid", enabled = "bool" } },
     warehouse_rename = { "management", { box_guid = "guid", name = "name" } },
     warehouse_limits = { "management", { box_id = "id", item = "id", minimum = "count", maximum = "count" } },
@@ -42,8 +45,11 @@ M.Actions = {
 }
 local enums = { upgradeRoute = {boss=true,industry=true}, faction = { shadow = true, lunar = true }, order = { protect = true, hold = true, focus = true, retreat = true },
     strategy = { normal = true, cautious = true }, transport = { self = true, relay = true },
+    loadout = { camp = true, adventure = true },
     preset = { pioneer = true, winter = true, expedition = true }, tribute = { timber = true, meals = true, honey_ore = true },
     adopt = { meal = true, visit = true }, dnd = { normal = true, urgent = true, silent = true } }
+enums.supplyPurpose = {guard=true,adventure=true}
+enums.supplyMode = {off=true,manual=true,auto=true}
 local function valid(kind, value)
     if kind:sub(-1) == "?" then
         if value == nil then return true end
@@ -79,6 +85,8 @@ function M.Validate(action, args)
     for key in pairs(args) do if not definition[2][key] then return false end end
     for key, kind in pairs(definition[2]) do if not valid(kind, args[key]) then return false end end
     if action == "warehouse_limits" and args.maximum < args.minimum then return false end
+    if action == "guard_duty" and not args.enabled and args.post then return false end
+    if action == "supply_policy" and (args.limit<1 or args.limit>20) then return false end
     if action == "terminal_upgrade" and (args.level<2 or args.level>5 or args.level==2 and args.route~="boss") then return false end
     if action == "nursery_start" and (args.parent1 == args.parent2 or not args.advanced and args.trait1 and args.trait2) then return false end
     if action == "combat_order" then
@@ -278,7 +286,7 @@ function M.Install(env)
                 response.evolution_preview = result.evolution_preview
             end
             response.focus_pal = request.pal_id
-            if not response.ok and not response.message then response.message = S.Messages.UNAVAILABLE end
+            if not response.ok then response.message = S.Messages[response.message] or response.message or S.Messages.UNAVAILABLE end
             M.Reply(player, response)
         end)
     end

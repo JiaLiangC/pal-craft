@@ -7,6 +7,7 @@ function PalWork:Visit()
     local worker = self.inst.components.pal_worker
     local running
     if self.mode == "recover" then running = worker:RecoveryStep()
+    elseif self.mode == "flee" then running = require("palcraft/talents").Flee(self.inst)
     elseif self.mode == "hold" then running = worker:HoldStep()
     elseif self.mode == "quick" then running = require("palcraft/quick").Step(self.inst, 0.5)
     elseif self.mode == "leisure" then running = worker:LeisureStep()

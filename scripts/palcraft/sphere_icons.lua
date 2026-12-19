@@ -11,7 +11,10 @@ function M.Install(env)
         env.RegisterInventoryItemAtlas(M.atlas, "pc_sphere_" .. id .. "_full.tex")
     end
     for _, id in ipairs(S.GearOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_gear_" .. S.GearArt[id] .. ".tex") end
-    for _, id in ipairs(S.SkillOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_skillbook_" .. S.SkillArt[id] .. ".tex") end
+    for _, id in ipairs(S.BookOrder) do env.RegisterInventoryItemAtlas(M.atlas, "pc_skillbook_" .. S.SkillArt[id] .. ".tex") end
+    for _, flower in ipairs(require("palcraft/flowers").Pool) do
+        env.RegisterInventoryItemAtlas(M.atlas, flower.prefab .. ".tex")
+    end
     local function anim(name)
         env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/" .. name .. ".zip")
     end

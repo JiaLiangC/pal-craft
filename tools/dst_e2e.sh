@@ -85,7 +85,7 @@ until rg -q 'E2E_SUMMARY: passed=[0-9]+ failed=[0-9]+' "$log"; do
     sleep 1
 done
 rg 'E2E_(PASS|FAIL|DETAIL|SUMMARY|ENGINE)' "$log"
-if rg -n 'LUA ERROR|MISSING ASSET|Could not find anim|Could not find.*(pc_|asset)|Error loading mod|error calling LoadPrefabFile|Could not preload undefined prefab|Could not load.*pc_|Failed to load.*pc_' "$log"; then
+if rg -n 'LUA ERROR|Invalid RPC sender list|Stale Component Reference|MISSING ASSET|Could not find anim|Could not find.*(pc_|asset)|Error loading mod|error calling LoadPrefabFile|Could not preload undefined prefab|Could not load.*pc_|Failed to load.*pc_' "$log"; then
     echo 'E2E_ENGINE: FAIL engine diagnostics (see log)'
     exit 1
 fi

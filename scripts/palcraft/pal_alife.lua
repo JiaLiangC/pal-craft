@@ -3,6 +3,8 @@ local registry = require("palcraft/registry")
 local core = require("palcraft/pal_alife_core")
 local policy = require("palcraft/pal_alife_policies")
 local items = require("palcraft/items")
+local ecology = require("palcraft/ecology")
+local growth = require("palcraft/pal_growth")
 local M = { OFFSCREEN_DISTANCE = 60, HALF_DAY_SECONDS = policy.HALF, EFFICIENCY_FACTOR = core.EFFICIENCY_FACTOR }
 local function now() return GetTime() end
 local function terminal(inst) return inst and (inst.components and inst.components.pal_base_terminal or inst) end
@@ -14,6 +16,30 @@ local function workerReady(base, id)
     return pet and worker and worker.base == base.inst and not worker.standby and not worker.followonly
         and not pet.components.health:IsDead() and not (pet.components.combat and pet.components.combat.target)
         and base:IsMember(pet.components.pal_companion.owner) and worker or nil
+end
+function M.CanProduce(pet, kind)
+    local w = pet.components.pal_worker
+    local role = w and w.plan and w.plan.role
+    if role and role ~= "auto" and role ~= kind then return false end
+    local area = w and w.plan and w.plan.area
+    if area and area ~= "" then
+        local zone = valid(w.base) and logistics.Zone(terminal(w.base), pet)
+        if not zone or zone.id ~= area then return false end
+    end
+    return w and not w.standby and not w.followonly and not pet._pal_defense and w:CanTakeOrder()
+        and w:Level(kind) > 0 and growth.GetStats(pet).mode == "work"
+end
+local function canWorkNode(base, route, inst)
+    local w = workerReady(base, route.workers[1])
+    if not w or not logistics.InRange(base, w.inst, inst) then return false end
+    if route.kind == "chop" then return w:CanChop(inst) end
+    if route.kind == "mine" then
+        return inst.components.workable:GetWorkAction() == ACTIONS.MINE
+            and not inst:HasTag("wall") and (not inst:HasTag("structure") or inst.prefab == "pc_pal_vein")
+            and (not w.plan or logistics.Zone(base, w.inst) or inst.prefab == "pc_pal_vein")
+            and ecology.AllowsTarget(w.inst, "mine", inst)
+    end
+    return true
 end
 local function crewOffline(base, route)
     for _, id in ipairs(route.workers or {}) do
@@ -44,6 +70,46 @@ end
 local function rate(base, route)
     return policy.RouteRate((base.route_history or {})[route.id],TheWorld.state.cycles or 0,route.bare_rate)
 end
+-- Measured deliveries already share each worker's day. New product types
+-- share only the unused part of one fallback day, including relay haulers.
+local function allocateRates(base, routes, restoring)
+    local workloads, cold = {}, {}
+    for _, route in ipairs(routes) do
+        local speed, estimated
+        if restoring then
+            -- Old summaries stored the full fallback rate on each product.
+            -- Keep measured and already apportioned rates at their saved value.
+            speed = route.sleep_rate or 0
+            estimated = speed > 0 and math.abs(speed - policy.RouteRate(nil, 0, route.bare_rate)) < 1e-8
+        else
+            speed, estimated = rate(base, route)
+        end
+        route.sleep_rate = speed
+        if estimated then cold[#cold + 1] = route end
+        for _, id in ipairs(route.workers) do
+            local load = workloads[id] or { measured = 0, estimated = 0, limit = 0 }
+            workloads[id] = load
+            if estimated then
+                load.estimated = load.estimated + speed
+                load.limit = math.max(load.limit, speed)
+            else
+                load.measured = load.measured + speed
+            end
+        end
+    end
+    for _, route in ipairs(cold) do
+        local share = 1
+        for _, id in ipairs(route.workers) do
+            local load = workloads[id]
+            share = math.min(share, math.max(0, load.limit - load.measured) / load.estimated)
+        end
+        route.sleep_rate = route.sleep_rate * share
+    end
+    if restoring then return end -- Pending nodes still reference the saved routes.
+    for i = #routes, 1, -1 do
+        if routes[i].sleep_rate <= 0 then table.remove(routes, i) end
+    end
+end
 local function signature(base, route)
     local parts = { route.id, route.destination or "", route.source or "" }
     for _, id in ipairs(route.workers or {}) do
@@ -69,8 +135,18 @@ local function signature(base, route)
 end
 local function routeValid(base, route)
     if not route.open or not route.workers or #route.workers == 0 then return false, "路线尚未真实通畅" end
-    for _, id in ipairs(route.workers) do if not workerReady(base, id) then return false, "采集或运输伙伴已离岗" end end
-    local collector = workerReady(base, route.workers[1])
+    local collector
+    for i, id in ipairs(route.workers) do
+        local worker = workerReady(base, id)
+        if not worker or not M.CanProduce(worker.inst, i == 1 and route.kind or "haul") then
+            return false, "采集或运输伙伴已离岗"
+        end
+        if i == 1 then collector = worker end
+    end
+    if route.work_area ~= nil then
+        local area = logistics.Zone(base, collector.inst)
+        if (area and area.id or "") ~= route.work_area then return false, "工作区已更换" end
+    end
     if route.source then
         local hauler = route.workers[2] and workerReady(base, route.workers[2])
         local zone = valid(route.sign) and route.sign.components.pal_workplace
@@ -91,8 +167,9 @@ local function routeValid(base, route)
         end
     end
     if not valid(box) then return false, "收货箱已拆或授权改变" end
-    if route.kind == "fish" and (not collector:HasRod() or route.tool ~= collector.work_tool
-        or not base:NeedsProduct("fish")) then return false, "钓竿不可用或鱼已达标" end
+    if route.kind == "fish" and (not collector:HasRod() or route.tool ~= collector.work_tool) then
+        return false, "钓竿不可用"
+    end
     if route.tool then
         local tool = route.tool
         if not valid(tool) or not tool.components.finiteuses or tool.components.finiteuses:GetUses() < 1
@@ -123,6 +200,22 @@ local function capacity(base, box, prefab)
     return math.max(0, room)
 end
 
+local function newBatch(started)
+    return { started = started, elapsed = 0, halves = 0, routes = {}, pending = {}, food = {},
+        nodes = {}, node_order = {}, materials = {}, tool_uses = {}, dedup = {}, room = {}, remainders = {}, plant_points = {}, committed = false }
+end
+local function product(route)
+    if route.kind == "fish" then return "fish" end
+    if route.prefab == "log" or route.prefab == "rocks" then return route.prefab end
+end
+local function productRooms(base, state)
+    local rooms = {}
+    for _, route in ipairs(state.routes) do
+        local key = product(route)
+        if key then rooms[key] = (rooms[key] or base:ProductRoom(key)) - (state.pending[route.id] or 0) end
+    end
+    return rooms
+end
 function M.EnterSleep(base_inst, now_time)
     local base = terminal(base_inst)
     if not base or base.offscreen then return false end
@@ -133,8 +226,7 @@ function M.EnterSleep(base_inst, now_time)
     end
     now_time = tonumber(now_time) or now()
     local routes = base.BuildOffscreenRoutes and base:BuildOffscreenRoutes() or base.offscreen_routes or {}
-    local state = { started = now_time, elapsed = 0, halves = 0, routes = {}, pending = {}, food = {},
-        nodes = {}, node_order = {}, materials = {}, tool_uses = {}, dedup = {}, room = {}, remainders = {}, plant_points = {}, committed = false }
+    local state = newBatch(now_time)
     for _, route in ipairs(routes) do
         local ok = routeValid(base, route)
         if ok and crewOffline(base, route) and rate(base, route) > 0 then
@@ -164,9 +256,12 @@ function M.EnterSleep(base_inst, now_time)
                 route.resources = resources
             end
             state.routes[#state.routes + 1] = route
-            route.sleep_signature, route.sleep_rate = signature(base, route), rate(base, route)
+            local area = logistics.Zone(base, workerReady(base, route.workers[1]).inst)
+            route.work_area = area and area.id or ""
+            route.sleep_signature = signature(base, route)
         end
     end
+    allocateRates(base, state.routes)
     if #state.routes == 0 then return false, "没有可结算的真实路线" end
     base.offscreen = state
     -- EntitySleep is left to the engine. Only the terminal's half-day timer runs.
@@ -201,17 +296,24 @@ local function advance(base, state)
     local half = state.halves + 1
     local draft = { costs = {}, food = {}, routes = {}, nodes = {}, tools = {} }
     local usedNodes, roomReservations = {}, {}
-    for _, route in ipairs(state.routes) do
+    local rooms = productRooms(base, state)
+    local function plan(route)
+        local key = product(route)
+        local quota = rooms[key] or math.huge
+        if state.previous then
+            quota = math.min(quota, (state.previous[route.id] or 0) - (state.pending[route.id] or 0))
+        end
+        if quota <= 0 then return true end
         local ok, destination = routeValid(base, route)
         if not ok then return stopped(state, destination) end
         if not state.waking and not crewOffline(base, route) then return stopped(state, "路线已重新加载，停止摘要结算") end
         if signature(base, route) ~= route.sleep_signature then return stopped(state, "路线已变更") end
         local roomkey = route.destination .. ":" .. route.prefab
         local field = route.source and findFieldBox(base, route)
-        local budget = route.sleep_rate * M.HALF_DAY_SECONDS / 480 + (state.remainders[route.id] or 0)
+        local budget = math.min(quota, route.sleep_rate * M.HALF_DAY_SECONDS / 480 + (state.remainders[route.id] or 0))
         local amount = math.floor(budget)
         local room = capacity(base, destination, route.prefab) - (state.room[roomkey] or 0) - (roomReservations[roomkey] or 0)
-        if room <= 0 then return stopped(state, "仓库已满，已停止离屏结算") end
+        if room <= 0 then return true end
         if field then
             local policy = field.components.pal_storage_owner
             local maximum = policy.limit > 0 and policy.limit or field.components.container:GetNumSlots() * 40
@@ -219,31 +321,19 @@ local function advance(base, state)
             local stock = require("palcraft/items").Count(field.components.container, route.prefab)
             local bound = math.max(0, math.min(maximum - min, maximum - stock))
             amount = math.min(amount, bound)
-            if bound <= 0 then return stopped(state, "中转箱已满或达到保留边界") end
+            if bound <= 0 then return true end
         elseif route.source then return stopped(state, "中转箱授权已变更") end
         amount = math.min(amount, room)
         if route.kind == "fish" then
-            local pending = 0
-            for _,other in ipairs(state.routes) do
-                if other.kind == "fish" then pending = pending+(state.pending[other.id] or 0) end
-            end
-            for _,row in ipairs(draft.routes) do if row.route.kind == "fish" then pending = pending+row.amount end end
-            amount = math.min(amount,base:ProductRoom("fish")-pending,route.tool.components.finiteuses:GetUses())
-            if amount <= 0 then return stopped(state,"鱼库存达标休息") end
-        end
-        if route.prefab == "log" and base.wood_target and base.wood_target > 0 then
-            local pending = 0
-            for _, other in ipairs(state.routes) do if other.prefab == "log" then pending = pending + (state.pending[other.id] or 0) end end
-            for _, row in ipairs(draft.routes) do if row.route.prefab == "log" then pending = pending + row.amount end end
-            amount = math.min(amount, math.max(0, base.wood_target - logistics.Stock(base, "log") - pending))
-            if amount <= 0 then return stopped(state, "木材库存达标休息") end
+            amount = math.min(amount, route.tool.components.finiteuses:GetUses() - (state.tool_uses[route.tool] or 0))
+            if amount <= 0 then return true end
         end
         if amount > 0 then
             local yielded, nodecount, resourceRemaining, smallest = 0, 0, false, math.huge
             for _, node in ipairs(route.resources or {}) do
                 local inst, output = node.inst, node.yield or 0
                 if not state.nodes[inst] and not usedNodes[inst] and nodeAvailable(inst, route.kind)
-                    and nodeState(inst, route.kind) == node.workleft and (route.kind ~= "chop" or workerReady(base, route.workers[1]):CanChop(inst)) then
+                    and nodeState(inst, route.kind) == node.workleft and canWorkNode(base, route, inst) then
                     resourceRemaining = true
                     smallest = math.min(smallest, output)
                     if yielded + output <= amount then
@@ -254,8 +344,7 @@ local function advance(base, state)
                     end
                 end
             end
-            if yielded <= 0 and not resourceRemaining then return stopped(state, "真实林矿余量不足，已停止离屏结算") end
-            if yielded <= 0 and room < smallest then return stopped(state, "剩余仓位不足一批，已停止离屏结算") end
+            if yielded <= 0 and (not resourceRemaining or math.min(room, quota) < smallest) then return true end
             amount = yielded
             for _, id in ipairs(amount > 0 and route.workers or {}) do
                 local key = tostring(half) .. ":" .. id
@@ -277,7 +366,13 @@ local function advance(base, state)
             draft.routes[#draft.routes + 1] = { route = route, amount = amount, roomkey = roomkey, remainder = budget - amount }
             roomReservations[roomkey] = (roomReservations[roomkey] or 0) + amount
         else draft.routes[#draft.routes + 1] = { route = route, amount = 0, roomkey = roomkey, remainder = budget } end
+        if key then rooms[key] = rooms[key] - amount end
+        return true
     end
+    for _, route in ipairs(state.routes) do
+        if not plan(route) then return false end
+    end
+    if #draft.routes == 0 then return stopped(state, "库存已达标或资源不足，停止离屏结算") end
     local deposits = {}
     for _, route in ipairs(state.routes) do
         local count = state.pending[route.id] or 0
@@ -324,21 +419,36 @@ function M.WakeAndCommit(base_inst, now_time)
     M.TickOffscreen(base, math.max(0, now_time - state.started - state.elapsed))
     state.elapsed = math.max(state.elapsed, now_time - state.started)
     state.committing = true
+    -- Stock may have been delivered or a target lowered while the batch slept.
+    -- Re-plan only the uncommitted work, so meals, seed costs and tool uses
+    -- follow the remaining whole nodes instead of charging discarded routes.
+    for _, room in pairs(productRooms(base, state)) do
+        if room < 0 then
+            local original = state
+            state = newBatch(original.started)
+            state.waking, state.committing, state.elapsed = true, true, original.elapsed
+            state.routes, state.previous = original.routes, original.pending
+            for _ = 1, original.halves do
+                if not advance(base, state) then break end
+            end
+            break
+        end
+    end
     local function abort(reason)
         base.offscreen = nil
         base.offscreen_summary = { days = state.elapsed / 480, received = {}, reason = reason, committed = false }
         return false, reason
     end
     for _, route in ipairs(state.routes) do
-        local ok, reason = routeValid(base, route)
-        if not ok or signature(base, route) ~= route.sleep_signature then return abort(ok and "路线已变更" or reason) end
-        if route.source and not findFieldBox(base, route) then return abort("中转箱已失效") end
+        if (state.pending[route.id] or 0) > 0 then
+            local ok, reason = routeValid(base, route)
+            if not ok or signature(base, route) ~= route.sleep_signature then return abort(ok and "路线已变更" or reason) end
+            if route.source and not findFieldBox(base, route) then return abort("中转箱已失效") end
+        end
     end
-    local catches = 0
     for _, node in ipairs(state.node_order) do
-        if node.route.kind == "fish" then catches = catches+1 end
         if not nodeAvailable(node.inst, node.route.kind) or nodeState(node.inst, node.route.kind) ~= node.workleft
-            or node.route.kind == "chop" and not workerReady(base, node.route.workers[1]):CanChop(node.inst) then return abort("林矿已被采集或进入禁伐区") end
+            or not canWorkNode(base, node.route, node.inst) then return abort("资源已变化或超出工作范围") end
         if node.plant_point then
             local seed = SpawnPrefab("pinecone")
             local canplant = seed and seed.components.deployable and seed.components.deployable:CanDeploy(Vector3(node.plant_point.x, node.plant_point.y, node.plant_point.z), nil, workerReady(base, node.route.workers[1]).inst)
@@ -346,7 +456,6 @@ function M.WakeAndCommit(base_inst, now_time)
             if not canplant then return abort("补种落点已被占用") end
         end
     end
-    if catches > 0 and catches > base:ProductRoom("fish") then return abort("鱼库存达标休息") end
     for tool,uses in pairs(state.tool_uses) do
         if not valid(tool) or tool.components.finiteuses:GetUses() < uses then return abort("工具耐久不足") end
     end
@@ -464,7 +573,7 @@ function M.Save(base_inst)
     end
     for _, route in ipairs(state.routes) do
         local row = {}
-        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "managed", "inputs", "open", "bare_rate", "sleep_signature", "sleep_rate" }) do row[key] = logistics.Copy(route[key]) end
+        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "managed", "inputs", "open", "bare_rate", "work_area", "sleep_signature", "sleep_rate" }) do row[key] = logistics.Copy(route[key]) end
         row.sign, row.tool, row.resources = ref(route.sign), ref(route.tool), {}
         for _, resource in ipairs(route.resources) do
             local guid = ref(resource.inst)
@@ -495,6 +604,7 @@ function M.Load(base_inst, saved, ents)
         end
         state.routes[#state.routes + 1], routes[route.id] = route, route
     end
+    allocateRates(base, state.routes, true)
     for _, row in ipairs(saved.node_order or {}) do
         local inst = entity(row.guid)
         if not inst or not routes[row.route] then return false end
@@ -624,6 +734,9 @@ function M.CanVirtualize(pet)
         or c.pal_sanity.invalid and not w.virtual
         or pack and (pack.IsOpen and pack:IsOpen() or pack.openlist and next(pack.openlist))
         or pet.sg and pet.sg.HasStateTag and (pet.sg:HasStateTag("hit") or pet.sg:HasStateTag("frozen")) then return false end
+    local role = w.plan and w.plan.role
+    if role == "auto" then role = w.job and policy.Stations[w.job.kind] and w.job.kind or w.productive_role end
+    if role and role ~= "guard" and not w.tribute_delivery and not M.CanProduce(pet, role) then return false end
     return manifest(pet)
 end
 
@@ -888,7 +1001,7 @@ function M.ReleaseAll(base)
 end
 
 -- Stage only reversible inventory transfers until every squad member is ready.
-function M.Detach(pet,batch)
+function M.Detach(pet,batch,requested_mode)
     local w = pet.components.pal_worker
     local base = valid(w.base) and terminal(w.base)
     if not base then w:SetCooler(nil) return true end
@@ -899,6 +1012,14 @@ function M.Detach(pet,batch)
     if a and a.lod ~= 0 then
         p,undo = prepareWake(base,pet,a)
         if not p then return false end
+        -- Restored escrow might occupy a slot that the requested mode lacks.
+        if requested_mode then
+            local ok, reason = require("palcraft/pal_skills").CanSetMode(pet, requested_mode)
+            if not ok then
+                if undo then undo() end
+                return false, reason
+            end
+        end
     end
     local function commit()
         w:SetCooler(nil)
@@ -920,16 +1041,20 @@ function M.InterceptAgent(base,pet,actor,order)
         or role ~= "auto" and role ~= "stay" and w:Level(role) <= 0
         or order.destination and order.destination ~= "" and not logistics.Find(base,order.destination)
         or order.area and order.area ~= "" and not logistics.ManagedArea(base,registry.Station(order.area)) then return false end
-    if not M.Detach(pet) then return false end
+    local mode = role == "guard" and "combat" or role == "auto" and pet.pal_species.default_mode or "work"
+    local skills = require("palcraft/pal_skills")
+    if role ~= "stay" then
+        local ok, reason = skills.CanSetMode(pet, mode)
+        if not ok then return false, reason end
+    end
+    local detached, reason = M.Detach(pet, nil, role ~= "stay" and mode or nil)
+    if not detached then return false, reason end
     w:CancelJob()
     w:InterruptRest()
     if role == "stay" then return w:SetStandby(true) end
     w.plan = {role=role,area=order.area or "",destination=order.destination or ""}
     w.last_plan,w.standby = logistics.Copy(w.plan),false
-    local mode = role == "guard" and "combat" or role == "auto" and pet.pal_species.default_mode or "work"
-    if require("palcraft/pal_growth").GetStats(pet).mode ~= mode then
-        require("palcraft/pal_skills").SetMode(pet,mode)
-    end
+    skills.SetMode(pet,mode)
     local career = pet.components.pal_career
     if career then
         career.profile.duty_role,career.profile.duty_mode = role ~= "auto" and role or nil,role == "auto" and "auto" or "only"
@@ -958,7 +1083,8 @@ local function snapshot(pet)
     local m = {species=pet.pal_species.id, abilities=c.pal_genetics.abilities,
         modifiers=require("palcraft/pal_gear").GetModifiers(pet),
         hunger=c.pal_sanity.hunger, mood=c.pal_sanity.mood, health_percent=c.health:GetPercent(),
-        health=c.health.currenthealth,damage=stats.damage,element=stats.element}
+        health=c.health.currenthealth,damage=stats.damage,planar_damage=stats.planar_damage,
+        faction=stats.faction,element=stats.element}
     local access = require("palcraft/access")
     for station in registry.Stations() do
         if valid(station) and access.CanShare(station,pet) then
@@ -1004,7 +1130,7 @@ end
 
 local function collect(base,pet,a,pay)
     local w = pet.components.pal_worker
-    if a.escrow or w:Cargo() or not w.route_open then return false end
+    if a.escrow or w:Cargo() or not w.route_open or not M.CanProduce(pet, a.role) then return false end
     if a.role == "haul" then
         local zone = logistics.Zone(base,pet)
         local job = zone and require("palcraft/outpost").Job(base,pet,zone)
@@ -1022,9 +1148,9 @@ local function collect(base,pet,a,pay)
             a.rate,a.capacity = rate(base,route),w:Capacity()
             for _, resource in ipairs(route.resources) do
                 local node,n = resource.inst,resource.yield
+                local key = product(route)
                 if (a.credit or 0) < n or capacity(base,dest,route.prefab) < n
-                    or route.source and not field or route.prefab == "log" and base.wood_target > 0
-                    and logistics.Stock(base,"log")+n > base.wood_target then return false end
+                    or route.source and not field or key and base:ProductRoom(key) < n then return false end
                 if field then
                     local probe = spawnLot({item_id=route.prefab,count=n})
                     if not probe then return false end
@@ -1105,6 +1231,7 @@ end
 local function station(base,pet,a,dt)
     if a.escrow then return unload(base,pet,a) end
     local w = pet.components.pal_worker
+    if not M.CanProduce(pet, a.role) then return false end
     if a.role == "cool" then return false end
     if a.role == "plant" and not base:SeedSource() then return false end
     local target = base:StationTarget(pet,a.role)
@@ -1130,6 +1257,16 @@ function M.Init(base,saved)
     base.alife_graph = logistics.Copy(saved.alife_graph or {})
     base.alife_agents = logistics.Copy(saved.alife_agents or {})
     base.alife_state = logistics.Copy(saved.alife_state or {time=0,received={}})
+    -- Older saves queued synthetic husks without a real encounter ID. Keep
+    -- actual farm state and receipts, but never replay those damage/drop pairs.
+    local events = base.alife_state.events
+    for i = type(events) == "table" and #events or 0, 1, -1 do
+        local event = events[i]
+        if type(event) == "table" and event.drop == "lunarplant_husk" and event.guard and event.loss
+            and not event.id and not event.event_id then
+            table.remove(events, i)
+        end
+    end
     base.alife_clock = now()
 end
 function M.Rebind(base,pet)
@@ -1137,44 +1274,21 @@ function M.Rebind(base,pet)
     if a and a.lod ~= 0 then hide(pet) end
 end
 
-function M.SyncWorldEvolution(base,zone)
+function M.SyncWorldEvolution(base)
     base = terminal(base)
     local s = base.alife_state
-    local count, pending = 0,{}
-    for _, event in ipairs(s.events or {}) do
-        local p = event.pos or position(zone or base.inst)
-        local pet = registry.Pal(event.guard)
-        if not event.hit and valid(pet) then
-            local hp = pet.components.health
-            hp:DoDelta(-math.min(event.loss,math.max(0,hp.currenthealth-1)))
-            event.hit = true
-        end
-        local drop = SpawnPrefab(event.drop)
-        if drop then teleport(drop,p) count = count+1
-        else pending[#pending+1] = event end
-    end
-    s.events = pending
-    if not next(s.received) and count == 0 then return false end
+    if not next(s.received) then return false end
     local total = 0
     for _,n in pairs(s.received) do total = total+n end
-    base.offscreen_summary = {committed=true, received=s.received, defended=count}
+    base.offscreen_summary = {committed=true, received=s.received, defended=0}
     s.received = {}
     base.inst:PushEvent("pal_offscreen_summary",base.offscreen_summary)
     for _,p in ipairs(AllPlayers or {}) do
         if valid(p) and base:IsMember(p.userid) and p.components.talker then
-            p.components.talker:Say(string.format("离屏入库 %d 件，击退亮茄 %d 次",total,count))
+            p.components.talker:Say(string.format("离屏入库 %d 件",total))
         end
     end
     return true
-end
-
-local function checkFarm(base,s,world)
-    if not policy.LunarActive(world) then s.farm = nil return end
-    if s.farm or (s.check_at or 0) > s.time then return end
-    s.check_at = s.time+policy.HALF
-    local p = position(base.inst)
-    local farm = TheSim:FindEntities(p.x,0,p.z,base.radius,{"farm_plant"},{"INLIMBO"})[1]
-    if farm then s.farm = {pos=position(farm)} end
 end
 
 function M.Step(s,dt,ctx)
@@ -1287,7 +1401,7 @@ function M.Tick(base,dt)
                     or world.rift_lunar ~= a.climate.rift_lunar or world.rift_shadow ~= a.climate.rift_shadow
                     or world.islightning ~= a.climate.islightning then flush(base,pet,a) end
             end
-            if virtual and a.stationary then projectStation(base,pet,a,world) end
+            if virtual and a.stationary and M.CanProduce(pet, a.role) then projectStation(base,pet,a,world) end
             local p = virtual and a.pos or position(pet)
             local lod = core.EvaluateLOD(p,players,virtual and a.lod or 0,
                 base:IsMember(pet.components.pal_companion.owner) and M.CanVirtualize(pet))
@@ -1313,7 +1427,6 @@ function M.Tick(base,dt)
         end
     end
     if next(active) then
-        checkFarm(base,s,world)
         s.agents = active
         M.Step(s,dt,context(pets,base,world))
         s.agents = nil

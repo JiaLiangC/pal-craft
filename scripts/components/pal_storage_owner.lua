@@ -12,12 +12,14 @@ local PalStorageOwner = Class(function(self, inst)
 end)
 
 function PalStorageOwner:OnSave()
-    return { version = 4, owner = self.owner, id = self.id, box_name = self.box_name, filter = self.filter, reserve = self.reserve, limit = self.limit, auto = self.auto }
+    return { version = 4, owner = self.owner, id = self.id, box_name = self.box_name, filter = self.filter,
+        reserve = self.reserve, limit = self.limit, auto = self.auto, battle = require("palcraft/battle_supply").Save(self) }
 end
 function PalStorageOwner:OnLoad(data)
     if type(data) ~= "table" or data.version ~= 4 then return end
     if type(data.owner) == "string" and #data.owner > 0 and #data.owner <= 128 then self.owner = data.owner end
     require("palcraft/logistics").Restore(self, data)
+    require("palcraft/battle_supply").Load(self, data.battle)
     local places = require("palcraft/place_names")
     self.box_name = places.Clean(data.box_name)
     places.Sync(self)

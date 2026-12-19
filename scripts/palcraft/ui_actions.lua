@@ -14,11 +14,13 @@ end
 function M.Handle(player, action, request)
     local args, management = request.args, require("palcraft/management")
     if action == "combat_order" or action == "combat_strategy" then
-        local combat = require("palcraft/pal_combat")
-        local order = action == "combat_strategy" and "cautious" or args.order == "protect" and "guard" or args.order
         local target = args.target_guid and Ents[args.target_guid] or args.x and { x = args.x, z = args.z }
-        if action == "combat_strategy" then target = args.strategy == "cautious" end
-        local ok, why = combat.ApplyOrder(player.userid, order, target)
+        local ok, why
+        if action == "combat_strategy" then
+            ok, why = require("palcraft/pal_combat").ApplyOrder(player.userid, "cautious", args.strategy == "cautious")
+        else
+            ok, why = require("palcraft/field_order").Apply(player, args.order, target)
+        end
         return ok and { message = "队伍指令已更新" } or nil, not ok and why or nil
     end
     local pet = request.pal_id and registry.Pal(request.pal_id)
@@ -79,24 +81,32 @@ function M.Handle(player, action, request)
             shiny = target._pal_wild_roll and target._pal_wild_roll.shiny or false } }
     end
     if pet then
-        if action == "skill_replace" then
+        local terminal = base and request.base_id == base.id and base or nil
+        if (action == "skill_preset" or action == "skill_replace" or action == "gear_equip" or action == "gear_unequip")
+            and not pet.components.pal_bond:CanManage(player, terminal) then return nil, "NOT_OWNER_OR_RANGE" end
+        if action == "skill_preset" then
+            return result(require("palcraft/pal_skills").SetPreset(pet, args.preset))
+        elseif action == "skill_replace" then
             local skills = require("palcraft/pal_skills")
             local g = pet.components.pal_genetics
-            if args.slot > skills.SlotCount(pet) or args.slot > #g.skills + 1 or not skills.Compatible(pet, args.skill_id) then return nil, "SKILL_SLOT_OR_ROLE" end
+            if skills.IsDefending(pet) or args.preset and args.preset ~= skills.ActivePreset(pet) then return nil, "BUSY" end
+            if type(args.slot) ~= "number" or args.slot % 1 ~= 0 or args.slot < 1 or args.slot > skills.SlotCount(pet)
+                or args.slot > #g.skills + 1 or not skills.Compatible(pet, args.skill_id) then return nil, "SKILL_SLOT_OR_ROLE" end
             for slot, id in ipairs(g.skills) do if slot ~= args.slot and id == args.skill_id then return nil, "DUPLICATE" end end
             if args.book_guid then
+                if skills.Knows(pet, args.skill_id) then return nil, "KNOWN" end
                 local item = held(player, args.book_guid)
-                local book = item and (skills.Books[item.prefab] or item._pal_skill_book and skills.Books["pc_skillbook_" .. item._pal_skill_book.skill_id])
+                local book = skills.ItemBook(item)
                 if not book or book.skill ~= args.skill_id then return nil, "BOOK" end
-                local ok, why = require("palcraft/quick").HeldInteract(player, pet, item)
-                if not ok then return nil, why end
+                return result(pet.components.pal_bond:Study(player, item, terminal, args.slot, args.preset))
             end
             return result(skills.EquipSkill(pet, args.slot, args.skill_id))
         elseif action == "gear_equip" then
-            local item = held(player, args.item_guid)
+            if args.box_id and not terminal then return nil, "WAREHOUSE_CHANGED" end
+            local item = Ents[args.item_guid]
             if not item or item.prefab ~= args.gear_id then return nil, "ITEM" end
-            return result(pet.components.pal_bond:Equip(player, args.gear_id, item))
-        elseif action == "gear_unequip" then return result(pet.components.pal_bond:Unequip(player))
+            return result(pet.components.pal_bond:Equip(player, args.gear_id, item, terminal, args.box_id))
+        elseif action == "gear_unequip" then return result(pet.components.pal_bond:Unequip(player, nil, terminal))
         elseif action == "everstone" then return result(require("palcraft/pal_growth").SetEverstone(pet, args.enabled))
         elseif action == "evolve" or action == "ascend" then
             local growth = require("palcraft/pal_growth")
@@ -138,14 +148,25 @@ function M.Handle(player, action, request)
         end
     end
     if not base or not logistics.CanManage(base, player) then return nil, "NO_CAMP_PERMISSION" end
-    if action == "refresh" then return result(true)
+    if action=="guard_duty" or action=="supply_policy" then
+        if request.base_id~=base.id then return nil,"NO_CAMP_PERMISSION" end
+        if action=="guard_duty" then
+            local post=args.post and Ents[args.post] or nil
+            if args.post and not post then return nil,"INVALID_POST" end
+            return result(require("palcraft/defense").Assign(base,player,pet,args.enabled,post))
+        end
+        local box=logistics.Find(base,args.box_id)
+        return result(require("palcraft/battle_supply").Configure(base,player,box,args.purpose,args.mode,args.limit))
+    elseif action == "refresh" then return result(true)
     elseif action == "terminal_upgrade" then return result(base:Upgrade(player,args.route,args.level))
     elseif action == "warehouse_authorize" or action == "warehouse_rename" then
         local box = Ents[args.box_guid]
         local storage = near(player, box) and box.components.pal_storage_owner
         if not storage or storage.owner ~= player.userid or not logistics.IsWarehouse(box)
             or box:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return nil, "WAREHOUSE_PERMISSION" end
-        if action == "warehouse_authorize" then storage.auto = args.enabled
+        if action == "warehouse_authorize" then
+            storage.auto = args.enabled
+            if not storage.auto then require("palcraft/battle_supply").Revoke(storage) end
         else
             local name = require("palcraft/place_names").Clean(args.name)
             if not name then return nil, "NAME" end

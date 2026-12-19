@@ -12,7 +12,9 @@ const labels = {wilson:'威尔逊',wolfgang:'沃尔夫冈 · 强壮',wendy:'温�
   alterguardian_phase1:'天体英雄 I',alterguardian_phase2:'天体英雄 II',alterguardian_phase3:'天体英雄 III',
   basicShiny:'普通异色',advancedShiny:'高级异色',hybrid:'冰火犬',gem:'彩虹宝石'}
 const fmt = n => n == null ? '无' : +n.toFixed(2)
-const pct = n => fmt(n*100)+'%'
+const pct = n => n==null?'无':fmt(n*100)+'%'
+const policies = {off:'关闭',manual:'手动一次',auto:'条件自动'}
+const scenarios = {focus:'指定集火',protect:'护主接战',farm:'保持农忙'}
 const cost = obj => Object.entries(obj||{}).map(([k,v])=>k+' × '+fmt(v)).join(' · ')
 const entries = obj => Object.entries(obj).map(([k,d])=>[k,d.name||labels[k]||k])
 let live=false, tab='combat', data={}, cat, charts=[], timer, version=0, settings, overrides={}
@@ -26,7 +28,8 @@ const post = async (cfg, path='simulate') => {
 function defaults() {
   settings={
     combat:{hero:'wilson',boss:'dragonfly',weapon:'sword_lunarplant',armor:'armor_lunarplant',dodge:.8,
-      pets:structuredClone(cat.party).map(p=>({...p,level:20}))},
+      scenario:'focus',supplyMode:'off',honey:10,honeyReserve:0,supplyLimit:4,
+      pets:structuredClone(cat.party).map(p=>({...p,level:20,offset:0}))},
     economy:{level:5,offline:.5,districts:Object.fromEntries(cat.districts.map(d=>[d.id,true]))},
     montecarlo:{hp:.3,shinyParents:1},lint:{}
   }
@@ -65,13 +68,25 @@ function fields() {
     c.size??=3
     html=input('目标',c,'boss',entries({...v.bosses,...v.mobs}))+input('主角',c,'hero',entries(v.heroes))+
       input('武器',c,'weapon',entries(v.weapons))+input('护甲',c,'armor',entries(v.armor))+
-      slider('走位躲避率',c,'dodge',0,1,.01)+toggle('降雨',c,'rain')+slider('随行数量',c,'size',0,3,1)
+      slider('走位躲避率',c,'dodge',0,1,.01)+toggle('降雨',c,'rain')+toggle('满月',c,'fullmoon')+slider('随行数量',c,'size',0,3,1)+
+      input('场景',c,'scenario',Object.entries(scenarios))+
+      group('出征授权仓 · 蜂蜜',input('强化授权',c,'supplyMode',Object.entries(policies))+
+        slider('每场初始',c,'honey',0,40,1)+slider('库存底线',c,'honeyReserve',0,40,1)+
+        slider('本轮额度',c,'supplyLimit',0,20,1)+'<p>每场重置同一仓库。普通治疗不收费，强化须同时满足伤势、授权和余量。</p>',true)
     c.pets.forEach((p,i)=>{
       const d=cat.pets[p.species]
-      const skillOptions=entries(cat.skills).filter(([k])=>d.skills.includes(k)&&cat.skills[k].category!=='life')
+      const stages=[['','随等级'],['stage1','初始']]
+      if(p.level>=5) stages.push(['morphed','成形'])
+      if(p.level>=12) stages.push(['evolved','进化'],['ascended','升华'])
+      if(!stages.some(([k])=>k===p.stage)) delete p.stage
+      const advanced=p.level>=12 && !['stage1','morphed'].includes(p.stage)
+      if(!advanced) delete p.form
+      const allowed=d.branchSkills?.[p.form]??d.skills
+      const skillOptions=entries(cat.skills).filter(([k])=>allowed.includes(k)&&cat.skills[k].category!=='life')
+      p.skills=p.skills.map(id=>allowed.includes(id)?id:'')
       let body=input('物种',p,'species',entries(cat.pets),'select',true)+slider('等级',p,'level',1,20,1)+
-        input('阶段',p,'stage',[['','随等级'],['stage1','初始'],['morphed','成形'],['evolved','进化'],['ascended','升华']])+
-        input('分支',p,'form',none.concat(d.forms.map(f=>[f.id,f.name])))+
+        slider('生产偏移',p,'offset',-20,20,1)+input('阶段',p,'stage',stages,'select',true)+
+        (advanced?input('分支',p,'form',none.concat(d.forms.map(f=>[f.id,f.name])),'select',true):'')+
         input('亲和',p,'affinity',none.concat([['lunar','月亮'],['shadow','暗影']]))+
         input('携带',p,'gear',none.concat(entries(cat.gear)))+toggle('稳妥后撤',p,'cautious')
       for(let j=0;j<2;j++) body+=input('特性 '+(j+1),p.traits,j,none.concat(entries(cat.traits)))
@@ -110,11 +125,19 @@ function fields() {
     b.obj[b.key]=n
     if(b.change)b.change(n)
     if(b.refresh) {
-      delete b.obj.form
-      b.obj.skills=[]
+      if(b.key==='species') {
+        delete b.obj.form
+        b.obj.skills=[]
+      }
       fields()
     }
     request()
+  }
+  controls.onchange=e=>{
+    if(tab==='combat' && bind[e.target.dataset.i]?.key==='level') {
+      fields()
+      request()
+    }
   }
 }
 function request() {
@@ -125,6 +148,11 @@ function request() {
   const engine=tab, c=structuredClone(settings[tab])
   if(engine==='combat') c.pets=c.pets.slice(0,c.size).map(p=>{
     for(const k of ['gear','stage','affinity','form']) if(!p[k])delete p[k]
+    if(p.level<12) {
+      delete p.form
+      if(['evolved','ascended'].includes(p.stage))delete p.stage
+    }
+    if(p.level<5 && p.stage==='morphed')delete p.stage
     for(const k of ['traits','skills']) p[k]=[...new Set(p[k].filter(Boolean))]
     return p
   })
@@ -183,6 +211,29 @@ const table=(headers,rows)=>`<div class="scroll"><table><thead><tr>${headers.map
 const metrics=obj=>`<div class="metrics">${Object.entries(obj).map(([k,v])=>`<div>${k}<span class="num">${v}</span></div>`).join('')}</div>`
 const panel=(title,body,wide=false)=>`<section class="${wide?'wide':''}"><h3>${title}</h3>${body}</section>`
 const plot=(id,h=260)=>`<div class="chart" id="${id}" style="height:${h}px"></div>`
+function battleReport(d,name) {
+  const s=d.supply, c=d.control
+  const row=(a,i)=>[name(a.id),i?(a.mode==='combat'?'参战':'工作'):'主人',pct(a.survival),pct(a.share),
+    fmt(a.taken),fmt(a.healing),fmt(a.overheal),fmt(a.received),fmt(a.recovery),fmt(a.intercepts)]
+  return panel('讨伐结局 / '+d.runs+' 场平均',table(['成员','状态','存活','伤害占比','承伤','有效治疗','治疗溢出',
+      '受治疗','自身恢复','嘲讽承击'],d.actors.map(row))+
+      '<p>有效治疗按伤员真实生命增量归给施法者，包含蜂蜜强化。吸血和装备再生只算自身恢复。超时仍活着计为存活，不计胜利。</p>',true)+
+    panel('保护与控制 / 讨伐场均',table(['记录','实测'],[
+      ['有效治疗',fmt(d.healing)+' HP'],['其中蜂蜜强化',fmt(d.honeyHealing)+' HP'],
+      ['减速覆盖',fmt(c.slowSeconds)+' 秒 · '+pct(c.slowCoverage)],
+      ['触发受击状态',fmt(c.interrupts)+' 次'],['嘲讽承接主攻击',fmt(c.tauntHits)+' 次']])+
+      '<p>减速只计不重叠的时段。打断仅记录普通目标的受击状态，不模拟被取消的招式，不折算伤害。</p>')+
+    panel('出征授权仓 / '+policies[s.mode],table(['蜂蜜','数量'],[
+      ['每场初始 / 底线 / 额度',[s.initial,s.reserve,s.limit].join(' / ')],
+      ['场均实耗 / 结余',fmt(s.meanUsed)+' / '+fmt(s.meanLeft)],['全部场次实耗',s.totalUsed]])+
+      '<p>每场独立建仓，用实际库存差核对消耗账。强化回血与用料不一定成比例，特性和装备可能节省蜂蜜。</p>')+
+    panel('逐场核对 / '+scenarios[d.scenario],
+      '<details><summary>查看 '+d.runs+' 场生命与用料明细</summary>'+
+      table(['场次','秒','结局','主人','全员存活','有效治疗','其中强化','实耗','账本','结余'],
+        d.samples.map((r,i)=>[i+1,fmt(r.time),r.win?'胜利':r.heroAlive?'超时':'倒下',
+          r.heroAlive?'存活':'倒下',r.allAlive?'是':'否',fmt(r.healing),fmt(r.honeyHealing),r.used,r.logged,r.left]))+
+      '</details>',true)
+}
 function render(){
   if(!data[tab])return
   charts.forEach(chart=>chart.dispose())
@@ -190,16 +241,22 @@ function render(){
   const d=data[tab], name=k=>cat.pets[k]?.name||labels[k]||k
   if(tab==='combat') {
     const actors=d.actors.map(a=>name(a.id))
-    output.innerHTML=metrics({'胜率':pct(d.winRate),'胜场 TTK':d.ttk==null?'无':fmt(d.ttk)+'s','60 秒 DPS':fmt(d.dps),'爆发 DPS':fmt(d.burstDps),'宠物持续':d.sustain?fmt(d.sustain)+'×':'无','宠物爆发':d.burst?fmt(d.burst)+'×':'无'})+
-      panel(name(d.boss)+' / 首场生命轨迹 · 秒',plot('hp')+'<p>首场轨迹与多场平均分开显示。固定靶持续 60 秒，爆发取前 6 秒。仅计算等级与职业允许的技能。</p>',true)+
-      panel('固定靶 / 秒伤',plot('dps'))+panel('讨伐 / 伤害贡献',plot('share'))+
-      panel('队伍记录 · '+d.runs+' 场',table(['成员','贡献','承伤','存活率'],d.actors.map(a=>[name(a.id),pct(a.share),fmt(a.taken),pct(a.survival)])))+
+    output.innerHTML=metrics({'讨伐胜率':pct(d.winRate),'胜场 TTK':d.ttk==null?'无':fmt(d.ttk)+'s',
+      '主人存活':pct(d.heroSurvival),'伙伴平均存活':pct(d.petSurvival),'全员存活':pct(d.allAliveRate)})+
+      panel(name(d.boss)+' / 首场生命轨迹 · 秒',plot('hp')+'<p>首场轨迹与多场平均分开显示。图中的首场对应下方逐场核对的第 1 行。</p>',true)+
+      battleReport(d,name)+
+      metrics({'全队 60 秒 DPS':fmt(d.dps),'前 6 秒 DPS':fmt(d.burstDps),'伙伴持续伤害':d.sustain?fmt(d.sustain)+'×':'无','伙伴爆发伤害':d.burst?fmt(d.burst)+'×':'无'})+
+      panel('固定靶 / 秒伤',plot('dps')+'<p>固定靶不还手。倍率只比较伙伴对同一目标的伤害，不是总战力，不含治疗、护盾或控制。</p>')+
+      panel('讨伐 / 伤害占比',plot('share'))+
       panel('老宠与裂隙宠 / 单宠 DPS',table(['成员','阶级','60 秒'],Object.entries(d.comparison).map(([k,v])=>[name(k),cat.pets[k].tier,fmt(v)])))
     chart('hp',d.curve.map(pt=>fmt(pt.t)),[name(d.boss),...actors].map((s,i)=>({name:s,data:d.curve.map(pt=>fmt(i?pt.hp[i-1]:pt.boss))})))
     chart('dps',actors,[{name:'持续',data:d.actors.map(a=>fmt(a.dps))},{name:'爆发',data:d.actors.map(a=>fmt(a.burstDps))}],'bar')
     chart('share',actors,[{name:'伤害百分比',data:d.actors.map(a=>fmt(a.share*100))}],'pie')
   } else if(tab==='economy'){
-    output.innerHTML=metrics({'上岗':d.workers,'生活工效':fmt(d.efficiency)+'×','产量倍数':fmt(d.yieldRatio)+'×','收益差':fmt(d.delta),'腐败':pct(d.wasteRate),'贡箱':d.crates})+
+    const cook=d.jobs?.kindle
+    output.innerHTML=metrics({'上岗':d.workers,'动作工效':fmt(d.efficiency)+'×','毛产倍数':fmt(d.yieldRatio)+'×','收益差':fmt(d.delta),'腐败':pct(d.wasteRate),'贡箱':d.crates})+
+      (cook?.baseClock?panel('厨房 / 伙伴工速与实际锅次',
+        '<p>开局同级裸身对照：工速 '+fmt(cook.speed/cook.base)+' 倍，含锅本身计时的烹饪进度 '+fmt(cook.clock/cook.baseClock)+' 倍。100 天实际出锅 '+d.cooked+' 份，仍受原料、备货目标和库存限制。</p>',true):'')+
       panel('秋 · 冬 · 春 · 夏 / 日末库存',plot('stock'),true)+panel('预计可撑天数',plot('stockdays'))+panel('累计毛产量 / 件',plot('online'))+
       metrics({'花园新花':d.flowers,'整夜恢复':pct(d.restFraction),'冶炼秒数':fmt(d.smeltSeconds||0),'矿脉再生':d.regens,'缺餐':fmt(d.missing)})+
       panel('换季账本',table(['天','季节','金块','蜂蜜','料理','矿脉耐久'],d.days.map(r=>[r.day,r.season,fmt(r.gold),fmt(r.honey),fmt(r.meals),r.durability])),true)
@@ -222,7 +279,7 @@ function render(){
     const rows=order.flatMap(level=>d.checks.filter(r=>r.status===level).map(r=>[`<b class="${level}">${level}</b>`,r.name,r.detail]))
     output.innerHTML=metrics({...d.summary,'枚举组合':d.grid.tested})+
       panel('建议补丁 / 只导出，不写入游戏源码',`<p><button id="download" ${live?'':'disabled'}>导出 Lua Diff</button></p><pre id="patch"></pre>`,true)+
-      panel('蓝图 `16 / 全量扫描',table(['级别','检查项','结果'],rows)+'<p>持续目标 1.8～2.3 倍，前 6 秒不超过 2.8 倍。单阶段耗时阈值按场景设定。</p>',true)
+      panel('蓝图 §16 / 全量扫描',table(['级别','检查项','结果'],rows)+'<p>固定靶仅检查伤害，不能代替治疗、控制与生存验收。持续目标 1.8～2.3 倍，前 6 秒不超过 2.8 倍。单阶段耗时阈值按场景设定。</p>',true)
     $('#download').onclick=async()=>{
       try{
         const {diff}=await post(overrides,'patch')
@@ -239,7 +296,7 @@ function render(){
 }
 function switchTab(id) {
   tab=id
-  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab))
+  document.querySelectorAll('button[data-tab]').forEach(el=>el.classList.toggle('active',el.dataset.tab===tab))
   fields()
   output.replaceChildren()
   request()
@@ -262,7 +319,9 @@ async function boot(){
   defaults()
   $('#reset').disabled=!live
   $('#reset').onclick=()=>{defaults();switchTab(tab)}
-  document.querySelector('nav').onclick=e=>{if(e.target.dataset.tab)switchTab(e.target.dataset.tab)}
+  document.querySelectorAll('button[data-tab]').forEach(button=>{
+    button.onclick=()=>switchTab(button.dataset.tab)
+  })
   switchTab('combat')
 }
 boot().catch(e=>notice('加载失败，请使用 HTTP 访问，并检查 sim_data.json。'+e.message))

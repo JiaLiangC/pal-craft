@@ -39,6 +39,12 @@ function M.Resolve(def, state)
     return build .. "_" .. form, key, white
 end
 local glow = { shadow = { .12, .05, .16, 0 }, lunar = { .05, .12, .17, 0 } }
+function M.ButterflyScale(state)
+    -- Mean ink widths in the vanilla flight_cycle and the three packed idle clips.
+    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
+    local width = advanced and (state.shiny and 75.6 or 74.7) or 79
+    return 120 * (advanced and 3.5 or 3) / width
+end
 function M.Apply(inst, state)
     local def, anim = inst.pal_species, inst.AnimState
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
@@ -47,6 +53,12 @@ function M.Apply(inst, state)
     if not inst._pc_appearance or inst._pc_appearance.build ~= build then
         anim:SetBank(build)
         anim:SetBuild(build)
+    end
+    if def.id == "butterfly" and anim.SetScale then
+        -- Cancel growth on the sprite only. Physics, reach and the byte-sized
+        -- replicated transform keep their existing scales.
+        local sprite = M.ButterflyScale(state) / scale
+        anim:SetScale(sprite, sprite)
     end
     local palette = M.Shiny[def.id]
     anim:SetSymbolMultColour("body", unpack(body))

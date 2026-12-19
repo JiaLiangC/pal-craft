@@ -48,7 +48,7 @@ function M.Allowed(base, pet, target, stock)
         local allowed, reason = career:JobAllowed("chop", target)
         if not allowed then return false, reason end
     end
-    if (base.wood_target or 80) > 0 and (stock or M.Stock(base)) >= (base.wood_target or 80) then return false, "wood_target" end
+    if base:ProductRoom("log", stock) <= 0 then return false, "wood_target" end
     return true
 end
 

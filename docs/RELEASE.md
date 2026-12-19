@@ -52,7 +52,7 @@ server_filter_tags = { "Pet", "Pet Together", "Pets", "Companions", "Solo Friend
 
 ```text
 [h1]单人开荒与联机皆宜 · 种田探险随心切换[/h1]
-专为《饥荒联机版》打造的原生手绘木刻风宠物养成与营地陪伴模组！
+专为《饥荒联机版》打造的木刻风宠物养成与营地陪伴模组！
 
 [h2]无论你喜欢怎么玩，都能玩得舒服又尽兴[/h2]
 [list]
@@ -62,23 +62,25 @@ server_filter_tags = { "Pet", "Pet Together", "Pets", "Companions", "Solo Friend
 [/list]
 
 [h2]27 种伙伴，探索、繁育与进化[/h2]
-猪人伐木补种、皮弗娄牛中转运货、猎犬巡逻守家、火犬帮忙做饭取暖、冰犬控温护主、蜜蜂采蜜治疗、草蜥蜴在耕地播种、兔人收菜，还有洞穴蝙蝠与暗影猴夜间值守……27 种伙伴中，冰火变种猎犬需通过孵化获得。共有 44 种进化形态，野外偶遇还有机会收服罕见稀有配色外观；最高培养至 Lv.20，自由搭配 3 技能 + 1 件贴身装备，支持血肉孵化巢亲代遗传与不变石留住幼崽模样。
+猪人伐木补种、皮弗娄牛中转运货、草蜥蜴播种、兔人收菜，火猎犬可做饭也可随队出战。普通蝴蝶遇敌只避险，擅长种花和维护花圃，进化后还能围蜂箱造景。其余 26 种伙伴可以学习适合自己的攻击招式，生产专精的伙伴战斗加成较低。
 
-[h2]会自己运转的热闹营地（出门探险也不停工）[/h2]
-只要让宠物吃饱睡好，它们就会像真正的营地伙伴一样忙活起来：伐木补苗、农田播种收获、采矿采蜜、在野外箱子与主仓之间接力运货、把钓上的活鱼乖乖存进船上的锡鱼宾（鱼仓）保鲜，累了还会自己去泡温泉、回窝睡觉。把合适的建筑摆在一起还能点亮温馨的营地加成，多余物资可以打包进贡箱跟猪王换稀有奖励。就算你出远门探图、下洞穴好几天，回家依然满仓补给；联机时路过树林和公路，还会偶遇正在干活、扛着木头从你身边经过的宠物！
+27 种伙伴、44 个进化分支，冰火变种猎犬需要孵化获得。伙伴最高 Lv.20，可保存营地和冒险两套配招，每套最多 3 招，另可携带 1 件装备。两套共享已学技能与冷却。
 
-[h2]纯手绘饥荒木刻美术 & 原生舒适手感[/h2]
-161 套纯手绘饥荒木刻素材（98 套独立宠物动画 + 12 座原创建筑 + 暖木羊皮纸管理界面），搭配沃尔特风战斗轮盘与不挡视野的深木动态铃铛；捕获率、快捷键与伙伴上限均可按需自由配置。
+[h2]从派工到守卫，经营自己的营地[/h2]
+安排伙伴照料农田、采矿采蜜、接力运输，给仓库设置取用权限和保留底线。伙伴饿了要吃饭，累了会回窝或泡温泉。离营后仍需有可用原料、食物和仓容，回营时按实际情况结算。值守伙伴平时照常工作，警报时截击、救护或避险；技能强化需由箱主另行授权，缺料也能使用基础技能。
+
+[h2]饥荒木刻风美术 & 原生舒适手感[/h2]
+179 张木刻风原画，含 98 套伙伴形态、12 张建筑图与 18 种专属花卉，搭配沃尔特风战斗轮盘与不挡视野的深木动态铃铛；捕获率、快捷键与伙伴上限均可按需自由配置。
 
 [h2]English | Pet Together[/h2]
-Play solo or bring friends. Tame 27 native creatures, discover rare colors and choose from 44 evolved forms. Raise companions to level 20, equip three skills and one item, or breed a youngster that inherits its parents’ traits.
+Play solo or bring friends. Collect 27 companion species, discover rare colors and choose from 44 evolved forms. Raise companions to level 20, save two three-skill loadouts and equip one item, or breed a youngster that inherits its parents’ traits.
 
 Let pigs replant your forest, beefalo haul supplies and hounds patrol your camp. Keep everyone fed and rested so work can continue while you explore. When you’re ready to face the 16 bosses, take up to three companions along. Hold V for 0.18 seconds and release to order them to protect you, hold a position, focus fire or fall back. The key is configurable.
 ```
 
 ### 工坊封面与首图海报
 
-从预览站 `/game-review/` 下载 PNG 原图，发布前依次核对：
+开发版[实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/)另有 39 张审图用 WebP，含新增天赋、花谱、警报、战备和两张蝴蝶对照/造景图。以下 33 张为早期工坊候选顺序，不等于已上传。发布前从独立 QA 拍摄目录取原始 PNG，逐一核对：
 
 - [ ] `00_workshop_cover.png`（1024 × 1024）用作工坊方形封面，确认列表缩略图中能看清 Pet Together。
 - [ ] `00_workshop_banner_4grid.png`（1920 × 1080）放在轮播第 1 位，随后按下表顺序放入 33 张实机截图。

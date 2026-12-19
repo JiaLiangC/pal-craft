@@ -3,6 +3,7 @@ local growth = require("palcraft/pal_growth")
 local skills = require("palcraft/pal_skills")
 local gear = require("palcraft/pal_gear")
 local record = require("palcraft/record")
+local rules = require("palcraft/rules")
 local function setnet(inst, key, value) if inst[key] then inst[key]:set(value) end end
 local PalGenetics = Class(function(self, inst)
     self.inst, self.species = inst, inst.pal_species.id
@@ -13,7 +14,10 @@ local PalGenetics = Class(function(self, inst)
     self.growth = { stage = "stage1", form = "base", everstone = false, level = 1, xp = 0, xp_today = 0, xp_day = day }
     local first_skill = skills.DefaultSkillFor(self.species, "stage1")
     self.skills, self.learned_skills, self.medals, self.bond = { first_skill }, { first_skill }, {}, 25
-    self.career = { origin = "captured", created_day = day, favorite = inst.pal_species.ecology.foods[1], demonstrations = 0 }
+    self.career = { origin = "captured", created_day = day, favorite = inst.pal_species.ecology.foods[1], demonstrations = 0,
+        aptitude_offset = require("palcraft/aptitude").RollOffset(self.id),
+        preset = inst.pal_species.default_mode == "combat" and "adventure" or "camp" }
+    if self.species == "butterfly" then require("palcraft/flowers").Normalize(self, self.career) end
     self.skill_cooldowns = {}
     self._init = inst:DoTaskInTime(0, function() self:InstallCombat() self:RefreshStats() end)
     self._task = inst:DoPeriodicTask(2, function() self:Tick() end)
@@ -35,6 +39,7 @@ function PalGenetics:Bonus(key)
     return 0
 end
 function PalGenetics:ApplyRecord(clean)
+    self._defense, self.last_finisher = nil, nil
     for _, key in ipairs({ "id", "owner", "nickname", "species", "nature", "abilities", "shiny", "skills", "learned_skills", "gear", "medals", "career", "bond", "release_at" }) do self[key] = clean[key] end
     self.growth = {}
     for _, key in ipairs({ "stage", "form", "everstone", "rift_affinity", "level", "xp", "xp_today", "xp_day" }) do self.growth[key] = clean[key] end
@@ -61,15 +66,12 @@ function PalGenetics:RefreshStats()
     if stats.planar_defense > 0 and not c.planardefense and inst.AddComponent then inst:AddComponent("planardefense") end
     if c.planardefense then c.planardefense:SetBaseDefense(stats.planar_defense) end
     if inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
-    if c.container and c.container.GetNumSlots and c.container:GetNumSlots() ~= stats.pack then
-        -- Mode changes can shrink the supply pack; excess supplies stay in the world.
+    -- A legacy save may restore cargo before its mode. Defer a shrink until
+    -- those slots are clear instead of spilling their contents on the ground.
+    if c.container and c.container.GetNumSlots and c.container:GetNumSlots() ~= stats.pack
+        and skills.PackFits(c.container, stats.pack) then
         c.container:Close()
-        for slot = stats.pack + 1, c.container:GetNumSlots() do
-            local item = c.container:GetItemInSlot(slot)
-            if item then require("palcraft/items").Drop(item, inst) end
-        end
-        -- WidgetSetup temporarily unlocks numslots; outside it the property is
-        -- read-only. Permit shrink only after the excess items have been dropped.
+        -- WidgetSetup temporarily unlocks numslots; the property is otherwise read-only.
         local setslots = c.container.SetNumSlots
         if stats.pack < c.container:GetNumSlots() then
             c.container.SetNumSlots = function(container, count) container.numslots = count end
@@ -101,8 +103,11 @@ function PalGenetics:InstallCombat()
     local combat = require("palcraft/pal_combat")
     if self._installed or not c.combat then return end
     self._installed = true
-    local attacked = c.combat.GetAttacked
-    c.combat.GetAttacked = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
+    -- Current DST dispatches normal and area attacks straight to the internal
+    -- method. The public method also delegates there, so wrap exactly one.
+    local entry = c.combat.GetAttacked_Internal and "GetAttacked_Internal" or "GetAttacked"
+    local attacked = c.combat[entry]
+    c.combat[entry] = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
         if not inst._pal_calculated_damage then
             local reduction, defense, heavy = combat.Defense(inst)
             if damage and heavy and damage >= c.health.maxhealth * 0.15 then
@@ -130,14 +135,17 @@ function PalGenetics:InstallCombat()
     local calc = c.combat.CalcDamage
     if calc then
         c.combat.CalcDamage = function(component, target, weapon, multiplier, ...)
-            if not target or weapon then return calc(component, target, weapon, multiplier, ...) end
-            if growth.GetStats(inst).mode ~= "combat" then return 0, nil end
-            local _, parts = combat.ComputeDamage(inst, target, inst.pal_species.damage)
-            return parts.raw_physical * (multiplier or 1), parts.raw_planar > 0 and { planar = parts.raw_planar } or nil
+            if not target then return calc(component, target, weapon, multiplier, ...) end
+            if rules.Disengaged(inst) or growth.GetStats(inst).mode ~= "combat" or target:HasTag("alwaysblock")
+                or inst._pal_defense and not combat.CanTarget(inst, target) then return 0, nil end
+            if weapon then return calc(component, target, weapon, multiplier, ...) end
+            local _, parts = combat.ComputeDamage(inst, target, inst.pal_species.damage, nil, multiplier)
+            return parts.raw_physical, parts.raw_planar > 0 and { planar = parts.raw_planar } or nil
         end
     end
     inst:ListenForEvent("attacked", function(_, event) combat.OnAttacked(inst, event) end)
     inst:ListenForEvent("onhitother", function(_, event)
+        if rules.Disengaged(inst) then return end
         local target = event and event.target
         if target and inst.pal_species.night_lifesteal then
             local ctx = require("palcraft/ecology").Context(inst)
@@ -189,16 +197,7 @@ function PalGenetics:Tick()
     self:RefreshStats()
 end
 function PalGenetics:OnSave()
-    local data = record.FromInst(self.inst)
-    if not data then
-        data = { version = 4, id = self.id, species = self.species, owner = self.owner or "unbound", nickname = self.nickname,
-            health = 1, hunger = 100, mood = 100, nature = self.nature, abilities = self.abilities, shiny = self.shiny,
-            skills = self.skills, learned_skills = self.learned_skills, gear = self.gear, bond = self.bond, medals = self.medals,
-            tail = true, career = self.career }
-        for key, value in pairs(self.growth) do data[key] = value end
-        data = record.Validate(data)
-    end
-    return data
+    return record.FromInst(self.inst, nil, "unbound") or record.FromInst(self.inst, 1, "unbound")
 end
 function PalGenetics:OnLoad(data)
     local clean = record.Validate(data)

@@ -3,7 +3,8 @@ local UI = require("palcraft/forgeui")
 local network = require("palcraft/network")
 local C = UI.colors
 local modes = { normal = "urgent", urgent = "silent", silent = "normal" }
-local urgent = require("palcraft/activity_log").Urgent
+local activity = require("palcraft/activity_log")
+local urgent = activity.Urgent
 local EventLog = Class(Widget, function(self)
     Widget._ctor(self, "PalCraftEventLog")
     self:SetPosition(-242, -172)
@@ -85,11 +86,11 @@ function EventLog:Render()
             for _,tile in pairs(card.pc_skin.tiles) do tile:SetTint(1,1,1,.9) end
             UI.Rect(card, 7-w/2, 0, 4, 23, alert and C.red or C.teal)
             local right = w/2-6
-            if self.expanded and entry.id then
+            if self.expanded and entry.id and not activity.Camp(entry) then
                 UI.Button(card, self.muted[entry.id] and "开" or "静", right-16, 0, 32, 26, function() self:Mute(entry.id) end, false, "单宠静音")
                 right = right-36
             end
-            if alert then UI.Button(card, "撤回", right-26, 0, 52, 26, retreat, false, nil, "danger") right = right-56 end
+            if alert and not activity.Camp(entry) then UI.Button(card, "撤回", right-26, 0, 52, 26, retreat, false, nil, "danger") right = right-56 end
             local left = 14-w/2
             local text = (entry.name and entry.name .. " · " or "") .. entry.text:gsub("[\r\n]+"," ")
             UI.Label(card, text, 15, (right+left)/2, 0, right-left, 24, C.cream_light, {align=ANCHOR_LEFT})
@@ -104,6 +105,12 @@ end
 function EventLog:Push(entry)
     if type(entry) ~= "table" or type(entry.text) ~= "string" then return end
     if entry.owner and (not ThePlayer or entry.owner ~= ThePlayer.userid) then return end
+    if entry.kind == "camp_clear" then
+        for _, key in ipairs({ "toast", "pending_urgent" }) do
+            local alert = self[key]
+            if alert and alert.kind == "camp_alarm" and alert.id == entry.id then self[key] = nil end
+        end
+    end
     if entry.seq then
         for i, old in ipairs(self.entries) do if old.seq == entry.seq then table.remove(self.entries, i) break end end
     end

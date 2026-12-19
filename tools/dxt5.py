@@ -219,8 +219,8 @@ def validate_assets(root):
     unexpected = {p for p in anim.rglob("*") if not p.is_dir()} - set(bundles)
     if unexpected:
         raise ValueError(f"Unexpected animation files: {sorted(unexpected)}")
-    if len(bundles) != 147:
-        raise ValueError(f"Expected 147 animation bundles, got {len(bundles)}")
+    if len(bundles) != 165:
+        raise ValueError(f"Expected 165 animation bundles, got {len(bundles)}")
     for path in bundles:
         with ZipFile(path) as archive:
             if sorted(archive.namelist()) != ["anim.bin", "atlas-0.tex", "build.bin"]:

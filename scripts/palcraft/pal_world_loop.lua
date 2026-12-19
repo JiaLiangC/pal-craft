@@ -40,6 +40,7 @@ M.RiftObjectives = { lunarthrall_plant = { id = "lunarthrall_plant", prefab = "l
 bossByID.lunarthrall_plant = M.RiftObjectives.lunarthrall_plant
 
 function M.GetBossProgress(userid)
+    if type(userid) ~= "string" or userid == "" then return {} end
     local player = playerFor(userid)
     if player then return require("palcraft/boss_progress").Sync(player) end
     local s = society()
@@ -226,10 +227,10 @@ function M.TrySpawnStray(base_inst, current_day)
     local id = pool[math.random(#pool)]
     local species = require("palcraft/species").Get(id)
     local traits = logistics.Optional("pal_traits")
-    local rolled = traits and traits.RollWild and traits.RollWild(id, { stray = true, shiny_chance = 1 / 50 }) or {}
+    local rolled = traits and traits.RollWild and traits.RollWild(id, { stray = true }) or {}
     entry = { id = require("palcraft/career_data").ID("stray"), species = id, owner = base.owner,
         arrived = current_day, expires = current_day + 2, wish_met = false,
-        shiny = rolled.shiny == true or math.random() < 1 / 50, abilities = rolled.abilities or {} }
+        shiny = rolled.shiny == true, abilities = rolled.abilities or {} }
     local stray = SpawnPrefab(species.wild_prefab)
     if not stray then return false, "SPAWN_FAILED" end
     local x, y, z = base_inst.Transform:GetWorldPosition()
@@ -325,7 +326,7 @@ M.TributeCategories = {
     meals = { name = "料理箱", cost = { meatballs = 10 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
     honey_ore = { name = "蜂蜜矿石箱", cost = { honey = 10, rocks = 20 }, rewards = { "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere" } },
 }
-M.TributeBooks = { "work_chant", "bulk_haul", "tidy_pickup", "sample_sort" }
+M.TributeBooks = { "work_chant", "bulk_haul", "tidy_pickup", "sample_sort", "pollen_mist", "fragrant_company" }
 local function weekly(userid)
     local s = society()
     if not s then return nil end
@@ -506,30 +507,39 @@ function M.MentorTeach(mentor_inst, apprentice_inst, skill_id)
     local wa, wb = mentor_inst and mentor_inst.components.pal_worker, apprentice_inst and apprentice_inst.components.pal_worker
     if not entry or entry.paused or a.level ~= 20 or not b or b.level >= 20 or a.id == b.id
         or not alive(mentor_inst) or not alive(apprentice_inst) or not wa or not wb or wa.base ~= wb.base or not wa.base
+        or entry.owner ~= a.owner or not access.CanUse(wa.base, a.owner)
         or wa.base.components.pal_base_terminal.id ~= entry.base or not access.CanUse(wa.base, b.owner)
         or a.owner ~= b.owner and not entry.shared then return false, "MENTOR_UNAVAILABLE" end
-    local role = wa.plan and wa.plan.role or mentor_inst.pal_species.primary
-    if not role or wb:Level(role) <= 0 or wa:Level(role) <= 0 or not wa.last_activity or not wb.last_activity
+    local skills = require("palcraft/pal_skills")
+    if not skills.CanDemonstrate(mentor_inst, apprentice_inst) or not wa.last_activity or not wb.last_activity
         or wa.last_activity.kind ~= wb.last_activity.kind or wa.last_activity.site ~= wb.last_activity.site
         or GetTime() - wa.last_activity.time > 15 or GetTime() - wb.last_activity.time > 15
         or mentor_inst.components.combat.target or apprentice_inst.components.combat.target then return false, "SAFE_DEMONSTRATION_REQUIRED" end
-    local learned = false
-    for k, v in pairs(a.learned_skills or {}) do if k == skill_id and v or v == skill_id then learned = true end end
-    for _, v in ipairs(a.skills or {}) do if v == skill_id then learned = true end end
-    if not learned then return false, "MENTOR_SKILL_REQUIRED" end
-    if not require("palcraft/pal_skills").Compatible(apprentice_inst, skill_id) then return false, "SKILL_INCOMPATIBLE" end
+    if not skills.Knows(mentor_inst, skill_id) then return false, "MENTOR_SKILL_REQUIRED" end
+    if not skills.Compatible(mentor_inst, skill_id) or not skills.Compatible(apprentice_inst, skill_id) then
+        return false, "SKILL_INCOMPATIBLE"
+    end
+    local allowed, why = skills.CanLearn(apprentice_inst, skill_id)
+    if not allowed and why ~= "KNOWN" then return false, why end
     s.lessons[b.id] = s.lessons[b.id] or {}
-    local lesson = s.lessons[b.id][skill_id] or { mentor = a.id, count = 0 }
-    if lesson.mentor ~= a.id then lesson = { mentor = a.id, count = 0 } end
-    if lesson.last == wa.last_activity.serial then return false, "NEW_DEMONSTRATION_REQUIRED" end
-    lesson.last, lesson.count = wa.last_activity.serial, math.min(3, lesson.count + 1)
+    local lesson = s.lessons[b.id][skill_id]
+    if not lesson or lesson.mentor ~= a.id then
+        if skills.Knows(apprentice_inst, skill_id) then return false, "KNOWN" end
+        lesson = { mentor = a.id, count = 0 }
+    end
+    if lesson.last == wa.last_activity.serial or lesson.last_pupil == wb.last_activity.serial then
+        return false, "NEW_DEMONSTRATION_REQUIRED"
+    end
+    if lesson.complete then return true, lesson.count end
+    if wa.last_activity.mentored or wb.last_activity.mentored then return false, "NEW_DEMONSTRATION_REQUIRED" end
+    wa.last_activity.mentored, wb.last_activity.mentored = true, true
+    lesson.last, lesson.last_pupil = wa.last_activity.serial, wb.last_activity.serial
+    lesson.count = math.min(3, lesson.count + 1)
     s.lessons[b.id][skill_id] = lesson
-    if lesson.count == 3 and not lesson.complete then
-        b.learned_skills = b.learned_skills or {}
-        local known = false
-        for _, id in ipairs(b.learned_skills) do if id == skill_id then known = true break end end
-        if not known then b.learned_skills[#b.learned_skills + 1] = skill_id end
-        if not apprentice_inst.components.pal_companion:ApplyRecord(b) then return false, "SKILL_INCOMPATIBLE" end
+    if lesson.count == 3 then
+        if not skills.Knows(apprentice_inst, skill_id) and not skills.Learn(apprentice_inst, skill_id) then
+            return false, "SKILL_INCOMPATIBLE"
+        end
         lesson.complete = true
         local growth = logistics.Optional("pal_growth")
         if growth and growth.AddXp then growth.AddXp(apprentice_inst, 20, "milestone") end

@@ -1,4 +1,129 @@
 local H, S = require("harness"), require("support")
+H.test("T07: production starts strictly below its product threshold and stops at the high mark", function()
+    for _, spec in ipairs({ { "log", 40, 80 }, { "rocks", 20, 50 }, { "fish", 4, 8 }, { "meatballs", 4, 10 } }) do
+        S.reset()
+        local key, low, high = unpack(spec)
+        local p = S.player()
+        local _, b = S.base(p, 3)
+        local box = S.box(p, b, key == "fish" and "fish_box" or "treasurechest")
+        local lot = S.item(key == "fish" and "pondfish" or key, low)
+        assert(box.components.container:GiveItem(lot))
+        b:Scan()
+        H.equal(b:ProductRoom(key), 0)
+        b.production_targets[key] = high
+        H.equal(b:ProductRoom(key), 0)
+        lot.components.stackable.count = low - 1
+        H.equal(b:ProductRoom(key), high - low + 1)
+        lot.components.stackable.count = high - 1
+        H.equal(b:ProductRoom(key), 1)
+        lot.components.stackable.count = high
+        H.equal(b:ProductRoom(key), 0)
+        lot.components.stackable.count = low
+        H.equal(b:ProductRoom(key), 0)
+        b.production_targets[key] = 12
+        lot.components.stackable.count = 6
+        H.equal(b:ProductRoom(key), 0)
+        lot.components.stackable.count = 5
+        H.equal(b:ProductRoom(key), 7)
+        b.production_targets[key] = 0
+        H.equal(b:ProductRoom(key), 0)
+    end
+end)
+
+H.test("T07: fresh buffer honors reserves, fresh transit and explicit zero", function()
+    local p = S.player()
+    local _, b = S.base(p, 3)
+    local box, meal = S.box(p, b), S.item("meatballs", 14)
+    meal.components.perishable = { GetPercent = function() return .2 end }
+    assert(box.components.container:GiveItem(meal))
+    box.components.pal_storage_owner.reserve = 4
+    b:Scan()
+    H.equal(b:ProductRoom("meatballs"), 3)
+    b.alife_agents.cook = { escrow = { item_id = "meatballs", count = 2 } }
+    H.equal(b:ProductRoom("meatballs"), 1)
+    b.production_targets.meatballs = 0
+    H.equal(b:ProductRoom("meatballs"), 0)
+    H.equal(box.components.pal_storage_owner.reserve, 4)
+end)
+
+H.test("T07: confirming pioneer stock refills once without replacing the default low marks", function()
+    local p = S.player()
+    local _, base = S.base(p, 3)
+    local box = S.box(p, base)
+    local meals, rocks = S.item("meatballs", 4), S.item("rocks", 20)
+    assert(box.components.container:GiveItem(meals))
+    assert(box.components.container:GiveItem(rocks))
+    base:Scan()
+    require("palcraft/logistics").ApplySupply(base, "pioneer", 3)
+    H.equal(base:ProductRoom("meatballs"), 6)
+    H.equal(base:ProductRoom("rocks"), 30)
+    meals.components.stackable.count, rocks.components.stackable.count = 10, 50
+    H.equal(base:ProductRoom("meatballs"), 0)
+    H.equal(base:ProductRoom("rocks"), 0)
+    meals.components.stackable.count, rocks.components.stackable.count = 4, 20
+    H.equal(base:ProductRoom("meatballs"), 0)
+    H.equal(base:ProductRoom("rocks"), 0)
+    meals.components.stackable.count, rocks.components.stackable.count = 3, 19
+    H.equal(base:ProductRoom("meatballs"), 7)
+    H.equal(base:ProductRoom("rocks"), 31)
+end)
+
+H.test("T07: winter stock planning uses 160 logs, counts tagged cargo but not private supplies", function()
+    local p = S.player()
+    local inst, b = S.base(p, 3)
+    local pet = S.pet("pigman", p)
+    assert(pet.components.pal_worker:SetFollowOnly(false, inst))
+    local box = S.box(p, b)
+    for _ = 1, 2 do assert(box.components.container:GiveItem(S.item("log", 40))) end
+    b:Scan()
+    require("palcraft/logistics").ApplySupply(b, "winter", 3)
+    H.equal(b:ProductRoom("log"), 80)
+    local cargo = S.item("log", 3)
+    assert(pet.components.inventory:GiveItem(cargo))
+    H.equal(b:ProductRoom("log"), 80)
+    cargo._alife_route = pet.components.pal_genetics.id
+    H.equal(b:ProductRoom("log"), 77)
+    b.alife_agents.other = { escrow = { item_id = "log", count = 7 } }
+    H.equal(b:ProductRoom("log"), 70)
+    local tree = S.entity("evergreen", 4)
+    tree:AddTag("tree")
+    tree.components.growable = { stage = 3 }
+    local forestry = require("palcraft/forestry")
+    H.equal(forestry.Allowed(b, pet, tree, 80), true)
+    H.equal(forestry.Allowed(b, pet, tree, 150), false)
+    b.production_targets.log = 0
+    H.equal(forestry.Allowed(b, pet, tree, 0), false)
+end)
+H.test("T07: late stock changes cancel only camp production, not explicit field jobs or delivery", function()
+    local p = S.player()
+    local inst, base = S.base(p, 3)
+    local pet = S.pet("rocky", p)
+    local w = pet.components.pal_worker
+    assert(w:SetFollowOnly(false, inst))
+    local _, zone = S.station(base, "area", nil, 5, 0)
+    zone.configurable = true
+    local dest = S.box(p, base)
+    w.plan = { area = zone.id, role = "mine", destination = require("palcraft/logistics").ID(dest) }
+    local node = S.entity("rock1", 4)
+    node:AddComponent("workable") node:AddComponent("lootdropper")
+    node.components.workable:SetWorkAction(ACTIONS.MINE)
+    node.components.workable:SetWorkLeft(1)
+    node.components.workable:SetOnFinishCallback(function(e) e.components.lootdropper:SpawnLootPrefab("rocks") end)
+    base:Scan()
+    assert(w:Assign(base:JobFor(pet)))
+    base.production_targets.rocks = 0
+    H.equal(w:Complete(), false)
+    H.equal(node.components.workable:GetWorkLeft(), 1)
+    H.equal(w:Cargo(), nil)
+    H.equal(base:JobFor(pet), nil)
+    assert(w:Assign({ kind = "mine", target = node, field = true }))
+    H.equal(w:Complete(), true)
+    H.equal(w:Cargo().prefab, "rocks")
+    assert(w:Assign(base:JobFor(pet)))
+    H.equal(w.job.kind, "deliver")
+    H.equal(w:Complete(), true)
+    H.equal(require("palcraft/items").Count(dest.components.container, "rocks"), 1)
+end)
 H.test("T07: day-one scavenging uses the owner's ten-tile moving circle", function()
     local p = S.player() local pet = S.pet("pigman", p)
     H.equal(pet.components.pal_worker:StartScavenge(), true)

@@ -6,7 +6,7 @@ local network = G.require("palcraft/network")
 local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers" }
 tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
 tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS
@@ -73,6 +73,11 @@ AddComponentAction("USEITEM", "edible", function(_, doer, target, available, rig
     end
 end)
 local command = action("PAL_COMMAND", "伙伴指令", function(act) return quick.Open(act.doer, act.target) end, true, 6, 2)
+AddComponentAction("SCENE", "pal_garden_plant", function(inst, _, available, right)
+    if not right and not inst:HasTag("fire") and not inst:HasTag("intense") then
+        available[#available + 1] = G.ACTIONS.PICK
+    end
+end)
 AddComponentAction("SCENE", "pal_companion", function(inst, doer, available, right)
     local inv = doer.replica.inventory
     if right and inst._pal_owner:value() == doer.userid and not (inv and inv:GetActiveItem()) then available[#available + 1] = command end

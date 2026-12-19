@@ -17,7 +17,7 @@ return function(self, data)
         if i < 4 then self:Label("stepArrow" .. i, "→", 18, x+91, 201, 24, C.gold) end
     end
     if pal and pal.last_plan then
-        self:Button("repeat", "继续上次工作：" .. (pal.last_plan.label or S.Roles[pal.last_plan.role] or "沿用上次安排"), -95, 153, 630, 38,
+        self:Button("repeat", "继续上次工作：" .. (pal.last_plan.label or S.Roles[pal.last_plan.role] or "沿用上次安排"), -198, 153, 425, 38,
             not pal.fighting and function() self:Send("work_repeat", pal.id) end or nil, true, nil, pal.blocked_reason)
     end
     if draft.step == 1 then
@@ -31,8 +31,10 @@ return function(self, data)
             end
         end
         if not (pal and pal.last_plan) then
-            self:Label("chooseHint", "选择要派工的伙伴  ·  " .. #list .. " 位在册", 19, -96, 152, 620, C.ink, 29, ANCHOR_LEFT)
+            self:Label("chooseHint", "选择要派工的伙伴  ·  " .. #list .. " 位在册", 19, -198, 152, 425, C.ink, 29, ANCHOR_LEFT)
         end
+        self:Button("guardRoster", "守卫排班 · "..(data.defense and data.defense.assigned or 0), 122,152,180,35,
+            function() self:Navigate("defense") end)
         local offset = self:Pager("plan_pal_page", list, 6, 319, 151)
         for i = 1, 6 do
             local entry = list[offset + i]

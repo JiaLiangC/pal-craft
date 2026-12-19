@@ -13,13 +13,14 @@ GEAR = ("craftsman", "saddlebag", "bell", "shield_collar", "fang_badge", "clover
 def build(images, output=ROOT):
     icons = {"pc_skillbook": images["book"].resize((64, 64), Image.Resampling.LANCZOS)}
     keys = ["sphere_" + s for s in SPHERES] + ["gear_" + g for g in GEAR] + ["prop_pigking_crate"]
-    keys.extend(key for key in images if key.startswith("supply_"))
+    # Flower selectors reuse the exact planted artwork, not the skill seals.
+    keys.extend(key for key in images if key.startswith(("supply_", "flower_")))
     for key in keys:
         name = "pc_" + key.removeprefix("supply_")
         tile = images[key].resize((64, 64), Image.Resampling.LANCZOS)
         icons[name] = tile
         if not key.startswith(("sphere_", "supply_")):
-            continue  # build_pets owns the gear and crate attachment tracks.
+            continue  # Other builders own the attachment tracks and flowers.
         if key.startswith("sphere_"):
             full = tile.copy()
             ImageDraw.Draw(full).polygon(((43, 4), (46, 12), (55, 14), (47, 18), (43, 26), (39, 18), (31, 14), (39, 12)), fill="#B49A70", outline="#1D1B18")
@@ -31,8 +32,11 @@ def build(images, output=ROOT):
             ImageDraw.Draw(loaded).polygon(((172, 16), (184, 48), (220, 56), (188, 72), (172, 104), (156, 72), (124, 56), (156, 48)), fill="#B49A70", outline="#1D1B18")
             states["filled"] = loaded
         animation(name, states, output / "anim" / (name + ".zip"), (.5, .5), 46)
+    # Growth and tutor-only skills have a card icon, but no inventory book.
+    no_book = {"flower_sow", "flower_maintain", "flower_design", "farm_care",
+               "instinct_strike", "echo_strike"}
     for key, image in images.items():
-        if key.startswith("skill_"):
+        if key.startswith("skill_") and key[6:] not in no_book:
             icons["pc_skillbook_" + key[6:]] = image.resize((64, 64), Image.Resampling.LANCZOS)
     icons["pc_pal_supply_crate"] = icons["pc_prop_pigking_crate"]
     atlas(icons, output / "images/inventoryimages/pc_items", 1024)

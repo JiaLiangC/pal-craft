@@ -20,8 +20,10 @@ end
 for _, id in ipairs(S.GearOrder) do
     M.assets["gear_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("gear_" .. S.GearArt[id]) }
 end
-for _, id in ipairs(S.SkillOrder) do
+for _, id in ipairs(S.BookOrder) do
     M.assets["skillbook_" .. id] = { atlas = M.atlases.inventory, texture = M.tex("skillbook_" .. S.SkillArt[id]) }
+end
+for _, id in ipairs(S.SkillOrder) do
     M.assets["skill_" .. id] = { atlas = M.atlas, texture = M.tex("skill_" .. S.SkillArt[id]) }
 end
 for id in pairs(S.Bosses) do
@@ -33,6 +35,7 @@ end
 M.inventoryItems = { "ley_essence", "season_core_spring", "season_core_summer", "season_core_autumn",
     "season_core_winter", "pal_ration", "sphere_bag", "skillbook", "pal_supply_crate", "prop_pigking_crate" }
 for _, key in ipairs(M.inventoryItems) do index(key, M.atlases.inventory) end
+for _, flower in ipairs(require("palcraft/flowers").Pool) do index("flower_" .. flower.id, M.atlases.inventory) end
 local Species, appearance = require("palcraft/species"), require("palcraft/appearance")
 local function portrait(def, state)
     local _, key = appearance.Resolve(def, state)
@@ -71,7 +74,9 @@ function M.SetLabel(text, value, width, multiline)
             if used > available then break end
             count = count + 1
         end
-        text:SetTruncatedString(value, width, used > available and math.max(1, count-1) or nil, true)
+        -- The native fixed region is rounded to pixels. Its truncation loop
+        -- never shrinks that region, even after the string becomes empty.
+        text:SetTruncatedString(value, math.ceil(width), used > available and math.max(1, count-1) or nil, true)
     else text:SetString(value) end
 end
 function M.Label(parent, value, size, x, y, width, height, color, opts)

@@ -22,12 +22,13 @@ local function strings(list, limit)
     return result
 end
 function M.CleanCareer(source)
-    if source == nil then return {} end
+    if source == nil then return { aptitude_offset = 0 } end
     if type(source) ~= "table" or source.version ~= nil then return nil end
     local allowed = { partner = true, buddy = true, mentor = true, apprentice = true, shell_id = true,
         created_day = true, rescues = true, meal_day = true, demonstrations = true, shared_mentor = true,
         cautious = true, mode = true, synergy_cooldown = true, skill_cooldowns = true, origin = true,
-        favorite = true, visual_stage = true, xp_budget = true, journal = true }
+        favorite = true, visual_stage = true, xp_budget = true, journal = true, preset = true, reserve_skills = true,
+        aptitude_offset = true, ascended_from = true, garden = true }
     for key in pairs(source) do if not allowed[key] then return nil end end
     local result = {}
     for _, key in ipairs({ "partner", "buddy", "mentor", "apprentice", "shell_id" }) do
@@ -51,6 +52,24 @@ function M.CleanCareer(source)
     if source.mode ~= nil then
         if source.mode ~= "work" and source.mode ~= "combat" then return nil end
         result.mode = source.mode
+    end
+    if source.preset ~= nil then
+        if source.preset ~= "camp" and source.preset ~= "adventure" then return nil end
+        result.preset = source.preset
+    end
+    if source.reserve_skills ~= nil then
+        result.reserve_skills = skills.CleanList(source.reserve_skills, 3)
+        if not result.preset or not result.reserve_skills then return nil end
+    end
+    if source.aptitude_offset ~= nil and not integer(source.aptitude_offset, -20, 20) then return nil end
+    result.aptitude_offset = source.aptitude_offset or 0
+    if source.ascended_from ~= nil then
+        if not M.ValidID(source.ascended_from) then return nil end
+        result.ascended_from = source.ascended_from
+    end
+    if source.garden ~= nil then
+        result.garden = require("palcraft/flowers").Clean(source.garden)
+        if not result.garden then return nil end
     end
     if source.synergy_cooldown ~= nil then
         if not finite(source.synergy_cooldown, 0, 8) then return nil end
@@ -121,42 +140,40 @@ function M.Validate(data)
         elseif data.form ~= data.rift_affinity .. "_" .. data.species then return nil end
     else return nil end
     local abilities = traits.CleanAbilities(data.abilities)
-    local equipped, learned = skills.CleanList(data.skills, 3), skills.CleanList(data.learned_skills, 38)
+    local equipped, learned = skills.CleanList(data.skills, 3), skills.CleanList(data.learned_skills, #skills.Ordered)
     local career, medals = M.CleanCareer(data.career), strings(data.medals, 128)
-    if not abilities or not equipped or #equipped < 1 or #equipped > skills.SlotCount(data) or not learned or not career or not medals then return nil end
+    if not abilities or not equipped or not learned or #learned == 0 or not career or not medals then return nil end
+    if career.ascended_from and (data.stage ~= "ascended" or not species.Form(data.species, career.ascended_from)) then return nil end
+    if not require("palcraft/flowers").Normalize(data, career) then return nil end
+    local slots = skills.SlotCount(data)
+    if #equipped > slots or #(career.reserve_skills or {}) > slots then return nil end
     local known = {}
     local def = species.Get(data.species)
     for _, id in ipairs(learned) do
-        -- Old v4 workers could inherit the fallback attack pool. Preserve
-        -- that history but never allow it in the active loadout.
-        local skill = skills.Skills[id]
-        local legacy = not def.can_fight and skill.category ~= "life"
-            and (skill.roles.all_combat or skill.roles[def.combat_role])
-        if not legacy and not skills.Compatible(data, id) then return nil end
+        if not skills.CanRemember(data, id) then return nil end
         known[id] = true
     end
     for _, id in ipairs(equipped) do if not known[id] then return nil end end
-    if not def.can_fight then
-        career.mode = "work"
-        local slots = #equipped
-        for i=slots,1,-1 do
-            if not skills.Compatible(data,equipped[i]) then table.remove(equipped,i) end
-        end
-        if #equipped < slots then
-            skills.UnlockDefaults({species=data.species,level=data.level,stage=data.stage,
-                career=career,skills=equipped,learned_skills=learned})
-        end
-    end
+    for _, id in ipairs(career.reserve_skills or {}) do if not known[id] then return nil end end
+    if not def.can_fight then career.mode = "work" end
     if data.gear ~= nil and not gear.Gear[data.gear] then return nil end
     if data.release_at ~= nil and not finite(data.release_at, 0, 1000000000000) then return nil end
     if career.xp_budget and (career.xp_budget.day ~= data.xp_day
         or math.abs(career.xp_budget.time + career.xp_budget.contribution + career.xp_budget.milestone - data.xp_today) > 0.000001) then return nil end
-    return { version = 4, id = data.id, species = data.species, owner = data.owner, nickname = data.nickname,
+    local clean = { version = 4, id = data.id, species = data.species, owner = data.owner, nickname = data.nickname,
         health = data.health, hunger = data.hunger, mood = data.mood, shiny = data.shiny,
         stage = data.stage, form = data.form, everstone = data.everstone, rift_affinity = data.rift_affinity,
         level = data.level, xp = data.xp, xp_today = data.xp_today, xp_day = data.xp_day,
         nature = data.nature, abilities = abilities, skills = equipped, learned_skills = learned,
         gear = data.gear, bond = data.bond, medals = medals, tail = data.tail, career = career, release_at = data.release_at }
+    skills.NormalizePresets(clean)
+    -- A legacy butterfly could have only the old attack/worker defaults.
+    -- Restore its starter, never a book, combat move or higher-stage reward.
+    if not def.can_fight and #clean.skills == 0 then
+        learned[#learned + 1] = skills.DefaultSkillFor(data.species, "stage1")
+        skills.NormalizePresets(clean)
+    end
+    return clean
 end
 function M.New(species_id, userid, context)
     if TheWorld and TheWorld.ismastersim == false then return nil end
@@ -166,13 +183,15 @@ function M.New(species_id, userid, context)
     if not rolled then return nil end
     local day = TheWorld and TheWorld.state.cycles or 0
     local stage = ctx.origin == "born" and "cub" or "stage1"
-    local skill = skills.DefaultSkillFor(species_id, stage)
-    return M.Validate({ version = 4, id = ctx.id or M.NewID(), species = species_id, owner = userid,
+    local skill, id = skills.DefaultSkillFor(species_id, stage), ctx.id or M.NewID()
+    if not M.ValidID(id) then return nil end
+    return M.Validate({ version = 4, id = id, species = species_id, owner = userid,
         nickname = ctx.nickname or def.name, health = ctx.health or 1, hunger = 100, mood = 100,
         shiny = rolled.shiny, stage = stage, form = "base", everstone = false, level = 1, xp = 0, xp_today = 0, xp_day = day,
         nature = rolled.nature, abilities = rolled.abilities, skills = { skill }, learned_skills = { skill },
         bond = 25, medals = {}, tail = ctx.tail ~= false,
-        career = { origin = ctx.origin or "captured", created_day = day, favorite = def.ecology.foods[1], demonstrations = 0 } })
+        career = { origin = ctx.origin or "captured", created_day = day, favorite = def.ecology.foods[1], demonstrations = 0,
+            aptitude_offset = require("palcraft/aptitude").RollOffset(id) } })
 end
 function M.Snapshot(target, userid)
     local kind = species.FromWild(target.prefab, target)
@@ -180,25 +199,26 @@ function M.Snapshot(target, userid)
     target._pal_wild_roll = target._pal_wild_roll or traits.RollWild(kind.id, require("palcraft/ecology").Context(target))
     return M.New(kind.id, userid, { health = target.components.health:GetPercent(), tail = target.hasTail ~= false, roll = target._pal_wild_roll })
 end
-function M.FromInst(inst, health_override)
+function M.FromInst(inst, health_override, fallback_owner)
     local c = inst.components or {}
     local s = c.pal_genetics
     if not s then return nil end
     local g = s.growth
     local career = M.CleanCareer(s.career)
     if not career then return nil end
+    local equipped = skills.SavePreset(inst, career)
     career.skill_cooldowns = {}
     for id, deadline in pairs(s.skill_cooldowns or {}) do
         local seconds = deadline - (GetTime and GetTime() or 0)
         if seconds > 0 and skills.Skills[id] then career.skill_cooldowns[id] = math.min(skills.Skills[id].cooldown, seconds) end
     end
     career.synergy_cooldown = math.max(0, math.min(8, (inst._pal_synergy_after or 0) - (GetTime and GetTime() or 0)))
-    return M.Validate({ version = 4, id = s.id, species = inst.pal_species.id, owner = c.pal_companion and c.pal_companion.owner or s.owner,
+    return M.Validate({ version = 4, id = s.id, species = inst.pal_species.id, owner = c.pal_companion and c.pal_companion.owner or s.owner or fallback_owner,
         nickname = s.nickname, health = health_override or (c.health and c.health:GetPercent() or 1),
         hunger = c.pal_sanity and c.pal_sanity.hunger or 100, mood = c.pal_sanity and c.pal_sanity.mood or 100,
         shiny = s.shiny, stage = g.stage, form = g.form, everstone = g.everstone, rift_affinity = g.rift_affinity,
         level = g.level, xp = g.xp, xp_today = g.xp_today, xp_day = g.xp_day, nature = s.nature,
-        abilities = s.abilities, skills = s.skills, learned_skills = s.learned_skills, gear = s.gear,
+        abilities = s.abilities, skills = equipped, learned_skills = s.learned_skills, gear = s.gear,
         bond = c.pal_bond and c.pal_bond.value or s.bond, medals = s.medals, tail = c.pal_companion and c.pal_companion.tail ~= false,
         career = career, release_at = s.release_at })
 end

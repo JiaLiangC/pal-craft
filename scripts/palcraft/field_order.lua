@@ -1,8 +1,5 @@
 local logistics = require("palcraft/logistics")
-local M = { HOLD_SECONDS = 1, Orders = {
-    { id = "protect", name = "护主" }, { id = "hold", name = "守点" },
-    { id = "focus", name = "集火" }, { id = "retreat", name = "全员撤回" },
-} }
+local M = {}
 local function finite(value) return type(value) == "number" and value == value and math.abs(value) < 100000 end
 function M.ValidPoint(player, x, z, radius)
     if not player or not finite(x) or not finite(z) or radius ~= 2 and radius ~= 4 and radius ~= 6 and radius ~= 8 then return false end
@@ -30,6 +27,21 @@ function M.SetScavenge(player, palid, enabled)
 end
 function M.Install(env)
     local ns = env.modname
+    local json = require("json")
+    env.AddModRPCHandler(ns, "PC_GARDEN", function(player, id, payload)
+        if not player or type(id) ~= "string" or #id > 96 or type(payload) ~= "string" or #payload > 2048
+            or (player._pc_field_next or 0) > GetTime() then return end
+        player._pc_field_next = GetTime() + .25
+        local ok, request = pcall(json.decode, payload)
+        if not ok or type(request) ~= "table" then return end
+        local _, message = require("palcraft/gardening").Start(player, require("palcraft/registry").Pal(id), request)
+        if player.components.talker then player.components.talker:Say(message) end
+    end)
+    M.OpenGarden = function(data)
+        TheFrontEnd:PushScreen(require("screens/pcgarden")(data, function(request)
+            SendModRPCToServer(MOD_RPC[ns].PC_GARDEN, data.id, json.encode(request))
+        end))
+    end
     env.AddModRPCHandler(ns, "PC_COMBAT_ORDER", function(player, order, guid, x, z)
         if not player or type(order) ~= "string" or (player._pc_combat_order_next or 0) > GetTime() then return end
         player._pc_combat_order_next = GetTime() + 0.25
@@ -50,21 +62,6 @@ function M.Install(env)
             SendModRPCToServer(MOD_RPC[ns].PC_FIELD_ORDER, data.id, data.area_kind or "chop", x, z, radius)
         end))
     end
-    if env.AddSimPostInit then env.AddSimPostInit(function()
-        if not TheInput or TheNet:IsDedicated() then return end
-        local key = env.GetModConfigData and env.GetModConfigData("combat_key") or KEY_V
-        if type(key) ~= "number" then key = KEY_V end
-        local pending
-        TheInput:AddKeyDownHandler(key, function()
-            if pending or not ThePlayer or TheFrontEnd:GetActiveScreen().name ~= "HUD" then return end
-            pending = ThePlayer:DoTaskInTime(M.HOLD_SECONDS, function()
-                pending = nil
-                ThePlayer:PushEvent("pal_open_combat_wheel", { orders = M.Orders, submit = function(order, target, pos)
-                    SendModRPCToServer(MOD_RPC[ns].PC_COMBAT_ORDER, order, target and target.GUID or 0, pos and pos.x or 0, pos and pos.z or 0)
-                end })
-            end)
-        end)
-        TheInput:AddKeyUpHandler(key, function() if pending then pending:Cancel() pending = nil end end)
-    end) end
+    -- The HUD wheel owns the configurable key and its lifecycle.
 end
 return M

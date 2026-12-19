@@ -176,7 +176,7 @@ class InventoryTests(unittest.TestCase):
         self.bundle = self.anim / "pc_0.zip"
         self.write_bundle(self.tex)
         data = self.bundle.read_bytes()
-        for i in range(1, 147):
+        for i in range(1, 165):
             (self.anim / f"pc_{i}.zip").write_bytes(data)
         dxt5.validate_assets(self.stage)
 

@@ -1,4 +1,4 @@
-"""Normalize the 161 approved woodcut PNGs and build reproducible DST assets.
+"""Normalize the approved woodcut PNGs and build reproducible DST assets.
 
 Usage: python3 tools/art_pipeline.py [--art-raw DIR] [--output DIR]
        python3 tools/art_pipeline.py --check-only
@@ -21,10 +21,11 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from build_world import ROOT, atlas, power_of_two
 import build_world
 import build_pets
+import build_flowers
 import build_sphere_icons
 import dxt5
 
-MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json", "pack-tierc.json")
+MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json", "pack-tierc.json", "flowers.json")
 INK = "#1D1B18"
 ATTRIBUTES = dict(fire="#B85038", ice="#4E8AA3", thunder="#B8963A", grass="#5E8549",
                   rock="#827564", dark="#6A528C", lunar="#83B8CC", shadow="#7E55A3")
@@ -115,8 +116,8 @@ def load_assets(raw):
             seen_paths.add(path)
     if overrides:
         raise ValueError(f"Unknown override IDs: {sorted(overrides)}")
-    if len(assets) != 161:
-        raise ValueError(f"Expected 161 approved source assets, got {len(assets)}")
+    if len(assets) != 179:
+        raise ValueError(f"Expected 179 approved source assets, got {len(assets)}")
     return assets
 
 
@@ -206,7 +207,7 @@ def normalize(image, asset):
     pad = max(4, round(min(width, height) * asset.padding))
     px, py = asset.pivot
     # Ground assets are anchored at the bottom; portrait/UI assets at center.
-    ax, ay = .5, 1 if asset.category == "buildings" else .5
+    ax, ay = .5, 1 if asset.category in ("buildings","flowers") else .5
     limits = [(width - 2 * pad) / body.width, (height - 2 * pad) / body.height]
     for available, proportion, extent in ((px * width - pad, ax, body.width),
                                           ((1 - px) * width - pad, 1 - ax, body.width),
@@ -368,6 +369,21 @@ def interface(images):
     return ui
 
 
+def silk_glyph():
+    art = Image.new("RGBA", (128, 128))
+    pen = ImageDraw.Draw(art)
+    def point(i, radius):
+        a = (i - 2) * math.pi / 4
+        return (64 + radius * math.cos(a), 64 + radius * math.sin(a))
+    threads = [[point(i, 57), point(i + 4, 57)] for i in range(4)]
+    for radius in (24, 47):
+        threads.append([point(i / 2, radius * (.82 if i % 2 else 1)) for i in range(17)])
+    for color, width in (("#403936", 11), ("#fffae7", 6)):
+        for line in threads:
+            pen.line(line, fill=color, width=width, joint="curve")
+    return art
+
+
 def derive(images):
     derived = interface(images)
     derived["hold"] = seal(derived["workpost"], "#BD8A36")
@@ -406,6 +422,13 @@ def derive(images):
     for index, key in enumerate(SKILLS):
         color = "#A38D67" if index < 14 else "#A47870" if index not in (24, 28, 30, 37) else "#73968F"
         derived["skill_" + key] = seal(derived[skills[index]], color)
+    for skill, flower in (("flower_sow","daisy"), ("flower_maintain","sunflower"),
+                          ("flower_design","rose"), ("pollen_mist","dandelion"),
+                          ("fragrant_company","lavender"), ("farm_care","tulip")):
+        derived["skill_" + skill] = seal(images["flower_" + flower], "#6E8260")
+    derived["skill_instinct_strike"] = seal(derived["paw"], "#A47870")
+    derived["skill_web_ambush"] = seal(silk_glyph(), "#667E80")
+    derived["skill_echo_strike"] = seal(images["pet_cave_bat"], "#73968F")
     panel = images["ui_parchment_panel"]
     paper = panel.crop(panel.getchannel("A").getbbox())
     cuts_x, cuts_y = (0, 40, paper.width - 40, paper.width), (0, 40, paper.height - 40, paper.height)
@@ -458,6 +481,10 @@ def run(args):
                 source.load()
                 image = clean_alpha(source.convert("RGBA"))
             images[key] = outline(calibrate(normalize(image, asset), palette))
+            if asset.category == "flowers":
+                bounds = images[key].getchannel("A").getbbox()
+                if not bounds or bounds[3] - bounds[1] < asset.size[1] * .45:
+                    raise ValueError("Flower would be too small to see in the world")
             pivots[key] = asset.pivot
         except (OSError, ValueError) as error:
             raise ValueError(f"{key}: {error}") from error
@@ -485,6 +512,7 @@ def run(args):
         build_sphere_icons.validate(stage)
         build_pets.build(images, pivots, stage)
         build_world.build(images, pivots, stage)
+        build_flowers.build(images, pivots, stage)
         dxt5.validate_assets(stage)
         if not args.check_only:
             publish(stage, args.output)
@@ -495,7 +523,7 @@ def run(args):
     print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, "
           f"{len(images) - len(assets)} derived assets; 27 bases, 44 forms, 27 shinies, "
           "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI. "
-          "Verified DXT5 mip chains for 4 atlases and 147 animations.")
+          "18 flowers. Verified DXT5 mip chains for 4 atlases and 165 animations.")
 
 
 def main():

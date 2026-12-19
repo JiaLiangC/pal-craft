@@ -4,6 +4,12 @@ local S = require("support")
 for i = 1, 12 do require(string.format("t%02d", i)) end
 require("audit_v4")
 require("alife")
+require("aptitude")
+require("loadouts")
+require("talents")
+require("defense")
+require("gardening")
+require("worker_restore")
 require("assets")
 for _, test in ipairs(H.tests) do
     local original = test.fn

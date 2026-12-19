@@ -35,13 +35,20 @@ function q.Demonstrate()
         {7.45,"sleep_pst"}, {8.2,"death"},
     }) do
         local clip = pair[2]
+        local function animation(pet)
+            if clip == "attack" and pet.pal_species.id == "butterfly" then
+                q.evidence.butterfly_no_attack = true
+                return "work"
+            end
+            return clip
+        end
         q.tasks[#q.tasks+1] = q.player:DoTaskInTime(pair[1], function()
             for _,pet in ipairs(q.pets) do
-                pet.AnimState:PlayAnimation(clip, clip~="death")
+                pet.AnimState:PlayAnimation(animation(pet), clip~="death")
             end
             q.tasks[#q.tasks+1] = q.player:DoTaskInTime(.1, function()
                 for _,pet in ipairs(q.pets) do
-                    if not pet.AnimState:IsCurrentAnimation(clip) then return end
+                    if not pet.AnimState:IsCurrentAnimation(animation(pet)) then return end
                 end
                 table.insert(q.evidence.clips, clip)
             end)

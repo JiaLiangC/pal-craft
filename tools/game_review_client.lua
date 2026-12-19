@@ -49,6 +49,25 @@ function Q.Page(page)
     assert(screen.name == "PalCraftManagement", screen.name)
     screen:Navigate(page)
 end
+function Q.GardenBook()
+    local s = TheFrontEnd:GetActiveScreen()
+    local menu = assert(s.menu, s.name)
+    Q.gardenData = menu.data
+    menu.buttons[1].pc_action()
+    for _,button in pairs(menu.drawer.children) do
+        if button.pc_caption == "花谱 · 种花与维护" then button.pc_action() break end
+    end
+    local book = TheFrontEnd:GetActiveScreen()
+    assert(book.name == "PalCraftGarden" and book.data.garden.bed, book.name)
+    local plan = book.data.garden.bed
+    book.blooms[plan.flower].pc_action()
+    book.shapes[plan.kind].pc_action()
+    for _ = 1, #book.ids do
+        if book.draft.mix == plan.mix then break end
+        book.mix.pc_action()
+    end
+    assert(book.draft.mix == plan.mix)
+end
 function Q.Audit(name)
     local width, height = TheSim:GetScreenSize()
     assert(width == 1280 and height == 800, "Incorrect actual game viewport")
@@ -108,6 +127,8 @@ function Q.Audit(name)
         assert(equipped and equipped.gear_attached and equipped.x > 0 and equipped.x < 1280)
     end
     local nursery = screen.snapshot and screen.snapshot.nursery
+    local bed = screen.name == "PalCraftGarden" and screen.data.garden
+    local watch = screen.snapshot and screen.snapshot.defense
     -- Keep console output short: the engine's bitmap font has a fixed text buffer.
     print("SHOT_AUDIT " .. json.encode({ name = name, screen = screen.name, page = screen.page,
         widgets = widgets, buttons = buttons, pet_count = #pals, visible_pets = visible,
@@ -116,13 +137,16 @@ function Q.Audit(name)
         crafting = controls.craftingmenu:IsCraftingOpen(), wheel = controls.pc_combat_wheel and controls.pc_combat_wheel.opened or false,
         capture_hint = controls.pc_capture_hint:IsVisible(), radial = names.CompanionFourQuadrants == true,
         bag_open = bag_open, recipe = detail and detail.recipe and detail.recipe.name,
+        garden = bed and { planted = bed.planted, total = bed.count, remaining = bed.remaining, kind = screen.draft.kind },
+        watch = watch and { active = watch.active, engaged = watch.engaged, assigned = watch.assigned },
         native_buttons = names.NativeWarehouseTools == true,
         bubbles = bubbles,
         day = TheWorld.state.cycles, season = TheWorld.state.season, distance = TheCamera:GetDistance(),
         pitch = TheCamera.pitch, phase = TheWorld.state.phase, rain = TheWorld.state.israining,
         snow = TheWorld.state.issnowing,
         profile = screen.controls and screen.controls.profile and { level = screen.controls.profile.pal.level,
-            can_evolve = screen.controls.profile.pal.can_evolve, tab = screen.controls.profile.tab },
+            can_evolve = screen.controls.profile.pal.can_evolve, tab = screen.controls.profile.tab,
+            drawer = screen.controls.profile.drawer },
         nursery = nursery and { locked = nursery.locked, progress = nursery.progress, preview = nursery.preview },
         vein = screen.snapshot and screen.snapshot.vein }))
 end

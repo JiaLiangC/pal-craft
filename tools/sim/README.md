@@ -8,6 +8,7 @@ python3 tools/sim/run_sim.py combat --boss mutateddeerclops --hero wendy --weapo
 python3 tools/sim/run_sim.py economy --level 5 --offline .8
 python3 tools/sim/run_sim.py montecarlo --samples 10000 --config '{"hp":0.25,"night":true,"fed":true}'
 python3 tools/sim/run_sim.py lint
+python3 tools/sim/run_sim.py lint --config '{"sequenceLevel":20,"fullmoon":true}'
 python3 tools/sim/run_sim.py all --out tools/sim/dist
 python3 tools/sim/test_sim.py
 python3 tools/sim/serve.py --port 8765
@@ -20,7 +21,7 @@ python3 tools/sim/serve.py --port 8765
 ## 数据边界
 
 - extract 从本机 DST scripts.zip 读取常量、tuning、preparedfoods、recipes、prefab 和组件。可用 `extract --zip PATH` 指定可信安装包，脚本会通过 Lua 执行其中的调参表和料理表。缺包时复用受版本控制的快照，解压或求值失败会报错。快照记录脚本 SHA-256、Boss 字段路径和特殊阶段参数。原版更新后需重新抽取。普通岩石没有统一的自然再生周期，资源表保留树苗、常青树、石果等实际周期。
-- 模组数值由 sim_kernel.lua 直接 require。源码可调用的计算走真实函数。DST 场景依赖由最小实体、事件、仓库和计时器适配。未运行完整 DST 引擎，无法保证状态机、仇恨、碰撞、动画前摇、世界生成、路径、联机或地洞行为与实机一致。当前分支无 pal_alife_core，存在时自动加载，未来新增接口的行为尚未验证。
+- 模组数值由 sim_kernel.lua 直接 require。源码可调用的计算走真实函数。DST 场景依赖由最小实体、事件、仓库和计时器适配。未运行完整 DST 引擎，无法保证状态机、仇恨、碰撞、动画前摇、世界生成、路径、联机或地洞行为与实机一致。离屏经济使用 pal_alife_core 和 pal_alife_policies，读取实测速率，不替代真实地图的逐件提交与加载测试。
 - `catalog` 列出实际 ID、技能兼容性和默认阵容。可以用 `--config` 传 JSON 对象或文件路径，也可将下列请求作为标准输入传给 `lua5.1 tools/sim/sim_kernel.lua`。批量 all 可按引擎名分组，顶层 seed 和 overrides 共用。默认 seed 为 42。
 
 ```json
@@ -55,7 +56,27 @@ python3 tools/sim/serve.py --port 8765
 
 **首营断粮回归**：运行 `python3 tools/sim/run_sim.py economy --level 1 --offline .8`。同时看第 11 天余粮、100 天累计缺口 `missing` 和实际产餐 `cooked`；用 `--config '{"meatPerDay":0}'` 去掉肉类供给作为对照。模拟与真实厨房共用临期补鲜缺口规则，但模拟仍按每半天的原料供给、运输与仓容估算，不模拟完整游戏的寻路和烹饪队列。
 
-**战斗**。默认威尔逊、亮茄剑、亮茄甲、猪人、石虾、蜜蜂，24 场。传 `"pets":[]` 可单刷。角色、武器与单件护甲使用快照基础值，旺达取常龄，沃尔夫冈取强壮最大倍率。只模拟常规命中、基础耐久、位面和阵营加成，不含角色技能树、套装触发或更换备用武器。按原版攻击周期连续输出，走位只改变受击概率。每只宠的普攻、受击、技能冷却、治疗、主人连击与稳妥后撤接入 pal_genetics 和 pal_combat。假定已经解锁装备与书，按技能槽和角色兼容性过滤。默认 10 蜂蜜，可传 honey。图为首场轨迹，统计含所有场次，TTK 仅计胜场。对比靶保留属性和位面减伤，关闭敌方反击与转阶段，宠物贡献除以同级同种去掉装备、技能和特性的贡献。前 6 秒为爆发窗口，60 秒为持续窗口。
+**战斗**。默认威尔逊、亮茄剑、亮茄甲、猪人、石虾、蜜蜂，24 场。传 `"pets":[]` 可单刷。角色、武器与单件护甲使用快照基础值，旺达取常龄，沃尔夫冈取强壮最大倍率。只模拟常规命中、基础耐久、位面和阵营加成，不含角色技能树、套装触发或更换备用武器。按原版攻击周期连续输出，走位只改变受击概率。每只宠的普攻、受击、技能冷却、治疗、主人连击与稳妥后撤接入 pal_genetics 和 pal_combat。假定已经取得所选装备与技能，按槽位、物种和分支兼容性过滤；不是技能获取途径或首领进度验收。
+
+**场景与倾向**。`--scenario focus` 默认指定集火，`protect` 先发护主指令再走主人协战检查，`farm` 模拟不参战的工作状态。后两种不是完整的营地守卫模拟。普通蝴蝶不参与攻击。`--offset` 为全局生产偏移，单宠 `offset` 优先，均为 -20～20 的整数。物种或形态的预算可用 `--overrides '{"aptitude":{"hearth_chef":{"production":150,"combat":50}}}'` 试算，剩余量为非战斗辅助；只在进程内生效，不生成此类 Lua 补丁。经济场景用 `forms` 和 `offsets` 按岗位指定分支与偏移，例如 `{"forms":{"chop":"moon_pig"},"offsets":{"chop":15}}`。
+
+**直伤轮转压力测试**。可选参数 `sequenceLevel` 为 1、5、11 或 20；`fullmoon` 为布尔值。每次分别对 26 种可战物种（20 级按 43 个可战分支）取 −20、0、+20 偏移，测试 3 套筛选后按槽数截取的候选招式与 24 个目标。普通场景用贪吃鬼、尖牙利爪；满月组用贪吃鬼、月神眷顾。个别配置因兼容池和槽位限制会重合，不能当成所有合法配装的穷举。结果在 `sequence`，原有单击扫描口径不变。讨伐预警另列相同装备、无伤连续输出的单刷与带宠用时，仅用于定位风险，不能据此推断实际通关时间。
+
+**三种不同的量**。以下数值不可直接相加为总战力。
+
+- 固定靶保留属性及位面减伤，关闭反击与转阶段。全队 `dps`、`burstDps` 含主人，前 6 秒为爆发窗口，60 秒为持续窗口。`sustain`、`burst` 仅比较伙伴实际伤害，分母为同种、同级、同分支、同偏移，去掉装备、技能和特性的伙伴伤害。分母为零时省略。固定靶不模拟治疗需求，不表示支援无效。
+- 直伤技能共用每宠 6 秒间隔，不压缩原冷却。技能按同级基础攻击取威力，单次技能位面部分在相克前至多为裸攻的 30%。技能后一个普攻周期内只用普通裸攻，不重复收取装备与特性加成。治疗、撤退和无直伤辅助不受直伤共冷却限制。
+- 真实交战轨迹取首场，统计覆盖全部场次，TTK 仅计胜场。`heroSurvival`、`petSurvival`、`allAliveRate` 分别为主人、伙伴个体平均、全员同时存活的结局比例，超时未死也算存活但不算胜利。`actors[].healing` 为施法者场均有效治疗，按每次即时或延时治疗的实际生命增加量归属；`received` 为受治疗量，`overheal` 为溢出。`honeyHealing` 是已包含在有效治疗内的强化部分，不等于对照场次的净增益。`recovery` 另计吸血及装备再生。
+- `control` 记录实战场均的减速覆盖秒数（同一目标重叠只计一次）、普通敌人的受击状态触发次数和伙伴因嘲讽承接的主攻击次数。`slowCoverage` 以总减速时长除以总交战时长。`fixedControl` 另列 60 秒靶场结果。目标不移动，打断不改变攻击时序；不估算冻结时长、未发生的攻击、护盾的反事实减伤或折合伤害。
+
+**授权仓对照**。每场独立建立位于主人和伙伴附近的出征仓，走真实 `battle_supply.Configure`、`Enhance`、库存底线与事务结算，不从私包取蜂蜜。默认初始 10 份、底线 0、额度 4，授权关闭。可选 `off`、`manual`（限时一次）、`auto`；额度遵循游戏的安静期重置与滚动上限，不是整场总上限。蜂蜜强化仅按技能实际生效与伤势触发，单目标模拟不覆盖多人守营或附带伤害目标。走位序列按种子和场次独立生成，不因额外的省料抽样而错位。
+
+```sh
+python3 tools/sim/run_sim.py combat --boss deerclops --armor none --dodge 0 --runs 1 --supply-mode auto --honey 0 --supply-limit 6 --pets '[{"species":"bee","form":"holy_honey_healer","skills":["life_bloom","honey_aid","shadow_curtain"]}]'
+python3 tools/sim/run_sim.py combat --boss deerclops --armor none --dodge 0 --runs 1 --supply-mode auto --honey 8 --honey-reserve 1 --supply-limit 6 --pets '[{"species":"bee","form":"holy_honey_healer","skills":["life_bloom","honey_aid","shadow_curtain"]}]'
+```
+
+JSON 配置键为 `supplyMode`、`honey`、`honeyReserve`、`supplyLimit`。检查每场 `samples[i]`：`used` 是实际库存差，`logged` 是营地账本，`left` 是结余；要求 `used == logged` 且 `supply.initial == left + logged`，禁止突破底线，任一不符即中止。每场同时给出治疗、强化、控制和存活记录，避免用不同场次的平均数冒充一次结算。仓储模拟只覆盖出征蜂蜜，不含库存运输、多人争用、熔炉、灭火或丝网用料。
 
 **阶段**。天体三阶段独立取入场血量，墨荒分别计算。蚁狮取中沙刺，日行者取最短冷却，蠕虫取 combat 默认间隔。优先使用有明确定义的常规 AoE，默认站距 spacing 为 2，范围内副目标暴露率 aoeExposure 为 0.5。未建模的特殊招式不会自动推断半径。龙蝇在 rageAt 比例（默认一半）以下触发一次原版时长暴怒。天体一阶段按阈值开盾，shieldSeconds 默认 3。织影者二阶段假定清召唤物需 soldierSeconds 秒，默认 8。克劳斯按原版血量比例复活一次。boss 的暗影、月亮归属按讨伐线分组。
 
@@ -65,4 +86,4 @@ python3 tools/sim/serve.py --port 8765
 
 **捕捉与繁育**。按已解锁进度计算，限制专属球和仅繁育物种。hp、night、dusk、cave、moonisland、fullmoon、fed、rain、wet、status 传入实际判定。抽样率和解析概率分开，耗球、理智和递归材料期望使用后者。用受控随机数探测 PalNursery:Begin 的概率、保底、成本和时长，再重复采样至首次成功。shinyParents 可为 0、1、2。默认一次孵化槽，不计亲代捕捉时间。
 
-**体检**。全组合枚举 27 物种、4 个阶段、14 件装备、38 个技能、24 个目标。检查职业兼容性，兼容伤害技能调用 ComputeDamage，单次极值只作为线索。全局扫描按标准队做固定靶和各一场讨伐，老宠分别组队挑战织影者与天体三阶段各 8 场。白值按老宠生命与攻击单项最大值筛查。蓝图 §16 给出倍率，主角 35% 来自任务要求。四阶 TTK 预警默认 15、45、30、30 秒，可传 floors 数组。经济检查覆盖周上限、奖励和配方投入、耐久收支及断供场景。FAIL 表示触线，WARN 提醒复核。告警数量不等于独立缺陷数量。
+**体检**。枚举 27 个物种的初始与蜕变阶段、44 个分支的进化与升华阶段，交叉 14 件装备、技能目录和 24 个目标。通过资格检查的伤害技能调用 ComputeDamage。`duty` 另测农忙、护主与极端单宠配装。全局扫描按标准队做固定靶和各一场讨伐，老宠分别组队挑战织影者与天体三阶段各 8 场。白值按老宠生命与攻击单项最大值筛查。蓝图 §16 给出倍率，主角 35% 来自任务要求。四阶 TTK 预警默认 15、45、30、30 秒，可传 floors 数组。经济检查覆盖周上限、奖励和配方投入、耐久收支及断供场景。FAIL 表示触线，WARN 提醒复核。告警数量不等于独立缺陷数量，伤害通过不代表总贡献通过。

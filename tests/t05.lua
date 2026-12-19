@@ -86,7 +86,10 @@ H.test("T05: working speed and cargo use multiplicative v4 stats and separate su
     H.equal(w:LoadCount(), 0) H.equal(w:HasRoom(), true)
     pet.components.inventory:GiveItem(S.item("log", 32)) H.equal(w:LoadCount(), 32) H.equal(w:HasRoom(), false)
     require("palcraft/pal_gear").Equip(pet, "pc_work_gear")
-    local stats = require("palcraft/pal_growth").GetStats(pet, "chop") H.near(stats.work, 1.2 * 1.18)
+    pet.components.pal_genetics.career.aptitude_offset = 0
+    local stats = require("palcraft/pal_growth").GetStats(pet, "chop")
+    H.near(stats.base_work, .55 + .0045 * 140 * 120 / 110)
+    H.near(stats.work, stats.base_work * 1.2 * 1.18)
     H.equal(require("containers").params.pc_pal_pack_12 ~= nil, true)
 end)
 H.test("T05: feeder shares food effects with held feeding and sleep pauses starvation damage", function()

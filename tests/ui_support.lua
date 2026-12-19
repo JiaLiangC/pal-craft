@@ -25,7 +25,7 @@ return function()
     function Widget:SetHAlign(align) self.align = align end
     function Widget:SetRegionSize(width, height) self.region = { width, height } end
     function Widget:SetTruncatedString(value, maxwidth)
-        assert(not self.region or not maxwidth or self.region[1] <= maxwidth,
+        assert(not self.region or not maxwidth or math.ceil(self.region[1]) <= maxwidth,
             "Native SetTruncatedString loops forever when a fixed region exceeds maxwidth")
         self.text = value
         if self.parent and self.parent.pc_label == self then self.parent.text = value end

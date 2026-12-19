@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
+import functools
 import json
 import os
 import re
@@ -18,11 +20,26 @@ RAW = Path('/tmp/palcraft-final-shots-raw')
 DST = Path(os.environ.get('DST_DIR', "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"))
 ENV = dict(os.environ, DISPLAY=':93', SDL_AUDIODRIVER='dummy',
            ALSA_CONFIG_PATH=str(REPO / 'tools/client_audio_null.conf'),
+           PULSE_SERVER='unix:' + str(QA / 'no-pulse'),
+           PIPEWIRE_REMOTE='palcraft-no-audio', ALSOFT_DRIVERS='null',
            PULSE_SINK='auto_null', XDG_RUNTIME_DIR='/run/user/1000',
            DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/1000/bus',
            LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='6',
            SteamAppId='322330', SteamGameId='322330')
 ENV['LD_LIBRARY_PATH'] = str(DST / 'bin64/lib64')
+
+
+def exclusive(function):
+    """Only one driver can replace the QA command file or change the camera."""
+    @functools.wraps(function)
+    def run(*args, **kwargs):
+        with (QA / 'capture.lock').open('a') as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise RuntimeError('Another screenshot or video capture is in progress') from exc
+            return function(*args, **kwargs)
+    return run
 
 
 def launch(name, args, stdin=None):
@@ -235,7 +252,8 @@ def shot(name):
                 audits[name]['server'] = entry
     audits[name]['server']['pets'] = server_pets
     assert name in audits, 'No current client audit'
-    assert audits[name]['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders'), audits[name]['screen']
+    assert audits[name]['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders',
+                                      'PalCraftGarden'), audits[name]['screen']
     (RAW / 'audits.json').write_text(json.dumps(audits, ensure_ascii=False, indent=2))
     path = RAW / (name + '.png')
     window = subprocess.check_output(['xdotool', 'search', '--onlyvisible', '--class', 'dontstarve'], env=ENV, text=True).splitlines()[0]
@@ -268,6 +286,89 @@ def aim(prefab):
     print('Pointed at real entity:', prefab, x, y)
 
 
+def release_bootstrap_keys():
+    # SDL may miss a release while the console disappears. On the private
+    # display only, cycle affected keys once before the first live order.
+    controls = {'MOVE_UP':'w','MOVE_DOWN':'s','MOVE_LEFT':'a','MOVE_RIGHT':'d','ACTION':'space'}
+    keys = ','.join(f'{name}=CONTROL_{name}' for name in controls)
+    for attempt in range(3):
+        client('local down={};for key,control in pairs({'+keys+'}) do '
+               'if TheInput:IsControlPressed(control) then down[#down+1]=key end end;'
+               'print("SHOT_KEYS",table.concat(down,","))')
+        lines = (QA / 'client-output.log').read_text(errors='replace').splitlines()
+        active = next(line.split(']: SHOT_KEYS',1)[1].strip() for line in reversed(lines) if ']: SHOT_KEYS' in line)
+        if not active:
+            return
+        if attempt == 2:
+            raise RuntimeError(f'QA input still active: {active}')
+        subprocess.run(['xdotool','key','--delay','180',*(controls[k] for k in active.split(','))],env=ENV,check=True)
+
+
+def garden_camera():
+    log = (QA / 'Master-output.log').read_text(errors='replace')
+    x,z = re.findall(r'SHOT_SCENE garden_action\s+([-\d.]+)\s+([-\d.]+)',log)[-1]
+    client(f'PCShotsClient.Camera(14,{float(x)},{float(z)})')
+
+
+def wait_garden(offset):
+    path = QA / 'Master-output.log'
+    start = time.monotonic()
+    next_check = start + 14
+    while time.monotonic() - start < 43:
+        with path.open('rb') as stream:
+            stream.seek(offset)
+            rows = stream.read().decode(errors='replace').splitlines()
+        if any(']: SHOT_GARDEN_ERROR' in line for line in rows):
+            raise RuntimeError('Planting failed material or ownership audit')
+        if any(']: SHOT_GARDEN_DONE' in line for line in rows):
+            server('assert(PCShots.GardenAudit(8)==8)')
+            return
+        if time.monotonic() >= next_check:
+            server('PCShots.GardenFinish()')
+            next_check += 8
+        time.sleep(.4)
+    raise RuntimeError('Could not verify eight real plants in the test world')
+
+
+def prepare_careers(take=None):
+    release_bootstrap_keys()
+    server(f'dofile("{REPO}/tools/game_review_garden.lua");dofile("{REPO}/tools/game_review_defense.lua")')
+    client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
+    subprocess.run(['xdotool','mousemove','15','24'],env=ENV,check=True)
+    try:
+        if take:
+            server('PCShots.GardenCompare()')
+            client('local p=PCShotsClient.origin;PCShotsClient.Camera(14,p.x,p.z)')
+            time.sleep(1.2)
+            take('27_butterfly_scale')
+        offset = (QA / 'Master-output.log').stat().st_size
+        server('PCShots.ActionGarden()')
+        garden_camera()
+        wait_garden(offset)
+        if take:
+            take('28_butterfly_garden')
+        server('PCShots.GardenOpen()')
+        time.sleep(.8)
+        client('PCShotsClient.GardenBook()')
+        if take:
+            take('13b_ui_D01_flower_book')
+    finally:
+        client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
+    server('PCShots.DefenseTest(true);PCShots.Open()')
+    try:
+        time.sleep(1.25)
+        client('local s=TheFrontEnd:GetActiveScreen();PCShotsClient.guardCamp=assert(s.snapshot);'
+               'assert(s.snapshot.defense.active);s:Navigate("defense")')
+        if take:
+            take('13c_ui_D01_watch')
+            client('PCShotsClient.Page("battle_stock")')
+            take('14c_ui_D02_battle_stock')
+    finally:
+        client('PCShotsClient.Close()')
+        server('PCShots.DefenseFinish()')
+
+
+@exclusive
 def capture(part=None):
     from publish_game_review import validate_capture
     # The client can still be moving from spawn while the server sets up the camp.
@@ -283,7 +384,10 @@ def capture(part=None):
         client('PCShotsClient.Close(); local p=PCShotsClient.origin; PCShotsClient.Camera('
                + str(distance) + ',p.x,p.z)')
         time.sleep(1)
-    if part in (None, 'world'):
+    if part in (None, 'careers'):
+        prepare_careers(take)
+    if part in (None, 'world', 'lineups'):
+        subprocess.run(['xdotool','mousemove','15','24'],env=ENV,check=True)
         for scene, name, distance in (
             ('Tier1','01_pets_tier1_evo_shiny',18),
             ('Ecology','02_pets_rift_and_ecology',18),
@@ -291,14 +395,22 @@ def capture(part=None):
             ('Gear','05_gear_paperdolls_and_spheres',18)):
             client('PCShotsClient.Close()')
             server('PCShots.' + scene + '()')
-            frame(distance)
-            take(name)
+            try:
+                client('ThePlayer:Hide();ThePlayer.HUD:Hide()')
+                frame(distance)
+                server('for _,pet in ipairs(PCShots.pets) do pet.components.talker:ShutUp() end')
+                take(name)
+            finally:
+                client('ThePlayer:Show();ThePlayer.HUD:Show()')
+    if part in (None, 'world'):
         server('PCShots.Camp(); PCShots.Districts()')
         time.sleep(1)
         frame(24)
         client('local l=ThePlayer.HUD.controls.pc_district_lines; for _,e in pairs(Ents) do if e.prefab=="pc_dark_terminal" then l.selected=e; break end end')
-        server('PCShots.pets[1].components.pal_career:Emote("",true); PCShots.Districts()')
-        client('PCShotsClient.Close()')
+        server('PCShots.Open()')
+        time.sleep(1)
+        client('assert(TheFrontEnd:GetActiveScreen().name=="PalCraftManagement");PCShotsClient.Close()')
+        server('PCShots.pets[1].components.pal_career:Emote("",true)')
         take('04_district_lines_and_bubbles')
         server('PCShots.Spawn("researchlab2",-2,0,true); PCShots.player.Physics:Teleport(PCShots.x,0,PCShots.z)')
         frame(22)
@@ -351,6 +463,10 @@ def capture(part=None):
             ('encyclopedia','16d_species_encyclopedia')):
             client('PCShotsClient.Page("' + page + '")')
             take(name)
+            if page == 'pals':
+                client('local s=TheFrontEnd:GetActiveScreen();s.controls.profile:OpenDrawer("talent")')
+                take('12c_ui_C01_talent')
+                client('TheFrontEnd:GetActiveScreen().controls.profile:Back()')
         client('PCShotsClient.Close()')
         server('PCShots.ProfileEvolution()')
         time.sleep(1)
@@ -398,7 +514,7 @@ def capture(part=None):
                 subprocess.run(['xdotool', 'mousemove', '40', '40'], env=ENV, check=True)
             frame(distance)
             server('PCShots.' + scene + '()')
-            time.sleep(.25 if scene == 'ActionFarm' else 1.5)
+            time.sleep(.25 if scene == 'ActionFarm' else 4 if scene == 'ActionSpa' else 1.5)
             if scene=='ActionCombat':
                 subprocess.run(['xdotool', 'mousemove', '230', '235'], env=ENV, check=True)
                 client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')

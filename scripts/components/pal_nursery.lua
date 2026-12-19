@@ -14,6 +14,13 @@ end
 local function frostpair(a, b)
     return a.species == "firehound" and b.species == "icehound" or a.species == "icehound" and b.species == "firehound"
 end
+local function inheritedAbility(species, parent, selected, previous)
+    local allows = require("palcraft/pal_traits").AllowsAbility
+    if selected and selected ~= previous and allows(species, selected) then return selected end
+    for _, id in ipairs(choices(parent)) do
+        if id ~= previous and allows(species, id) then return id end
+    end
+end
 local PalNursery = Class(function(self, inst)
     self.inst, self.selection, self.authorizations = inst, {}, {}
     self.id = require("palcraft/career_data").ID("nursery")
@@ -118,7 +125,11 @@ function PalNursery:Begin(player)
     local mutation = advanced and frostpair(a, b)
     if mutation and (guaranteed or self:Misses(recipient) >= 9 or math.random() < 0.1) then species_id = "frostfirehound" end
     local abilities = {}
-    local first, second = self:Selected(a, 1), advanced and self:Selected(b, 2)
+    -- The species roll can make a selected parent's combat trait unusable.
+    -- Filter only new offspring; locked eggs and old records retain their traits.
+    local first = inheritedAbility(species_id, a, self:Selected(a, 1))
+        or inheritedAbility(species_id, b, self:Selected(b, 2)) or "swift_foot"
+    local second = advanced and inheritedAbility(species_id, b, self:Selected(b, 2), first)
     if first then abilities[#abilities + 1] = first end
     if second and second ~= first then abilities[#abilities + 1] = second end
     local inherited, skillpool = nil, {}
@@ -135,12 +146,12 @@ function PalNursery:Begin(player)
     local offspring = require("palcraft/record").New(species_id, recipient, { origin = "born", roll = {
         shiny = math.random() < (a.shiny and b.shiny and 0.10 or (a.shiny or b.shiny) and 0.05 or 1 / 200),
         nature = math.random() < 0.5 and a.nature or b.nature, abilities = abilities } })
+    if offspring then require("palcraft/flowers").Inherit(offspring, a, b) end
     local skills = require("palcraft/pal_skills")
     if offspring and #skillids > 0 then
         for _, id in ipairs(skillids) do
-            if skills.Compatible(offspring, id) then
+            if skills.Learn(offspring, id) then
                 inherited = id
-                if id ~= offspring.skills[1] then offspring.learned_skills[#offspring.learned_skills + 1] = id end
                 break
             end
         end

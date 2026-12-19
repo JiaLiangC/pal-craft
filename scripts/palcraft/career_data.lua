@@ -1,6 +1,6 @@
 local M = {}
-M.Roles = { "plant", "harvest", "gather", "haul", "water", "tend", "apiary", "mine", "chop", "kindle", "smelt", "cool", "extinguish", "guard" }
-M.RoleNames = { fish = "钓鱼", plant = "播种", harvest = "收割", haul = "搬运", deliver = "送货", water = "浇水",
+M.Roles = { "plant", "harvest", "gather", "haul", "water", "tend", "apiary", "mine", "chop", "fish", "kindle", "smelt", "cool", "extinguish", "guard" }
+M.RoleNames = { flower = "花艺", explore = "探路", sort = "理货", fish = "钓鱼", plant = "播种", harvest = "收割", haul = "搬运", deliver = "送货", water = "浇水",
     mine = "采矿", chop = "伐木", gather = "浆果采集", tend = "农田照料", apiary = "养蜂采蜜",
     kindle = "生火", smelt = "冶炼", cool = "制冷", extinguish = "灭火", guard = "守卫", home = "住所" }
 M.JobHints = { fish = "需要钓竿、池塘和有空位的已授权鱼仓", chop = "范围内需要成熟树；幼树和禁伐区不采伐", plant = "需要空耕地与种子箱内的种子",
@@ -77,7 +77,8 @@ function M.Clean(source)
     if source.shift ~= "day" and source.shift ~= "night" then return nil end
     result.shift = source.shift
     if source.duty_mode ~= nil and source.duty_mode ~= "auto" and source.duty_mode ~= "prefer" and source.duty_mode ~= "only" then return nil end
-    if source.duty_role ~= nil and (M.RoleNames[source.duty_role] == nil or source.duty_role == "home" or source.duty_role == "deliver") then return nil end
+    local legacyAuto = source.duty_mode == "auto" and source.duty_role == "auto"
+    if source.duty_role ~= nil and not legacyAuto and (M.RoleNames[source.duty_role] == nil or source.duty_role == "home" or source.duty_role == "deliver") then return nil end
     result.duty_mode = source.duty_role ~= nil and (source.duty_mode or "only") or "auto"
     result.duty_role = result.duty_mode ~= "auto" and source.duty_role or nil
     result.liked_meal = source.liked_meal == true

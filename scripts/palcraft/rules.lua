@@ -51,7 +51,16 @@ function M.StatusMultiplier(target)
     return target.sg ~= nil and target.sg:HasStateTag("hit") and 1.3 or 1
 end
 
+function M.Disengaged(inst)
+    local worker = inst.components and inst.components.pal_worker
+    return worker and (worker.standby or worker.scavenge)
+        or inst.pal_combat_order and inst.pal_combat_order.type == "retreat"
+        or inst._pal_defense and inst._pal_defense.kind == "evacuate" or false
+end
+
 function M.CanFight(inst, target)
+    if M.Disengaged(inst) then return false end
+    if inst._pal_defense and not require("palcraft/defense").CanTarget(inst, target, true) then return false end
     local companion = inst.components.pal_companion
     local leader = companion:GetOwnerPlayer()
     local sanity = inst.components.pal_sanity
@@ -59,7 +68,6 @@ function M.CanFight(inst, target)
     local stats = require("palcraft/pal_growth").GetStats(inst)
     if stats and stats.mode ~= "combat" then return false end
     local worker = inst.components.pal_worker
-    if worker ~= nil and worker.standby then return false end
     local base = worker ~= nil and worker.base or nil
     local stationed = base ~= nil and base:IsValid()
     local guard = worker ~= nil and worker:Level("guard") > 0

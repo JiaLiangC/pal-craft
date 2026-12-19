@@ -1,7 +1,7 @@
 local H, S = require("harness"), require("support")
 local traits, skills = require("palcraft/pal_traits"), require("palcraft/pal_skills")
 H.test("T04: twelve pure natures have identical numeric results and distinct flavor", function()
-    local pet = S.pet() local count, baseline = 0, require("palcraft/pal_growth").GetStats(S.pet())
+    local pet = S.pet() local count, baseline = 0, require("palcraft/pal_growth").GetStats(pet)
     for id, nature in pairs(traits.Natures) do
         count = count + 1 pet.components.pal_genetics.nature = id
         local stats = require("palcraft/pal_growth").GetStats(pet)
@@ -17,12 +17,12 @@ H.test("T04: exactly twenty abilities validate one or two distinct slots", funct
     H.equal(traits.CleanAbilities({ "swift_foot", "swift_foot" }), nil)
     H.equal(traits.CleanAbilities({ "swift_foot", "healer", "sturdy" }), nil)
 end)
-H.test("T04: 38 skills are split 14 life,16 combat,8 endgame with three level slots", function()
+H.test("T04: 46 skills are split 20 life,18 combat,8 endgame with three level slots", function()
     local counts = { life = 0, combat = 0, endgame = 0 }
-    H.equal(#skills.Ordered, 38)
+    H.equal(#skills.Ordered, 46)
     for _, id in ipairs(skills.Ordered) do local d = skills.Skills[id] counts[d.category] = counts[d.category] + 1
         H.equal(type(require("palcraft/strings").SkillArt[id]), "string") end
-    H.equal(counts.life, 14) H.equal(counts.combat, 16) H.equal(counts.endgame, 8)
+    H.equal(counts.life, 20) H.equal(counts.combat, 18) H.equal(counts.endgame, 8)
     for _, row in ipairs({ { 1, 1 }, { 5, 2 }, { 12, 3 }, { 20, 3 } }) do H.equal(skills.SlotCount(S.data(nil, "pigman", row[1])), row[2]) end
 end)
 H.test("T04: free skill replacement rejects duplicates, locked slots and incompatible roles", function()

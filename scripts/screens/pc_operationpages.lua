@@ -7,6 +7,7 @@ local function supplyGoal(item, draft)
 end
 local function warehouse(self, data)
     self:Label("stockTitle", "授权仓与换季备货", 22, 0, 201, 570)
+    self:Button("battleStock","战备授权",340,201,160,34,function() self:Navigate("battle_stock") end)
     local stock = data.stock or {}
     local draft = self.stock_draft or { preset=stock.preset or "winter", days=stock.horizon or 5 }
     self.stock_draft = draft

@@ -141,6 +141,19 @@ M.Gear, M.Skills = {}, {}
 for i, id in ipairs(gear_ids) do M.GearArt[id], M.Gear[id] = M.GearOrder[i], old_gear[M.GearOrder[i]] end
 for i, id in ipairs(skill_ids) do M.SkillArt[id], M.Skills[id] = M.SkillOrder[i], old_skills[M.SkillOrder[i]] end
 M.GearOrder, M.SkillOrder = gear_ids, skill_ids
+-- Preserve the historical art aliases, but new skills use their real IDs.
+local catalog=require("palcraft/pal_skills")
+M.BookOrder = {}
+for _,id in ipairs(catalog.Ordered) do
+    local def=catalog.Skills[id]
+    if not M.SkillArt[id] then
+        M.SkillOrder[#M.SkillOrder+1]=id
+        M.SkillArt[id]=id
+        M.Skills[id]={name=def.name, effect=def.description, cooldown=def.cooldown,
+            kind=def.category=="life" and "life" or "active"}
+    end
+    if catalog.Books["pc_skillbook_"..id] then M.BookOrder[#M.BookOrder+1]=id end
+end
 local boss_ids = { "deerclops", "moose", "antlion", "bearger", "dragonfly", "beequeen", "klaus", "daywalker2",
     "daywalker", "stalker_atrium", "shadowthrall", "worm_boss", "alterguardian_phase3", "mutateddeerclops", "mutatedbearger", "mutatedwarg" }
 local old_bosses = M.Bosses
@@ -155,6 +168,19 @@ for _, entry in pairs(M.Gear) do
     if entry.boss then for id, art in pairs(M.BossArt) do if art == entry.boss then entry.boss = id break end end end
 end
 
+M.Messages.PACK_FULL = "战斗背包放不下，请先清空超出的驮包栏位。"
+M.Messages.NOT_STATIONED = "先让这位伙伴驻守本营地。"
+M.Messages.NOT_GUARD = "这位伙伴不能参加守卫，请安排它避险。"
+M.Messages.INVALID_POST = "守点已不可用，请选择本营地的设施。"
+M.Messages.INVENTORY_FULL = "先在背包留一格，用来接收换下的装备。"
+M.Messages.WAREHOUSE_CHANGED = "装备、可取余量或仓库权限已变化，请重新选择。"
+M.Messages.NOT_OWNER_OR_RANGE = "请靠近自己的伙伴，或到它驻守的营地操作。"
+M.Messages.NOT_OWNER = "只能管理自己的伙伴或仓库。"
+M.Messages.INVALID_POLICY = "请核对用途与额度。"
+M.Messages.UNAUTHORIZED = "请先允许营地取用这只箱子。"
+M.Messages.PRESET = "技能预设已变，请重新选择。"
+M.Messages.PRESET_CHANGED = M.Messages.PRESET
+M.Messages.NO_CAMP_PERMISSION = "请靠近有权管理的监工台。"
 function M.Say(doer, key)
     if doer and doer.components.talker then doer.components.talker:Say(M.Messages[key] or M.Messages.INVALID) end
 end
@@ -168,7 +194,13 @@ function M.Install(strings)
     for id, name in pairs(M.Species) do item(id == "grassgekko" and "pc_grassgekko" or "pc_pal_" .. id, name .. "伙伴", "一起生活、干活与冒险的伙伴。") end
     for id, art in pairs(M.SphereArt) do item(id, M.Spheres[art], "在原版制作栏打造，手持左键投球，消耗 5 点理智。") end
     for id, data in pairs(M.Gear) do item(id, data.name, data.effect .. "；手持左键伙伴直接穿戴。") end
-    for id, data in pairs(M.Skills) do item("pc_skillbook_" .. id, data.name .. "技能书", data.effect) end
+    for _,id in ipairs(M.BookOrder) do
+        local data=M.Skills[id]
+        item("pc_skillbook_" .. id, data.name .. "技能书", data.effect)
+    end
+    for _,flower in ipairs(require("palcraft/flowers").Pool) do
+        strings.NAMES[flower.prefab:upper()]=flower.name
+    end
     local buildings = { pc_dark_terminal = "暗影监工台", pc_pal_bed = "宠物窝", pc_pal_bed_improved = "改善宠物窝", pc_shadow_spa = "温泉", pc_pal_feeder = "自动食槽", pc_flesh_nursery = "孵化巢", pc_pal_furnace = "伙伴熔炉", pc_pal_archive = "伙伴收藏箱", pc_pal_workpost = "野外工作木牌", pc_pal_vein = "远古再生矿脉", pc_pal_supply_crate = "补给仓" }
     for id, name in pairs(buildings) do item(id, name, "吃饱睡好，一起把营地过好。") end
     item("pc_tribute_crate", "猪王贡箱", "打包超过保留底线的富余库存，派牛运给真正的猪王换特殊球或基础书；每周三箱，同类一箱。")

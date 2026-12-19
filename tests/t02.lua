@@ -1,5 +1,17 @@
 local H, S = require("harness"), require("support")
 local record, tuning = require("palcraft/record"), require("palcraft/tuning")
+H.test("T02: visitors roll a single one-in-fifty shiny trial, wild captures one-in-two-hundred", function()
+    for _,denominator in ipairs({50,200}) do
+        local rolls=0
+        local function draw(n)
+            if n==50 or n==200 then rolls=rolls+1 H.equal(n,denominator) end
+            return 1
+        end
+        local data=require("palcraft/pal_traits").RollWild("bee",{stray=denominator==50,random=draw})
+        H.equal(data.shiny,true)
+        H.equal(rolls,1)
+    end
+end)
 H.test("T02: six balls use the correct contextual multipliers and finale gates", function()
     local p = S.player()
     local cases = { { "pc_pal_sphere", "pigman", {}, 1 }, { "pc_bait_sphere", "pigman", {}, 1.6 },

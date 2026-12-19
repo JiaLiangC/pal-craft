@@ -1,6 +1,25 @@
 """Navigation embedded by both preview gallery publishers."""
 
 
+def thumbnail(source, folder, name, bounds=(512, 360)):
+    """Bound gallery traffic without changing the downloadable reference."""
+    from io import BytesIO
+    from PIL import Image
+    folder.mkdir(exist_ok=True, parents=True)
+    with Image.open(source) as image:
+        image.thumbnail(bounds, Image.Resampling.LANCZOS)
+        for quality in (79, 69, 54):
+            data = BytesIO()
+            image.save(data, format="WEBP", quality=quality, method=4)
+            if data.tell() < 96 * 1024:
+                dest = folder / name
+                pending = dest.with_suffix(".pending")
+                pending.write_bytes(data.getvalue())
+                pending.replace(dest)
+                return
+    raise ValueError(f"Oversized gallery thumbnail: {name}")
+
+
 def navigation(active):
     links = (("/", "WEB 交互原型"), ("/concept-sketches/", "概念草图选秀"),
              ("/art-review/", "美术原画库"), ("/game-review/", "实机截图画廊"),

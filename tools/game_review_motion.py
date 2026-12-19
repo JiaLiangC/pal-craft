@@ -12,6 +12,8 @@ import game_review_qa as qa
 
 RAW = qa.RAW / "motion"
 LIVE = {
+    "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 13),
+    "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
     "chop": ("ActionChop", "林场伐木", 15, 5),
     "haul": ("ActionHaul", "负重运送原木", 18, 8),
     "farm": ("ActionFarm", "农田照料", 16, 5),
@@ -43,10 +45,36 @@ def encoder():
     return get_ffmpeg_exe()
 
 
+def wait_for_cast():
+    # A server-side spawn does not imply that the previous scene has left
+    # the renderer. Compare the replicated species multiset before recording.
+    qa.server('local ids={};for _,p in ipairs(PCShots.pets) do ids[#ids+1]=p.pal_species.id end;'
+              'table.sort(ids);print("SHOT_REEL",table.concat(ids,","))')
+    lines = (qa.QA / 'Master-output.log').read_text(errors='replace').splitlines()
+    expected = next(line.split('SHOT_REEL\t')[1].strip() for line in reversed(lines) if ']: SHOT_REEL\t' in line)
+    assert re.fullmatch('[a-z_,]+',expected)
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline:
+        qa.client('local ids={};for _,p in pairs(Ents) do if p.pal_species and p:HasTag("pal_companion") then '
+                  'ids[#ids+1]=p.pal_species.id end end;table.sort(ids);print("SHOT_FRAME",table.concat(ids,","))')
+        lines = (qa.QA / 'client-output.log').read_text(errors='replace').splitlines()
+        actual = next(line.split('SHOT_FRAME\t')[1].strip() for line in reversed(lines) if ']: SHOT_FRAME\t' in line)
+        if actual == expected:
+            return
+    raise RuntimeError(f'Cast did not reach the client: {expected} vs {actual}')
+
+
 def record(key, title, distance, duration, scene, species, origin):
     qa.client(f'PCShotsClient.Close();PCShotsClient.Camera({distance},{origin[0]},{origin[1]})')
-    qa.server(scene+'; PCShots.Park()')
-    time.sleep(1 if species else 4 if key=="spa" else .55 if key in ("farm","gather","haul") else 1.1)
+    if key == "garden":
+        qa.server(scene)
+        qa.garden_camera()
+    elif key == "guard":
+        qa.server("PCShots.DefenseTest(true);PCShots.Park()")
+    else:
+        qa.server(scene+'; PCShots.Park()')
+    wait_for_cast()
+    time.sleep(3.5 if key == "spa" else .3)
     if species:
         qa.server("PCShots.Demonstrate()")
     elif key == "evolve":
@@ -59,6 +87,10 @@ def record(key, title, distance, duration, scene, species, origin):
                "-crf", "20", "-movflags", "+faststart", str(video)]
     subprocess.run(command, env=qa.ENV, check=True, timeout=duration+20)
     qa.client('assert(TheFrontEnd:GetActiveScreen()==ThePlayer.HUD,"Unexpected overlay")')
+    if key == "garden":
+        qa.server("assert(PCShots.GardenAudit(8)==8)")
+    elif key == "guard":
+        qa.server("PCShots.DefenseFinish()")
     qa.server(f'PCShots.Audit("motion_{key}")')
     lines = (qa.QA / "Master-output.log").read_text(errors="replace").splitlines()
     audit = next(json.loads(x.split("SHOT_SERVER_AUDIT ",1)[1]) for x in reversed(lines)
@@ -67,12 +99,18 @@ def record(key, title, distance, duration, scene, species, origin):
     checks = {"chop":"chop", "haul":"loaded", "combat":"hits", "spa":"recovered",
               "sleep":"fed", "gather":"mine", "farm":"plant", "evolve":"evolved"}
     if species:
-        if proof.get("clips") != CLIPS:
+        if proof.get("clips") != CLIPS or "butterfly" in species and not proof.get("butterfly_no_attack"):
             raise RuntimeError(f"{key}: incomplete playback {proof}")
+    elif key == "garden":
+        if proof.get("garden_plants") != 8 or proof.get("garden_seeds") != 8 or proof.get("garden_petals") != 8:
+            raise RuntimeError("Garden: incorrect material audit")
+    elif key == "guard":
+        if proof.get("defense_silk") != 1 or proof.get("defense_engaged") != 2 or not proof.get("defense_restored"):
+            raise RuntimeError("Guard duty or silk charge was not restored correctly")
     elif not proof.get(checks[key]):
         raise RuntimeError(f"{key}: missing action evidence {proof}")
     poster = RAW / (key + ".pending.webp")
-    subprocess.run([encoder(), "-loglevel","error","-y","-ss","1","-i",str(video),
+    subprocess.run([encoder(), "-loglevel","error","-y","-ss","9" if key=="garden" else "1","-i",str(video),
                     "-frames:v","1","-vf","scale=512:-2","-quality","78",str(poster)],check=True)
     digest = hashlib.sha256(video.read_bytes()).hexdigest()[:12]
     result = dict(id=key, title=title, duration=duration, species=species, evidence=proof,
@@ -83,6 +121,7 @@ def record(key, title, distance, duration, scene, species, origin):
     print(key, title, proof, flush=True)
 
 
+@qa.exclusive
 def main():
     scenes = {k:(title,dist,secs,f"PCShots.{name}()",[]) for k,(name,title,dist,secs) in LIVE.items()}
     for i,(names,title) in enumerate(LINEUPS,1):
@@ -98,12 +137,13 @@ def main():
     qa.audio()
     subprocess.run(['xdotool','mousemove','16','24'],env=qa.ENV,check=True)
     qa.server(f'dofile("{qa.REPO}/tools/game_review_motion.lua")')
+    qa.server(f'dofile("{qa.REPO}/tools/game_review_garden.lua");dofile("{qa.REPO}/tools/game_review_defense.lua")')
     log=(qa.QA / "Master-output.log").read_text(errors="replace")
     origins=re.findall(r'SHOT_SCENES_READY\s+\S+\s+([-\d.]+)\s+([-\d.]+)',log)
     origin=tuple(map(float,origins[-1]))
     try:
         for key in args.scenes or scenes:
-            if key.startswith("cast"):
+            if key.startswith("cast") or key in ("garden","guard"):
                 qa.client("ThePlayer:Hide();ThePlayer.HUD:Hide()")
             else:
                 qa.client("ThePlayer:Show();ThePlayer.HUD:Show()")

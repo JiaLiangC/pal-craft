@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html as html_lib
 import json
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -14,7 +15,7 @@ from PIL import Image, ImageDraw
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
-from preview_portal import navigation
+from preview_portal import navigation, thumbnail
 SRC = REPO / "art_raw"
 DEST = Path("/srv/pal-craft-preview/art-review")
 IMG_DEST = DEST / "img"
@@ -24,9 +25,11 @@ MANIFESTS = [
     ("0.9 强敌包", REPO / "tools/art/pack-0.9.json"),
     ("0.10 终局全图鉴", REPO / "tools/art/pack-0.10.json"),
     ("Tier-C 全量手绘补齐", REPO / "tools/art/pack-tierc.json"),
+    ("花艺图鉴", REPO / "tools/art/flowers.json"),
 ]
 
 CATEGORY_LABELS = {
+    "flowers": "18 种花谱花卉",
     "pets": "27 基础伙伴 · 青金双叶契约",
     "evolved": "44 全分支二阶正式进化",
     "shiny": "27 全图鉴手绘闪光异色",
@@ -41,8 +44,12 @@ CATEGORY_LABELS = {
 
 
 def save_webp(src_png: Path, dst_webp: Path) -> None:
+    if dst_webp.exists() and dst_webp.stat().st_mtime_ns >= src_png.stat().st_mtime_ns:
+        return
     with Image.open(src_png) as im:
-        im.save(dst_webp, format="WEBP", quality=92, method=6)
+        pending = dst_webp.with_suffix(".pending")
+        im.save(pending, format="WEBP", quality=92, method=6)
+        pending.replace(dst_webp)
 
 
 def derive_boss_variants(src_png: Path, stem: str) -> tuple[str, str]:
@@ -77,6 +84,16 @@ def main() -> None:
     total_planned = 0
     total_ready = 0
     seen = set()
+    # Use the same species, names and nectar tiers as the in-game selector.
+    flower_rows = subprocess.check_output([
+        "lua", "-e", 'package.path="scripts/?.lua;"..package.path;'
+        'for _,f in ipairs(require("palcraft/flowers").Pool) do print("flower_"..f.id,f.name,f.tier) end'
+    ], cwd=REPO, text=True).splitlines()
+    flowers = {}
+    for row in flower_rows:
+        key, name, tier = row.split("\t")
+        quality = ("普通", "优良", "稀有", "传说")[int(tier) - 1]
+        flowers[key] = " · ".join((name, quality, "蜜源" if int(tier) <= 2 else "观赏"))
 
     for pack_label, mpath in MANIFESTS:
         data = json.loads(mpath.read_text(encoding="utf-8"))
@@ -84,7 +101,7 @@ def main() -> None:
             assert it["out"] not in seen, it["out"]
             seen.add(it["out"])
             src_png = SRC / it["out"]
-            cat = it.get("category", "props")
+            cat = it.get("category", data.get("defaults", {}).get("category", "props"))
             if cat == "pets":
                 if it["id"].endswith("_shiny"):
                     cat = "shiny"
@@ -100,15 +117,16 @@ def main() -> None:
             if not src_png.is_file():
                 raise FileNotFoundError(src_png)
             save_webp(src_png, IMG_DEST / webp_name)
+            thumbnail(src_png, DEST / "thumb", webp_name, (288, 256))
             meta_p = src_png.with_suffix(".png.json")
             meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
             total_ready += 1
             entry = {
-                "id": it["id"],
+                "id": flowers[it["id"]] if cat == "flowers" else it["id"],
                 "pack": pack_label,
                 "cat": cat,
                 "webp": webp_name,
-                "size": meta.get("final_size", it.get("resize", "")),
+                "size": meta.get("final_size", it.get("resize", data.get("defaults", {}).get("resize", ""))),
                 "model": meta.get("model", it.get("model", "")),
                 "trans": meta.get("transparent_pct"),
                 "refs": [Path(r).name for r in meta.get("refs", it.get("refs", []))],
@@ -117,13 +135,15 @@ def main() -> None:
             }
             if cat == "bosses":
                 sil_name, clr_name = derive_boss_variants(src_png, stem)
+                for badge in (sil_name, clr_name):
+                    thumbnail(IMG_DEST / badge, DEST / "thumb", badge, (80, 80))
                 entry["boss_sil"] = sil_name
                 entry["boss_clr"] = clr_name
             grouped[cat].append(entry)
 
-    assert total_ready == total_planned == 161
+    assert total_ready == total_planned == 179
     assert {k: len(v) for k, v in grouped.items()} == dict(
-        pets=27, evolved=44, shiny=27, buildings=12, spheres=6, gear=15, supplies=7, props=4, bosses=16, ui=3
+        flowers=18, pets=27, evolved=44, shiny=27, buildings=12, spheres=6, gear=15, supplies=7, props=4, bosses=16, ui=3
     )
     sections_html = []
     nav_links = []
@@ -145,13 +165,13 @@ def main() -> None:
             if e.get("boss_sil"):
                 boss_extra = (
                     f'<div class="boss-mini">'
-                    f'<img src="img/{e["boss_sil"]}?v={ver}" title="未击败剪影" alt="剪影">'
-                    f'<img src="img/{e["boss_clr"]}?v={ver}" title="击败通关章" alt="通关">'
+                    f'<img src="thumb/{e["boss_sil"]}?v={ver}" title="未击败剪影" alt="剪影" loading="lazy">'
+                    f'<img src="thumb/{e["boss_clr"]}?v={ver}" title="击败通关章" alt="通关" loading="lazy">'
                     f'</div>'
                 )
             cards.append(f"""
             <article class="card" data-pack="{html_lib.escape(e['pack'])}" data-img="img/{e['webp']}?v={ver}" data-title="{html_lib.escape(e['id'])}" data-meta="{html_lib.escape(f"{e['pack']} · {e['model']} · {e['size']} · {trans_tag}")}" data-prompt="{html_lib.escape(e['prompt'])}">
-              <div class="stage"><img src="img/{e['webp']}?v={ver}" alt="{html_lib.escape(e['id'])}" loading="lazy">{boss_extra}</div>
+              <div class="stage"><img src="thumb/{e['webp']}?v={ver}" alt="{html_lib.escape(e['id'])}" loading="lazy">{boss_extra}</div>
               <div class="info">
                 <h3>{html_lib.escape(e['id'])}</h3>
                 <div class="tags">
@@ -200,6 +220,7 @@ def main() -> None:
     background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;
   }}
   .stage > img {{ max-width: 100%; max-height: 100%; object-fit: contain; }}
+  .tags span:empty {{ display: none; }}
   .boss-mini {{ position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; background: rgba(18,22,24,.78); padding: 3px; border-radius: 5px; border: 1px solid #4d4336; }}
   .boss-mini img {{ width: 38px; height: 38px; object-fit: contain; }}
   .info {{ padding: 10px 12px 12px; border-top: 1px solid #302d28; }}
@@ -229,7 +250,7 @@ def main() -> None:
 <header>
   <div>
     <h1>Pal-Craft · 美术原画库（已同步 {total_ready} / {total_planned} 张）</h1>
-    <p class="lead">青金双叶契约 · 基础伙伴 27 / 全分支二阶正式进化 44 / 手绘闪光异色 27。全部源于 art_raw 定稿。</p>
+    <p class="lead">基础伙伴 27 / 进化分支 44 / 闪光异色 27 / 蝴蝶专属花卉 18。全部源于 art_raw 定稿。</p>
   </div>
   <div class="controls">
     <button class="active" data-bg="bg-night">饥荒黑夜</button>

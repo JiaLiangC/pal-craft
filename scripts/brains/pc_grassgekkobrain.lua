@@ -18,7 +18,14 @@ function PalBrain:OnStart()
             return worker.returning or worker.standby or worker.pending_base_id ~= nil
         end, "Hold position or return", PalWork(self.inst, "hold")),
         WhileNode(function()
-            return self.inst.components.pal_worker:NeedsRecovery()
+            return not self.inst._pal_defense and self.inst.pal_species.id == "butterfly"
+                and require("palcraft/talents").Threatened(self.inst)
+        end, "Flee without attacking", PalWork(self.inst, "flee")),
+        WhileNode(function()
+            -- WhileNode can reset a child without OnStop. Let RecoveryStep
+            -- release the bed and clear in_routine once recovery ends.
+            local worker = self.inst.components.pal_worker
+            return worker.in_routine or worker:NeedsRecovery()
         end, "Food and rest", PalWork(self.inst, "recover")),
         WhileNode(function()
             return self.inst.components.pal_worker.quick ~= nil

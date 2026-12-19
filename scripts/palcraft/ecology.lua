@@ -104,13 +104,14 @@ function M.WorkMultiplier(inst)
     return p and p.water and ctx.water and 1.1 or 1
 end
 function M.CombatMultiplier() return 1 end
+local surface = { rock1 = true, rock_flintless = true, rock_ice = true, rock_avocado_fruit = true }
+local hard = { rock2 = true, rock_moon = true, moonglass_rock = true, moonglass_rock_fused = true, pc_pal_vein = true }
+function M.HardRock(target) return hard[target.prefab] == true end
 function M.AllowsTarget(inst, kind, target)
     if kind ~= "mine" then return true end
     local p = profiles[inst.pal_species.id]
-    if p and p.shallow then
-        return ({ rock1 = true, rock_flintless = true, rock_ice = true, rock_avocado_fruit = true })[target.prefab] == true
-    end
-    local grade = ({ rock2 = 3, rock_moon = 3, moonglass_rock = 3, moonglass_rock_fused = 3, pc_pal_vein = 3 })[target.prefab] or 1
+    if p and p.shallow then return surface[target.prefab] == true end
+    local grade = M.HardRock(target) and 3 or 1
     return (inst.pal_species.work_roles.mine or 0) >= grade
 end
 function M.WorkCap() return 2.2 end

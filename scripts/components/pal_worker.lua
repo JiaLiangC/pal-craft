@@ -5,20 +5,21 @@ local items = require("palcraft/items")
 local forestry = require("palcraft/forestry")
 local alife = require("palcraft/pal_alife")
 local progress = require("palcraft/camp_progress")
+local defense = require("palcraft/defense")
+local aptitude = require("palcraft/aptitude")
 local PalWorker = Class(function(self, inst)
     self.inst, self.working, self.status = inst, false, "idle"
     self.followonly, self.standby = false, false
     local sleepfn = inst.OnEntitySleep
     inst.OnEntitySleep = function(entity)
         if sleepfn then sleepfn(entity) end
+        defense.Stop(inst)
         if not self.virtual and self.base and self.base:IsValid() then alife.Tick(self.base,0) end
         if not self.virtual then self:CancelJob() end
     end
 end)
 function PalWorker:Level(kind)
-    local def = self.inst.pal_species or {}
-    if kind == "fish" and def.id == "otter" then return tonumber((def.work or def.skills or {}).fish) or 3 end
-    return tonumber((def.work or def.skills or {})[kind]) or 0
+    return aptitude.Rank(self.inst, kind)
 end
 function PalWorker:EffectiveMode() return 1 end
 function PalWorker:SetStatus(state, text, action)
@@ -30,7 +31,7 @@ end
 function PalWorker:CanTakeOrder()
     local c = self.inst.components
     if c.health and c.health:IsDead() then return false, "伙伴已倒下，请到对应世界层监工台复活" end
-    if c.combat and c.combat.target then return false, "先撤离战斗再安排工作" end
+    if self.inst._pal_defense or c.combat and c.combat.target then return false, "先撤离战斗再安排工作" end
     return true
 end
 function PalWorker:CanWork()
@@ -115,7 +116,7 @@ function PalWorker:CancelJob(reason)
     if self.inst.sg and self.inst.sg.currentstate.name == "work" then self.inst.sg:GoToState("idle") end
 end
 function PalWorker:FindBase()
-    if self.base and not self.base:IsValid() then self:CancelJob() self.base = nil self.standby = true end
+    if self.base and not self.base:IsValid() then defense.Release(self.inst) self:CancelJob() self.base = nil self.standby = true end
 end
 function PalWorker:UpdateSimulation()
     -- All companions retain the engine's normal EntitySleep behavior.
@@ -133,8 +134,10 @@ function PalWorker:CanChop(target)
 end
 function PalWorker:SetStandby(value)
     if value and not alife.Detach(self.inst) then return false end
+    if value then defense.Stop(self.inst) end
     self:CancelJob() self:ExitRoutine()
     self.standby, self.quick, self.scavenge, self.returning = value == true, nil, nil, nil
+    if value then self.inst.pal_combat_order = nil end
     if self.inst.components.locomotor then self.inst.components.locomotor:Stop() end
     if value and self.inst.components.combat then self.inst.components.combat:SetTarget(nil) end
     self:SetStatus(value and "idle" or "departed", value and "原地待命" or "已出发干活")
@@ -143,7 +146,7 @@ end
 function PalWorker:FollowerLimit()
     return registry.FollowerLimit(self.inst.components.pal_companion.owner)
 end
-function PalWorker:SetFollowOnly(enabled, requested_base)
+function PalWorker:SetFollowOnly(enabled, requested_base, requested_mode)
     local owner, destination = self.inst.components.pal_companion.owner, nil
     if enabled then
         local count = 0
@@ -157,12 +160,23 @@ function PalWorker:SetFollowOnly(enabled, requested_base)
         destination = requested_base or access.BaseFor(self.inst, owner)
         local base = destination and destination:IsValid() and destination.components.pal_base_terminal
         if not base or not base:IsMember(owner) then return false, "NO_BASE" end
+        if self.inst._pal_defense and destination == self.base then return false, "BUSY" end
         local count = 0
         for pet in pairs(base.workers) do if pet ~= self.inst and pet:IsValid() and not pet.components.health:IsDead() then count = count + 1 end end
         if count >= base:WorkerLimit() then return false, "BASE_FULL" end
         if self.base ~= destination and self.inst:GetDistanceSqToInst(destination) > base.radius ^ 2 then return false, "TOO_FAR" end
     end
-    if self.base and not alife.Detach(self.inst) then return false, "CARGO_BLOCKED" end
+    if self.base then
+        local ok, reason = alife.Detach(self.inst, nil, requested_mode)
+        if not ok then return false, reason or "CARGO_BLOCKED" end
+    end
+    if enabled or self.base ~= destination then defense.Release(self.inst)
+    elseif self.guard == false then self.guard = nil end
+    if not enabled or self.inst.pal_combat_order and self.inst.pal_combat_order.type == "retreat" then
+        self.inst.pal_combat_order = nil
+        if self.inst.components.combat then self.inst.components.combat:SetTarget(nil) end
+    end
+    require("palcraft/pal_skills").SetPreset(self.inst, enabled and "adventure" or "camp")
     self:CancelJob() self:ExitRoutine()
     if self.base and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
     self.base, self.followonly, self.standby = destination, enabled == true, false
@@ -178,7 +192,7 @@ function PalWorker:StartScavenge()
     if not useful then return false, "生活伙伴才能跟着拾荒" end
     local ok, reason = self:SetFollowOnly(true)
     if not ok then return false, reason end
-    if require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then require("palcraft/pal_skills").SetMode(self.inst, "work") end
+    require("palcraft/pal_skills").SetMode(self.inst, "work")
     if not self.inst.components.container then self.inst:AddComponent("container") end
     self.inst.components.container:WidgetSetup("pc_pal_pack_" .. require("palcraft/pal_growth").GetStats(self.inst).pack)
     self.scavenge, self.quick = true, { kind = "scavenge" }
@@ -201,6 +215,7 @@ end
 function PalWorker:ReturnHome()
     if not self.base or not self.base:IsValid() then return false, "请先加入营地" end
     if not alife.Detach(self.inst) then return false,"CARGO_BLOCKED" end
+    defense.Stop(self.inst)
     self:CancelJob() self.returning, self.standby = true, false
     return true
 end
@@ -216,7 +231,7 @@ function PalWorker:NightRestDue()
     return not self.followonly and not nocturnal and (TheWorld.state.isdusk or TheWorld.state.isnight)
 end
 function PalWorker:NeedsRecovery()
-    if self.inst.components.health:IsDead() or self.standby then return false end
+    if self.inst._pal_defense or self.inst.components.health:IsDead() or self.standby then return false end
     local needs = self.inst.components.pal_sanity
     return self.rest_requested or needs and (needs.hunger or 100) < 20 or self:NightRestDue()
 end
@@ -231,6 +246,11 @@ function PalWorker:InterruptRest() self.rest_requested = nil self:ExitRoutine() 
 function PalWorker:ExitRoutine()
     local rest = self.rest_target and self.rest_target:IsValid() and self.rest_target.components.pal_rest
     if rest then rest:Release(self.inst) end
+    if self.in_routine and (self.status == "resting" or self.status == "blocked" and self.fix_action == "facilities") then
+        local career = self.inst.components.pal_career
+        if career then career.status_until = nil end
+        self:SetStatus(self.followonly and "follow" or "idle")
+    end
     self.in_routine, self.rest_target, self.inst._pal_sleeping = nil, nil, nil
     local needs = self.inst.components.pal_sanity
     if needs then needs.sleeping = false end
@@ -262,18 +282,18 @@ function PalWorker:RecoveryStep()
     return true
 end
 function PalWorker:FindThreat()
-    if self.standby or self.inst.components.health:IsDead() then return end
+    if self.standby or self.inst._pal_defense or not (self.scavenge or self.followonly) or self.inst.components.health:IsDead() then return end
     local x, y, z = self.inst.Transform:GetWorldPosition()
     for _, target in ipairs(TheSim:FindEntities(x, y, z, 12, { "_combat" }, { "INLIMBO", "player", "pal_companion" })) do
-        local lunar = target.prefab == "lunarthrall_plant" or target.prefab == "lunarthrall_plant_vine"
         if self.scavenge and target:HasTag("hostile") then self:Retreat(target) return end
-        if self.rift_guard and lunar or self.followonly and self:Level("guard") > 0 and target.components.combat and target.components.combat.target == self.inst.components.pal_companion:GetOwnerPlayer() then
+        if self.followonly and self:Level("guard") > 0 and target.components.combat and target.components.combat.target == self.inst.components.pal_companion:GetOwnerPlayer() then
             self.inst.components.pal_companion:Assist(target) return
         end
     end
 end
 function PalWorker:UpdateAura() self.inst.components.pal_companion:UpdateAdventureAbilities() end
 function PalWorker:LeisureStep()
+    if self.inst._pal_defense then return defense.Step(self.inst) end
     local owner = self.inst.components.pal_companion:GetOwnerPlayer()
     if not owner or self.standby or self.inst.components.health:IsDead() or self.inst.components.combat.target
         or self.inst:GetDistanceSqToInst(owner) > 12 ^ 2 then self.invite_until = nil return false end
@@ -422,7 +442,15 @@ function PalWorker:Complete()
     if not job or not job.target:IsValid() then self:CancelJob() return false end
     local target, kind = job.target, job.kind
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
-    if not require("palcraft/pal_alife_policies").FarmTarget(target, kind) then self:CancelJob("blocked") return false end
+    -- Another worker may have filled the order in transit. Manual field
+    -- actions and deliveries of existing goods are not production orders.
+    if job.production_goal and not job.field and (not base or job.production_base ~= base.id
+        or not base:NeedsProduct(job.production_goal)) then
+        self:CancelJob("resting")
+        return false
+    end
+    if not require("palcraft/pal_alife_policies").FarmTarget(target, kind)
+        or not require("palcraft/ecology").AllowsTarget(self.inst, kind, target) then self:CancelJob("blocked") return false end
     if kind == "fish" then
         local bin, reason
         if base then bin, reason = base:FishStorage(logistics.CatchPrefab(target)) end
@@ -433,6 +461,7 @@ function PalWorker:Complete()
         end
     end
     local c, completed = target.components, true
+    local origin = kind == "harvest" and not self.alife_harvest and target:GetPosition()
     local before=progress.Before(base,kind,self.inst)
     local plot=base and (kind=="plant" or kind=="harvest") and progress.Plot(target)
     if kind == "tribute" then
@@ -465,18 +494,10 @@ function PalWorker:Complete()
         end
     elseif kind == "fish" then completed = require("palcraft/field_skills").Fish(self.inst, target, self.work_tool)
     elseif kind == "gather" or kind == "harvest" then
-        if c.pickable and c.pickable:CanBePicked() then c.pickable:Pick(self.inst) else completed = false end
+        completed = c.pickable ~= nil and not target:HasTag("pc_garden_plant")
+            and c.pickable:CanBePicked() and c.pickable:Pick(self.inst) ~= false
     elseif kind == "plant" and base then
-        local source = base:SeedSource()
-        local seed = source and base:TakeSeed(source)
-        if seed and seed.components.farmplantable then
-            local prefab = seed.prefab
-            completed = seed.components.farmplantable:Plant(target, self.inst)
-            if completed then
-                logistics.Record(base, "used", prefab, 1)
-                progress.Plant(base,plot)
-            elseif seed:IsValid() and not source.components.container:GiveItem(seed) then items.Drop(seed, self.inst) end
-        else completed = false end
+        completed = require("palcraft/field_skills").PlantSeed(base, self.inst, target)
     elseif kind == "tend" then if c.farmplanttendable then c.farmplanttendable:TendTo(self.inst) end
     elseif kind == "water" then
         if TheWorld.components.farming_manager then
@@ -491,8 +512,7 @@ function PalWorker:Complete()
             require("palcraft/field_skills").Cooperate(self.inst, "apiary", target)
         else completed = false end
     elseif kind == "extinguish" then
-        if c.burnable then c.burnable:Extinguish() end
-        if c.propagator then c.propagator:StopSpreading() end
+        completed = require("palcraft/battle_supply").Extinguish(self.inst, target)
     end
     if completed then progress.After(base,kind,self.inst,before,plot) end
     self:StowScavenge()
@@ -509,6 +529,7 @@ function PalWorker:Complete()
         self.inst.components.pal_companion:AddBond("work", 2)
         local growth = logistics.Optional("pal_growth")
         if growth and growth.AddXp then growth.AddXp(self.inst, 2, "contribution") end
+        require("palcraft/talents").AfterWork(self.inst, kind, target, base, origin)
         self.inst:PushEvent("pal_work_completed", { kind = kind, target = target })
     end
     if target:IsValid() then target._pal_work_cooldown = GetTime() + ((kind == "tend" or kind == "water") and 30 or 1) end
@@ -519,7 +540,8 @@ function PalWorker:Complete()
 end
 function PalWorker:StationStep(kind, target, dt)
     local base = self.base.components.pal_base_terminal
-    local speed = require("palcraft/pal_growth").GetStats(self.inst,kind).work
+    local growth = require("palcraft/pal_growth")
+    local stats = growth.GetStats(self.inst, kind)
     self.productive_role = kind
     if kind == "kindle" then
         local pot = target.components.stewer
@@ -527,7 +549,7 @@ function PalWorker:StationStep(kind, target, dt)
             self:CancelJob()
             return false
         end
-        return require("palcraft/field_skills").Cook(self.inst,target,dt*speed)
+        return require("palcraft/field_skills").Cook(self.inst,target,dt*stats.work)
     elseif kind == "smelt" then
         local storage = target.components.pal_storage_owner
         local furnace = target.components.pal_furnace
@@ -548,7 +570,7 @@ function PalWorker:StationStep(kind, target, dt)
             end
         end
         local bonus = require("palcraft/pal_district").GetBonus(base,"smelt_time_reduction")
-        local worked = furnace:Work(dt*math.min(2.2,speed/(1-bonus)),self.inst)
+        local worked = furnace:Work(dt * growth.WorkSpeed(stats, 1 / (1 - bonus)), self.inst)
         if not worked then self:CancelJob("blocked") end
         return worked
     elseif kind == "cool" then
@@ -603,9 +625,10 @@ function PalWorker:Step(dt)
     if job.kind == "kindle" or job.kind == "smelt" or job.kind == "cool" then
         return self:StationStep(job.kind,target,dt)
     end
-    local speed = require("palcraft/pal_growth").GetStats(self.inst, job.kind).work
-    if base and (job.kind == "deliver" or job.outpost) then speed = math.min(2.2, speed * (1 + require("palcraft/pal_district").GetBonus(base, "loading_speed"))) end
-    self.progress = self.progress + dt * speed
+    local growth = require("palcraft/pal_growth")
+    local stats = growth.GetStats(self.inst, job.kind)
+    local bonus = base and (job.kind == "deliver" or job.outpost) and require("palcraft/pal_district").GetBonus(base, "loading_speed") or 0
+    self.progress = self.progress + dt * growth.WorkSpeed(stats, 1 + bonus)
     if self.progress >= (job.kind == "fish" and 8 or 2) then self:Complete() end
     return true
 end
@@ -614,6 +637,8 @@ function PalWorker:OnSave()
     local king = delivery and delivery.king and delivery.king:IsValid() and delivery.king
     local tool = self.work_tool and self.work_tool:IsValid() and self.work_tool
     local refs = {}
+    local post = self.guard_anchor and self.guard_anchor:IsValid() and self.guard_anchor.GUID
+    if post then refs[#refs + 1] = post end
     local cargo = self:Cargo()
     local marked = cargo and cargo._alife_route == self.inst.components.pal_genetics.id and cargo.GUID
     if marked then refs[#refs+1] = marked end
@@ -622,6 +647,7 @@ function PalWorker:OnSave()
     return { version = 4, followonly = self.followonly, standby = self.standby, scavenge = self.scavenge,
         base_id = self.base and self.base:IsValid() and self.base.components.pal_base_terminal.id or self.pending_base_id,
         plan = logistics.Copy(self.plan), last_plan = logistics.Copy(self.last_plan), route_open = self.route_open,
+        guard = self.guard, guard_anchor = post,
         activity_serial = self.activity_serial, productive_role = self.productive_role,
         route_cargo = marked, pending_release = self.pending_release,
         work_tool = tool and tool.GUID, tribute_delivery = king and { id = delivery.id, king = king.GUID } }, refs
@@ -630,6 +656,9 @@ function PalWorker:OnLoad(saved)
     if not saved or saved.version ~= 4 then return end
     self.followonly, self.standby, self.scavenge = saved.followonly == true, saved.standby == true, saved.scavenge == true
     self.plan, self.last_plan, self.route_open = saved.plan, saved.last_plan, saved.route_open == true
+    if not self.followonly and saved.base_id and type(saved.guard) == "boolean" then
+        self.guard, self._loaded_post = saved.guard, saved.guard_anchor
+    end
     self.activity_serial = saved.activity_serial or 0
     self.productive_role = saved.productive_role
     self._loaded_delivery = saved.tribute_delivery
@@ -638,18 +667,35 @@ function PalWorker:OnLoad(saved)
     self.pending_release = saved.pending_release
     if self.scavenge then self.quick = { kind = "scavenge" } end
     self.pending_base_id = saved.base_id
-    self.inst:DoTaskInTime(0, function()
+    local function restoreBase()
+        self.inst:RemoveEventCallback("pal_record_applied", restoreBase)
+        if not self.pending_base_id then return end
         local base = registry.Base(self.pending_base_id)
+        local owner = self.inst.components.pal_companion.owner
         self.pending_base_id = nil
-        if base and (self.pending_release or access.CanUse(base, self.inst.components.pal_companion.owner)) and not self.followonly then
+        if base and owner and (self.pending_release or access.CanUse(base, owner)) and not self.followonly then
             self.base = base
             base.components.pal_base_terminal.workers[self.inst] = true
+            alife.Rebind(base.components.pal_base_terminal, self.inst)
         end
-        if self.base then alife.Rebind(self.base.components.pal_base_terminal,self.inst) end
+    end
+    -- The owner record also loads at time zero. Bind on validated identity,
+    -- with a bounded fallback for already-applied or missing records.
+    if self.pending_base_id then self.inst:ListenForEvent("pal_record_applied", restoreBase) end
+    self.inst:DoTaskInTime(0, function()
+        if self.pending_base_id then
+            if self.inst.components.pal_companion.owner then restoreBase()
+            else self.inst:DoTaskInTime(0, restoreBase) end
+        end
         if self.inst._pal_followonly then self.inst._pal_followonly:set(self.followonly) end
     end)
 end
 function PalWorker:LoadPostPass(ents)
+    if self._loaded_post then
+        local post = ents[self._loaded_post]
+        self.guard_anchor, self._loaded_post = post and post.entity, nil
+        if not self.guard_anchor then self.guard = false end
+    end
     local parcel = self._loaded_cargo and ents[self._loaded_cargo]
     if parcel and parcel.entity then parcel.entity._alife_route = self.inst.components.pal_genetics.id end
     self._loaded_cargo = nil
@@ -659,5 +705,5 @@ function PalWorker:LoadPostPass(ents)
     if self._loaded_tool and ents[self._loaded_tool] then self.work_tool = ents[self._loaded_tool].entity end
     self._loaded_tool = nil
 end
-function PalWorker:OnRemoveFromEntity() self:CancelJob() self:ExitRoutine() end
+function PalWorker:OnRemoveFromEntity() defense.Release(self.inst) self:CancelJob() self:ExitRoutine() end
 return PalWorker

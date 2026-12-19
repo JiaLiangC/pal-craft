@@ -38,11 +38,20 @@ ability("loyal_guard", "忠心护主", "purple", "主人血量低于 50% 时加�
 ability("lunar_grace", "月神眷顾", "gold", "月圆或月岛全能力 +20%，免月灵干扰", { lunar_grace = true, gestalt_immune = true })
 ability("planar_bond", "位面亲和", "gold", "普攻附加 6 点位面伤害", { planar_damage = 6 })
 
-local nature_ids, ordinary = {}, {}
+-- Filter new rolls and inheritance, not old v4 records. Dual-purpose traits
+-- still help a butterfly at work even though its combat budget stays zero.
+local combatOnly = { tough_claws = true, planar_bond = true, loyal_guard = true, healer = true }
+function M.AllowsAbility(species_id, id)
+    return M.Abilities[id] ~= nil and not (species_id == "butterfly" and combatOnly[id])
+end
+local nature_ids, ordinary, butterfly = {}, {}, {}
 for id in pairs(M.Natures) do nature_ids[#nature_ids + 1] = id end
 for id, d in pairs(M.Abilities) do if d.color ~= "gold" then ordinary[#ordinary + 1] = id end end
 table.sort(nature_ids)
 table.sort(ordinary)
+for _, id in ipairs(ordinary) do
+    if M.AllowsAbility("butterfly", id) then butterfly[#butterfly + 1] = id end
+end
 function M.CleanNature(id) return type(id) == "string" and M.Natures[id] ~= nil and id or nil end
 function M.CleanAbilities(list)
     if type(list) ~= "table" then return nil end
@@ -61,7 +70,9 @@ function M.RollWild(species_id, world_ctx)
     local random = ctx.random or math.random
     local special = ctx.fullmoon and "lunar_grace" or (ctx.thunderstorm and "lightning_rod")
         or (ctx.winternight and "ice_coat") or (ctx.heatwave and "flame_body")
-    return { nature = nature_ids[random(#nature_ids)], abilities = { special or ordinary[random(#ordinary)] }, shiny = random(200) == 1 }
+    local pool = species_id == "butterfly" and butterfly or ordinary
+    return { nature = nature_ids[random(#nature_ids)], abilities = { special or pool[random(#pool)] },
+        shiny = random(ctx.stray and 50 or 200) == 1 }
 end
 local aliases = { combat = "damage", carry = "cargo", work_sanity = "mood_drain", rest_sanity = "rest", wear = "tool_wear", planar = "planar_damage" }
 local additive = { planar_damage = true, armor_pierce = true, honey_save = true, mood_regen = true }

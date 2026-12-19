@@ -160,12 +160,18 @@ function M.AllowsWithdrawal(base, inst)
     if storage == nil or storage.auto == nil then return M.DefaultAuto(inst) end
     return storage.auto == true
 end
-function M.Available(base, inst, prefab)
+-- Stock after the owner's floor and in-flight claims, before the guard reserve.
+function M.Unreserved(base, inst, prefab)
     if not M.AllowsWithdrawal(base, inst) then return 0 end
     local storage = inst.components.pal_storage_owner
     local reserved = base.withdrawals and base.withdrawals[M.ID(inst)] or {}
     return math.max(0, items.Count(inst.components.container, prefab) - (storage and storage.reserve or 0)
         - ((reserved or {})[prefab] or 0))
+end
+function M.Available(base, inst, prefab)
+    local free=M.Unreserved(base,inst,prefab)
+    if free<=0 then return 0 end
+    return math.max(0, free-require("palcraft/battle_supply").Reserved(base,inst,prefab))
 end
 function M.Priority(inst, item)
     local storage = inst.components.pal_storage_owner
@@ -625,6 +631,7 @@ function M.Handle(base, player, op, value, id)
     elseif op == "warehouse_auto" then
         if owner == nil then return "旧箱子没有建造者记录，只收货。自动取用请使用自己的箱子。" end
         storage.auto = not storage.auto
+        if not storage.auto then require("palcraft/battle_supply").Revoke(storage) end
         return storage.auto and "已允许基地自动取用，保留量仍然生效。" or "已禁止自动取用，伙伴仍可按分类送货。"
     elseif op == "warehouse_samples" then
         local samples, count = {}, 0

@@ -55,11 +55,14 @@ end
 function M.Sync(player)
     local society = TheWorld and TheWorld.components and TheWorld.components.pal_society
     local world = society and society.boss_personal
-    local merged = M.Merge(player and player.pal_boss_progress, world and player and world[player.userid])
-    if player and player.userid then
-        player.pal_boss_progress = copy(merged)
-        if world then world[player.userid] = copy(merged) end
-    end
+    -- DST can restore several player records before assigning their userids.
+    -- An empty key from an older save cannot be attributed to any one player.
+    if world then world[""] = nil end
+    local id = player and player.userid
+    local bound = type(id) == "string" and #id > 0 and #id <= 128
+    local merged = M.Merge(player and player.pal_boss_progress, bound and world and world[id])
+    if player then player.pal_boss_progress = copy(merged) end
+    if bound and world then world[id] = copy(merged) end
     return merged
 end
 function M.Install(env)

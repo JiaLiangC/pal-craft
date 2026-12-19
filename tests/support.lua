@@ -148,6 +148,21 @@ function S.inventory(inst, slots, isinventory)
     return c
 end
 function S.native(inst, name)
+    if name == "pickable" then return {
+        SetUp = function(self, product, regen, count)
+            self.product, self.regentime, self.numtoharvest, self.canbepicked = product, regen, count or 1, true
+        end,
+        CanBePicked = function(self) return self.canbepicked end,
+        Pick = function(self, picker)
+            if not self.canbepicked then return false end
+            local item = S.item(self.product, self.numtoharvest)
+            picker.components.inventory:GiveItem(item)
+            if self.onpickedfn then self.onpickedfn(inst, picker, item) end
+            self.canbepicked = false
+            if self.remove_when_picked then inst:Remove() end
+            return true, { item }
+        end,
+    } end
     if name == "inventory" or name == "container" then return S.inventory(inst, name == "container" and 9 or 40, name == "inventory") end
     if name == "inventoryitem" then return { inst = inst, canbepickedup = true,
         GetGrandOwner = function(self)
@@ -222,19 +237,16 @@ function S.data(owner, id, level)
     local data = assert(require("palcraft/record").New(id or "pigman", owner or "KU_test", {
         roll = { nature = "steady", abilities = { "swift_foot" }, shiny = false } }))
     if level then
-        data.xp, data.level = require("palcraft/pal_growth").XpThresholds[level], level
-        data.stage = level >= 5 and "morphed" or "stage1"
+        local skills, thresholds = require("palcraft/pal_skills"), require("palcraft/pal_growth").XpThresholds
+        if level >= 5 then
+            data.level, data.xp, data.stage = 5, thresholds[5], "morphed"
+            skills.UnlockDefaults(data)
+        end
+        data.xp, data.level = thresholds[level], level
         if level >= 12 then
             local form = require("palcraft/species").Get(data.species).forms[1]
             data.stage, data.form, data.rift_affinity = "evolved", form.id, form.faction
-        end
-        data.skills, data.learned_skills = {}, {}
-        for _, stage in ipairs({ "stage1", "morphed", "evolved" }) do
-            local skill = require("palcraft/pal_skills").DefaultSkillFor(data.species, stage)
-            if skill and not table.concat(data.learned_skills, ","):find(skill, 1, true) then
-                data.learned_skills[#data.learned_skills + 1] = skill
-                if #data.skills < require("palcraft/pal_skills").SlotCount(data) then data.skills[#data.skills + 1] = skill end
-            end
+            skills.UnlockDefaults(data)
         end
     end
     return assert(require("palcraft/record").Validate(data))

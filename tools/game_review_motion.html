@@ -68,15 +68,15 @@
     const player = el('#player');
     const start = el('#start-film');
     let task, media;
-    // Some static proxies attach a text MIME type to range responses. Fetch a
-    // single small, same-origin file on demand and let the browser seek locally.
+    // Prefer the native range player; fall back to an explicit MP4 Blob for
+    // browsers that reject a proxy's text MIME type on range responses.
     function resetVideo(){
       task?.abort();
       task=null;
       player.pause();
       player.removeAttribute('src');
       player.load();
-      if(media) URL.revokeObjectURL(media);
+      if(media?.startsWith('blob:')) URL.revokeObjectURL(media);
       media=null;
       start.textContent='▶ 播放实录';
       start.hidden=false;
@@ -86,16 +86,25 @@
       const job=new AbortController();
       task=job;
       start.textContent='正在加载…';
-      try{
-        const response=await fetch(el('#original').href,{signal:job.signal});
-        if(!response.ok)throw Error(response.status);
-        const bytes=await response.arrayBuffer();
-        if(job!==task)return;
-        media=URL.createObjectURL(new Blob([bytes],{type:'video/mp4'}));
-        player.src=media;
+      const source=el('#original').href;
+      const play=async url=>{
+        media=url;
+        player.src=url;
         player.controls=!screen.hasAttribute('data-zoom');
-        start.hidden=true;
         await player.play();
+        if(job===task){start.hidden=true;task=null}
+      };
+      try{
+        try{
+          await play(source);
+        }catch(error){
+          if(job!==task)return;
+          const response=await fetch(source,{signal:job.signal,priority:'high'});
+          if(!response.ok)throw Error(response.status);
+          const bytes=await response.arrayBuffer();
+          if(job!==task)return;
+          await play(URL.createObjectURL(new Blob([bytes],{type:'video/mp4'})));
+        }
       }catch(e){
         if(job!==task)return;
         resetVideo();
@@ -141,7 +150,9 @@
         player.setAttribute('aria-label',clip.title);
         el('#playing').textContent=clip.title+' · '+clip.duration+' 秒';
         el('#description').textContent=isCast
-          ? '点击名字放大单只伙伴。依次演示待机、行走、奔跑、工作、攻击、受击、冻结、入睡、熟睡、醒来和倒下。动作演示不代表该物种可承担所有工作。'
+          ? '点击名字放大单只伙伴。依次演示待机、行走、奔跑、工作、攻击、受击、冻结、入睡、熟睡、醒来和倒下。普通蝴蝶不攻击，此时继续工作。'
+          : clip.id==='garden' ? '围蜂箱交替种植 8 株花。服务端核对了每个点位、归属和品种，实耗 8 颗种子、8 片花瓣。'
+          : clip.id==='guard' ? '两位守卫响应警报，普通蝴蝶撤离。蛛网强化消耗 1 份蜘蛛丝，警报解除后恢复原派工。'
           : '测试存档内的实机录像，已静音。点击播放，或切换到伙伴近拍查看各物种动作。';
         if(autoplay) loadVideo();
       }
@@ -169,8 +180,8 @@
   }).catch(()=>{el('#motion').textContent='录像暂未加载，请刷新重试。';reveal('#motion')});
   fetch('studio/index.json',{cache:'no-store'}).then(r=>r.json()).then(({pages})=>{
     const sections = {
-      '伙伴与成长':'profile young growth evolved branches mentor gear skills medals',
-      '营地与派工':'base upgrade summary jobs roles areas',
+      '伙伴与成长':'profile talent young growth evolved branches mentor gear gear_store skills medals',
+      '营地与派工':'base upgrade summary jobs garden defense defense_active battle_stock roles areas',
       '仓库与繁育':'warehouse warehouse2 empty limits preset nursery pair vein archive',
       '荒野与图鉴':'encyclopedia bosses wanderers tribute'
     };
@@ -179,10 +190,10 @@
       const cards=sections[tab].split(' ').filter(id=>pages[id]).map(id=>{
         const page=pages[id], title=page.title+(page.sample?' · 模拟状态':'');
         const img=document.createElement('img');
-        img.alt=title;img.loading='lazy';img.src='studio/'+page.image;
+        img.alt=title;img.loading='lazy';img.fetchPriority='low';img.src='studio/'+(page.thumbnail||page.image);
         const b=button(title,()=>{
           el('#caption').textContent=title;
-          el('#large').src=img.src;
+          el('#large').src='studio/'+page.image;
           el('#lightbox').showModal();
         });
         b.prepend(img);return b;

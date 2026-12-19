@@ -1,26 +1,31 @@
 local logistics = require("palcraft/logistics")
-local M = { ELECTRIC_INTERRUPT_COOLDOWN = 4 }
-M.Skills = {
-    "work_chant", "timber_combo", "replant", "rock_smash", "ore_scent", "bulk_haul", "rush_delivery", "fresh_saddle",
-    "tidy_pickup", "hearth_cook", "frugal_recipe", "frost_firefight", "honey_tend", "sample_sort",
-    "pack_pounce", "shadow_fang", "flame_combo", "firestorm", "cold_breath", "ice_shatter", "thunder_interrupt", "thunder_descent",
-    "horn_intercept", "rock_shell", "thorn_aura", "combo_slam", "web_ambush", "honey_aid", "life_bloom", "agile_escape",
-    "shadow_curtain", "despair_hammer", "void_raid", "abyss_devour", "enlightened_beam", "crystal_burst", "lunar_stomp", "lunar_shelter",
-}
-M.SkillNames = {}
-local names = { "干劲号子", "连斧破木", "顺手补种", "重锤碎石", "矿脉嗅觉", "大宗驮运", "急单飞奔", "保鲜鞍囊", "顺手归拢", "灶火掌勺", "精打细算", "冰霜灭火", "蜜香照料", "样品整理",
-    "群猎扑击", "影牙破甲", "炽焰连袭", "烈焰风暴", "寒流吐息", "碎冰重击", "雷鸣打断", "苍雷降临", "铁角截击", "岩盾缩壳", "反震荆棘", "连击重压", "织网伏击", "蜂蜜急救", "生命绽放", "灵动脱身",
-    "暗影幕布", "绝望重锤", "虚空突袭", "深渊吞噬", "启迪光束", "晶霜爆裂", "月震重踏", "月华庇护" }
-for i, id in ipairs(M.Skills) do M.SkillNames[id] = names[i] end
-local function has(pet, id)
-    local data = pet.components.pal_companion and pet.components.pal_companion:GetRecord()
-    for _, skill in ipairs(data and data.skills or {}) do if skill == id then return true end end
-    return false
-end
+local skills = require("palcraft/pal_skills")
+local talents = require("palcraft/talents")
+local M = { ELECTRIC_INTERRUPT_COOLDOWN = 4, Skills = skills.Ordered, SkillNames = {} }
+for _, id in ipairs(skills.Ordered) do M.SkillNames[id] = skills.Skills[id].name end
+local has = skills.IsEquipped
 M.Has = has
 local function peers(pet) return require("palcraft/registry").Peers(pet) end
 local seeds = { evergreen = "pinecone", evergreen_sparse = "pinecone", deciduoustree = "acorn", twiggytree = "twiggy_nut", palmconetree = "palmcone_seed" }
 function M.SeedFor(tree) return tree and seeds[tree.prefab] end
+function M.PlantSeed(base, pet, hole)
+    local progress = require("palcraft/camp_progress")
+    if TheWorld.ismastersim == false or not require("palcraft/access").CanUse(base, pet.components.pal_companion.owner)
+        or not require("palcraft/pal_alife_policies").FarmTarget(hole, "plant") then return false end
+    local source = base:SeedSource()
+    local seed = source and base:TakeSeed(source)
+    if not seed then return false end
+    local prefab, plot = seed.prefab, progress.Plot(hole)
+    if seed.components.farmplantable and seed.components.farmplantable:Plant(hole, pet) then
+        logistics.Record(base, "used", prefab, 1)
+        progress.Plant(base, plot)
+        return true
+    end
+    if seed:IsValid() and (not source:IsValid() or not source.components.container:GiveItem(seed)) then
+        require("palcraft/items").Drop(seed, pet)
+    end
+    return false
+end
 function M.CarriedSeed(pet, name)
     for _, slots in ipairs({ pet.components.inventory and pet.components.inventory.itemslots or {}, pet.components.container and pet.components.container.slots or {} }) do
         for _, item in pairs(slots) do if item:IsValid() and item.prefab == name and item.components.deployable then return item end end
@@ -58,7 +63,7 @@ function M.Treat(pet, patient, spa)
     local paired = false
     if patient.components.pal_worker then patient.components.pal_worker:NoteActivity("heal", spa) paired = duo.TriggerDuoHandshake(pet, patient) end
     local bonus = base.district_cache and base.district_cache.bonuses.rest_recovery or 0
-    local effect = require("palcraft/pal_growth").GetStats(pet).healing
+    local effect = require("palcraft/pal_growth").GetStats(pet).care
     health:DoDelta(health.maxhealth * 0.15 * effect * (1 + bonus) * (paired and 1.15 or 1), true, "pal_care")
     base:MarkActivity("healed", spa, pet)
     return true
@@ -128,17 +133,13 @@ function M.OnElementHit(pet, target, element)
     return false
 end
 function M.Trigger(pet, skill_id, target)
-    local skills = logistics.Optional("pal_skills")
-    if not skills or not skills.TriggerSkill then return false, "SKILLS_UNAVAILABLE" end
-    local ok, result = skills.TriggerSkill(pet, skill_id, target)
-    if ok then M.OnSkillExecuted(pet, skill_id, target) end
-    return ok, result
+    return skills.TriggerSkill(pet, skill_id, target)
 end
 function M.OnSkillExecuted(pet, id, target)
     if not target or not target.IsValid or not target:IsValid() then return end
-    if id == "flame_combo" or id == "firestorm" then M.OnElementHit(pet, target, "fire")
-    elseif id == "cold_breath" or id == "ice_shatter" then M.OnElementHit(pet, target, "ice")
-    elseif id == "thunder_interrupt" or id == "thunder_descent" then M.OnElementHit(pet, target, "lightning") end
+    -- SkillEffects has already resolved freezing and interruption on each hit.
+    if id == "cold_breath" or id == "ice_shatter" then traceElement(pet, target, "ice")
+    elseif id == "thunder_interrupt" or id == "thunder_descent" then traceElement(pet, target, "lightning") end
     if id == "web_ambush" then target._pal_web_partner, target._pal_web_until = pet, GetTime() + 4 end
     if id == "pack_pounce" and target._pal_web_partner and (target._pal_web_until or 0) > GetTime() then
         M.Cooperate(target._pal_web_partner, "combat", target) M.Cooperate(pet, "combat", target)
@@ -146,12 +147,17 @@ function M.OnSkillExecuted(pet, id, target)
 end
 function M.TendGarden(pet, anchor)
     local x, y, z = anchor.Transform:GetWorldPosition()
-    local farmTarget = require("palcraft/pal_alife_policies").FarmTarget
-    for _, crop in ipairs(TheSim:FindEntities(x, y, z, 20, { "tendable_farmplant" }, { "INLIMBO" })) do
-        if farmTarget(crop, "tend") then crop.components.farmplanttendable:TendTo(pet) end
-    end
     local worker = pet.components.pal_worker
     local base = worker.base and worker.base.components.pal_base_terminal
+    if base and has(pet, "honey_tend") then
+        local farmTarget = require("palcraft/pal_alife_policies").FarmTarget
+        for _, crop in ipairs(TheSim:FindEntities(x, y, z, 20, { "tendable_farmplant" }, { "INLIMBO" })) do
+            if talents.CanAssist(base, pet, crop) and farmTarget(crop, "tend") then
+                crop.components.farmplanttendable:TendTo(pet)
+                crop._pal_work_cooldown = GetTime() + 30
+            end
+        end
+    end
     if base and require("palcraft/pal_district").GetBonus(base, "flower_every") > 0 then
         base.honey_cycles = (base.honey_cycles or 0) + 1
         if base.honey_cycles % 3 == 0 then
@@ -283,30 +289,40 @@ function M.Cook(pet, pot, dt)
     end
     worker:CancelJob("blocked") return false
 end
+local function tidyPickup(pet, worker)
+    local base = worker.base and worker.base:IsValid() and worker.base.components.pal_base_terminal
+    if not base and not worker.scavenge then return end
+    local x, y, z = pet.Transform:GetWorldPosition()
+    local best, score
+    for _, item in ipairs(TheSim:FindEntities(x, y, z, 16, { "_inventoryitem" }, { "INLIMBO" })) do
+        if (not worker.job or item ~= worker.job.target) and worker:CanPickup(item)
+            and (worker.scavenge or talents.CanAssist(base, pet, item) and base:StorageFor(item, pet)) then
+            local priority = base and talents.Preference(pet, "haul", item, base) or 0
+            priority = priority - math.sqrt(pet:GetDistanceSqToInst(item))
+            if not score or priority > score then best, score = item, priority end
+        end
+    end
+    if best then worker:Pickup(best) end
+end
 function M.Tick(pet, near, owner)
     local worker = pet.components.pal_worker
-    if not worker or pet.IsAsleep and pet:IsAsleep() or (pet._pal_next_field or 0) > GetTime() then return end
+    if not worker or worker.virtual or TheWorld.ismastersim == false or pet.components.health:IsDead()
+        or pet.IsAsleep and pet:IsAsleep() or (pet._pal_next_field or 0) > GetTime() then return end
     pet._pal_next_field = GetTime() + 4
-    local id = pet.pal_species and pet.pal_species.id
     local cargo = worker:Cargo()
-    local urgent = cargo and (cargo.prefab == "pc_pal_ration" or cargo.prefab == "healingsalve" or cargo.prefab == "bandage" or cargo.prefab == "moonglass_charged")
+    local urgent = talents.Urgent(cargo)
     local speed = urgent and has(pet, "rush_delivery") and 1.25 or 1
     if urgent and worker.base then speed = speed * (1 + require("palcraft/pal_district").GetBonus(worker.base, "urgent_speed")) end
     if pet.components.locomotor and pet.components.locomotor.SetExternalSpeedMultiplier then pet.components.locomotor:SetExternalSpeedMultiplier(pet, "pal_delivery", speed) end
     local preserve = require("palcraft/pal_growth").GetStats(pet).perish
     if preserve < 1 and not pet.components.preserver then pet:AddComponent("preserver") end
     if pet.components.preserver then pet.components.preserver:SetPerishRateMultiplier(preserve) end
-    if worker.followonly and near and owner and (id == "mole" or id == "bat" or id == "cave_bat") then
-        local x, y, z = pet.Transform:GetWorldPosition()
-        for _, ore in ipairs(TheSim:FindEntities(x, y, z, 24, { "MINE_workable" }, { "INLIMBO" })) do
-            if owner.components.talker and (owner._pal_ore_notice or 0) <= GetTime() then
-                owner._pal_ore_notice = GetTime() + 30 owner.components.talker:Say("伙伴闻到了附近的矿脉") break
-            end
-        end
+    if near and owner and not worker.standby and (worker.followonly or not worker.base)
+        and owner:IsValid() and pet:GetDistanceSqToInst(owner) <= 16 ^ 2 then
+        talents.Adventure(pet, owner)
     end
-    if has(pet, "tidy_pickup") and worker.working and worker:HasRoom() then
-        local x, y, z = pet.Transform:GetWorldPosition()
-        for _, item in ipairs(TheSim:FindEntities(x, y, z, 16, { "_inventoryitem" }, { "INLIMBO" })) do if worker:Pickup(item) then break end end
+    if worker.working and not pet._pal_defense and has(pet, "tidy_pickup") and worker:HasRoom() then
+        tidyPickup(pet, worker)
     end
 end
 return M

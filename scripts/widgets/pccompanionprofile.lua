@@ -28,6 +28,7 @@ function Profile:Button(caption, x, y, w, h, action, tip, selected, style)
 end
 function Profile:SetPal(pal, snapshot)
     local changed = not self.pal or self.pal.id ~= pal.id
+    if self.drawer == "skills" and self.pal and (self.pal.preset ~= pal.preset or pal.defending or pal.edit_blocked) then self.drawer = nil end
     self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
     if changed then self.drawer, self.drawer_page, self.compare_index, self.show_locks = nil, 1, 1, false end
     self:Render()
@@ -103,28 +104,51 @@ function Profile:Revival()
 end
 function Profile:Skills()
     local pal, parent = self.pal, self.content
+    local talent = require("palcraft/talents").Get(pal.species_id) or pal.talent
+    local aptitude = pal.aptitude
+    if talent then
+        self:Button("天赋 · " .. talent.name, -222, -63, 156, 26, function() self:OpenDrawer("talent") end, talent.description)
+    end
+    if aptitude then
+        UI.Label(parent, string.format("生产 %d  战斗 %d  辅助 %d", aptitude.production, aptitude.combat, aptitude.support),
+            15, -10, -63, 260, 24, C.ink)
+    end
+    local camp = pal.preset ~= "adventure"
+    local editable = not pal.defending and not pal.edit_blocked and pal.active ~= false and pal.owned ~= false
+    local blocked = pal.edit_blocked or pal.defending and "临时防卫结束后自动恢复原预设" or pal.owned == false and "只有主人能换招。"
+        or not editable and "先从收藏箱取出这位伙伴。" or nil
+    self:Button(pal.defending and ((camp and "营地" or "冒险") .. " · 临时防卫") or (camp and "营地 · 切到冒险" or "冒险 · 切到营地"),
+        212, -63, 177, 26, editable and function()
+            self:Send("skill_preset", { preset = camp and "adventure" or "camp" })
+        end or nil, blocked or "只切换生效技能。两套预设共享已学技能和冷却，不改变岗位。", true)
+    local slots = require("palcraft/pal_skills").SlotCount(pal)
     for slot = 1, 3 do
         local index, x = slot, -203 + (slot - 1) * 203
         local id = idof((pal.skills or {})[slot])
         local skill = id and S.Skills[id]
-        local unlocked = slot == 1 or slot == 2 and (pal.level or 1) >= 5 or (pal.level or 1) >= 12
-        local card = self:Button("", x, -101, 195, 98, unlocked and function() self:OpenDrawer("skills", index) end or nil,
-            unlocked and "点技能卡直接换招" or "Lv.5 / Lv.12 解锁技能位", false, "card")
+        local unlocked = slot <= slots
+        local lock = slot == 2 and "Lv.5 蜕变解锁" or "Lv.12 后正式进化解锁"
+        local can_edit = editable and unlocked and slot <= #(pal.skills or {}) + 1
+        local tip = blocked or not unlocked and lock or not can_edit and "请先补齐前面的空位" or "点技能卡直接换招"
+        local card = self:Button("", x, -116, 195, 76, can_edit and function() self:OpenDrawer("skills", index) end or nil,
+            tip, false, "card")
         if skill then
-            UI.Image(card, "skill_" .. id, -65, 19, 44)
-            UI.Label(card, skill.name, 18, 22, 28, 135, 26)
-            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 15, 22, 5, 134, 21, C.green)
-            UI.Label(card, skill.effect, 15, 0, -25, 175, 36, C.muted)
+            UI.Image(card, "skill_" .. id, -65, 16, 36)
+            UI.Label(card, skill.name, 17, 22, 23, 135, 21)
+            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 14, 22, 5, 134, 18, C.green)
+            UI.Label(card, skill.effect, 14, 0, -19, 175, 31, C.muted)
         else
-            UI.Image(card, unlocked and "book" or "lock",0,14,42)
-            UI.Label(card, unlocked and "点此学招 / 换招" or (slot == 2 and "Lv.5 解锁" or "Lv.12 解锁"), 17,0,-23,180,28,C.muted)
+            UI.Image(card, unlocked and "book" or "lock",0,11,35)
+            UI.Label(card, unlocked and "缺兼容技能 · 点此学招" or lock, 15,0,-19,184,25,C.muted)
         end
     end
     local id = idof(pal.gear)
     local gear = id and S.Gear[id]
-    local slot = self:Button("", 0, -177, 602, 40, function() self:OpenDrawer("gear") end, "在背包里携带装备后，点此更换。", false, "card")
+    local slot = self:Button("", 0, -177, 602, 40, function() self:OpenDrawer("gear") end,
+        pal.edit_blocked or "从背包或本人授权仓选择已有装备。", false, "card")
     UI.Image(slot, gear and "gear_" .. id or "journal_slot", -268, 0, 35)
-    UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. (gear and " · " .. gear.effect or " · 点此换装"), 17, 7, 0, 528, 39)
+    local detail = pal.edit_blocked or gear and gear.effect or (pal.active == false and "先取出伙伴再换装" or "点此换装")
+    UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. " · " .. detail, 17, 7, 0, 528, 39)
 end
 function Profile:Growth()
     local pal, parent = self.pal, self.content
@@ -286,25 +310,133 @@ function Profile:Branches(root, choices, evolution)
     end
     UI.Label(root,"完成变身后解锁对应立绘",15,0,-158,314,23,C.muted)
 end
+local function folioPage(profile, root, count, perPage)
+    local pages = math.max(1, math.ceil(count / perPage))
+    profile.drawer_page = math.max(1, math.min(profile.drawer_page, pages))
+    if pages > 1 then
+        for _, direction in ipairs({-1, 1}) do
+            UI.Button(root, direction == -1 and "<" or ">", direction*222, -152, 61, 30, function()
+                profile.drawer_page = (profile.drawer_page - 1 + direction) % pages + 1
+                profile:Render()
+            end)
+        end
+    end
+    return (profile.drawer_page - 1) * perPage, pages > 1 and "   "..profile.drawer_page.."/"..pages or ""
+end
+
+function Profile:SkillDrawer(root)
+    local pal, slot = self.pal, self.slot or 1
+    local preset = pal.preset == "adventure" and "冒险" or "营地"
+    local current = idof((pal.skills or {})[slot])
+    local active = S.Skills[current]
+    UI.Card(root,-183,-21,192,218,"specimen")
+    UI.Label(root,preset.." · 第 "..slot.." 槽",17,-183,66,180,27,C.wood)
+    UI.Image(root,active and "skill_"..current or "book",-183,12,76)
+    UI.Label(root,active and active.name or "未装备",19,-183,-45,172,28)
+    UI.Label(root,active and active.effect or "选一招加入当前预设",15,-183,-89,163,61,C.muted)
+    local used, choices, locked = {}, {}, {}
+    for i, id in ipairs(pal.skills or {}) do used[idof(id)] = i end
+    for _, entry in ipairs(pal.skill_choices or pal.learned_skills or {}) do
+        local id = idof(entry)
+        if S.Skills[id] and id ~= current then
+            local book = type(entry) == "table" and entry.book_guid or nil
+            local reason = type(entry) == "table" and entry.reason or nil
+            if used[id] then reason = "已在第 "..used[id].." 槽" end
+            local list = reason and locked or choices
+            list[#list+1] = { id=id, reason=reason, book=book }
+        end
+    end
+    local hasChoice = #choices > 0
+    for _, row in ipairs(locked) do choices[#choices+1] = row end
+    local first, page = folioPage(self, root, #choices, 3)
+    for i=1, math.min(3,#choices-first) do
+        local row = choices[first+i]
+        local skill = S.Skills[row.id]
+        local action = not row.reason and function()
+            self:Send("skill_replace", { slot=slot, skill_id=row.id, preset=pal.preset, book_guid=row.book })
+            self:Render()
+        end or nil
+        local button = UI.Button(root,"",102,54-(i-1)*74,353,68,action,false,row.reason or skill.effect,"card")
+        UI.Image(button,"skill_"..row.id,-143,0,48)
+        UI.Label(button,skill.name,17,-39,14,142,25,C.ink,{align=ANCHOR_LEFT})
+        local note = row.reason or (row.book and "消耗 1 本" or "已学 · 可换")
+        UI.Label(button,note,15,96,14,142,24,row.reason and C.muted or row.book and C.red or C.green,{align=ANCHOR_RIGHT})
+        UI.Label(button,skill.effect,15,26,-13,276,33,C.ink,{align=ANCHOR_LEFT})
+    end
+    if #choices == 0 then
+        UI.Image(root,"journal_book",102,24,99)
+        UI.Label(root,"还没有替换招式",19,102,-54,322,32,C.ink)
+        UI.Label(root,"携带兼容技能书，或跟同职师傅学习。",16,102,-91,336,44,C.muted)
+    elseif #choices < 3 then
+        UI.Label(root,hasChoice and "选中即可替换，原招式仍然保留。" or "带上兼容技能书，或请同职师傅教招。",
+            16,102,#choices == 1 and -48 or -94,343,49,C.muted)
+    end
+    local hint = pal.species_id=="butterfly" and "花艺预设 · 两组共用冷却"
+        or "直伤技轮转 · 间隔 6 秒 · 换组不刷新"
+    UI.Label(root,hint..page,16,0,-152,377,29,C.wood)
+end
+
+function Profile:MedalWall(root, rows)
+    local first, page = folioPage(self, root, #rows, 6)
+    local n = math.min(6,#rows-first)
+    for i=1,n do
+        local row = rows[first+i]
+        local last = i>3
+        local cols = last and n-3 or math.min(3,n)
+        local x = ((i-1)%3-(cols-1)/2)*184
+        local y = n<=3 and -17 or last and -72 or 35
+        local big = n<=3
+        UI.Card(root,x,y,176,big and 176 or 100,"specimen")
+        UI.Image(root,"medal_"..row.id,x,y+(big and 23 or 17),big and 100 or 60)
+        UI.Label(root,row.boss.medal,17,x,y-(big and 45 or 29),166,25)
+        if big then UI.Label(root,row.boss.name,15,x,y-68,161,23,C.muted) end
+    end
+    UI.Label(root,"共同参战 · 已获 "..#rows.." 枚"..page,17,0,-152,378,28,C.wood)
+end
+
 function Profile:Drawer()
     local pal, kind = self.pal, self.drawer
     local root = self.content:AddChild(Widget("ProfileDrawer"))
     UI.Frame(root, 0, -6, 616, 384)
-    local titles = { skills = "替换这一招 · 已学技能与兼容技能书", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
+    local titles = { skills = "替换这一招 · 已学技能与兼容技能书", talent = "物种天赋与工作适性", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
     UI.Image(root,"journal_knot",-250,141,58)
     UI.Label(root, titles[kind], 20, -20, 141, 396, 30)
     UI.Button(root, "返回", 237, 141, 83, 32, function() self:Back() end)
     UI.Label(root,(pal.name or "伙伴").."  Lv."..(pal.level or 1),16,0,105,450,23,C.muted)
     local rows = {}
-    if kind == "skills" then
-        local choices = pal.skill_choices or pal.learned_skills or {}
-        for _, entry in ipairs(choices) do
-            local id = idof(entry)
-            if S.Skills[id] then rows[#rows + 1] = { caption = S.Skills[id].name .. " · " .. S.Skills[id].effect,
-                tip = type(entry) == "table" and entry.reason, action = function()
-                    self:Send("skill_replace", { slot = self.slot, skill_id = id, book_guid = type(entry) == "table" and entry.book_guid or nil })
-                end } end
+    if kind == "talent" then
+        local talent = require("palcraft/talents").Get(pal.species_id) or pal.talent
+        local def = require("palcraft/species").Get(pal.species_id)
+        local jobs = {}
+        for role, rank in pairs(def and def.work_roles or {}) do
+            if role ~= "guard" then jobs[#jobs + 1] = (roles[role] or role) .. string.rep("★", rank) end
         end
+        table.sort(jobs)
+        UI.Card(root,-174,5,203,171,"specimen")
+        UI.Image(root,"journal_pedestal",-173,-36,167,48)
+        local face=root:AddChild(Portrait(pal,141))
+        face:SetPosition(-173,20)
+        UI.Card(root,-173,-58,176,30,"dark")
+        UI.Label(root,talent.name,18,-173,-58,162,25,C.cream_light)
+        local a=pal.aptitude
+        if a then
+            for i,stat in ipairs({{"生产",a.production,C.green},{"战斗",a.combat,C.red},{"辅助",a.support,C.gold}}) do
+                local y=68-33*(i-1)
+                UI.Label(root,stat[1],17,-29,y,50,25,C.ink)
+                UI.Bar(root,111,y,198,stat[2],200,stat[3],12)
+                UI.Label(root,stat[2],17,247,y,58,26,C.ink)
+            end
+        end
+        UI.Label(root,"主业 · "..talent.primary,17,109,-30,327,25,C.ink)
+        UI.Label(root,"副业 · "..talent.secondary,16,109,-57,330,26,C.muted)
+        UI.Label(root,talent.description,16,0,-100,556,40,C.ink)
+        UI.Card(root,0,-143,551,39,"inset")
+        UI.Label(root,pal.garden_names and "花谱 · "..pal.garden_names
+            or #jobs>0 and table.concat(jobs,"   ") or "擅长战斗与护主",16,0,-143,528,32,C.ink)
+        return
+    elseif kind == "skills" then
+        self:SkillDrawer(root)
+        return
     elseif kind == "gear" then
         local worn=idof(pal.gear)
         local info=S.Gear[worn]
@@ -317,11 +449,12 @@ function Profile:Drawer()
         for _, entry in ipairs(pal.gear_choices or self.snapshot.gear_items or {}) do
             local gear = S.Gear[entry.id]
             if gear and entry.guid and (entry.count or 1) > 0 then
-                rows[#rows + 1] = { caption = gear.name .. " · " .. (entry.location or "背包") .. " · " .. gear.effect, icon="gear_"..entry.id, tip = entry.reason,
-                    action = function() self:Send("gear_equip", { item_guid = entry.guid, gear_id = entry.id }) end }
+                rows[#rows + 1] = { caption = gear.name .. " · " .. (entry.location or "背包") .. " · " .. gear.effect, icon="gear_"..entry.id, tip = pal.edit_blocked or entry.reason,
+                    action = function() self:Send("gear_equip", { item_guid = entry.guid, gear_id = entry.id, box_id = entry.box_id }) end }
             end
         end
-        if idof(pal.gear) then rows[#rows + 1] = { caption = "卸下当前装备并退回背包", action = function() self:Send("gear_unequip") end } end
+        if idof(pal.gear) then rows[#rows + 1] = { caption = "卸下当前装备并退回背包",
+            tip = pal.edit_blocked or pal.active == false and "先取出伙伴再换装" or nil, action = function() self:Send("gear_unequip") end } end
         UI.Button(root, self.show_locks and "收起进度锁" or "查看四阶装备与前置 Boss", 0, -151, 392, 36, function() self.show_locks = not self.show_locks self:Render() end)
         if self.show_locks then
             rows = {}
@@ -332,16 +465,17 @@ function Profile:Drawer()
         end
         if #rows==0 then
             UI.Image(root,"journal_slot",110,40,82)
-            UI.Label(root,"背包里没有可穿戴装备",19,110,-24,328,30,C.ink)
-            UI.Label(root,"在制作栏打造装备并放进背包。\n查看下方图鉴，了解解锁条件。",16,110,-69,324,59,C.muted)
+            UI.Label(root,"还没有可换的装备",19,110,-24,328,30,C.ink)
+            UI.Label(root,"把装备放入背包或本人授权仓。\n查看下方图鉴，了解解锁条件。",16,110,-69,324,59,C.muted)
             return
         end
     elseif kind == "medals" then
         for _, value in ipairs(pal.medals or {}) do
             local id = idof(value)
             local boss = S.Bosses[id]
-            if boss then rows[#rows + 1] = { caption = "「" .. boss.medal .. "」 · 与你共同击退" .. boss.name } end
+            if boss then rows[#rows + 1] = { id=id, boss=boss } end
         end
+        if #rows > 0 then self:MedalWall(root, rows) return end
     elseif kind == "evolution" or kind == "ascension" then
         local choices = kind == "evolution" and pal.evolution_choices or pal.ascension_choices
         if choices and #choices>0 then self:Branches(root,choices,kind=="evolution") return end
@@ -370,7 +504,6 @@ function Profile:Drawer()
     end
     if #rows == 0 then
         local empty = {
-            skills={"book","还没有其他兼容招式","把适合这位伙伴的技能书放进背包再来。"},
             medals={"shadow_medal","还没有参战勋章","带上这位伙伴共同击败首领。"},
             mentor={"book","还没有合适的师徒","安排同营地的满级师傅和同工种徒弟。"},
             evolution={"lock","还没有进化方案","请先将伙伴从收藏箱中放出，再查看成长条件。"},

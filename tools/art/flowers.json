@@ -1,0 +1,108 @@
+{
+  "name": "pal-craft-flowers",
+  "description": "蝴蝶个人花谱的 18 种地面花卉",
+  "style_file": "style-bible.json",
+  "defaults": {
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.08,
+    "resize": "256x256",
+    "pivot_y": 0.9,
+    "style": "dst-woodcut",
+    "category": "flowers"
+  },
+  "items": [
+    {
+      "id": "flower_daisy",
+      "out": "flowers/daisy.png",
+      "prompt": "White oxeye daisy with buttery gold center. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_sunflower",
+      "out": "flowers/sunflower.png",
+      "prompt": "Golden sunflower with umber seed disc. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_dandelion",
+      "out": "flowers/dandelion.png",
+      "prompt": "Golden dandelion, white seed puff and jagged leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_pansy",
+      "out": "flowers/pansy.png",
+      "prompt": "Plum violet and amber pansy. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_gypsophila",
+      "out": "flowers/gypsophila.png",
+      "prompt": "Tiny white clusters of baby's breath. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_morning_glory",
+      "out": "flowers/morning_glory.png",
+      "prompt": "Cobalt morning glory trumpets with heart-shaped leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_rose",
+      "out": "flowers/rose.png",
+      "prompt": "Crimson rose in a tight spiral with a thorny stem. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_tulip",
+      "out": "flowers/tulip.png",
+      "prompt": "Vermilion and yellow cup tulip. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_lavender",
+      "out": "flowers/lavender.png",
+      "prompt": "Purple lavender spikes with narrow leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_lily",
+      "out": "flowers/lily.png",
+      "prompt": "Creamy tiger lily with orange stamens. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_hydrangea",
+      "out": "flowers/hydrangea.png",
+      "prompt": "Round powder blue hydrangea with many tiny blossoms. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_bluebell",
+      "out": "flowers/bluebell.png",
+      "prompt": "Arching stem of indigo English bluebells. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_spider_lily",
+      "out": "flowers/spider_lily.png",
+      "prompt": "Scarlet red spider lily with long radiating filaments. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_ghost_pipe",
+      "out": "flowers/ghost_pipe.png",
+      "prompt": "Milky ivory ghost pipe, curved white stems without leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_snow_lotus",
+      "out": "flowers/snow_lotus.png",
+      "prompt": "Alpine snow lotus with purple center surrounded by pale blue leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_jessamine",
+      "out": "flowers/jessamine.png",
+      "prompt": "Cluster of yellow-green tubular night blooming jessamine. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_moonflower",
+      "out": "flowers/moonflower.png",
+      "prompt": "Silver-white moonflower with indigo heart-shaped leaves. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    },
+    {
+      "id": "flower_starflower",
+      "out": "flowers/starflower.png",
+      "prompt": "Two cobalt star-shaped flowers with golden markings. A short complete flowering plant with a compact silhouette and bold, crooked ink contours, seen from slightly above. No soil, pots or ground shadow."
+    }
+  ]
+}

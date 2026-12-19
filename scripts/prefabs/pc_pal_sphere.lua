@@ -93,7 +93,7 @@ local prefabs = {}
 for _, id in ipairs({ "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }) do prefabs[#prefabs + 1] = makeSphere(id) end
 for _, skill_id in ipairs(skills.Ordered) do
     local id = "pc_skillbook_" .. skill_id
-    prefabs[#prefabs + 1] = makeBook(id, skills.Books[id])
+    if skills.Books[id] then prefabs[#prefabs + 1] = makeBook(id, skills.Books[id]) end
 end
 -- Native catalysts use PalCapture.PreviewEvolution/UseItemOn from the action installer.
 return unpack(prefabs)

@@ -1,10 +1,14 @@
 local farmTarget = require("palcraft/pal_alife_policies").FarmTarget
+local talents = require("palcraft/talents")
+local ecology = require("palcraft/ecology")
 local tuning = require("palcraft/tuning")
 local registry = require("palcraft/registry")
 local logistics = require("palcraft/logistics")
 local access = require("palcraft/access")
 local forestry = require("palcraft/forestry")
 local offscreen = require("palcraft/pal_offscreen")
+local defense = require("palcraft/defense")
+local supply = require("palcraft/battle_supply")
 local limits = { { workers = 4, followers = 1 }, { workers = 8, followers = 1 }, { workers = 12, followers = 2 },
     { workers = 16, followers = 3 }, { workers = 20, followers = 3 } }
 
@@ -32,6 +36,7 @@ local PalBaseTerminal = Class(function(self, inst)
         if sleepfn then sleepfn(entity) end
         self.sleeping = true
         offscreen.Tick(self, 0)
+        if self.offscreen then defense.Clear(self, true) end
     end
     inst.OnEntityWake = function(entity)
         if wakefn then wakefn(entity) end
@@ -57,6 +62,7 @@ function PalBaseTerminal:FollowerLimit() return limits[self.level].followers end
 function PalBaseTerminal:IsMember(userid) return type(userid) == "string" and (self.owner == userid or self.members[userid] == true) end
 local function releaseWorker(base,pet)
     local w = pet.components.pal_worker
+    defense.Release(pet)
     if w:SetStandby(true) then
         w.base,w.pending_release,base.workers[pet] = nil,nil,nil
     else
@@ -65,6 +71,11 @@ local function releaseWorker(base,pet)
 end
 function PalBaseTerminal:SetMember(userid, enabled)
     if type(userid) ~= "string" or #userid == 0 or #userid > 128 or userid == self.owner then return false end
+    if not enabled and self:IsMember(userid) then
+        for _, box in ipairs(logistics.Warehouses(self)) do
+            if access.Owner(box) == userid then supply.Revoke(box.components.pal_storage_owner) end
+        end
+    end
     self.members[userid] = enabled == true and true or nil
     if not enabled then
         for pet in pairs(self.workers) do
@@ -185,7 +196,15 @@ function PalBaseTerminal:StorageFor(item, pet)
         if accepts(box) then return box end
         return nil, "选定收货箱已满或失效，请去调仓容"
     end
-    for _, box in ipairs(logistics.Warehouses(self)) do if accepts(box) then return box end end
+    local samples = species == "catcoon" or pet and require("palcraft/pal_skills").IsEquipped(pet, "sample_sort")
+    local fallback
+    for _, box in ipairs(logistics.Warehouses(self)) do
+        if logistics.Accepts(self, box, item) then
+            if not samples or logistics.SampleAllows(self, box, item) then return box end
+            if species ~= "catcoon" then fallback = fallback or box end
+        end
+    end
+    if fallback then return fallback end
     return nil, "没有可用收货箱，货物仍在伙伴身上"
 end
 function PalBaseTerminal:IsSeedStorage(inst) return logistics.AllowsWithdrawal(self, inst) end
@@ -227,6 +246,10 @@ function PalBaseTerminal:StationTarget(pet, kind)
     if w:Level(kind) <= 0 or not self:IsMember(pet.components.pal_companion.owner)
         or zone and not zone:Allows(pet) or w.plan and w.plan.area and w.plan.area ~= "" and not zone then return end
     if GetTime() >= self.nextscan then self:Scan() end
+    if kind == "plant" and not self:SeedSource() then
+        w:SetStatus("blocked", "授权仓缺少可用种子或已达保留底线", "warehouse")
+        return
+    end
     local best, dist
     for _,target in ipairs(logistics.Targets(self,zone)) do
         if target:IsValid() and not target:IsInLimbo() and matchesStation(target,kind)
@@ -236,14 +259,16 @@ function PalBaseTerminal:StationTarget(pet, kind)
             and (target._pal_work_cooldown or 0) <= GetTime()
             and (not target._pal_cooler or target._pal_cooler == pet) then
             local owner = access.Owner(target)
-            local d = pet:GetDistanceSqToInst(target)
-            if (not owner or self:IsMember(owner) and access.BaseFor(target,owner) == self.inst)
-                and (not dist or d < dist) then best,dist = target,d end
+            if not owner or self:IsMember(owner) and access.BaseFor(target,owner) == self.inst then
+                local d = math.sqrt(pet:GetDistanceSqToInst(target)) - talents.Preference(pet, kind, target, self)
+                if not dist or d < dist then best,dist = target,d end
+            end
         end
     end
     return best
 end
 
+local productionGoals = { chop = "log", mine = "rocks", fish = "fish" }
 function PalBaseTerminal:JobFor(pet)
     local worker = pet.components.pal_worker
     local delivery = worker.tribute_delivery
@@ -260,11 +285,16 @@ function PalBaseTerminal:JobFor(pet)
         if reason then worker:SetStatus("blocked", reason, "warehouse") end
         return job
     end
-    local plan, found, rank = worker.plan or { role = "auto" }, nil, nil
+    local plan, found, rank, cache = worker.plan or { role = "auto" }, nil, nil, {}
     if require("palcraft/pal_alife_policies").Stations[plan.role] then
         local target = self:StationTarget(pet,plan.role)
         if target then return { kind=plan.role, target=target } end
         return nil
+    end
+    local needs = {}
+    local function needed(prefab)
+        if needs[prefab] == nil then needs[prefab] = self:NeedsProduct(prefab) end
+        return needs[prefab]
     end
     for _, target in ipairs(logistics.Targets(self, zone)) do
         if target:IsValid() and self:CanReserve(target) and (target._pal_work_cooldown or 0) <= GetTime() and (not zone or zone:Includes(target)) then
@@ -275,12 +305,12 @@ function PalBaseTerminal:JobFor(pet)
             elseif c.pickable and c.pickable:CanBePicked() then
                 if farmTarget(target,"harvest") and worker:Level("harvest") > 0 then kind = "harvest"
                 elseif farmTarget(target,"gather") and worker:Level("gather") > 0 then kind = "gather" end
-            elseif c.fishable and (c.fishable.fishleft or 0) >= 1 and worker:Level("fish") > 0 and self:NeedsProduct("fish") then kind = "fish"
+            elseif c.fishable and (c.fishable.fishleft or 0) >= 1 and worker:Level("fish") > 0 and needed("fish") then kind = "fish"
             elseif c.workable and c.workable:CanBeWorked() then
                 local action = c.workable:GetWorkAction()
-                if action == ACTIONS.CHOP and worker:Level("chop") > 0 and worker:CanChop(target) and self:NeedsProduct("log") then kind = "chop"
+                if action == ACTIONS.CHOP and worker:Level("chop") > 0 and worker:CanChop(target) and needed("log") then kind = "chop"
                 elseif action == ACTIONS.MINE and worker:Level("mine") > 0 and not target:HasTag("wall")
-                    and (not target:HasTag("structure") or target.prefab == "pc_pal_vein") and (zone or target.prefab == "pc_pal_vein") and self:NeedsProduct("rocks") then kind = "mine" end
+                    and (not target:HasTag("structure") or target.prefab == "pc_pal_vein") and (zone or target.prefab == "pc_pal_vein") and needed("rocks") then kind = "mine" end
             elseif c.pal_furnace and worker:Level("smelt") > 0 and c.pal_furnace:CanSmelt() then kind = "smelt"
             elseif c.stewer and worker:Level("kindle") > 0 then kind = "kindle"
             elseif target:HasTag("fridge") and worker:Level("cool") > 0 then kind = "cool"
@@ -288,9 +318,10 @@ function PalBaseTerminal:JobFor(pet)
             elseif c.farmplanttendable and target:HasTag("tendable_farmplant") and worker:Level("tend") > 0 then kind = "tend"
             elseif target.prefab == "farm_soil" and worker:Level("plant") > 0 and self:SeedSource() then kind = "plant"
             elseif target:HasTag("farm_plant") and worker:Level("water") > 0 then kind = "water" end
-            if kind and farmTarget(target, kind) and (plan.role == "auto" or plan.role == kind or kind == "extinguish" or kind == "haul") then
+            if kind and ecology.AllowsTarget(pet, kind, target) and farmTarget(target, kind)
+                and (plan.role == "auto" or plan.role == kind or kind == "extinguish" or kind == "haul") then
                 local priority = kind == "extinguish" and 1000 or target.prefab == "moonglass_charged" and 900 or kind == "haul" and 100 or 10
-                priority = priority - math.sqrt(pet:GetDistanceSqToInst(target))
+                priority = priority + talents.Preference(pet, kind, target, self, cache) - math.sqrt(pet:GetDistanceSqToInst(target))
                 if not rank or priority > rank then found, rank = { kind = kind, target = target }, priority end
             end
         end
@@ -299,35 +330,58 @@ function PalBaseTerminal:JobFor(pet)
         local bin, reason = self:FishStorage(logistics.CatchPrefab(found.target))
         if not bin then worker:SetStatus("blocked", reason, "warehouse") return nil end
     end
-    if not found and (plan.role == "guard" or plan.role == "auto" and worker:Level("guard") > 0) then
-        local origin = zone and zone.inst or self.inst
+    if not found and defense.Assigned(worker) and worker:Level("guard") > 0 then
+        local origin = worker.guard_anchor and worker.guard_anchor:IsValid() and worker.guard_anchor or zone and zone.inst or self.inst
         local x, y, z = origin.Transform:GetWorldPosition()
-        local radius = zone and zone.radius_tiles * 4 or self.radius
+        local radius = worker.guard_anchor and 8 or zone and zone.radius_tiles * 4 or self.radius
         for _ = 1, 6 do
             local angle = math.random() * 2 * math.pi
             local point = Vector3(x + math.cos(angle) * radius * 0.65, y, z + math.sin(angle) * radius * 0.65)
-            if require("palcraft/rules").SafeGround(point.x, point.y, point.z) then return { kind = "guard", target = origin, point = point } end
+            local home = self.inst:GetPosition()
+            if (home.x - point.x) ^ 2 + (home.z - point.z) ^ 2 <= self.radius ^ 2
+                and require("palcraft/rules").SafeGround(point.x, point.y, point.z) then
+                return { kind = "guard", target = origin, point = point }
+            end
         end
+    end
+    if found and productionGoals[found.kind] then
+        found.production_goal, found.production_base = productionGoals[found.kind], self.id
     end
     if not found then worker:SetStatus("resting", "库存达标休息或等待成熟资源", "work_plan") end
     return found
 end
-function PalBaseTerminal:ProductRoom(prefab)
+local thresholds = {
+    log = { start = 40, target = 80 }, rocks = { start = 20, target = 50 },
+    fish = { start = 4, target = 8 }, meatballs = { start = 4, target = 10 },
+}
+function PalBaseTerminal:ProductRoom(prefab, current)
     -- A confirmed forecast of zero is not the legacy "no limit" setting.
-    if self.production_targets[prefab] == 0 then return 0 end
-    local defaults = { log = self.wood_target, rocks = 50, fish = 8, meatballs = 10 }
-    local maximum = self.production_targets[prefab] or defaults[prefab]
+    if self.production_targets[prefab] == 0 then self.production_active[prefab] = false return 0 end
+    local spec = thresholds[prefab]
+    local maximum = self.production_targets[prefab] or (prefab == "log" and self.wood_target) or (spec and spec.target)
     if not maximum or maximum <= 0 then return math.huge end
+    local start = spec and maximum == spec.target and spec.start or maximum / 2
     local stock, expiring
     if prefab == "meatballs" then
         stock, expiring = logistics.UsableStock(self,prefab)
     else
-        stock = logistics.Stock(self,prefab)
+        stock = current or logistics.Stock(self,prefab)
     end
     for _,a in pairs(self.alife_agents) do
         if a.escrow and (a.escrow.item_id == prefab or prefab == "fish" and logistics.IsLiveFish(a.escrow.item_id)) then stock = stock+a.escrow.count end
     end
-    if stock < maximum / 2 then self.production_active[prefab] = true end
+    for pet in pairs(self.workers) do
+        local c = pet:IsValid() and pet.components
+        local w = c and c.pal_worker
+        if w and not w.virtual and w.base == self.inst and not w.followonly and c.inventory then
+            for _, item in pairs(c.inventory.itemslots) do
+                if item._alife_route and (item.prefab == prefab or prefab == "fish" and logistics.IsLiveFish(item.prefab)) then
+                    stock = stock + logistics.Quantity(item)
+                end
+            end
+        end
+    end
+    if stock < start then self.production_active[prefab] = true end
     if stock >= maximum then self.production_active[prefab] = false end
     local room = self.production_active[prefab] and maximum-stock or 0
     if expiring then room=math.max(room,logistics.FreshMealGap(maximum,stock,expiring)) end
@@ -362,7 +416,9 @@ function PalBaseTerminal:BuildOffscreenRoutes()
         local plan = worker and worker.plan
         local kind = plan and (plan.role == "auto" and worker.productive_role or plan.role)
         local fishing = kind == "fish" and worker:Level("fish") > 0 and worker:HasRod() and self:NeedsProduct("fish")
-        if plan and (kind == "chop" or kind == "mine" or kind == "gather" or kind == "harvest" or kind == "apiary" or fishing) and worker.route_open and not worker.standby then
+        local harvesting = kind == "chop" and self:NeedsProduct("log") or kind == "mine" and self:NeedsProduct("rocks")
+        if plan and (harvesting or kind == "gather" or kind == "harvest" or kind == "apiary" or fishing)
+            and worker.route_open and offscreen.CanProduce(pet, kind) then
             local data, zone = pet.components.pal_companion:GetRecord(), logistics.Zone(self, pet)
             local grouped = {}
             for _, node in ipairs(logistics.Targets(self, zone)) do
@@ -371,7 +427,9 @@ function PalBaseTerminal:BuildOffscreenRoutes()
                     if (kind == "chop" or kind == "mine") and c.workable and c.workable:CanBeWorked() then
                         if kind == "chop" and c.workable:GetWorkAction() == ACTIONS.CHOP and worker:CanChop(node)
                             and (not self.replant or node.prefab == "evergreen" or node.prefab == "evergreen_sparse") then prefab, amount = "log", 3
-                        elseif kind == "mine" and c.workable:GetWorkAction() == ACTIONS.MINE and ores[node.prefab] then prefab, amount = ores[node.prefab], 2 end
+                        elseif kind == "mine" and c.workable:GetWorkAction() == ACTIONS.MINE and ores[node.prefab]
+                            and not node:HasTag("wall") and (not node:HasTag("structure") or node.prefab == "pc_pal_vein")
+                            and (zone or node.prefab == "pc_pal_vein") and ecology.AllowsTarget(pet, kind, node) then prefab, amount = ores[node.prefab], 2 end
                         state = c.workable:GetWorkLeft()
                     elseif (kind == "gather" or kind == "harvest") and c.pickable and c.pickable:CanBePicked() and farmTarget(node,kind) then
                         prefab, amount, state = c.pickable.product or node.plant_def and node.plant_def.product, c.pickable.numtoharvest or 1, c.pickable.numtoharvest or 1
@@ -415,7 +473,7 @@ function PalBaseTerminal:BuildOffscreenRoutes()
     return result
 end
 function PalBaseTerminal:Dispatch()
-    if not self.owner or self.offscreen then return end
+    if not self.owner or self.offscreen then defense.Clear(self, true) return end
     if self.inst.IsAsleep and self.inst:IsAsleep() then
         if not self.sleeping then
             self.sleeping = true
@@ -427,15 +485,18 @@ function PalBaseTerminal:Dispatch()
         local w = pet:IsValid() and pet.components.pal_worker
         if not w or w.base ~= self.inst then self.workers[pet] = nil
         elseif w.pending_release or not self:IsMember(pet.components.pal_companion.owner) then releaseWorker(self,pet)
-        elseif pet.components.health:IsDead() then self.workers[pet] = nil
+        elseif pet.components.health:IsDead() then defense.Release(pet) self.workers[pet] = nil
         elseif not w.virtual and not (pet.IsAsleep and pet:IsAsleep()) then awake[pet] = w end
     end
     for target, claim in pairs(self.reservations) do
         if not target:IsValid() or not claim.pet:IsValid() or claim.expires <= GetTime() then self.reservations[target] = nil end
     end
-    if self.sleeping and not next(awake) then return end
+    if self.sleeping and not next(awake) then defense.Clear(self, true) return end
     if GetTime() >= self.nextscan then self:Scan() end
     logistics.TouchDay(self)
+    supply.RetryReturns(self)
+    if not self.sleeping then require("palcraft/pal_world_loop").CheckRiftDefense(self.inst, TheWorld.state) end
+    defense.Tick(self, awake)
     for pet,worker in pairs(awake) do
         if not worker.job and worker:CanWork() then
             local job = self:JobFor(pet)
@@ -445,17 +506,17 @@ function PalBaseTerminal:Dispatch()
             local prefix = pet.components.pal_companion:GetRecord().id .. ":"
             for routeid in pairs(self.route_history) do if routeid:sub(1, #prefix) == prefix then self:RecordRoute(routeid, 0) end end
         end
-        if worker and pet.pal_species and pet.pal_species.id == "bee" and not pet.components.health:IsDead() then
+        if worker and not pet._pal_defense and pet.pal_species and pet.pal_species.id == "bee" and not pet.components.health:IsDead() then
             for patient in pairs(self.workers) do
                 local pw = patient:IsValid() and patient.components.pal_worker
                 local spa = pw and not pw.virtual and pw.rest_target
-                if spa and spa:IsValid() and spa.components.pal_rest and spa.components.pal_rest.spa
+                if spa and not patient._pal_defense and (patient._pal_aid_until or 0) <= GetTime()
+                    and spa:IsValid() and spa.components.pal_rest and spa.components.pal_rest.spa
                     and require("palcraft/field_skills").Treat(pet, patient, spa) then break end
             end
         end
     end
     if self.sleeping then return end
-    require("palcraft/pal_world_loop").CheckRiftDefense(self.inst, TheWorld.state)
     if self.last_stray_day ~= TheWorld.state.cycles then
         self.last_stray_day = TheWorld.state.cycles
         require("palcraft/pal_world_loop").TrySpawnStray(self.inst, self.last_stray_day)
@@ -470,6 +531,7 @@ function PalBaseTerminal:OnSave()
         alife_state = logistics.Copy(self.alife_state),
         wood_target = self.wood_target, replant = self.replant, ledger = logistics.CleanLedger(self.ledger), activities = activities,
         district_seen = self.district_seen, route_history = self.route_history, squads = self.squads,
+        defense = defense.Save(self, refs), battle_returns = logistics.Copy(self.battle_returns),
         offscreen_summary = self.offscreen_summary, offscreen = asleep, production_targets = self.production_targets,
         production_active = self.production_active, storage_samples = self.storage_samples, handoffs = self.handoffs,
         honey_cycles = self.honey_cycles, active_squad = self.active_squad, supply_preset = self.supply_preset,
@@ -479,6 +541,8 @@ function PalBaseTerminal:OnLoad(saved)
     if type(saved) ~= "table" or saved.version ~= 4 then return end
     self.owner, self.id, self.level = saved.owner, saved.id or self.id, limits[saved.level] and saved.level or 1
     self.members, self.ledger = type(saved.members) == "table" and saved.members or {}, logistics.CleanLedger(saved.ledger)
+    defense.Load(self, saved.defense)
+    supply.LoadReturns(self, saved.battle_returns)
     self.wood_target, self.replant = tonumber(saved.wood_target) or 80, saved.replant ~= false
     self.district_seen, self.route_history = saved.district_seen or {}, saved.route_history or {}
     self.squads, self.production_targets = saved.squads or {}, saved.production_targets or {}
@@ -492,6 +556,7 @@ function PalBaseTerminal:OnLoad(saved)
     self:Sync()
 end
 function PalBaseTerminal:LoadPostPass(ents)
+    defense.Rebind(self, ents)
     for kind, entry in pairs(self._loaded_activities or {}) do
         local anchor = ents[entry.anchor]
         if anchor and anchor.entity then entry.anchor = anchor.entity.GUID self.activities[kind] = entry end
@@ -505,12 +570,18 @@ function PalBaseTerminal:LoadPostPass(ents)
 end
 function PalBaseTerminal:OnRemoveFromEntity()
     if self.removed then return end
+    defense.Clear(self, true)
+    supply.RetryReturns(self, true)
     self.removed, self.offscreen = true, nil
     offscreen.ReleaseAll(self)
     registry.RemoveBase(self.inst)
     if self.task then self.task:Cancel() self.task = nil end
     for pet in pairs(self.workers) do
-        if pet:IsValid() and pet.components.pal_worker.base == self.inst then pet.components.pal_worker:SetStandby(true) pet.components.pal_worker.base = nil end
+        if pet:IsValid() and pet.components.pal_worker.base == self.inst then
+            defense.Release(pet)
+            pet.components.pal_worker:SetStandby(true)
+            pet.components.pal_worker.base = nil
+        end
     end
     self.workers, self.reservations = {}, {}
 end

@@ -17,7 +17,7 @@ local Radial = Class(Widget, function(self, data, submit, close)
         if close then close() end
     end
     self.buttons = {
-        UI.Medallion(self,"chop",0,119,"派工拾荒",function() self:Drawer("work",command) end),
+        UI.Medallion(self,"chop",0,119,data.garden and "花艺派工" or "派工拾荒",function() self:Drawer("work",command) end),
         UI.Medallion(self,"heart",-119,0,"互动",function() self:Drawer("interact",command) end),
         UI.Medallion(self,"book",119,0,"详情",function() command("open_profile") end),
         UI.Medallion(self,"sphere",0,-108,"随行收回",function() self:Drawer("follow",command) end),
@@ -37,13 +37,17 @@ function Radial:Drawer(kind, command)
     local data, rows = self.data
     if kind == "work" then
         rows = { { "跟着拾荒 · 主人 10 格圈", "scavenge" }, { "去监工台快速派工", "open_management", nil, not (data.base_id or data.home) and "先建好监工台。" or nil } }
+        if data.garden then rows[1] = { "花谱 · 种花与维护", "garden" } end
     elseif kind == "interact" then rows = { { "摸摸它", "pet" }, { "打开驮包", "bag", nil, not data.bag and "这位伙伴没有驮包。" or nil } }
     else
         rows = { { data.following and "原地待命" or "跟我走", data.following and "stay" or "follow" }, { "卸货后收回球内", "recall", { unload = true }, data.fighting and "战斗中不能收回球内。" or nil } }
     end
     for i, row in ipairs(rows) do
         UI.Button(root, row[1], 0, -199 - (i - 1) * 40, 302, 34, not row[4] and function()
-            if row[2] == "recall" and (data.cargo_count or 0) > 0 then self:ConfirmRecall(command)
+            if row[2] == "garden" then
+                if self.close then self.close() end
+                require("palcraft/field_order").OpenGarden(data)
+            elseif row[2] == "recall" and (data.cargo_count or 0) > 0 then self:ConfirmRecall(command)
             else command(row[2], row[3]) end
         end or nil, false, row[4], "dark")
     end

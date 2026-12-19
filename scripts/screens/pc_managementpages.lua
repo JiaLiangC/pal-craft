@@ -41,7 +41,10 @@ function pages.base(self, data)
     local today = history and history[1]
     local received = today and today.day == (TheWorld.state.cycles or 0)+1 and today.received
     self:Label("today", data.today_text or received or "成果会随着伙伴的真实劳作记在这里。", 16, -131, -170, 524, C.muted, 28, ANCHOR_LEFT)
-    self:Button("summary", "查看离营收获", 305, -157, 186, 42, goto_page(self, "summary"))
+    self:Button("summary", "离营收获", 328, -157, 148, 40, goto_page(self, "summary"))
+    local defense=data.defense or {}
+    self:Button("guards",defense.active and (defense.alert or "营地警报") or "值守 "..(defense.assigned or 0).." · 排班",
+        163,-157,166,40,goto_page(self,"defense"),false,nil,defense.summary,defense.active and "danger" or "secondary")
 end
 function pages.upgrade(self, data)
     local capacities, followers = { 4, 8, 12, 16, 20 }, { 1, 1, 2, 3, 3 }
@@ -497,4 +500,5 @@ function pages.encyclopedia(self, data)
 end
 pages.jobs = require("screens/pcworkplan")
 require("screens/pc_operationpages")(pages)
+require("screens/pc_defensepages")(pages)
 return pages
