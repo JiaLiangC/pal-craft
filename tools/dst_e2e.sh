@@ -42,7 +42,7 @@ console_enabled = true
 EOF
 cat > "$qa/config/qa/Master/server.ini" <<'EOF'
 [NETWORK]
-server_port = 11018
+server_port = 11016
 [SHARD]
 is_master = true
 name = Master
@@ -61,7 +61,9 @@ EOF
 mkfifo "$qa/console"
 exec 3<> "$qa/console"
 cd "$dst/bin64"
-LD_LIBRARY_PATH="./lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+SDL_AUDIODRIVER=dummy ALSA_CONFIG_PATH="$root/tools/client_audio_null.conf" \
+    PULSE_SERVER="unix:$qa/no-pulse" PIPEWIRE_REMOTE=no-pipewire \
+    LD_LIBRARY_PATH="./lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     ./dontstarve_dedicated_server_nullrenderer_x64 \
     -persistent_storage_root "$qa" -conf_dir config -cluster qa -shard Master \
     -offline -skip_update_server_mods < "$qa/console" > "$log" 2>&1 &
@@ -74,6 +76,7 @@ until rg -q 'Sim paused|Running main loop|World generated on build' "$log"; do
     fi
     sleep 1
 done
+PYTHONPATH="$root/tools" python3 -c 'import sys, camp_soak; print(camp_soak.audit_audio(int(sys.argv[1])))' "$pid"
 printf '%s\n' 'print("E2E_CONSOLE_READY", TheWorld ~= nil)' >&3
 printf '%s\n' 'dofile("../mods/pal-craft/tools/blueprint_e2e_check.lua")' >&3
 deadline=$((SECONDS + ${DST_E2E_TIMEOUT:-600}))

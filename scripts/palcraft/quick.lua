@@ -27,12 +27,23 @@ local function safeField(pet, target)
     end
     return true
 end
+function M.PrepareField(pet)
+    local worker, skills = pet.components.pal_worker, require("palcraft/pal_skills")
+    local ok, reason = worker:CanTakeOrder()
+    if not ok then return false, reason end
+    ok, reason = skills.CanSetMode(pet, "work")
+    if not ok then return false, reason end
+    -- Detaching may restore cargo. Recheck the work pack before committing that handoff.
+    ok, reason = worker:SetFollowOnly(true, nil, "work")
+    if not ok then return false, reason end
+    return skills.SetMode(pet, "work")
+end
 function M.StartAt(player, pet, kind, x, z, tiles)
     if not owned(player, pet) or player:GetDistanceSqToInst(pet) > 6 ^ 2 then return "请靠近自己的伙伴" end
     if kind ~= "chop" and kind ~= "haul" then return "请选择伐木或拾取" end
     if pet.components.pal_worker:Level(kind) <= 0 then return "伙伴不会这项工作" end
     local worker = pet.components.pal_worker
-    local ok, reason = worker:SetFollowOnly(true)
+    local ok, reason = M.PrepareField(pet)
     if not ok then return reason end
     worker.quick = { kind = kind, x = x, z = z, radius = tiles * 4 }
     worker.scavenge = false
@@ -61,10 +72,13 @@ function M.Step(pet, dt)
     for _, target in ipairs(TheSim:FindEntities(x, 0, z, radius, nil, { "INLIMBO", "FX", "NOCLICK", "player", "pal_companion" })) do
         if safeField(pet, target) then
             local c, action = target.components, nil
-            if worker:CanPickup(target) and quick.kind ~= "chop" then action = "haul"
-            elseif quick.kind ~= "haul" then
-                if c.pickable and c.pickable:CanBePicked() and (target:HasTag("pickable") or target:HasTag("grass") or target:HasTag("sapling")) then action = "gather"
-                elseif worker:Level("chop") > 0 and c.workable and c.workable:GetWorkAction() == ACTIONS.CHOP and require("palcraft/forestry").Mature(target) then action = "chop" end
+            local mixed = quick.kind == "scavenge"
+            if (mixed or quick.kind == "haul") and worker:CanPickup(target) then action = "haul"
+            elseif mixed and c.pickable and c.pickable:CanBePicked()
+                and (target:HasTag("pickable") or target:HasTag("grass") or target:HasTag("sapling")) then action = "gather"
+            elseif (mixed or quick.kind == "chop") and worker:Level("chop") > 0 and c.workable
+                and c.workable:GetWorkAction() == ACTIONS.CHOP and require("palcraft/forestry").Mature(target) then
+                action = "chop"
             end
             if action then
                 local distance = pet:GetDistanceSqToInst(target)
@@ -72,7 +86,13 @@ function M.Step(pet, dt)
             end
         end
     end
-    if selected then worker:Assign({ kind = kind, target = selected, field = true }) return true end
+    if selected then
+        local ok, reason = worker:Assign({ kind = kind, target = selected, field = true })
+        if ok then return true end
+        worker.quick, worker.scavenge = nil, nil
+        if worker.status ~= "blocked" then worker:SetStatus("blocked", reason or "野外派工失败，请重新下令") end
+        return false
+    end
     if pet:GetDistanceSqToInst(player) > 6 ^ 2 then pet.components.locomotor:GoToPoint(player:GetPosition(), nil, true) else pet.components.locomotor:Stop() end
     return true
 end

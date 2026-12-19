@@ -27,6 +27,7 @@ end
 function Q.DefenseFinish()
     checkWorld()
     local scene = assert(Q.defense, "run PCShots.DefenseTest(true) first")
+    assert(Q.evidence.defense_silk == 1, "no successful web contact")
     local base, worker = Q.base.components.pal_base_terminal, scene.woodcutter.components.pal_worker
     for _, enemy in ipairs(scene.enemies) do if enemy:IsValid() then enemy:Remove() end end
     base:Dispatch()
@@ -56,7 +57,6 @@ function Q.DefenseTest(hold)
     w.plan = { role = "chop" }
     local tree = Q.Spawn("evergreen", -6, 0)
     tree.components.growable:SetStage(3)
-    tree.components.workable:SetWorkLeft(100)
     assert(base:Reserve(tree, woodcutter))
     assert(w:Assign({ kind = "chop", target = tree }))
     assert(defense.Assign(base, Q.player, spider, true))
@@ -75,14 +75,21 @@ function Q.DefenseTest(hold)
     local other = threat(spider, 2, 1)
     base:Dispatch()
     local hp = first.components.health.currenthealth
-    assert(skills.TriggerSkill(spider, "web_ambush", first))
-    assert(first.components.health.currenthealth < hp and (other._pal_slow_until or 0) > GetTime(), "no valid web effect")
-    assert(not skills.TriggerSkill(spider, "web_ambush", first), "cooldown replay")
-    assert(items.Count(box.components.container, "silk") == 3 and supplies.Snapshot(base, box).guard.left == 0)
-    Q.evidence.defense_silk, Q.evidence.defense_engaged = 1, state.engaged
+    Q.Track(spider)
+    Q.evidence.defense_engaged = state.engaged
     Q.defense = { spider = spider, woodcutter = woodcutter, box = box, enemies = { first, other } }
-    print("SHOT_DEFENSE_ACTIVE", state.alert, "engaged", state.engaged, "silk", 3)
-    if not hold then Q.DefenseFinish() end
+    local function check(_, cue)
+        if cue.skill ~= "web_ambush" or cue.id ~= "impact" then return end
+        spider:RemoveEventCallback("pal_motion_cue",check)
+        assert(first.components.health.currenthealth < hp and (other._pal_slow_until or 0) > GetTime(), "no valid web effect")
+        assert(not skills.CanUseSkill(spider,"web_ambush"), "cooldown replay")
+        assert(items.Count(box.components.container, "silk") == 3 and supplies.Snapshot(base, box).guard.left == 0)
+        Q.evidence.defense_silk = 1
+        print("SHOT_DEFENSE_ACTIVE", state.alert, "engaged", state.engaged, "silk", 3)
+        if not hold then Q.DefenseFinish() end
+    end
+    spider:ListenForEvent("pal_motion_cue",check)
+    assert(skills.RequestSkill(spider,"web_ambush",first))
 end
 
 print("SHOT_DEFENSE_READY")

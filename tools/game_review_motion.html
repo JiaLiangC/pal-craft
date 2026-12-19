@@ -9,6 +9,28 @@
 #zoom:not([hidden]){display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}
 #zoom button{font-size:14px;padding:5px 9px}
 #zoom [aria-pressed=true]{color:#201809;background:var(--gold)}
+#playback{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:9px 0}
+#playback button{font-size:13px;padding:5px 10px}
+#playback [aria-pressed=true]{color:var(--gold);border-color:var(--gold);background:#302619}
+#playback button:disabled{opacity:.5;cursor:default}
+#frame-label{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
+#looks{margin:14px 0 24px;border-block:1px solid var(--line);padding-block:10px;scroll-margin-top:16px}
+#looks summary{color:var(--gold);font-weight:700;cursor:pointer;padding:5px}
+#looks label,#looks footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#looks label{margin:12px 0}
+#looks a{color:var(--gold)}
+.logger-direct{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 15px;background:#31291d;border:1px solid #a4814b;border-radius:8px;margin:0 0 14px;color:#ffe5a9;text-decoration:none}
+.logger-direct b{background:var(--gold);color:#281b10;padding:6px 12px;border-radius:5px}
+#looks select{background:var(--panel);color:var(--text, #f2e0bd);border:1px solid var(--line);padding:7px;font:inherit;max-width:68%}
+#looks footer{margin:10px 0;color:var(--muted);font-size:13px}
+#poses{max-width:960px;display:grid;grid-template-columns:minmax(84px,12%) minmax(0,1fr);gap:6px;align-items:stretch}
+#poses strong,#poses span{display:grid;place-items:center;text-align:center;font-size:14px;color:#ead3a6}
+#poses strong{font-size:12px;color:var(--muted)}
+#poses a{display:block}
+#poses img{display:block;width:100%;height:auto;border-radius:5px}
+#pose-labels{display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:6px}
+#pose-forms{display:grid;grid-auto-rows:1fr}
+@media(max-width:530px){#poses{grid-template-columns:62px minmax(0,1fr)}#poses strong,#poses span{font-size:12px}}
 .film figcaption,.reel,.panel-tabs{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .film figcaption{justify-content:space-between;margin-top:10px}
 .film a,.panel-heading a{color:#efd197}
@@ -32,10 +54,17 @@
 </style>
 <section id="motion" hidden>
   <h2>伙伴动作实录</h2>
+  <p>以下是二阶动作调整前的实机录像，保留用于对照。</p>
+  <a href="pigman.html?v=heavy" class="logger-direct"><strong>猪人砍树 · 重步、挥斧与树干回弹</strong><b>直接播放近景</b></a>
   <div class="film">
     <figure>
       <div class="screen"><video id="player" muted loop playsinline preload="none"></video><button id="start-film">▶ 播放实录</button></div>
       <div id="zoom" hidden></div>
+      <div id="playback" role="group" aria-label="动作复核">
+        <button data-rate=".25">0.25×</button><button data-rate=".5">0.5×</button><button data-rate="1" aria-pressed="true">原速</button>
+        <button data-step="-1" disabled>上一帧</button><button data-step="1" disabled>下一帧</button>
+        <span id="frame-label"></span>
+      </div>
       <figcaption><strong id="playing"></strong><a id="original" download>下载 MP4</a></figcaption>
       <p id="description"></p>
     </figure>
@@ -45,6 +74,15 @@
     </aside>
   </div>
 </section>
+<details id="looks" hidden>
+  <summary>98 套形态 · 同动作实机对照</summary>
+  <label for="form-kind">选择物种 <select id="form-kind"></select><a id="form-original" target="_blank" rel="noopener">打开原图</a></label>
+  <div id="poses">
+    <strong>外观 / 动作</strong><div id="pose-labels"></div>
+    <div id="pose-forms"></div><a id="pose-picture" target="_blank" rel="noopener"><img id="pose-sheet" width="896" loading="lazy" alt=""></a>
+  </div>
+  <footer>每列均为同一动作帧的客户端实拍，保留实际成长比例。点击图片可放大。动作定格不代表技能命中。</footer>
+</details>
 <section id="panels" hidden>
   <div class="panel-heading"><h2>交互界面实拍</h2><a href="studio/">对比历史版本 ↗</a></div>
   <div class="panel-tabs"></div>
@@ -54,6 +92,37 @@
 (() => {
   const el = selector => document.querySelector(selector);
   const set = (button, state) => button.setAttribute('aria-pressed', String(state));
+  const forms=el('#looks'), kinds=el('#form-kind');
+  fetch('forms/index.json',{cache:'no-store'}).then(r=>r.ok?r.json():[]).then(rows=>{
+    if(!rows.length)return;
+    kinds.replaceChildren(...rows.map(d=>new Option(d.name+' · '+d.labels.length+' 套',d.id)));
+    function labels(parent,values){
+      parent.replaceChildren(...values.map(label=>{
+        const cell=document.createElement('span');cell.textContent=label;return cell;
+      }));
+    }
+    function loadForm(){
+      if(!forms.open)return;
+      const row=rows[kinds.selectedIndex], url='forms/'+row.file;
+      labels(el('#pose-labels'),row.captions);labels(el('#pose-forms'),row.labels);
+      el('#pose-sheet').height=230*row.labels.length;
+      el('#pose-sheet').alt=row.name+'实拍：'+row.labels.join('、');
+      el('#form-original').href=el('#pose-picture').href=el('#pose-sheet').src=url;
+    }
+    function select(){
+      const requested=location.hash.slice(7);
+      if(location.hash!=='#looks'&&!rows.some(v=>'#forms-'+v.id===location.hash))return;
+      if(requested)kinds.value=requested;
+      forms.open=true;
+      loadForm();
+      forms.scrollIntoView();
+    }
+    forms.ontoggle=loadForm;
+    kinds.onchange=()=>{loadForm();history.replaceState(null,'','#forms-'+kinds.value)};
+    forms.hidden=false;
+    select();
+    addEventListener('hashchange',select);
+  }).catch(()=>{forms.hidden=true});
   const button = (label, click) => {
     const node = document.createElement('button');
     node.textContent = label;
@@ -67,7 +136,25 @@
   fetch('motion/index.json',{cache:'no-store'}).then(r=>r.json()).then(records=>{
     const player = el('#player');
     const start = el('#start-film');
-    let task, media;
+    let task, media, rate=1;
+    const steps=[...document.querySelectorAll('#playback [data-step]')];
+    const speeds=[...document.querySelectorAll('#playback [data-rate]')];
+    function label(){
+      el('#frame-label').textContent=media && player.paused
+        ? player.currentTime.toFixed(2)+' 秒 · 视频帧 '+Math.floor(player.currentTime*30+.001) : '';
+    }
+    for(const b of speeds) b.onclick=()=>{
+      rate=Number(b.dataset.rate);
+      player.defaultPlaybackRate=player.playbackRate=rate;
+      speeds.forEach(item=>set(item,item===b));
+    };
+    for(const b of steps) b.onclick=()=>{
+      player.pause();
+      const next=Math.floor(player.currentTime*30+.001)+Number(b.dataset.step);
+      player.currentTime=Math.max(0,Math.min((next+.1)/30,player.duration-.01));
+    };
+    player.onloadedmetadata=()=>steps.forEach(b=>b.disabled=false);
+    player.onpause=player.onseeked=player.onplay=label;
     // Prefer the native range player; fall back to an explicit MP4 Blob for
     // browsers that reject a proxy's text MIME type on range responses.
     function resetVideo(){
@@ -78,6 +165,8 @@
       player.load();
       if(media?.startsWith('blob:')) URL.revokeObjectURL(media);
       media=null;
+      steps.forEach(b=>b.disabled=true);
+      label();
       start.textContent='▶ 播放实录';
       start.hidden=false;
     }
@@ -90,6 +179,7 @@
       const play=async url=>{
         media=url;
         player.src=url;
+        player.playbackRate=rate;
         player.controls=!screen.hasAttribute('data-zoom');
         await player.play();
         if(job===task){start.hidden=true;task=null}
@@ -150,7 +240,12 @@
         player.setAttribute('aria-label',clip.title);
         el('#playing').textContent=clip.title+' · '+clip.duration+' 秒';
         el('#description').textContent=isCast
-          ? '点击名字放大单只伙伴。依次演示待机、行走、奔跑、工作、攻击、受击、冻结、入睡、熟睡、醒来和倒下。普通蝴蝶不攻击，此时继续工作。'
+          ? '点击名字放大。依次展示行走、奔跑、专属工作、攻击、施法、守势、受击、冻结、睡醒与倒下。这是动作预览，不结算伤害；普通蝴蝶只演示生活动作。'
+          : clip.id==='logger' ? '固定镜头实录：步行 '+clip.evidence.route.walk.toFixed(2)+'、奔跑 '+clip.evidence.route.run.toFixed(2)+' 个世界单位，站稳后 '+clip.evidence.strikes.length+' 刀伐倒成熟树，拾取 '+clip.evidence.route.logs+' 根原木。'
+          : clip.id==='chop' ? '正常树木，未改工作量。实测 '+clip.evidence.strikes.length+' 刀都在第 15 帧触树，原木进入伙伴背包。'
+          : clip.id==='haul' ? '从中转箱旁装入 12 根原木，按正常速度运抵主仓。实机核对了满载、入库与卸空。'
+          : clip.id==='combat' ? '行为树自主追击，技能在释放帧判定。对手为测试用高生命目标。'
+          : clip.id==='fish' ? '等待咬钩、提竿、活鱼入仓。核对了 1 次鱼竿耐久、1 条池塘鱼和船上鱼仓库存。'
           : clip.id==='garden' ? '围蜂箱交替种植 8 株花。服务端核对了每个点位、归属和品种，实耗 8 颗种子、8 片花瓣。'
           : clip.id==='guard' ? '两位守卫响应警报，普通蝴蝶撤离。蛛网强化消耗 1 份蜘蛛丝，警报解除后恢复原派工。'
           : '测试存档内的实机录像，已静音。点击播放，或切换到伙伴近拍查看各物种动作。';

@@ -159,15 +159,34 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                 if def.fn then
                     local inst = def.fn() inst.prefab = def.name H.equal(inst.pristine, true)
                     if inst:HasTag("pal_companion") then
-                        H.equal(inst.facings, 2) H.equal(inst.bank, "pc_buddy_" .. inst.pal_species.id)
+                        H.equal(inst.facings, require("palcraft/motion_catalog")[inst.pal_species.id].facings)
+                        H.equal(inst.bank, "pc_buddy_" .. inst.pal_species.id)
                         H.equal(inst.build, inst.bank) H.equal(inst.animation, "idle")
+                        H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
+                        if inst.pal_species.id == "beefalo" then
+                            H.equal(inst.layers.slot_cargo, false) H.equal(inst.layers.slot_cargo_half, false)
+                        end
                         if not master then
+                            local serial = S.serial
                             inst._pal_gear:set("pc_large_pack") inst:RefreshPalGear()
-                            local pack = inst._pc_effect_gear
-                            H.equal(pack.follow.guid, inst.GUID) H.equal(pack.follow.symbol, "body")
-                            H.equal(pack.follow.x < 0, true)
+                            H.equal(inst._pc_effect_gear.slot, "slot_pack")
+                            H.equal(inst.overrides.slot_pack.build, "pc_gear_saddlebag")
+                            H.equal(inst.overrides.slot_pack.source, "slot_gear")
+                            H.equal(inst.layers.slot_pack, true)
+                            local changes = inst.layer_changes
+                            inst:RefreshPalGear()
+                            H.equal(inst.layer_changes, changes)
                             inst._pal_gear:set("pc_shield_collar") inst:RefreshPalGear()
-                            H.equal(pack:IsValid(), false) H.equal(inst._pc_effect_gear.follow.x > 0, true)
+                            H.equal(inst.overrides.slot_pack, nil) H.equal(inst.layers.slot_pack, false)
+                            H.equal(inst.overrides.slot_gear.build, "pc_gear_shield_collar")
+                            H.equal(inst.layers.slot_gear, true)
+                            inst._pal_stage:set("evolved")
+                            inst:PushEvent("pc_gear_dirty")
+                            H.equal(inst.overrides.slot_gear.bank, inst.build)
+                            inst._pal_gear:set("") inst:RefreshPalGear()
+                            H.equal(inst._pc_effect_gear, nil) H.equal(inst.layers.slot_gear, false)
+                            H.equal(next(inst.overrides), nil)
+                            H.equal(S.serial, serial)
                         end
                     elseif inst:HasTag("pal_skillbook") then H.equal(inst.bank, "pc_skillbook") end
                     if not master then H.equal(next(inst.components), nil)

@@ -1,4 +1,5 @@
 local M = {}
+local skins = require("palcraft/motion_skin")
 local primary = {
     pigman = { forest_foreman = "foreman" }, beefalo = { caravan_leader = "caravan" },
     hound = { pack_leader = "alpha" }, firehound = { hearth_chef = "chef" },
@@ -61,7 +62,18 @@ function M.Apply(inst, state)
         anim:SetScale(sprite, sprite)
     end
     local palette = M.Shiny[def.id]
-    anim:SetSymbolMultColour("body", unpack(body))
+    -- Each limb is a separate BILD symbol. Rebind only on palette transitions;
+    -- a white bank already starts neutral and attachments keep their own colours.
+    local old = inst._pc_appearance and inst._pc_appearance.skin
+    if old ~= body then
+        if not old and body == white then
+            anim:SetSymbolMultColour("body", unpack(white))
+        else
+            for _, symbol in ipairs(skins[def.id] or { "body" }) do
+                anim:SetSymbolMultColour(symbol, unpack(body))
+            end
+        end
+    end
     local tint = glow[state.rift_affinity or state.faction]
     if state.heated and def.id == "saladmander" then
         tint = { .24, .065, .025, 0 }
@@ -69,7 +81,7 @@ function M.Apply(inst, state)
     anim:SetAddColour(unpack(tint or { 0, 0, 0, 0 }))
     anim:SetLightOverride(tint and .18 or 0)
     inst._pc_appearance = { build = build, stage = state.stage, form = state.form, scale = scale,
-        shiny_tier = 1, palette = state.shiny and palette or nil, faction = state.rift_affinity or state.faction }
+        shiny_tier = 1, skin = body, palette = state.shiny and palette or nil, faction = state.rift_affinity or state.faction }
     return build
 end
 return M

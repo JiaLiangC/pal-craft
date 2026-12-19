@@ -2,38 +2,9 @@ local brain = require("brains/pc_grassgekkobrain")
 local tuning = require("palcraft/tuning")
 local rules = require("palcraft/rules")
 local traits = require("palcraft/pal_traits")
+local slots = require("palcraft/motion_slots")
 local gear = require("palcraft/pal_gear")
-local growth = require("palcraft/pal_growth")
 local M = {}
-
-local function refreshgear(inst)
-    local id, old = inst._pal_gear:value(), inst._pc_effect_gear
-    if old and old._gear == id then return end
-    if old then old:Remove() inst._pc_effect_gear = nil end
-    if not gear.Gear[id] then return end
-    local art = require("palcraft/strings").GearArt[id]
-    local effect = CreateEntity()
-    effect.entity:AddTransform()
-    effect.entity:AddAnimState()
-    effect.entity:AddFollower()
-    effect:AddTag("FX")
-    effect:AddTag("NOCLICK")
-    effect.persists = false
-    inst:AddChild(effect)
-    local height = inst.pal_species.mark_height or 2.1
-    local size = math.min(1.35, height * .33)
-    effect.Transform:SetScale(size, size, size)
-    -- Follow the animated torso in symbol pixels, including jumps and turns.
-    local back = art:find("bag", 1, true)
-    local unit = height < 2.6 and 1 or 2
-    effect.Follower:FollowSymbol(inst.GUID, "body", (back and -18 or 10) * unit, (back and -10 or -5) * unit, 0)
-    local build = "pc_gear_" .. art
-    effect.AnimState:SetBank(build)
-    effect.AnimState:SetBuild(build)
-    effect.AnimState:SetFinalOffset(4)
-    effect.AnimState:PlayAnimation("idle", true)
-    effect._gear, inst._pc_effect_gear = id, effect
-end
 
 function M.Make(data)
     local build = "pc_buddy_" .. data.id
@@ -57,11 +28,11 @@ function M.Make(data)
         end
         local width = math.min(3.25, (data.mark_height or 2.1) * .64)
         inst.DynamicShadow:SetSize(width, width * .38)
-        inst.Transform:SetTwoFaced()
         MakeCharacterPhysics(inst, 1, 0.5)
         inst.AnimState:SetBank(build)
         inst.AnimState:SetBuild(build)
         inst.pal_species = data
+        slots.Init(inst)
         inst.AnimState:PlayAnimation(require("palcraft/animations").Resolve(inst, "idle"), true)
         inst:AddTag("animal")
         inst:AddTag("pal_companion")
@@ -103,10 +74,10 @@ function M.Make(data)
                 .. " Lv." .. math.max(1, item._pal_level:value())
         end
         inst.entity:SetPristine()
-        inst.ApplyPalAppearance = require("palcraft/appearance").Apply
+        inst.ApplyPalAppearance = slots.ApplyAppearance
         if TheNet ~= nil and not TheNet:IsDedicated() then
             require("widgets/pccompanionmark").Attach(inst)
-            inst.RefreshPalGear = refreshgear
+            inst.RefreshPalGear = slots.RefreshGear
             local function refreshappearance(item)
                 local encoded = item._pal_visual_scale:value()
                 local scale = encoded > 0 and encoded / 100 or 1
@@ -114,12 +85,13 @@ function M.Make(data)
                 item:ApplyPalAppearance({ scale = scale, shiny = item._pal_shiny:value(), stage = item._pal_stage:value(),
                     form = item._pal_form:value(), everstone = item._pal_everstone:value(), heated = item._pal_hot:value(),
                     rift_affinity = affinity ~= "" and affinity or nil, faction = faction ~= "" and faction or nil })
-                refreshgear(item)
+                item:RefreshPalGear()
             end
             inst:ListenForEvent("pc_gear_dirty", refreshappearance)
             inst:DoTaskInTime(0, refreshappearance)
         end
         if not TheWorld.ismastersim then return inst end
+        require("palcraft/motion_effects").Bind(inst)
 
         inst:AddComponent("inspectable")
         inst.components.inspectable.descriptionfn = function(item)

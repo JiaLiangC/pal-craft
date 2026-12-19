@@ -220,6 +220,12 @@ H.test("Assets: 27 base, 44 branch and 27 shiny world builds match actual portra
             for i = 1, 4 do
                 H.equal(pet.symbol_tints.body[i], tint[i])
                 H.equal(widget.image.tint[i], tint[i])
+                for _,symbol in ipairs(require("palcraft/motion_skin")[id]) do
+                    assert(not symbol:match("^slot_"), "attachments must not use the shiny palette")
+                    if state.shiny or pet.symbol_tints[symbol] then
+                        H.equal(pet.symbol_tints[symbol][i], tint[i])
+                    end
+                end
             end
         end
         local base = "pet_" .. (id == "frostfirehound" and "frostfire_hound" or id)
@@ -304,11 +310,12 @@ local function checkArchives(anim)
     for _, id in ipairs(supplies) do own("pc_" .. id) end
     for _, flower in ipairs(require("palcraft/flowers").Pool) do own(flower.prefab) end
     own("pc_skillbook")
+    own("pc_motion_fx")
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 165)
+    H.equal(count(owned), 166)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()

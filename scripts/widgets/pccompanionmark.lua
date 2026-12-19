@@ -2,6 +2,7 @@ local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local S = require("palcraft/strings")
 local M = {}
+local role_icons = { rest = "bed", sleep = "bed", follow = "paw", carry = "haul", idle = "paw", combat = "guard" }
 local function net(inst, key, default)
     local value = inst[key]
     return value and value:value() or default
@@ -30,13 +31,21 @@ function Mark:OnUpdate()
     if not inst:IsValid() then self:Kill() return end
     if not player or not player:IsValid() or inst:IsInLimbo() or not inst.entity:IsVisible()
         or player:GetDistanceSqToInst(inst) > 28 ^ 2 then self:Hide() return end
-    self:Show()
+    if player.HUD and player.HUD.IsVisible and not player.HUD:IsVisible() then return end
+    if not self.shown then self:Show() end
     local x, y, z = inst.Transform:GetWorldPosition()
     local sx, sy = TheSim:GetScreenPos(x, y + (inst.pal_species and inst.pal_species.mark_height or 2) * 1.12 + .32, z)
-    self:SetPosition(sx, sy)
-    local role = net(inst, "_pc_role", net(inst, "_pc_activity", "paw"))
+    if sx ~= self.sx or sy ~= self.sy then
+        self.sx, self.sy = sx, sy
+        self:SetPosition(sx, sy)
+    end
+    -- Track the camera every frame. Network labels and log preferences don't
+    -- need rebuilding at render frequency; dirty events bypass the short cache.
+    local now = GetTime()
+    if self.labels_after and now < self.labels_after then return end
+    self.labels_after = now + .15
+    local role = net(inst, "_pc_role") or net(inst, "_pc_activity", "paw")
     local faction = net(inst, "_pal_faction", "")
-    local role_icons = { rest = "bed", sleep = "bed", follow = "paw", carry = "haul", idle = "paw", combat = "guard" }
     role = role_icons[role] or (S.Roles[role] and role or "paw")
     local asset = faction == "lunar" and "attribute_lunar" or faction == "shadow" and "attribute_shadow" or role
     if self.asset ~= asset then
@@ -45,11 +54,18 @@ function Mark:OnUpdate()
         self.icon:SetSize(17, 17)
         self.asset = asset
     end
-    if net(inst, "_pal_shiny", false) then self.star:Show() else self.star:Hide() end
+    local shiny = net(inst, "_pal_shiny", false)
+    if self.shiny ~= shiny then
+        self.shiny = shiny
+        if shiny then self.star:Show() else self.star:Hide() end
+    end
     local health = net(inst, "_pc_health", 100)
     local name = net(inst, "_pal_nickname", "")
-    local caption = (name ~= "" and name or S.Species[inst.pal_species.id] or "伙伴") .. " Lv." .. math.max(1, net(inst, "_pal_level", 1))
-    if caption ~= self.last_caption then UI.SetLabel(self.caption, caption, 144) self.last_caption = caption end
+    local level = math.max(1, net(inst, "_pal_level", 1))
+    if name ~= self.last_name or level ~= self.last_level then
+        self.last_name, self.last_level = name, level
+        UI.SetLabel(self.caption, (name ~= "" and name or S.Species[inst.pal_species.id] or "伙伴") .. " Lv." .. level, 144)
+    end
     if self.last_health ~= health then
         self.health:KillAllChildren()
         UI.Bar(self.health, 0, 15, 40, health, 100, UI.colors.red)
@@ -61,7 +77,13 @@ function Mark:OnUpdate()
     local muted = prefs and (prefs.mode ~= "normal" or prefs.muted[id])
     if bubble ~= "" and bubble ~= self.last_bubble and not muted then self:Say(bubble) end
     self.last_bubble = bubble
-    if self.bubble_until and (GetTime() > self.bubble_until or muted) then self.bubble:Hide() end
+    if self.bubble_until and (now > self.bubble_until or muted) then
+        self.bubble_until = nil
+        self.bubble:Hide()
+    end
+end
+local function dirty(inst)
+    if inst._pc_mark then inst._pc_mark.labels_after = nil end
 end
 function M.Attach(inst)
     local function attach()
@@ -71,6 +93,8 @@ function M.Attach(inst)
         mark:MoveToBack()
     end
     inst:DoTaskInTime(0, attach)
+    inst:ListenForEvent("pal_dirty", dirty)
+    inst:ListenForEvent("pc_gear_dirty", dirty)
     inst:ListenForEvent("playeractivated", attach, TheWorld)
     inst:ListenForEvent("onremove", function() if inst._pc_mark then inst._pc_mark:Kill() inst._pc_mark = nil end end)
 end

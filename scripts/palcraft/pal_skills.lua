@@ -475,6 +475,11 @@ function M.CommitCooldown(inst, skill_id)
     if direct(d) then s.last_finisher = skill_id end
     return true
 end
+-- Gameplay asks the state graph to cast. TriggerSkill remains the atomic
+-- settlement path used at contact, and for skills with no wind-up.
+function M.RequestSkill(inst, skill_id, target, options)
+    return require("palcraft/skill_cast").Request(inst, skill_id, target, options)
+end
 function M.TriggerSkill(inst, skill_id, target, manual)
     if TheWorld and TheWorld.ismastersim == false then return false, "SERVER_ONLY" end
     local ok, reason = M.CanUseSkill(inst, skill_id)

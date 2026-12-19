@@ -76,12 +76,14 @@ H.test("AL02: both couriers materialize walking at 50, latch until 68",function(
         H.equal(w.job.kind,"deliver")
         H.equal(pet.components.locomotor.destination.x,189)
         H.equal(pet.sg.currentstate.name,"walk")
-        H.equal(pet._pal_gear:value(),"pc_large_pack")
+        H.equal(pet._pal_gear:value(),"")
+        H.equal(pet._pc_cargo_layer,kind=="beefalo" and "slot_cargo_half" or nil)
+        if kind=="beefalo" then H.equal(pet.layers.slot_cargo_half,true) end
         H.equal(w:Cargo().prefab,"log")
         for _,d in ipairs({52,65,52,65,67,68,65,52}) do
             p.x = 200-d
             host.Tick(b,0)
-            if d == 68 then H.equal(a.lod,1) end
+            if d == 68 then H.equal(a.lod,1) H.equal(pet._pc_cargo_layer,nil) end
         end
         H.equal(a.lod,1)
         pet:PushEvent("attacked")
@@ -563,6 +565,7 @@ H.test("AL09: stationary observers see arrival and departure, interception keeps
     pet.x=0
     H.equal(w:Complete(),true)
     H.equal(pet._pal_gear:value(),"")
+    H.equal(pet._pc_cargo_layer,nil)
     H.equal(items.Count(box.components.container,"log"),3)
     S.reset()
     b,pet,w,id,p=scene()

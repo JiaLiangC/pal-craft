@@ -80,8 +80,23 @@ local function step(pet, a)
     pet.Transform:SetPosition(pt.x, 0, pt.z)
     a.Physics:Teleport(pt.x, 0, pt.z - 2)
     eq(pet.components.pal_companion:GetOwnerPlayer(), a, "bound garden owner")
-    local ok = garden.Step(pet, 3)
+    local before, paid = job.cursor, 0
+    local function confirm(_, event)
+        if event.id == "impact" and event.clip == "dig" and pet.AnimState:GetCurrentAnimationFrame() == event.frame then
+            paid = paid + 1
+        end
+    end
+    pet:ListenForEvent("pal_motion_cue",confirm)
+    local ok = garden.Step(pet, .5)
     check(ok, "plant one point: " .. tostring(pet.components.pal_worker.status_text))
+    eq(job.cursor, before, "no spend at windup")
+    for _ = 1, 60 do
+        if pet.sg.currentstate.name ~= "work" then break end
+        wait(.1)
+    end
+    pet:RemoveEventCallback("pal_motion_cue",confirm)
+    eq(paid, 1, "one committed planting contact")
+    eq(job.cursor, before+1, "one point after recovery")
 end
 
 local function prepare(a, b, base, spawn)

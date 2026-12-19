@@ -1,30 +1,98 @@
 require("stategraphs/commonstates")
 local rules = require("palcraft/rules")
 local animations = require("palcraft/animations")
+local timeline = require("palcraft/motion_timeline")
 
-local function pose(inst, state)
-    local worker = inst.components.pal_worker
-    local job = worker and (worker.quick or worker.job)
-    local kind = job and job.kind
-    if state == "work" then state = (kind == "haul" or kind == "deliver") and "idle" or "attack" end
-    return animations.Resolve(inst, state)
+local function loop(inst, state, phase)
+    local anim = inst.AnimState
+    local prev = inst.sg.laststate and inst.sg.laststate.name
+    local old = prev and animations.Clip(inst, prev)
+    local new = animations.Clip(inst, state)
+    local bridge = old and old.leave and anim:IsCurrentAnimation(prev) and old.leave
+        or new and new.enter
+    if bridge and anim.PushAnimation then
+        anim:PlayAnimation(bridge)
+        anim:PushAnimation(state, true)
+    else
+        anim:PlayAnimation(state, true)
+        if phase then anim:SetFrame(phase) end
+    end
 end
 
-local function play(inst, state)
-    inst.AnimState:PlayAnimation(pose(inst, state), true)
-end
-
-local function updateCargo(inst)
-    -- Inventory events can precede the slot mutation. Recheck after the transfer.
-    if inst._pc_pose_refresh then return end
-    inst._pc_pose_refresh = inst:DoTaskInTime(0, function(pet)
-        pet._pc_pose_refresh = nil
-        local state = pet.sg and pet.sg.currentstate and pet.sg.currentstate.name
-        if state == "idle" or state == "walk" or state == "run" or state == "work" then
-            local name = pose(pet, state)
-            if not pet.AnimState:IsCurrentAnimation(name) then pet.AnimState:PlayAnimation(name, true) end
+local function stride(inst)
+    local sg, anim = inst.sg, inst.AnimState
+    local state, prev = sg.currentstate.name, sg.laststate and sg.laststate.name
+    local phase
+    if prev == "walk" or prev == "run" then
+        local old, new = animations.Clip(inst, prev), animations.Clip(inst, state)
+        if old and new then
+            phase = math.floor(anim:GetCurrentAnimationFrame() * new.frames / old.frames) % new.frames
         end
-    end)
+    end
+    local move = inst.components.locomotor
+    if state == "walk" then move:WalkForward() else move:RunForward() end
+    loop(inst, state, phase)
+    timeline.SetRate(inst, animations.Stride(inst, state))
+end
+
+local function workImpact(inst, mem)
+    if mem.garden then return require("palcraft/gardening").Impact(inst, mem) end
+    return inst.components.pal_worker:SwingImpact(mem)
+end
+
+local function endWork(inst, mem)
+    local worker = inst.components.pal_worker
+    if mem.job and worker.job == mem.job then worker:CancelJob()
+    else inst.sg:GoToState("idle") end
+end
+
+local function startWork(inst, mem, period)
+    if mem.garden then inst:ForceFacePoint(mem.point.x, 0, mem.point.z)
+    else inst:ForceFacePoint(mem.target:GetPosition()) end
+    -- Reserve the last second of a one-off task for its single contact.
+    -- A longer hold (e.g. waiting for a bite) must never loop the release.
+    local lead = mem.single and math.floor(period / FRAMES + .5) - 30 or 0
+    if lead > 0 then
+        mem.preparing = GetTime() + (lead + 2) * FRAMES
+        mem.hold = animations.Clip(inst,mem.action).prepare or "idle"
+        inst.AnimState:PlayAnimation(mem.hold, true)
+        inst.sg:SetTimeout((lead - .25) * FRAMES)
+    elseif not timeline.Play(inst, mem.action, workImpact, period) then
+        endWork(inst, mem)
+    end
+end
+
+local function attackImpact(inst, mem)
+    local combat = inst.components.combat
+    if combat.target ~= mem.target or not rules.CanFight(inst, mem.target) then return false end
+    -- Native DoAttack returns nil even on a hit. Preserve its miss events.
+    local landed = not combat.CanHitTarget or combat:CanHitTarget(mem.target, combat:GetWeapon())
+    return combat:DoAttack(mem.target) ~= false and landed
+end
+
+local function canCast(inst, data)
+    local c = inst.components
+    return type(data) == "table" and type(data.release) == "function"
+        and not inst:IsAsleep() and not inst:IsInLimbo() and not c.health:IsDead()
+        and not (c.pal_worker and c.pal_worker.virtual)
+        and not (c.freezable and c.freezable:IsFrozen())
+        and not (c.sleeper and c.sleeper:IsAsleep())
+        and (not data.target or data.target:IsValid() and not data.target:IsInLimbo())
+end
+
+local function castImpact(inst, mem)
+    local data = mem.cast
+    return data.target == mem.target and canCast(inst, data) and data.release(inst, data) == true
+end
+
+local function finishAction(inst)
+    local complete = timeline.Advance(inst)
+    if complete == nil then return end
+    local sg, mem = inst.sg, inst.sg.statemem
+    if complete and sg.currentstate.name == "attack" and mem.next_cast then
+        if require("palcraft/skill_cast").TryQueued(inst) or sg.statemem ~= mem then return end
+    end
+    sg:GoToState("idle")
 end
 
 local states = {
@@ -33,24 +101,20 @@ local states = {
         tags = { "idle", "canrotate" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            play(inst, "idle")
+            loop(inst,"idle")
         end,
     },
     State {
         name = "walk",
         tags = { "moving", "canrotate" },
-        onenter = function(inst)
-            inst.components.locomotor:WalkForward()
-            play(inst, "walk")
-        end,
+        onenter = stride,
+        onexit = timeline.Exit,
     },
     State {
         name = "run",
         tags = { "moving", "running", "canrotate" },
-        onenter = function(inst)
-            inst.components.locomotor:RunForward()
-            play(inst, "run")
-        end,
+        onenter = stride,
+        onexit = timeline.Exit,
     },
     State {
         name = "pal_stretch",
@@ -77,9 +141,50 @@ local states = {
     State {
         name = "work",
         tags = { "busy", "palworking", "caninterrupt" },
-        onenter = function(inst)
+        onenter = function(inst, data)
             inst.components.locomotor:StopMoving()
-            play(inst, "work")
+            local worker, mem = inst.components.pal_worker, inst.sg.statemem
+            if data and data.garden then
+                mem.garden, mem.garden_cursor, mem.point = data.garden, data.garden.cursor, data.point
+                mem.single, mem.action = true, data.action
+                startWork(inst, mem, data.period)
+                return
+            end
+            local period = worker:BeginSwing(mem)
+            if period == false then
+                worker.working = false
+                inst.sg:GoToState("idle")
+            elseif period then
+                startWork(inst, mem, period)
+            else
+                inst.AnimState:PlayAnimation(animations.Resolve(inst, "work"), true)
+            end
+        end,
+        ontimeout = function(inst)
+            local worker, mem = inst.components.pal_worker, inst.sg.statemem
+            if mem.preparing then
+                local valid = mem.garden and worker.quick == mem.garden and mem.garden_cursor == mem.garden.cursor
+                    or mem.job and worker:OwnsSwing(mem) and mem.target:IsValid()
+                if not valid or inst:IsAsleep() or GetTime() > mem.preparing or not inst.AnimState:IsCurrentAnimation(mem.hold) then
+                    endWork(inst, mem)
+                else
+                    mem.preparing = nil
+                    startWork(inst, mem, 1)
+                end
+                return
+            end
+            local complete = timeline.Advance(inst)
+            if complete == nil then return end
+            if complete and not mem.single and worker:OwnsSwing(mem) then
+                inst.sg:GoToState("work")
+            else
+                endWork(inst, mem)
+            end
+        end,
+        onexit = function(inst)
+            timeline.Exit(inst)
+            local mem = inst.sg.statemem
+            if mem.job or mem.garden then inst.components.pal_worker.working = false end
         end,
     },
     State {
@@ -90,27 +195,28 @@ local states = {
             inst.sg.statemem.target = inst.components.combat.target
             inst.components.combat:StartAttack()
             if inst.sg.statemem.target ~= nil then
-                inst:FacePoint(inst.sg.statemem.target:GetPosition())
+                inst:ForceFacePoint(inst.sg.statemem.target:GetPosition())
             end
-            inst.AnimState:PlayAnimation(animations.Resolve(inst, "attack"))
-            inst.sg:SetTimeout(0.8)
+            if not timeline.Play(inst, "attack", attackImpact) then inst.sg:GoToState("idle") end
         end,
-        timeline = {
-            TimeEvent(8 * FRAMES, function(inst)
-                local target = inst.sg.statemem.target
-                if rules.CanFight(inst, target) then
-                    inst.components.combat:DoAttack(target)
-                end
-            end),
-        },
-        ontimeout = function(inst)
-            inst.sg:GoToState("idle")
-        end,
-        events = {
-            EventHandler("animover", function(inst)
+        ontimeout = finishAction,
+        onexit = timeline.Exit,
+    },
+    State {
+        name = "pal_cast",
+        tags = { "busy", "caninterrupt", "palcasting" },
+        onenter = function(inst, data)
+            if not canCast(inst, data) then inst.sg:GoToState("idle") return end
+            inst.components.locomotor:StopMoving()
+            local mem = inst.sg.statemem
+            mem.cast, mem.target, mem.skill = data, data.target, data.skill
+            if data.target then inst:ForceFacePoint(data.target:GetPosition()) end
+            if not timeline.Play(inst, data.clip or "cast", castImpact, nil, data.rate) then
                 inst.sg:GoToState("idle")
-            end),
-        },
+            end
+        end,
+        ontimeout = finishAction,
+        onexit = timeline.Exit,
     },
 }
 
@@ -121,7 +227,18 @@ CommonStates.AddFrozenStates(states)
 
 -- Keep common state events while playing only poses present in each bank.
 for _, state in ipairs(states) do
-    if state.name == "sleep" or state.name == "sleeping" or state.name == "wake" or state.name == "death" then
+    if state.name == "thaw" then
+        -- Keep CommonStates' unfreeze event and cleanup. Our banks have one
+        -- frozen pose rather than a separate frozen_loop_pst clip.
+        state.onenter = function(inst)
+            inst.components.locomotor:StopMoving()
+            inst.AnimState:PlayAnimation("frozen", true)
+            inst.SoundEmitter:PlaySound("dontstarve/common/freezethaw", "thawing")
+            if not inst.components.freezable or not inst.components.freezable:IsFrozen() then
+                inst.sg:GoToState("hit")
+            end
+        end
+    elseif state.name == "sleep" or state.name == "sleeping" or state.name == "wake" or state.name == "death" then
         local name, waking = state.name, state.name == "wake"
         state.onenter = function(inst)
             inst.components.locomotor:StopMoving()
@@ -135,8 +252,6 @@ for _, state in ipairs(states) do
 end
 
 return StateGraph("pc_grassgekko", states, {
-    EventHandler("itemget", updateCargo),
-    EventHandler("itemlose", updateCargo),
     EventHandler("locomote", function(inst)
         if not inst.sg:HasStateTag("idle") and not inst.sg:HasStateTag("moving") then
             return

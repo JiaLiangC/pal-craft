@@ -1,0 +1,199 @@
+local H = require("harness")
+local S = require("support")
+local motion = require("motion_runtime")
+local skills = require("palcraft/pal_skills")
+local combat = require("palcraft/pal_combat")
+
+local function setup(kind, id)
+    local owner = S.player()
+    local pet = S.pet(kind, owner)
+    local c = pet.components
+    c.pal_companion:Bind(owner)
+    assert(skills.SetMode(pet, "combat"))
+    c.pal_genetics.skills = { id }
+    local enemy = S.entity("spider", 1)
+    enemy:AddComponent("combat")
+    enemy:AddComponent("health")
+    c.combat.target = enemy
+    return pet, enemy, motion.attach(pet), owner
+end
+
+local function finish(sg)
+    while sg.wait do sg:Advance() end
+end
+
+local function ready(pet, id)
+    local deadline = pet.components.pal_genetics.skill_cooldowns[id]
+    return not deadline or deadline <= S.time
+end
+
+H.test("Skill cast: an active request pays and hits once at contact, not on entry", function()
+    local pet, enemy, sg = setup("hound", "pack_pounce")
+    assert(require("palcraft/field_skills").Trigger(pet, "pack_pounce", enemy))
+    H.equal(sg.currentstate.name, "pal_cast")
+    local cast = sg.statemem.cast
+    H.equal(cast.clip, "cast")
+    H.equal(ready(pet, cast.skill), true)
+    H.equal(skills.RequestSkill(pet, cast.skill, enemy), false)
+    local hits = 0
+    pet:ListenForEvent("pal_skill_hit", function()
+        hits = hits + 1
+        H.equal(pet.AnimState.at, 12)
+        H.near(S.time, .4)
+    end)
+    while S.time < .39 do
+        H.equal(enemy.components.health.currenthealth, 100)
+        sg:Advance()
+    end
+    H.equal(hits, 1)
+    H.equal(enemy.components.health.currenthealth < 100, true)
+    H.equal(cast.release(pet, cast), false)
+    H.near(pet.components.pal_genetics.skill_cooldowns[cast.skill], 6.4)
+    finish(sg)
+    H.near(S.time, .8)
+    H.equal(sg.currentstate.name, "idle")
+    H.equal(hits, 1)
+end)
+
+H.test("Skill cast: changes during wind-up cannot claim a hit, cooldown or saved callback", function()
+    for _, invalidate in ipairs({
+        function(p) p.sg:GoToState("hit") end,
+        function(p) p.asleep = true end,
+        function(p) p.components.pal_worker.virtual = true end,
+        function(p) p.components.combat.target = nil end,
+        function(p) p.components.pal_worker.standby = true end,
+        function(p) p.components.pal_companion.owner = "changed" end,
+        function(p) p.components.pal_genetics.skills = {} end,
+        function(p) p.components.pal_genetics.gear = "pc_gear_fang_badge" end,
+        function(p) skills.SetPreset(p, "camp") end,
+        function(p) p.pal_combat_order = {type="retreat"} end,
+        function(_, t) t.x = 2.5 end,
+        function(_, t) t.asleep = true end,
+        function(_, t) t.untargetable = true end,
+        function(_, t) t.components.health.invincible = true end,
+    }) do
+        S.reset()
+        local pet, enemy, sg = setup("hound", "pack_pounce")
+        pet.components.pal_genetics:Tick()
+        local cast = assert(sg.statemem.cast)
+        invalidate(pet, enemy)
+        finish(sg)
+        H.equal(enemy.components.health.currenthealth, 100)
+        H.equal(ready(pet, cast.skill), true)
+        H.equal(cast.release(pet, cast), false)
+    end
+end)
+
+H.test("Skill cast: shared direct cooldown and heat are rechecked at contact", function()
+    local pet, enemy, sg = setup("saladmander", "flame_combo")
+    pet._pal_heated = true
+    assert(skills.RequestSkill(pet, "flame_combo", enemy))
+    pet._pal_heated = false
+    finish(sg)
+    H.equal(ready(pet, "flame_combo"), true)
+    pet._pal_heated = true
+    assert(skills.RequestSkill(pet, "flame_combo", enemy))
+    pet.components.pal_genetics.skill_cooldowns.instinct_strike = S.time + 6
+    finish(sg)
+    H.equal(ready(pet, "flame_combo"), true)
+    H.equal(enemy.components.health.currenthealth, 100)
+    S.advance(6)
+    local hits, uses = 0, 0
+    pet:ListenForEvent("pal_skill_hit", function()
+        H.equal(pet.AnimState.at, 12)
+        hits = hits + 1
+    end)
+    pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
+    assert(skills.RequestSkill(pet, "flame_combo", enemy))
+    finish(sg)
+    H.equal(hits, 2)
+    H.equal(uses, 1)
+    H.equal(ready(pet, "flame_combo"), false)
+end)
+
+H.test("Skill cast: attack lockstep drains only this swing's request", function()
+    local pet, enemy, sg = setup("hound", "pack_pounce")
+    local count = 0
+    function pet.components.combat:DoAttack() count = count + 1 end
+    motion.graph.doattack(pet)
+    pet.components.pal_genetics:Tick()
+    H.equal(sg.statemem.next_cast.skill, "pack_pounce")
+    H.equal(skills.RequestSkill(pet, "pack_pounce", enemy), false)
+    sg:GoToState("hit")
+    sg:GoToState("idle")
+    motion.graph.doattack(pet)
+    finish(sg)
+    H.equal(count, 1)
+    H.equal(ready(pet, "pack_pounce"), true)
+    motion.graph.doattack(pet)
+    pet.components.pal_genetics:Tick()
+    while sg.currentstate.name == "attack" do sg:Advance() end
+    H.equal(count, 2)
+    H.equal(sg.currentstate.name, "pal_cast")
+    H.equal(ready(pet, "pack_pounce"), true)
+    finish(sg)
+    H.equal(ready(pet, "pack_pounce"), false)
+end)
+
+H.test("Skill cast: synergy's eight seconds start at successful release only", function()
+    local pet, enemy, sg, owner = setup("hound", "pack_pounce")
+    H.equal(combat.TrySynergy(owner, enemy, "combo"), true)
+    H.equal(pet._pal_synergy_after, 0)
+    owner.x = 6
+    finish(sg)
+    H.equal(pet._pal_synergy_after, 0)
+    H.equal(ready(pet, "pack_pounce"), true)
+    owner.x = 0
+    local at = S.time
+    assert(combat.TrySynergy(owner, enemy, "combo"))
+    finish(sg)
+    H.near(pet._pal_synergy_after, at + .4 + 8)
+end)
+
+H.test("Skill cast: healing re-selects eligible patients; a full group costs nothing", function()
+    local pet, enemy, sg, owner = setup("bee", "honey_aid")
+    local growth = pet.components.pal_genetics.growth
+    growth.form, growth.stage = "holy_honey_healer", "evolved"
+    H.equal(skills.RequestSkill(pet, "honey_aid", enemy), false)
+    owner.components.health:SetPercent(.2)
+    assert(skills.RequestSkill(pet, "honey_aid", enemy))
+    H.equal(sg.statemem.cast.clip, "guard")
+    H.equal(sg.statemem.cast.target, nil)
+    owner.components.health:SetPercent(1)
+    finish(sg)
+    H.equal(ready(pet, "honey_aid"), true)
+    owner.components.health:SetPercent(.2)
+    assert(skills.RequestSkill(pet, "honey_aid", enemy))
+    H.equal(owner.components.health.currenthealth, 20)
+    finish(sg)
+    H.equal(owner.components.health.currenthealth > 20, true)
+end)
+
+H.test("Skill cast: ranged damage, auras and shields use actions; escapes stay immediate", function()
+    local pet, enemy, sg = setup("spider_warrior", "web_ambush")
+    enemy.x = 6.1
+    H.equal(skills.RequestSkill(pet, "web_ambush", enemy), false)
+    enemy.x = 6
+    assert(skills.RequestSkill(pet, "web_ambush", enemy))
+    finish(sg)
+    H.equal(enemy.components.health.currenthealth < 100, true)
+    S.reset()
+    pet, enemy, sg = setup("beefalo", "rock_shell")
+    assert(skills.RequestSkill(pet, "rock_shell"))
+    H.equal(sg.statemem.cast.clip, "guard")
+    finish(sg)
+    H.equal(ready(pet, "rock_shell"), false)
+    S.reset()
+    pet, enemy, sg = setup("bee", "life_bloom")
+    pet.components.health:SetPercent(.5)
+    assert(skills.RequestSkill(pet, "life_bloom"))
+    H.equal(sg.statemem.cast.clip, "guard")
+    finish(sg)
+    H.equal(ready(pet, "life_bloom"), false)
+    S.reset()
+    pet, enemy, sg = setup("hound", "agile_escape")
+    pet.components.health:SetPercent(.25)
+    assert(skills.RequestSkill(pet, "agile_escape"))
+    H.equal(sg.currentstate.name, "idle")
+    H.equal(ready(pet, "agile_escape"), false)
+end)

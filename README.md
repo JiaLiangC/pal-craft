@@ -77,7 +77,9 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 ## 开发导航
 
-实机预览：[营地与战斗录像](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴动作近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [交互界面](https://pal-craft-2f692e95.sslip.io/game-review/#panels)。在近拍页点伙伴名字可单独放大。近拍展示的是通用动画，不代表每种伙伴都能执行对应工作或学习战斗技能。
+动作复核：[猪人动作调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)使用当前原画分件和烘焙前解算器，打开即为伐木。可切换骨架、半速与逐帧，调整后导出预设。它不是实机录屏。此前的实机记录：[伐木、运输与战斗](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [98 套形态同帧对照](https://pal-craft-2f692e95.sslip.io/game-review/#looks)。玩家端无需安装 Node、Blender、Python 或追踪模型。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
+
+另见[交互界面实拍](https://pal-craft-2f692e95.sslip.io/game-review/#panels)。近拍页可点伙伴名字单独放大。近拍只展示动作，不代表每种伙伴都能执行该工作或学习该战技。
 
 [UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
 

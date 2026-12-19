@@ -44,6 +44,21 @@ local function eq(actual, expected, message)
 end
 local function near(a, b, message) ok(math.abs(a - b) < .001, (message or "numeric equality") .. ": " .. tostring(a) .. " vs " .. tostring(b)) end
 local function wait(seconds) coroutine.yield(seconds or .1) end
+-- A case can yield and then fail, so its temporary terrain must also be
+-- restored by the outer scheduler after it removes any boat and structures.
+local terrain = {}
+local function setTile(x, z, tile)
+    local map = TheWorld.Map
+    terrain[#terrain+1] = { x = x, z = z, original = map:GetTile(x, z) }
+    map:SetTile(x, z, tile)
+end
+local function restoreTiles()
+    for i = #terrain, 1, -1 do
+        local t = terrain[i]
+        TheWorld.Map:SetTile(t.x, t.z, t.original)
+    end
+    terrain = {}
+end
 local function spawn(id, x, z)
     local inst = ok(SpawnPrefab(id), "SpawnPrefab " .. id)
     entities[#entities + 1] = inst
@@ -352,10 +367,21 @@ test("T05 ten native accelerated days zero upkeep and full-night sleep", functio
     local fed = 0
     pal:ListenForEvent("pal_fed", function() fed = fed + 1 end)
     local before = items.Count(feeder.components.container, "honey")
-    local day = TheWorld.net.components.clock:OnSave().cycles
+    local clock = TheWorld.net.components.clock
+    local day = clock:OnSave().cycles
     local hunger = growth.GetStats(pal).hunger
     for i = 1, 10 do
-        c_skip(1) wait(.5)
+        local before, elapsed, advance = clock:OnSave(), 0, clock.LongUpdate
+        clock.LongUpdate = function(self, dt)
+            elapsed = elapsed + dt
+            return advance(self, dt)
+        end
+        local success, why = pcall(c_skip, 1)
+        clock.LongUpdate = advance
+        assert(success, why)
+        wait(.5)
+        local after = clock:OnSave()
+        print("E2E_DETAIL: T05 cycle", i, before.cycles, after.cycles, elapsed, before.remainingtimeinphase, after.remainingtimeinphase)
         ok(not pal.components.health:IsDead(), "alive segment " .. i)
         ok(pal.components.pal_sanity:CanAct(), "no strike segment " .. i)
         eq(pal.components.pal_companion.owner, p.userid, "no departure")
@@ -421,28 +447,48 @@ test("T07 native tilled plots and live catch delivery", function()
     ok(not fisher:IsAsleep(),"worker awake for native Step")
     local worker = fisher.components.pal_worker
     local pond = spawn("pond", 6)
+    pond.entity:SetCanSleep(false)
     local rod = give(fisher, "fishingrod")
     worker.work_tool = rod
     b:Scan()
     eq(b:FishStorage("pondfish"), nil, "ordinary chest cannot hold a catch")
     local map = TheWorld.Map
-    local bx, bz = map:GetTileCoordsAtPoint(origin.x+26,0,origin.z)
+    -- Place both ends of the four-unit handoff inside the boat, rather than
+    -- putting a dynamic body exactly on the edge of the platform.
+    local bx, bz = map:GetTileCoordsAtPoint(origin.x+24,0,origin.z)
     for x=bx-1,bx+1 do
-        for z=bz-1,bz+1 do map:SetTile(x,z,WORLD_TILES.OCEAN_COASTAL) end
+        for z=bz-1,bz+1 do setTile(x,z,WORLD_TILES.OCEAN_COASTAL) end
     end
     local function deliver()
-        local boat = spawn("boat",26)
+        local boat = spawn("boat",24)
         local bin = built(p, "fish_box", 26)
+        bin.entity:SetCanSleep(false)
         eq(map:GetPlatformAtPoint(bin.Transform:GetWorldPosition()), boat, "bin is aboard the boat")
         bin.components.pal_storage_owner.auto = true
         b:Scan()
         eq(b:FishStorage("pondfish"), bin, "native bin accepts pond fish")
         eq(b:FishStorage("pondeel"), bin, "native bin accepts eels")
-        ok(worker:Assign({kind="fish",target=pond}), "assign native pond")
-        ok(worker:Complete(), "catch pond fish")
+        fisher.Physics:Teleport(origin.x+4,0,origin.z)
+        local contacts, before = 0,rod.components.finiteuses:GetUses()
+        fisher:ListenForEvent("pal_motion_cue",function(_,cue)
+            if cue.clip=="fish" and cue.id=="impact" and fisher.AnimState:GetCurrentAnimationFrame()==15 then
+                contacts = contacts+1
+            end
+        end)
+        ok(worker:Assign({kind="fish",target=pond,field=true}), "assign native pond")
+        ok(worker:Step(.5), "begin rod hold")
+        ok(fisher.AnimState:IsCurrentAnimation("fish_wait"),"do not loop the release")
+        eq(rod.components.finiteuses:GetUses(),before,"nothing consumed in anticipation")
+        for _=1,160 do
+            if fisher.sg.currentstate.name ~= "work" then break end
+            wait(.1)
+        end
+        eq(contacts,1,"one catch at contact")
+        eq(rod.components.finiteuses:GetUses(),before-1,"one fishing rod use")
         local fish = ok(worker:Cargo(), "real catch")
         ok(fish.persists and logistics.IsLiveFish(fish), "persistent live fish")
         eq(worker:Unload(b,chest),0,"reject chest")
+        fisher.Physics:Teleport(origin.x+2,0,origin.z)
         local policy = bin.components.pal_storage_owner
         local job = {kind="deliver",target=bin,alife_path={{x=origin.x+6,z=origin.z}},alife_index=1,alife_direction=1}
         ok(worker:Assign(job),"start delivery")
@@ -452,9 +498,24 @@ test("T07 native tilled plots and live catch delivery", function()
         ok(worker:Step(5),"continue after waypoint")
         eq(job.alife_path,nil,"waypoints exhausted")
         eq(worker:Cargo(),fish,"still far from bin")
-        fisher.Transform:SetPosition(origin.x+22,0,origin.z)
+        fisher.components.locomotor:Stop()
+        local function attempt()
+            local x, y, z = bin.Transform:GetWorldPosition()
+            fisher.Physics:Teleport(x-4, y, z)
+            eq(map:GetPlatformAtPoint(fisher.Transform:GetWorldPosition()), boat, "worker on receiving boat")
+            near(math.sqrt(fisher:GetDistanceSqToInst(bin)), 4, "four-unit final approach")
+            ok(worker:Step(.5), "start live delivery contact: " .. tostring(worker.status))
+            eq(fisher.sg.currentstate.name, "work", "native delivery began")
+            eq(worker:Cargo(), fish, "delivery waits for contact")
+            for _=1,60 do
+                if fisher.sg.currentstate.name ~= "work" then break end
+                wait(.1)
+            end
+            ok(fisher.sg.currentstate.name ~= "work", "delivery animation completed")
+            print("E2E_DETAIL: T07 delivery", policy.auto, worker.status, worker.status_text, math.sqrt(fisher:GetDistanceSqToInst(bin)))
+        end
         policy.auto = false
-        worker:Step(5)
+        attempt()
         eq(worker.status_text,logistics.FISH_UNAUTHORIZED,"revoked mid-delivery")
         eq(worker:Cargo(),fish,"revocation retains fish")
         policy.auto,policy.limit = true,1
@@ -463,21 +524,18 @@ test("T07 native tilled plots and live catch delivery", function()
         eq(worker.status_text,logistics.FISH_FULL,"capacity hint")
         stored:Remove()
         ok(worker:Assign(b:JobFor(fisher)),"retry after freeing space")
-        worker:Step(5)
+        attempt()
         eq(worker:Cargo(),nil,"four-unit final reach")
         eq(bin.components.container:GetItemInSlot(1),fish,"catch delivered to bin")
         bin:Remove()
         boat:Remove()
     end
-    local success, failure = pcall(deliver)
-    for x=bx-1,bx+1 do
-        for z=bz-1,bz+1 do map:SetTile(x,z,WORLD_TILES.GRASS) end
-    end
-    assert(success, failure)
+    -- The outer case coroutine owns failures; Lua 5.1 cannot yield in pcall.
+    deliver()
+    restoreTiles()
     local tx, tz = map:GetTileCoordsAtPoint(origin.x-4,0,origin.z)
     local cx, _, cz = map:GetTileCenterPoint(tx,tz)
-    local old = map:GetTile(tx,tz)
-    map:SetTile(tx,tz,WORLD_TILES.FARMING_SOIL)
+    setTile(tx,tz,WORLD_TILES.FARMING_SOIL)
     local hole = spawn("farm_soil",cx-origin.x-1,cz-origin.z)
     give(chest,"seeds",5)
     local planter = pet(p,"grassgekko",5,b).components.pal_worker
@@ -489,7 +547,7 @@ test("T07 native tilled plots and live catch delivery", function()
     eq(map:GetTileAtPoint(crop.Transform:GetWorldPosition()),WORLD_TILES.FARMING_SOIL,"crop on tilled tile")
     ok(worker:Assign({kind="harvest",target=crop}),"assign crop")
     ok(worker:Complete(),"harvest mature carrot")
-    map:SetTile(tx,tz,old)
+    restoreTiles()
 end)
 
 test("T07 four seasons physical supplies and protected reserve", function()
@@ -888,6 +946,23 @@ test("T11 explicit half-day conservative atomic settlement", function()
 end)
 
 test("T12 inventory all species animations saves balls gear buildings", function()
+    local function checkTracks(pal, id)
+        for name, clip in pairs(require("palcraft/motion_catalog")[id]) do
+            if type(clip) == "table" then
+                for facing = 0, 7 do
+                    pal.Transform:SetRotation(facing*45)
+                    local anim = pal.AnimState
+                    anim:PlayAnimation(name, false)
+                    ok(anim:IsCurrentAnimation(name), id .. " missing " .. name)
+                    ok(math.abs(anim:GetCurrentAnimationLength()-clip.frames*FRAMES) < .001, id .. " duration " .. name)
+                    if clip.impact then
+                        anim:SetFrame(clip.impact)
+                        eq(anim:GetCurrentAnimationFrame(),clip.impact,id .. " contact " .. name)
+                    end
+                end
+            end
+        end
+    end
     local previous_failures = failed
     local p = player() allprogress(p)
     base(p, 5)
@@ -896,6 +971,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
         subtest("T12/species/" .. id, function()
             local pal = pet(p, id, 1)
             pal:StopBrain()
+            checkTracks(pal,id)
             for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "sleep", "wake", "death" }) do
                 for facing = 0, 7 do
                     pal.Transform:SetRotation(facing * 45)
@@ -923,6 +999,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
                 end
                 ok(pal.components.pal_companion:ApplyRecord(d))
                 eq(pal._pc_appearance.build, "pc_buddy_" .. id .. "_" .. variant)
+                checkTracks(pal,id)
                 for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "pal_resting", "wake", "death" }) do
                     for facing = 0, 7 do
                         pal.Transform:SetRotation(facing * 45)
@@ -1026,6 +1103,7 @@ test("T13 A-Life real cargo virtual travel and materialization", function()
     local w, id = bull.components.pal_worker, bull.components.pal_genetics.id
     w.plan, w.route_open = { role = "haul", destination = logistics.ID(output) }, true
     for x = 90, 0, -9 do
+        eq(TheWorld.Map:GetTileAtPoint(origin.x+x, 0, origin.z), WORLD_TILES.GRASS, "clean breadcrumb lane at x=" .. x)
         bull.Transform:SetPosition(origin.x+x, 0, origin.z)
         host.RecordOnlineStep(camp, bull, x == 0)
     end
@@ -1156,6 +1234,7 @@ local function cleanup()
         if hunter and fixtures[e.userid] then hunter:OnPlayerLeft(e) end
     end
     entities = {}
+    restoreTiles()
 end
 local function nextcase()
     cleanup()

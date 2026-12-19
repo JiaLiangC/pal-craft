@@ -806,18 +806,9 @@ local function hide(pet)
     if pet.Hide then pet:Hide() end
 end
 
--- Reuse the existing replicated gear attachment without changing equipment
--- stats or replacing an equipped item's appearance.
-function M.DisplayCargo(pet,loaded)
-    local visual = pet._pal_gear
-    if not visual then return end
-    if loaded and visual:value() == "" then
-        pet._alife_pack = true
-        visual:set("pc_large_pack")
-    elseif not loaded and pet._alife_pack then
-        pet._alife_pack = nil
-        if visual:value() == "pc_large_pack" then visual:set(pet.components.pal_genetics.gear or "") end
-    end
+-- An old caller may still pass a loaded flag. Only restored goods count.
+function M.DisplayCargo(pet)
+    require("palcraft/motion_slots").RefreshCargo(pet)
 end
 local function teleport(pet,p)
     if pet.Physics and pet.Physics.Teleport then pet.Physics:Teleport(p.x,0,p.z)

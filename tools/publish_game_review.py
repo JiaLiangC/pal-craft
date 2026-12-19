@@ -8,6 +8,7 @@ import html
 import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from preview_portal import navigation, thumbnail
@@ -45,7 +46,7 @@ EXTRAS = [
     ('14c_ui_D02_battle_stock', 'D02', '战备授权与本战用量', 1),
 ]
 ACTIONS = [
-    ('18_action_chop_forestry', 'ACTION', '林区砍伐与真实原木掉落', 3),
+    ('18_action_chop_forestry', 'ACTION', '林区砍伐与斧刃接触', 3),
     ('19_action_haul_relay', 'ACTION', '田间中转箱到主仓的负重运输', 3),
     ('20_action_plant_farm', 'ACTION', '播种、浇水与照料农田', 3),
     ('21_action_gather_mine', 'ACTION', '古矿脉挖掘与浆果采集', 3),
@@ -134,10 +135,12 @@ def validate_capture(name, audit):
         assert evidence['wild'] == 'butterfly' and evidence['garden_base'] == 'pc_buddy_butterfly'
         assert evidence['garden_evolved'] == 'pc_buddy_butterfly_flower_rambler'
     if name.startswith('18_'):
-        assert evidence.get('chop', 0) > 0 and audit['server']['ground_logs'] > 0
-        assert any(p['animation'] == 'work' and p.get('job') == 'chop' for p in pets)
+        assert evidence['initial_work'] > 1 and evidence['strikes'] and set(evidence['strikes']) == {15}
+        assert not evidence.get("desync") and evidence['contacts']['chop'] == len(evidence['strikes'])
+        assert any(p['animation'] == 'chop' and p.get('job') == 'chop' for p in pets)
     elif name.startswith('19_'):
-        assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] == 'walk' for p in pets)
+        assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] in ('walk','run')
+            and p['cargo_count'] == 12 and p['cargo_layer'] == 'slot_cargo' for p in pets)
     elif name.startswith('20_'):
         assert evidence.get('plant', 0) > 0 and evidence.get('harvest', 0) > 0 and any(p.get('job') in ('tend','water') for p in pets)
     elif name.startswith('21_'):
@@ -206,9 +209,65 @@ def showcase(dest):
     return '<section id="workshop"><h2>工坊封面与首图海报</h2><div class="showcase">' + ''.join(cards) + '</div></section>'
 
 
+def form_gallery(source, dest):
+    """Publish only a complete, verified set of native variant sheets."""
+    from check_pet_banks import expected_banks
+    from build_pets import KINDS
+    from petanim.catalog import timing
+    folder = source / 'forms'
+    if not folder.is_dir():
+        return
+    proofs = []
+    expected = expected_banks()
+    for kind in KINDS:
+        info = json.loads((folder/(kind+'.json')).read_text())
+        image = folder/(kind+'.webp')
+        digest = hashlib.sha256(image.read_bytes()).hexdigest()[:12]
+        banks = {k for k,v in expected.items() if v==kind}
+        if (info['id'] != kind or info['file'] != f'{kind}-{digest}.webp'
+                or set(info['builds']) != banks or len(info['builds'])!=len(banks)
+                or len(info['labels'])!=len(banks) or not info['renderer']
+                or len(info['poses'])!=4 or len(info['captions'])!=4):
+            raise ValueError(f'Invalid form sheet for {kind}')
+        schedule = timing(kind)
+        for clip,frame in info['poses']:
+            if clip not in schedule or not 0 <= frame < schedule[clip][0]:
+                raise ValueError(f'Invalid pose for {kind}: {clip} {frame}')
+        with Image.open(image) as shot:
+            if shot.size != (896,230*len(banks)):
+                raise ValueError(f'Invalid dimensions for {kind}')
+        proofs.append(info)
+    out=dest/'forms'
+    out.mkdir(parents=True,exist_ok=True)
+    for info in proofs:
+        shutil.copyfile(folder/(info['id']+'.webp'),out/info['file'])
+    (out/'index.json').write_text(json.dumps(proofs,ensure_ascii=False))
+
+
+def logger_page(dest, recording):
+    from game_review_motion import encoder
+    folder = dest / "motion"
+    source = folder / recording["video"]
+    start = max(0,recording["evidence"]["route"]["contact_time"]-.34)
+    clip = folder / "pigman.pending.mp4"
+    # Fixed camera: the tree is on the left of the 1088x680 route shot.
+    subprocess.run([encoder(),"-loglevel","error","-y","-ss",f"{start:.3f}","-i",str(source),
+                    "-an","-t","5.3","-vf","crop=448:448:0:56","-c:v","libx264",
+                    "-pix_fmt","yuv420p","-crf","16","-movflags","+faststart",str(clip)],check=True)
+    target = folder / ("pigman-"+hashlib.sha256(clip.read_bytes()).hexdigest()[:12]+".mp4")
+    clip.replace(target)
+    poster = target.with_suffix(".webp")
+    subprocess.run([encoder(),"-loglevel","error","-y","-ss","0.62","-i",str(target),
+                    "-frames:v","1","-quality","84",str(poster)],check=True)
+    template = Path(__file__).with_name("game_review_logger.html").read_text()
+    page = (template.replace("@@CUT@@",target.name).replace("@@POSTER@@",poster.name)
+            .replace("@@FULL@@",source.name).replace("@@ORIGINAL_POSTER@@",recording["poster"]))
+    (dest/"pigman.html").write_text(page,encoding="utf8")
+
+
 def motion_gallery(source, dest):
     """Publish only validated recordings. A missing batch must not hide an existing one."""
-    from game_review_motion import CLIPS, LINEUPS, LIVE
+    from game_review_motion import CLIPS, LINEUPS, LIVE, verify_live
     folder = dest / "motion"
     folder.mkdir(parents=True, exist_ok=True)
     raw = source / "motion"
@@ -221,6 +280,7 @@ def motion_gallery(source, dest):
             if not path.is_file():
                 continue
             data = json.loads(path.read_text())
+            verify_live(key, data["evidence"])
             if data["id"] != key or not re.fullmatch(key+r"-[0-9a-f]{12}\.mp4",data["video"]):
                 raise ValueError(f"Invalid recording: {key}")
             video = raw / data["video"]
@@ -246,6 +306,7 @@ def motion_gallery(source, dest):
                 shutil.copyfile(raw / name,folder / name)
             records.append(data)
         if len(records)==len(keys):
+            logger_page(dest,next(r for r in records if r["id"]=="logger"))
             index.write_text(json.dumps(records,ensure_ascii=False,indent=2))
     if not index.exists():
         return ""
@@ -256,6 +317,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
+    parser.add_argument('--tuner', action='store_true',
+                        help='also include the hidden standalone animation authoring page')
     args = parser.parse_args()
     shots = SHOTS + EXTRAS + ACTIONS
     assert len(shots) == len({s[0] for s in shots})
@@ -272,6 +335,10 @@ def main():
         checked[name] = statistics(args.source / (name + '.png'))
         validate_capture(name, audits[name])
     motion = motion_gallery(args.source,args.dest)
+    form_gallery(args.source,args.dest)
+    if args.tuner:
+        from build_motion_tuner import build
+        build(args.dest / 'tuner.html')
     report, files, cards = [], {}, [[], [], [], []]
     args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
     hero = showcase(args.dest / 'img')
@@ -285,7 +352,7 @@ def main():
         thumbnail(path, args.dest / "thumb", dest.name)
         report.append(dict(file=dest.name, thumbnail="thumb/"+dest.name, statistics=stats, capture=audit,
                            parameters=dict(display=':93', viewport=[1280, 800], engine_build=engine_build,
-                                           renderer='Mesa llvmpipe', quality=88, offline=True)))
+                                           renderer=audit.get('renderer','unknown'), quality=88, offline=True)))
         files[name] = path
         caption = f"第 {audit['day'] + 1} 天 · 1280 × 800"
         escaped = html.escape(title)
@@ -303,7 +370,7 @@ def main():
 @media(max-width:850px){.showcase{grid-template-columns:1fr}}
 </style></head><body>''' + navigation('/game-review/') + '''<header>
 <h1>Pet Together 宠伴同行</h1>
-''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
+''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#looks">形态对照</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
 </header>''' + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
 <footer><a href="manifest.json">查看实机截图的拍摄记录</a></footer>

@@ -198,8 +198,8 @@ local function pause(pet, player, reason, stop)
     worker:SetStatus("resting", reason)
     return not stop
 end
-local function advance(pet, job)
-    stopWork(pet)
+local function advance(pet, job, recovering)
+    if not recovering then stopWork(pet) end
     job.waited = nil
     job.cursor, job.elapsed, job.travel, job.heading = job.cursor + 1, 0, 0, nil
     job.bed.cursor = math.max(job.bed.cursor, job.cursor)
@@ -208,11 +208,16 @@ local function advance(pet, job)
     end
     return true
 end
-function M.Step(pet, dt)
+-- Both the brain and the contact callback must pass the same owner, point,
+-- daylight, quota and escrow checks. Only the latter can commit a timed job.
+local function step(pet, dt, impact)
     local c = pet.components
     local player, worker = c.pal_companion:GetOwnerPlayer(), c.pal_worker
     local job = worker.quick
     if not job or job.kind ~= "garden" or not TheWorld.ismastersim then return false end
+    local sg = pet.sg
+    local active = sg and sg.statemem and sg.statemem.garden == job
+    if not impact and active and sg.statemem.hit then return true end
     if not isOwner(player, pet) then return pause(pet, nil, "主人不在身边", true) end
     local book, info = player.components.pal_garden, capabilities(pet)
     if not book or book.job ~= job or book:Current() ~= job.bed or not info then
@@ -272,25 +277,53 @@ function M.Step(pet, dt)
         worker:SetStatus("departed", "前往花圃 " .. job.cursor .. "/" .. #job.points)
         return true
     end
-    c.locomotor:Stop()
-    local sg = pet.sg
+    if active and not impact then return true end
     if sg and sg:HasStateTag("busy") and not sg:HasStateTag("palworking") then return true end
-    if sg and sg.currentstate.name ~= "work" then sg:GoToState("work") end
-    worker.working = true
-    worker:SetStatus("working", "栽种" .. flowers.ByID[point.flower].name)
     local growth = require("palcraft/pal_growth")
-    job.elapsed = (job.elapsed or 0) + dt * growth.WorkSpeed(growth.GetStats(pet, "flower"))
-    if job.elapsed < 2 then return true end
+    if not impact then
+        c.locomotor:Stop()
+        worker.working = true
+        worker:SetStatus("working", "栽种" .. flowers.ByID[point.flower].name)
+        local speed = growth.WorkSpeed(growth.GetStats(pet, "flower"))
+        if sg and sg.SetTimeout then
+            local animations = require("palcraft/animations")
+            local action = animations.Resolve(pet, "work")
+            local clip = animations.Clip(pet, action)
+            if clip and clip.impact then
+                sg:GoToState("work", { garden = job, point = point, action = action, period = math.max(.5, 2 / speed) })
+                return true
+            end
+        end
+        if sg and sg.currentstate.name ~= "work" then sg:GoToState("work") end
+        job.elapsed = (job.elapsed or 0) + dt * speed
+        if job.elapsed < 2 then return true end
+    end
     local planted, why = plant(player, point)
     if not planted then return pause(pet, player, why, true) end
     local garden = info.garden
     garden.used = flowers.DAILY - flowers.Remaining(garden, state.cycles) + 1
     garden.day = math.max(garden.day, state.cycles)
-    advance(pet, job)
+    if impact then impact.target = planted end
+    advance(pet, job, impact ~= nil)
     worker:NoteActivity("flower", planted)
     c.pal_companion:AddBond("work", 2)
     growth.AddXp(pet, 2, "contribution")
     pet:PushEvent("pal_work_completed", { kind = "flower", target = planted })
     return true
+end
+
+function M.Step(pet, dt)
+    return step(pet, dt)
+end
+
+function M.Impact(pet, mem)
+    local worker, sg = pet.components.pal_worker, pet.sg
+    local job = worker.quick
+    if not sg or sg.statemem ~= mem or not mem.hit or mem.applied or not job or job ~= mem.garden
+        or job.cursor ~= mem.garden_cursor or job.points[job.cursor] ~= mem.point or not worker.working
+        or worker.virtual or pet:IsAsleep() or not worker:CanTakeOrder() then return false end
+    mem.applied = true
+    step(pet, 0, mem)
+    return mem.target ~= nil
 end
 return M

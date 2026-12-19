@@ -1,7 +1,15 @@
-"""Grounded woodcut poses and ANIM tracks for all companion bodies."""
-from math import cos, radians, sin
-from PIL import Image, ImageOps
+"""Compile companion banks and the existing prop/gear presentation assets."""
+import argparse
+from pathlib import Path
+
+from PIL import Image
 from build_world import ROOT, animation
+from petanim import catalog
+from petanim.compiler import compile_tracks, PROPS
+from petanim.core import reference
+from petanim.encoder import encode
+from petanim.effects import sprites
+from petanim.metrics import Audit
 
 KINDS = ("pigman", "beefalo", "hound", "firehound", "icehound", "bee", "rabbit",
          "grassgekko", "otter", "penguin", "rocky", "rook", "spider_warrior", "tallbird",
@@ -21,83 +29,128 @@ WIDTH = dict(pigman=380, beefalo=625, hound=370, firehound=380, icehound=380, be
              moonmoth=142, saladmander=310, shadow_monkey=280, cave_bat=190)
 
 
-def poses(image, size):
-    # Keep the feet fixed across key drawings. The engine applies secondary
-    # motion to these same high-resolution poses without repeated resampling.
-    body = ImageOps.contain(image.crop(image.getbbox()), (size * 3 // 2,) * 2, Image.Resampling.LANCZOS)
-    canvas = Image.new("RGBA", (size * 2,) * 2)
-    foot = size + body.height // 2
-    canvas.paste(body, (size - body.width // 2, foot - body.height))
-    frames = {}
-    for name, sx, sy, shear in (("stand", 1, 1, 0), ("brace", 1.05, .90, -.055),
-                                ("reach", .97, 1.04, .075), ("curl", 1.10, .72, .035)):
-        matrix = (1/sx, shear, size - size/sx - shear*foot, 0, 1/sy, foot - foot/sy)
-        pose = canvas.transform(canvas.size, Image.Transform.AFFINE, matrix, Image.Resampling.BICUBIC)
-        tile = pose.resize((size, size), Image.Resampling.LANCZOS)
-        left, top, right, bottom = tile.getbbox()
-        if min(left, top, size-right, size-bottom) < 1:
-            raise ValueError(f"Clipped woodcut pose: {name}")
-        frames[name] = tile
-    return frames, (.5, foot / (size * 2))
-
-
-def tracks(species, frames, pivot):
-    # Project the lowest ink in each column to find the ground after rotation.
-    # This also seats a tall or narrow animal correctly on its side at death.
-    feet = {}
-    for name, tile in frames.items():
-        alpha = tile.getchannel("A").point(lambda n: 255 if n >= 32 else 0)
-        feet[name] = []
-        for x in range(tile.width):
-            bounds = alpha.crop((x, 0, x+1, tile.height)).getbbox()
-            if bounds:
-                feet[name].append(((x+.5)/tile.width - pivot[0], bounds[3]/tile.height - pivot[1]))
-
-    hover = .25 if species in ("bee", "butterfly", "moonmoth", "cave_bat") else 0
-
-    def frame(sy=1, tilt=0, lift=0, dx=0, pose="stand"):
-        sx = 1 + (1 - sy) * .48
-        b, d = sx*sin(radians(tilt)), sy*cos(radians(tilt))
-        contact = max(b*x + d*y for x, y in feet[pose])
-        return pose, sx, sy, tilt, dx, lift + contact
-
-    breath = (0, .8, 1, .15, -.8, -1)
-    idle = [frame(1+.025*t, t, hover*(1+.21*t)) for t in breath]
-    down = [frame(lift=hover), frame(.97, 2, hover*.6), frame(1, 4, hover*.2, pose="brace"),
-            frame(.91, 3, pose="brace"), frame(.96, 1, pose="curl"), frame(pose="curl")]
-    clips = {
-        "idle": (4, idle),
-        "work": (9, [frame(), frame(.96, -6), frame(1.02, -12, pose="brace"),
-                     frame(1, 13, .02, .05, "reach"), frame(.91, 8, pose="brace"), frame(.97, 3)]),
-        "attack": (11, [frame(), frame(.94, -8, 0, -.04, "brace"), frame(1.06, 6, .09, .08),
-                        frame(1, 15, .04, .18, "reach"), frame(.96, 7, 0, .09, "brace"), frame()]),
-        "sleep_pre": (8, down), "sleep_pst": (9, down[::-1]),
-        "sleep_loop": (3, [frame(1+.038*t, t, pose="curl") for t in breath]),
-        "hit": (12, [frame(.95, -6), frame(1, -15, .04, -.09), frame(1, -5, pose="brace"), frame()]),
-        "death": (7, [frame(.96, -8), frame(1, -28, .05, pose="brace"),
-                      frame(.92, -62, .02, pose="curl"), frame(.9, -86, pose="curl")]),
-        "frozen": (1, [frame(lift=hover)]),
-    }
-    for name, speed, stride in (("walk", 10, 1), ("run", 15, 1.65)):
-        clips[name] = (speed, [frame(1+b*stride, a*stride, hover+h*stride)
-                               for b, a, h in ((-.06, 3, 0), (.04, 6, .025), (.025, 5, .062),
-                                               (-.01, 3, .05), (0, 1, .018), (-.04, 2, 0))])
-    clips["open"], clips["working"] = clips["idle"], clips["work"]
-    return clips
-
-
-def build(images, pivots, output=ROOT):
-    for species in KINDS:
+def appearances(keys, kinds=KINDS):
+    for species in kinds:
         prefix = "pet_evo_" + species
-        variants = {key[len(prefix):]: key for key in images if key.startswith(prefix + "_")}
-        variants.update({"": PET_ASSETS[species], "_shiny": f"pet_{species}_shiny"})
+        variants = {"": PET_ASSETS[species], "_shiny": f"pet_{species}_shiny"}
         if species in PRIMARY:
             form, alias = PRIMARY[species]
             variants["_" + form] = f"pet_{species}_{alias}"
+        variants.update({k[len(prefix):]: k for k in sorted(keys) if k.startswith(prefix + "_")})
         for suffix, key in variants.items():
-            name = "pc_buddy_" + species + suffix
-            frames, pivot = poses(images[key], 512 if WIDTH[species] >= 350 else 256)
-            animation(name, frames, output / "anim" / (name + ".zip"), pivot, WIDTH[species], clips=tracks(species, frames, pivot))
+            yield species, key, "pc_buddy_" + species + suffix
+
+
+def atlas_pixels(kind):
+    # Larger four/six-facing actors need three views; small flyers only need one.
+    views = catalog.author(kind).facings(kind) > 2
+    if WIDTH[kind] >= 350:
+        return 512 * (1024 if views else 512)
+    if kind in ("butterfly", "moonmoth") or views:
+        return 512 * 512
+    return 512 * 256 if WIDTH[kind] >= 225 else 256 * 256
+
+
+def resolution(kind):
+    # Preserve detail in the two enlarged wing silhouettes. Other actors retain
+    # 284-317 reference texels on their long side before the packing budget.
+    if kind in ("butterfly", "moonmoth"):
+        return 1.
+    return .88 if WIDTH[kind] >= 350 else .79
+
+
+def motion_arguments(parser, *, metrics_help=None):
+    parser.add_argument("--script", type=Path, help="motion direction JSON")
+    parser.add_argument("--preset", type=Path, help="motion preset JSON")
+    parser.add_argument("--take", type=Path, help="recorded motion take")
+    if metrics_help:
+        parser.add_argument("--metrics-dir", type=Path, help=metrics_help)
+
+
+def motion_options(args):
+    """Use the compiler's cached defaults unless the caller selected a direction."""
+    path = getattr(args, "script", None)
+    overrides = {k: getattr(args, k) for k in ("preset", "take") if getattr(args, k, None)}
+    if not path and not overrides:
+        return {}
+    from petanim.script import load_script
+    script = load_script(path, **overrides) if path else load_script(**overrides)
+    return {"script": script}
+
+
+def check_take(take, subjects, actions=None, views=None):
+    """A take affects exactly one species/action in side view. Reject no-op requests."""
+    kind, action = take["species"], take["action"]
+    prefix = ("pet_"+kind+"_", "pet_evo_"+kind+"_")
+    if not any(k in (kind, PET_ASSETS[kind]) or k.startswith(prefix) for k in subjects):
+        raise ValueError(f"--take requires {kind} in the selected pets")
+    if actions is not None and action not in actions and "all" not in actions:
+        raise ValueError(f"--take requires {action} in the selected actions")
+    if views is not None and "side" not in views and "all" not in views:
+        raise ValueError("--take requires the side view")
+
+
+def production_metrics(output, requested=None):
+    """Keep diagnostics out of both the source mod and any export tree."""
+    root, destination = ROOT.resolve(), Path(output).resolve()
+    folder = (Path(requested) if requested else ROOT / ".tmp/pet-motion").resolve()
+    if folder.is_relative_to(root) and not folder.is_relative_to(root / ".tmp"):
+        raise ValueError("motion metrics inside the mod must be under .tmp/")
+    if destination != root and folder.is_relative_to(destination):
+        raise ValueError("motion metrics must be outside the publish directory")
+    return folder
+
+
+def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=None):
+    folder = Path(metrics_dir) if metrics_dir is not None else output / "reports"
+    kinds = tuple(kinds)
+    if getattr(script, "take", None) is not None:
+        check_take(script.take, kinds)
+    if folder.exists() and not folder.is_dir():
+        raise ValueError(f"expected a metrics directory: {folder}")
+    if any(folder.resolve().is_relative_to((base/subdir).resolve())
+           for base in (output, ROOT) for subdir in ("anim", "scripts", "images")):
+        raise ValueError("motion metrics cannot be written into mod asset directories")
+    audit = Audit(actions=None)
+    options = {"audit": audit}
+    if script is not None:
+        options["script"] = script
+    # The library is shared by all appearances via AnimState:OverrideSymbol.
+    fx = {name: [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in frames]
+          for name,frames in sprites().items()}
+    poses = [[(k, i, k, (1,0,0,1,0,0))] for k in sorted(fx) for i in range(len(fx[k]))]
+    encode("pc_motion_fx", fx, [("idle",255,24,poses)], output / "anim/pc_motion_fx.zip",
+           texture_scale=52/128, atlas_pixels=512*512)
+    props = {k: fetch("prop_" + k) for k in PROPS}
+    skins = {}
+    for kind, key, name in appearances(keys, kinds):
+        bank = compile_tracks(kind, key, name, fetch(key), props, WIDTH[kind]/480, **options)
+        if key == PET_ASSETS[kind]:
+            skins[kind] = tuple(bank.images)
+        result = encode(name, bank.images, bank.clips, output / "anim" / (name + ".zip"),
+                        texture_scale=resolution(kind), atlas_pixels=atlas_pixels(kind), snap_bounds=True)
+        yield name, result
+    if set(skins) == set(KINDS):
+        target = output / "scripts/palcraft/motion_skin.lua"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(catalog.render_skin(skins))
+    audit.write(folder)
+    print(audit.summary())
+
+
+def build(images, pivots, output=ROOT, *, script=None, metrics_dir=None):
+    if set(catalog.FAMILY) != set(KINDS):
+        raise ValueError("Every companion species needs a motion family")
+    catalog.verify(catalog.directions())
+
+    def fetch(key):
+        im = images[key]
+        return reference(im) if key.startswith("pet_") else im.crop(im.getchannel("A").getbbox())
+
+    options = {"script": script} if script is not None else {}
+    for _ in build_banks(images, fetch, output, metrics_dir=production_metrics(output, metrics_dir),
+                         **options):
+        pass
     animation("pc_skillbook", {"idle": images["book"]}, output / "anim/pc_skillbook.zip", (.5, .9), 62)
     for key, image in images.items():
         if key.startswith("gear_") or key.startswith("prop_"):
@@ -114,6 +167,36 @@ def build(images, pivots, output=ROOT):
             animation(name, frames, output / "anim" / (name + ".zip"), (.5, .5), 64, symbol)
 
 
+def preview_banks():
+    """Fast iteration from normalized inputs; production always runs art_pipeline."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--inputs", type=Path, required=True, help="normalized poses from pose_preview")
+    parser.add_argument("--output", type=Path, required=True, help="new staging directory")
+    parser.add_argument("--species", nargs="+", choices=KINDS, default=KINDS)
+    motion_arguments(parser, metrics_help="diagnostics directory (default: OUTPUT/reports)")
+    args = parser.parse_args()
+    if not args.inputs.is_dir():
+        parser.error("--inputs must be a normalized PNG directory")
+    keys = [p.stem for p in args.inputs.glob("pet_*.png")]
+
+    def fetch(key):
+        with Image.open(args.inputs / (key + ".png")) as im:
+            return im.convert("RGBA")
+
+    try:
+        options = motion_options(args)
+        if args.metrics_dir:
+            options["metrics_dir"] = args.metrics_dir
+        for _ in build_banks(keys, fetch, args.output, args.species, **options):
+            pass
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
 if __name__ == "__main__":
-    from art_pipeline import main
-    main()
+    import sys
+    if any(arg == "--inputs" or arg.startswith("--inputs=") for arg in sys.argv[1:]):
+        preview_banks()
+    else:
+        from art_pipeline import main
+        main()

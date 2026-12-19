@@ -12,13 +12,15 @@ import game_review_qa as qa
 
 RAW = qa.RAW / "motion"
 LIVE = {
-    "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 13),
+    "logger": ("LoggerStage", "猪人 · 步行、奔跑与伐木", 14, 11),
+    "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
-    "chop": ("ActionChop", "林场伐木", 15, 5),
+    "chop": ("ActionChop", "林场伐木", 14, 8),
     "haul": ("ActionHaul", "负重运送原木", 18, 8),
-    "farm": ("ActionFarm", "农田照料", 16, 5),
+    "farm": ("ActionFarm", "农田照料", 16, 7),
     "gather": ("ActionGather", "矿区采集", 17, 5),
-    "combat": ("ActionCombat", "三犬协同迎战", 15, 6),
+    "fish": ("ActionFish", "水獭垂钓与活鱼入仓", 15, 12),
+    "combat": ("ActionCombat", "三犬协同迎战", 15, 9),
     "sleep": ("ActionSleep", "营火夜宿", 16, 5),
     "spa": ("ActionSpa", "温泉休息", 14, 5),
     "evolve": ("ActionEvolve", "猪人进化", 14, 5),
@@ -34,7 +36,43 @@ LINEUPS = [
     ("lightninggoat catcoon moonmoth", "伏特羊 · 浣猫 · 月蛾"),
     ("saladmander shadow_monkey cave_bat", "沙拉蝾螈 · 暗影猴 · 洞穴蝙蝠"),
 ]
-CLIPS = "idle walk run work attack hit frozen sleep_pre sleep_loop sleep_pst death".split()
+CLIPS = "idle walk run primary secondary work attack cast guard hit frozen sleep_pre sleep_loop sleep_pst death".split()
+LENS = {"cast2":1.13,"cast3":2.02,"cast4":1.22,"cast5":1.16,
+        "cast6":1.17,"cast8":1.43,"cast9":1.5}
+JOBS = {"chop", "haul", "farm", "gather", "combat", "fish"}
+
+
+def verify_live(key, proof):
+    contacts = proof.get("contacts", {})
+    if key in JOBS and (not contacts or proof.get("desync")):
+        raise ValueError(f"{key}: missing or mistimed contact: {proof}")
+    if key in ("chop","logger"):
+        strikes = proof.get("strikes", [])
+        if (len(strikes) < 2 or any(i != 15 for i in strikes)
+                or contacts.get("chop") != len(strikes) or not proof.get("timber") or not proof.get("chop")):
+            raise ValueError(f"Chop: expected real damage and collected timber: {proof}")
+    if key == "logger":
+        path = proof["route"]
+        if (not path.get("done") or path.get("rehearsal") or proof.get("desync")
+                or path["walk"]<4 or path["run"]<3 or path["advance"]<7
+                or not path["felled"] or path["logs"]<1 or path["strikes"]!=proof["strikes"]
+                or path.get("responses")!=len(path["strikes"])-1 or path.get("restores")!=path["responses"]):
+            raise ValueError(f"Logger: missing actual travel or harvesting: {proof}")
+    if key == "haul" and not (proof.get("loaded") == 12 and proof.get("layer") == "slot_cargo"
+                               and proof.get("unloaded") and proof.get("empty")):
+        raise ValueError(f"Haul: incomplete cargo round trip: {proof}")
+    if key == "combat" and not (proof.get("hits") and contacts.get("cast") and
+                                {"pack_pounce","flame_combo","cold_breath"} <= proof.get("skills",{}).keys()):
+        raise ValueError(f"Combat: no actual skill impact: {proof}")
+    if key == "gather" and not (contacts.get("mine") and contacts.get("pick") and proof.get("gather")):
+        raise ValueError(f"Mine and gather: incomplete contacts: {proof}")
+    if key == "farm" and not (proof.get("plant") and proof.get("harvest") and contacts.get("tend")):
+        raise ValueError(f"Farm: incomplete work cycle: {proof}")
+    if key == "garden" and (contacts.get("dig") != 8 or proof.get("desync")):
+        raise ValueError(f"Garden: expected eight distinct planting contacts: {proof}")
+    if key == "fish" and not (contacts.get("fish")==1 and proof.get("rod_used")==1
+            and proof.get("catch")=="pondfish" and proof.get("fish_stored")):
+        raise ValueError(f"Fish: expected exactly one live catch, rod use and deposit: {proof}")
 
 
 def encoder():
@@ -65,24 +103,42 @@ def wait_for_cast():
 
 
 def record(key, title, distance, duration, scene, species, origin):
+    if key == "logger":
+        qa.server(f'dofile("{qa.REPO}/tools/game_review_field.lua")')
+        origin = origin[0]-1.0,origin[1]
     qa.client(f'PCShotsClient.Close();PCShotsClient.Camera({distance},{origin[0]},{origin[1]})')
+    if key in LENS:
+        # Magnify with the native camera, not the pet's gameplay Transform.
+        qa.client(f'local z={LENS[key]};TheCamera:SetFOV(math.deg(2*math.atan(math.tan(math.rad(20))/z)));'
+                  f'TheCamera:SetOffset(Vector3({origin[0]},1.5/z,{origin[1]}));TheCamera:Snap()')
     if key == "garden":
         qa.server(scene)
         qa.garden_camera()
     elif key == "guard":
         qa.server("PCShots.DefenseTest(true);PCShots.Park()")
+    elif key in JOBS:
+        qa.server("PCShots.starts={};"+scene+";PCShots.Park()")
     else:
         qa.server(scene+'; PCShots.Park()')
     wait_for_cast()
     time.sleep(3.5 if key == "spa" else .3)
     if species:
         qa.server("PCShots.Demonstrate()")
+    elif key == "logger":
+        qa.server("PCShots.player:DoTaskInTime(.5,PCShots.LoggerGo)")
+    elif key in JOBS:
+        qa.server("PCShots.player:DoTaskInTime(.35, PCShots.Release)")
     elif key == "evolve":
         qa.server("PCShots.player:DoTaskInTime(1.7,PCShots.TriggerEvolution)")
     video = RAW / (key + ".pending.mp4")
+    framing = "crop=960:540:160:130" if species else "scale=1024:640"
+    if key in ("chop","combat","sleep","spa"):
+        framing = "crop=832:520:224:140"
+    if key == "logger":
+        framing = "crop=1088:680:96:60"
     command = [encoder(), "-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0",
-               "-framerate", "20", "-video_size", "1280x800", "-i", ":93.0",
-               "-t", str(duration), "-an", "-vf", "crop=960:540:160:130" if species else "scale=1024:640",
+               "-framerate", "30", "-video_size", "1280x800", "-i", ":93.0",
+               "-t", str(duration), "-an", "-vf", framing,
                "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", "-preset", "veryfast",
                "-crf", "20", "-movflags", "+faststart", str(video)]
     subprocess.run(command, env=qa.ENV, check=True, timeout=duration+20)
@@ -91,12 +147,15 @@ def record(key, title, distance, duration, scene, species, origin):
         qa.server("assert(PCShots.GardenAudit(8)==8)")
     elif key == "guard":
         qa.server("PCShots.DefenseFinish()")
+    elif key == "logger":
+        qa.server("PCShots.FieldReport();PCShots.evidence.route=PCShots.field.proof")
     qa.server(f'PCShots.Audit("motion_{key}")')
     lines = (qa.QA / "Master-output.log").read_text(errors="replace").splitlines()
     audit = next(json.loads(x.split("SHOT_SERVER_AUDIT ",1)[1]) for x in reversed(lines)
                  if "SHOT_SERVER_AUDIT " in x and f'"motion_{key}"' in x)
     proof = audit["evidence"]
-    checks = {"chop":"chop", "haul":"loaded", "combat":"hits", "spa":"recovered",
+    verify_live(key, proof)
+    checks = {"logger":"chop", "chop":"chop", "haul":"loaded", "fish":"fish_stored", "combat":"hits", "spa":"recovered",
               "sleep":"fed", "gather":"mine", "farm":"plant", "evolve":"evolved"}
     if species:
         if proof.get("clips") != CLIPS or "butterfly" in species and not proof.get("butterfly_no_attack"):
@@ -113,7 +172,7 @@ def record(key, title, distance, duration, scene, species, origin):
     subprocess.run([encoder(), "-loglevel","error","-y","-ss","9" if key=="garden" else "1","-i",str(video),
                     "-frames:v","1","-vf","scale=512:-2","-quality","78",str(poster)],check=True)
     digest = hashlib.sha256(video.read_bytes()).hexdigest()[:12]
-    result = dict(id=key, title=title, duration=duration, species=species, evidence=proof,
+    result = dict(id=key, title=title, duration=duration, species=species, evidence=proof, renderer=qa.renderer(),
                   video=f"{key}-{digest}.mp4", poster=f"{key}-{digest}.webp")
     video.replace(RAW / result["video"])
     poster.replace(RAW / result["poster"])
@@ -127,7 +186,8 @@ def main():
     for i,(names,title) in enumerate(LINEUPS,1):
         ids=names.split()
         listing=",".join(json.dumps(name) for name in ids)
-        scenes[f"cast{i}"]=(title,14,10,"PCShots.Lineup({"+listing+"})",ids)
+        key=f"cast{i}"
+        scenes[key]=(title,14,15,"PCShots.Lineup({"+listing+"},"+str(LENS.get(key,1))+")",ids)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenes",nargs="*")
     args=parser.parse_args()
@@ -143,10 +203,7 @@ def main():
     origin=tuple(map(float,origins[-1]))
     try:
         for key in args.scenes or scenes:
-            if key.startswith("cast") or key in ("garden","guard"):
-                qa.client("ThePlayer:Hide();ThePlayer.HUD:Hide()")
-            else:
-                qa.client("ThePlayer:Show();ThePlayer.HUD:Show()")
+            qa.client("ThePlayer:Hide();ThePlayer.HUD:Hide()")
             record(key,*scenes[key],origin)
     finally:
         qa.client("ThePlayer:Show();ThePlayer.HUD:Show()")

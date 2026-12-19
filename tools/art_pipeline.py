@@ -466,6 +466,10 @@ def publish(stage, output):
 
 
 def run(args):
+    motion = build_pets.motion_options(args)
+    requested = getattr(args, "metrics_dir", None)
+    if requested or not args.check_only:
+        motion["metrics_dir"] = build_pets.production_metrics(args.output, requested)
     raw = args.art_raw or raw_directory()
     assets = load_assets(raw)
     style = json.loads((ROOT / "tools/art/style-bible.json").read_text(encoding="utf-8"))
@@ -494,7 +498,11 @@ def run(args):
     # Check-only exercises encoders in a disposable staging directory, then deletes
     # it. It never changes the destination or produces preview/binary stdout.
     with tempfile.TemporaryDirectory(prefix="palcraft-art-") as temporary:
-        stage = Path(temporary)
+        # publish() copies every file in the stage. Even a check-only report
+        # gets a separate, disposable sibling directory, never a mod asset.
+        stage = Path(temporary) / "assets"
+        stage.mkdir()
+        motion.setdefault("metrics_dir", Path(temporary) / "reports")
         portraits = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("pet_")}
         bosses = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("boss_")}
         ui = {"pc_" + k: im for k, im in derived.items() if not k.startswith("boss_")}
@@ -510,7 +518,7 @@ def run(args):
         atlas(ui, stage / "images/pc_forge", 2048)
         build_sphere_icons.build(images, stage)
         build_sphere_icons.validate(stage)
-        build_pets.build(images, pivots, stage)
+        build_pets.build(images, pivots, stage, **motion)
         build_world.build(images, pivots, stage)
         build_flowers.build(images, pivots, stage)
         dxt5.validate_assets(stage)
@@ -523,7 +531,7 @@ def run(args):
     print(f"{'Validated' if args.check_only else 'Packed'} {len(assets)} approved sources, "
           f"{len(images) - len(assets)} derived assets; 27 bases, 44 forms, 27 shinies, "
           "12 buildings, 6 spheres, 15 gear/crate, 7 supplies, 4 props, 16 Boss cards, 3 UI. "
-          "18 flowers. Verified DXT5 mip chains for 4 atlases and 165 animations.")
+          f"18 flowers. Verified DXT5 mip chains for 4 atlases and {dxt5.ANIMATION_COUNT} animations.")
 
 
 def main():
@@ -532,6 +540,9 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT, help="DST output root")
     parser.add_argument("--webp-dir", type=Path, help="Optional preview export directory")
     parser.add_argument("--check-only", action="store_true", help="Validate without changing output assets")
+    build_pets.motion_arguments(parser, metrics_help=(
+        "diagnostic JSON/CSV outside the publish tree "
+        "(default: .tmp/pet-motion; temporary for --check-only)"))
     args = parser.parse_args()
     try:
         run(args)

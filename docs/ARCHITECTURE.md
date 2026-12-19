@@ -54,11 +54,103 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 `species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种异色。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种异色，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按异色调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
 
-图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集和 165 个动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。压缩并去重后，`anim/` 与 `images/` 合计约 46 MiB，实际大小以本次构建为准。
+图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集和 166 个动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。压缩并去重后，`anim/` 与 `images/` 合计约 49 MiB，实际大小以本次构建为准。
 
 `tools/dxt5.py` 用 GCC 按需编译 C99 编码器，按源码 SHA-256 在系统临时目录缓存动态库。无 GCC 时自动使用 Python 实现。`python3 tools/art_pipeline.py --check-only` 在临时目录核对图集集合、KTEX 标志、逐级尺寸、行跨度和字节数。
 
 CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 与 Pillow 核对清单、ZIP 内容、图集元素、终端层级、全部 KTEX 结构及合成图编码的保真度与确定性。重复、缺失、原版占位或着色回归均阻断检查。
+
+## 实体动作管线
+
+**先做一个完整动作，再推广骨架。** 不用「能播放」「有很多层」「武器跟手」「60 FPS」替代动作验收。角色在实际游戏镜头下，即使没有特效，玩家也应能分清蓄力、发力方向、接触、余势和复位。第一轮基准是林木工头连续砍倒一棵成熟常青树。
+
+### 从参考到成片
+
+1. **定动作来源。** 走、跑、待机、受击和睡眠用项目自制的体型步态与关键姿势，不依赖外部录像，也不复制其他游戏的分件或动画曲线。特殊技能才按需使用有权改编的轨迹。先标支撑脚、身体转轴、接触点和运动弧线；没有实际位移的跑步机表演不能证明不滑步。
+2. **先排大姿势。** 在骨架上画负重、蹬地、甩出、碰撞和制动，不先给每根骨头加正弦函数。分开记录重心与工具：先由脚和髋启动，肩带、肘和远端逐级跟随；收势不能把出招倒播。紧张、释放和停顿需要不对称的时间分配。
+3. **锁定物理约束。** 工具是一个刚体，两只手共用一根柄，辅助手可沿柄换握；不能给两只手各画一把工具。站立时脚掌锁地，抬脚才改变支撑；腾空由真实足相决定。检查投影前后的转角、手臂可达性、头部净空、支撑点速度、姿势穿插。接触靠真实墨线边沿，不用透明画布边界。
+4. **检查连续性。** 调参默认用数值报告比较接触前后、循环接缝、状态切换及最坏视角，不必每改一项就启动客户端或录屏。支撑脚、握点、接触、停顿和共边网格优先于跟随。用调试台切换原画、骨架和叠加，人工检查轮廓时再用三视图。不能用闪光掩盖关节翻面。
+5. **最终实机验收。** 区分数值验收与观感验收。实机还要正常速度、半速、逐帧对照空闲→接近→工作→继续工作→收工、目标移除、改令、受击、不同成长速度、进化、异色和前后朝向。帧号同时取自动作和目标回调。看到了动作还要核对物品、耗材和冷却；未录制的新动作不能用服务端日志或旧录像冒充。
+
+### 猪人基准
+
+旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失深度，且躯干和腰带共用刚性旋转。第一次改三维后，跳变从起手移到接触前；只查一个关键帧仍然漏检。
+
+- `tools/petanim/woodcut.py` 与 `scripts/woodcut.json` 用 30 帧循环：0～3 低位预备，髋先向后蓄力，8～11 斧头抬至高点，12～14 加速，15 接触，16～17 整体停顿。18～20 躯干继续制动，斧柄绕锁住的刃口回弹，随后拔斧回到低位。近侧手沿柄滑动，髋与肩的拐点错开。伐木挥动的 30% 分给躯干与头。伐木有阻力，战斗挥斧有跟进，不能复用触树停顿。走跑的起伏增益为 2.5，摆幅为 ±8°，不改前进速度。
+- `mechanics.py` 提供非等距、保形三次 Hermite 控制曲线；手、肩固定后，肘部在上臂与前臂两球的交圆上选解。`continuity.py` 在每帧候选肘位间找代价最低的闭合路径，同时考虑头部净空、三个相机角度下的投影长度、相邻角速度与末首拼接，不能为一个视角牺牲另一个。生成时每条轨迹求一次，不在客户端搜索。
+- `tools/stroke_review.py` 既能输出小尺寸的三视图，也能写带时间标记、关节和三个正交相机的 Blender 工程。时间轴首帧是 1，游戏首帧是 0；游戏第 15 帧对应 Blender 第 16 帧。Blender 只用于开发复核，不是玩家或批量构建依赖。工程核对的是关节端点，不是肌肉或刚体动力学仿真。
+- 回归用 `tools/test_pet_motion.py`：检查所有视角与循环接缝，上臂、前臂、柄的单帧转角须小于 49°，重点查蓄力第 4→5 帧；双手落在斧柄上、双蹄站稳，四套原画的刃口在停驻期偏移不超过 3 制作单位。这里的阈值只约束这一条表演，不是昆虫和其他动物的生理参数。
+
+### 接口边界
+
+| 层 | 负责 | 不负责 |
+|---|---|---|
+| `core.Rig / Pose / Frame` | 统一 400×400 绑定画布，父子 FK、平面两段 IK、端点投影、关节遮罩和最短弧混合；`deform.Ribbon` 用共边三角形处理柔软轮廓 | 物种职业、冷却、打包 |
+| 体型模块、`dynamics`、`layers` | `facings(kind)` 与 `build(rig)`；`rig.action` 注册专属表演，`rig.socket` 定挂点，`frame.markers` 给出刃口等位置；默认技能复用动作或上身遮罩。支撑相匀速反向补偿，摆动相平滑回收，冲击后可用衰减振动 | 掉落、命中和资源支付 |
+| `script / stylize / take` | 校验导演参数，保留猪人的专属姿态、前后景和握持，按需叠加特殊轨迹。跟踪点以世界坐标相对首帧，扣除已跟踪父骨的位移，不给子骨重复加一次 | 重新定义服务端时钟或导入任意代码 |
+| `playback / solver.js / second_order.js` | 烘焙与浏览器共用同一份解算代码；一个 Node 进程逐片段计算，绑定矩阵只用来求挂点，居中矩阵直接送编码器，避免脚底因重复逆变换跨过量化中点 | 启动游戏、运行时模拟、捆绑 Node |
+| `catalog / compiler / encoder` | 一套时钟、矩阵、朝向、描边投影、打包和校验；侧视原画面向左，导出同时反射贴图与矩阵，正背面不反射。以根部 (200,380) 为原点，按物种统一尺寸。BC3 按块留边、MaxRects 排图、稀疏裁片、子像素量化 | 运行时 IK、每肢体实体 |
+| `motion_catalog / motion_skin` | 自动生成的时长、速度、接触标记、方向数和基础外观可染色部件；后者从 BILD 符号表复核，排除所有 `slot_*` | 手改配表、改变存档 |
+| `motion_timeline / SGpc_grassgekko` | SG 只唤醒到下个稀疏事件；同一接触先判定再发 `pal_motion_cue`，打断、失效或过期不追补，退出复原倍率；走跑换挡保留相位 | 每帧轮询、在客户端结算 |
+| `pal_worker / gardening / skill_cast` | 服务端在接触时重验目标、权限、距离、物资和模式。伐木采矿按工效调周期，一次性工种长准备只播一次接触。战斗请求先检查、到第 12 帧重验后再提交。普通攻击最多衔接一个可用技能 | 装备显示、特效和贴图 |
+| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定，不借装备。共享 `pc_motion_fx` 的 14 组 6 帧笔触，蓄力与成功反馈独立，换状态清除 | 修改技能效果、生成跟随实体 |
+
+**推广原则**：共享时钟与约束，不共享所有动作曲线。四足看肩胯错拍、承重和背部弹性；飞行动物看翼根驱动、翼端延迟和滑翔；鸟看支撑腿、颈部反向稳定与啄击；软体看局部体积传递。两向使用左右镜像，四向及六向增加独立前后姿势，不能把单张侧面算作多个视角。持续烹饪、制冷等站点按生产进度，离屏 A-Life 按账本，不为补演动画重做生产。
+
+### 参数与复核
+
+制作环境：Python 3.10+、Pillow、Node.js 18+。只要制作普通动作，完全不需要 PyTorch、Blender、客户端或外部视频。玩家只装生成好的模组。
+
+- `tools/petanim/scripts/presets.json` 是全局预设。八体型各有 `f`（自然频率 Hz）、`z`（阻尼比）、`r`（阶跃响应）、`squash_factor`、`anticipation_frames`、`head_lag`、`tail_lag`、`root_weight`、`overshoot_damping`。另外两组是待机和附属跟随。体型名与 `catalog.FAMILIES` 一致。调试页完整导入导出这份 JSON，不覆盖 `motion.json` 的物种特写与 `woodcut.json` 的三维姿势。
+- 发力默认以 30 帧中 12 帧为蓄力，按总长缩放并四舍五入边界，命中固定在中点。20/24/30 帧分别为 8+2+10、10+2+12、12+3+15。脚步与睡眠不套发力时间扭曲。根部权重 0.60 指新增表现的混合权重，不是把位移放大 60%。纵向形变量限制在 0.8～1.25，横向按纵向的平方根倒数补偿。头滞后 2 帧，耳尾和整组武器跟随滞后 4 帧；不能推迟握点或命中。
+- `second_order.js` 与 `second_order.py` 使用分段常值输入的解析响应，循环直接解周期稳态，非循环从首帧静止开始；旋转走最短弧。双足默认 `(3.5,0.45,-0.8)`，附属跟随 `(2,0.5,0.5)`。负响应不保证在低采样率下单独形成可见预备帧，仍保留明确的蓄力姿势。待机从中性姿势取一轮 50 帧、30 FPS 的单正弦，`(1.2,1,0)` 是滤波参数，不是每秒呼吸次数。滤波后归一，纵向不超 0.96～1.04，脚锁定，不混入随机抖动。
+- `metrics.py` 在挂点完成后、反射和量化前记录每帧末端速度、躯干纵向尺度、重心、最大转角、接触与停顿。末端优先用动作标记，无标记时按墨线上的固定点估算，重心是按透明度面积加权的代理值。待机闭环角速度变号忽略不超过 0.05° 的噪声，每周期超过 4 次报警；单帧转角超过 49° 也报警。侧视步态的漂移按连续承重帧的足底位移减去前进补偿计算；只统计同一支撑期，无足相或采样不足记为不可测，不能当作零。解包后再检查足部逐帧完全一致、待机角速度和尺度，尺度允许编码器的半步量化误差。
+
+用缓存输入做一次调参循环（目录取未使用的路径；第一条仅在初次或换原画后执行）：
+
+```sh
+python3 tools/pose_preview.py --cache /tmp/pet-refs
+python3 tools/build_motion_tuner.py --inputs /tmp/pet-refs --out /tmp/tuner.html --data-out /tmp/rig.json
+python3 tools/motion_report.py pet_pigman_foreman --inputs /tmp/pet-refs --action idle,walk,run,chop --format summary
+python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --preset /tmp/motion-presets-pigman.json --output /tmp/pc-pig
+```
+
+在[调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)或本地单文件里选动作，拖动滑块再导出预设；上例的 `--preset` 填实际导出路径。未指定则走仓库默认值。`--data-out` 是可重放的数值输入，不含图片；`--script` 指物种导演文件，不能拿它代替 `--preset`。可在命令行给 `build_motion_tuner.py` 加首个位置参数指定其他物种或外观。页面只预览侧面分件与示意目标，非客户端着色器、服务器判定或实机视频。浏览器测试需 Playwright Core 和 Chrome，运行 `CHROME=/usr/bin/google-chrome node tools/test_motion_tuner.cjs /tmp/tuner.html`，检查默认猪人的矩阵、导出回读、桌面与手机布局，不抓取像素。
+
+两种构建都会输出最多 30 行摘要。`build_pets.py` 默认将 `motion_metrics.json` 与 `motion_metrics.csv` 放在输出目录的 `reports/`；`art_pipeline.py` 默认放在项目 `.tmp/pet-motion/`，可传 `--metrics-dir` 指向发布目录外。正式构建覆盖全部动作和朝向；`--check-only` 无显式报告路径时不留文件。用 `motion_report.py --species all --view all --action all --format json --out /tmp/all.json` 可单独复核。普通调参不重新录屏。
+
+### 可选视频轨迹
+
+仅处理有权使用与改编的素材。常规动作不走视频追踪。特殊轨迹限 `cast`、`guard`、`haul`；动作和侧面物种必须匹配。用固定镜头、尽量恒定帧率的短片，首帧选 4～5 个始终可见的真实分件，不得选装备槽、网格三角或遮挡的关节。仅当需要视频输入时在独立环境安装 PyAV、NumPy、PyTorch，以及所选版本的 [CoTracker3 源码](https://github.com/facebookresearch/co-tracker)依赖；[源码许可](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md)和[权重](https://huggingface.co/facebook/cotracker3)标注 CC BY-NC 4.0，不能默认用于商业用途。工具不下载依赖、不随模组分发模型，仅加载用户指定的可信本地源码和权重。
+
+调试台右上角点「标点」，选择浏览器支持的本地 MP4 或 WebM，选择战技、防护或搬运。首帧选 4～5 个部件，在对应位置点击。拖动时间线，按「设为接触」再「导出点位」。视频只在本机解码，不上传；关闭面板会清除本次标点。导出的文件包含物种、目标动作、源尺寸、点位和接触秒数。脚本按解码得到的时间戳选帧，不假设视频帧率等于游戏帧率。请使用同一视频，画面尺寸、物种或动作不匹配会拒绝处理。
+
+也可手写最小点文件：`{"points":{"body":[143,142],"head":[111,55],"near_arm":[69,102],"far_arm":[220,97]}}`。坐标单位为源像素，左上为原点，向下为正。手写文件需另传 `--contact 12`，表示从 0 起算的**源**接触帧，可覆盖标点工具给出的秒数。`--scale` 是每个源像素对应的绑定单位，朝右运动可用 `--flip-x`。若只有手工轨迹，可用 `--tracks points-track.json --contact 12` 替换视频、源码、权重、授权与首帧点选项；顶层 `tracks` 中每个部件提供等长的 `[x,y,可见度]` 数组，纯数值入口只依赖标准库。
+
+```sh
+python3 tools/test_cotracker3.py --source /path/to/co-tracker --checkpoint /path/to/scaled_offline.pth
+python3 tools/track_motion.py --video /tmp/skill.mp4 --confirm-rights --points /tmp/points-pigman-cast.json --source /path/to/co-tracker --checkpoint /path/to/scaled_offline.pth --species pigman --action cast --scale 0.5 --out /tmp/take.json
+python3 tools/build_motion_tuner.py --take /tmp/take.json --out /tmp/skill-tuner.html
+python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --take /tmp/take.json --output /tmp/pc-take
+```
+
+第一条只使用本地生成的标定片，不依赖第三方视频。可加 `--browser-fixture /tmp/calibration.mp4` 生成浏览器用的测试片（需要 libx264），再给浏览器测试命令传环境变量 `MOTION_TEST_VIDEO=/tmp/calibration.mp4`，会额外检查四点选取、第五点撤销、时间定位与导出。每条轨迹按首帧、接触、末帧三锚点对齐到项目时钟，在区间内做二阶平滑。首尾及接触必须可见，默认不补丢点，`--max-gap` 最多允许 2 帧。累计不得超过 240 帧或 6400 万像素。导入只改变指定动作与物种的侧面，同名不同外观同步验证，其他视角不硬套。每轴偏移上限 160 制作单位，父子偏差过大则报错。摄像机平移、遮挡、透视翻转和语义错点不能靠滤波自动修复；先稳定镜头或重选锚点。
+
+### 本地复核
+
+```sh
+python3 tools/stroke_review.py --out /tmp/woodcut.webp
+blender -b --factory-startup -noaudio --python-exit-code 5 -P tools/stroke_review.py -- --blend /tmp/woodcut.blend
+python3 tools/pose_preview.py pet_pigman_foreman --action chop --frames 10 --cols 5 --zoom .68 --out /tmp/chop.webp
+python3 tools/petanim/catalog.py --write
+python3 tools/art_pipeline.py --output /tmp/pc-stage
+python3 tools/check_pet_banks.py --root /tmp/pc-stage
+sh tools/check.sh
+```
+
+原画标准化较慢，反复调姿时先用 `python3 tools/pose_preview.py --cache /tmp/pet-refs` 建新目录，随后给预览器传 `--inputs /tmp/pet-refs`；`python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --output /tmp/pc-pig` 只写指定物种和共享效果到空目录。正式交付仍须全量构建。缓存不随原画自动刷新。打包后的动画和服务端模块改动需要冷启动；UI 热重载不能代替。
+
+**公开方法参考**（独立实现，不附带外部游戏资源或其运行库）：[Skullgirls：在有限帧内设计预备、强关键姿势与节奏](https://www.gdcvault.com/play/1020575/Animation-Bootcamp-Fluid-and-Powerful)、[Overgrowth：关键姿势与过程动画结合](https://www.gdcvault.com/play/1020583/Animation-Bootcamp-An-Indie-Approach)、[Horizon Zero Dawn：从动物参考到机械兽行为和打磨](https://www.gdcvault.com/play/1025040/Animation-Bootcamp-Bringing-Life-to)、[Ubisoft：Motion Matching 与动作标记](https://www.gdcvault.com/play/1022985/Motion-Matching-and-The-Road)、[Godot 的混合、遮罩和时间缩放](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html)、[ozz-animation 的局部到模型空间计算](https://github.com/guillaumeblanc/ozz-animation/blob/master/src/animation/runtime/local_to_model_job.cc)、[MaxRects](https://github.com/juj/RectangleBinPack)。这里采用的是离线曲线与闭环选解，不部署整套运动匹配数据库。
 
 ## 调度与资源
 
@@ -95,7 +187,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 当前实现面向项目的 Linux 测试机，不是面向玩家的通用启动器。需要 Python 3、Pillow、Lua 5.1 的 `luac`、Xvfb、xdotool、scrot、PipeWire 的 `pw-dump` 和可用的 Steam 客户端及专服程序。游戏安装路径可用 `DST_DIR` 覆盖，`mods/pal-craft` 须指向当前仓库。启动器要有切换用户和读取 QA 进程音频路由的权限。换机器先检查 `tools/game_review_qa.py` 中的运行用户、UID、静音设备、显示器及本机端口 11018，以及工作台发布目录和静态站点映射。
 
-单次和持续运行共用独立的 QA 存档，禁止复用玩家世界。启动后两次审计音频，拒绝物理 ALSA 或非空输出路由。空闲时短暂停顿测试进程以降低软件渲染开销。默认 15 分钟后关闭游戏，下一次编辑需要冷启动。更改监听器本身后需重启。持续运行可使用 `tmux new-session -s pal-ui 'python3 -u tools/ui_studio.py --watch'`，在该窗口按 Ctrl+C 正常退出。
+单次和持续运行共用独立的 QA 存档，禁止复用玩家世界。启动后两次审计音频，拒绝物理 ALSA 或非空输出路由。空闲时短暂停顿测试进程以降低渲染开销。默认 15 分钟后关闭游戏，下一次编辑需要冷启动。更改监听器本身后需重启。持续运行可使用 `tmux new-session -s pal-ui 'python3 -u tools/ui_studio.py --watch'`，在该窗口按 Ctrl+C 正常退出。
 
 ### 场景与校验
 
@@ -118,8 +210,14 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 ### 录制伙伴动作
 
+图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
+
 在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `cast1`、`combat` 等场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
 
-十段场景录像（含花圃和守卫）取自实际测试任务。九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。仅在 19 段齐全时切换录像清单。页面按需加载单段 MP4；界面页直接读取工作台清单。
+十二段场景录像（含猪人走跑伐木、花圃、守卫与池塘垂钓）取自实际测试任务。九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。仅在 21 段齐全时切换录像清单。加 `--tuner` 可额外生成隐藏的独立调试页。单独刷新调试页只需用 `build_motion_tuner.py` 生成并替换 `tuner.html`，不重写实机清单。
+
+同一存档执行 `python3 tools/review_pet_forms.py`，或追加物种 ID 只重拍某几行。基础、分支、异色各取 4 个姿势，客户端读回外观包名、动作名、帧号、可见坐标后才允许裁切实机像素。输出到 `forms/`；发布时校验种类、尺寸、清单和哈希。这不是手绘预览器生成的图片，也不是 392 场实际生产。普通蝴蝶只展示飞行和工作。
+
+实机成本对照：`python3 tools/bench_pet_motion.py --seconds 5` 在同一相机下按原生、伙伴、伙伴、原生顺序测试 18 个可见角色。记录每组客户进程 FPS 的中位数、最小采样值及两进程 CPU 用时占一核的百分比。双方停用行为树，运行各自原生动作，测到的是整场景而非 GPU 单次绘制耗时。帧率受 60 FPS 限制，不能据此宣称超过原版。
 
 正式重拍：在有 `PCShots`、`PCShotsClient.Poll()` 的专用存档执行 `python3 tools/game_review_qa.py capture`，也可单独传 `world`、`lineups`、`ui`、`panels`、`careers` 或 `actions`。花圃和警报属于 `careers`。客户端与服务器角色列表一致后才录制视频；工作台重绘、截图批次与录像使用同一把会话锁。正式发布需通过全部 39 张的场景核验。工作台显示 34 个布局状态，其中模拟数据单独标明。

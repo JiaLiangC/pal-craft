@@ -65,9 +65,19 @@ function S.entity(prefab, x, z)
     end
     e.Transform = { GetWorldPosition = function() return e.x, e.y, e.z end,
         SetPosition = function(_, a, b, c) e.x, e.y, e.z = a, b, c end,
-        SetScale = function(_, a) e.scale = a end, SetFourFaced = noop, SetSixFaced = noop, SetRotation = function(_, value) e.rotation = value end }
+        SetScale = function(_, a) e.scale = a end, SetTwoFaced = function() e.facings = 2 end,
+        SetFourFaced = function() e.facings = 4 end, SetSixFaced = function() e.facings = 6 end,
+        SetRotation = function(_, value) e.rotation = value end }
+    e.layers, e.overrides, e.layer_changes = {}, {}, 0
     e.AnimState = { SetBank = function(_, v) e.bank = v end, SetBuild = function(_, v) e.build = v end,
-        PlayAnimation = function(_, v) e.animation = v end, PushAnimation = noop, Show = noop, Hide = noop,
+        PlayAnimation = function(_, v) e.animation = v end, PushAnimation = noop,
+        Show = function(_, name) e.layers[name], e.layer_changes = true, e.layer_changes + 1 end,
+        Hide = function(_, name) e.layers[name], e.layer_changes = false, e.layer_changes + 1 end,
+        OverrideSymbol = function(_, slot, build, source)
+            e.overrides[slot] = { build = build, source = source, bank = e.bank }
+            e.layer_changes = e.layer_changes + 1
+        end,
+        ClearOverrideSymbol = function(_, slot) e.overrides[slot], e.layer_changes = nil, e.layer_changes + 1 end,
         SetMultColour = function(_, ...) e.tint = { ... } end, SetFinalOffset = noop,
         BuildHasSymbol = function(_, symbol) return symbol == "body" or symbol == "wing" end,
         SetSymbolMultColour = function(_, symbol, ...) e.symbol_tints = e.symbol_tints or {} e.symbol_tints[symbol] = { ... } end,
@@ -116,7 +126,7 @@ function S.inventory(inst, slots, isinventory)
     function c:RemoveItem(item)
         for slot, stored in pairs(storage()) do
             if item == stored then storage()[slot] = nil
-                item.components.inventoryitem.owner = nil inst:PushEvent("itemlose", { item = item }) return item end
+                item.components.inventoryitem.owner = nil inst:PushEvent("itemlose", { prev_item = item, slot = slot }) return item end
         end
         if self.activeitem == item then self.activeitem = nil item.components.inventoryitem.owner = nil return item end
     end
@@ -192,9 +202,14 @@ function S.native(inst, name)
         SetShouldAvoidAggro = noop, StartAttack = noop, DoAttack = noop } end
     if name == "stackable" then return { count = 1, maxsize = 40,
         StackSize = function(self) return self.count end, IsFull = function(self) return self.count >= self.maxsize end,
-        Get = function(self, n) self.count = self.count - n return S.item(inst.prefab, n) end,
+        SetStackSize = function(self, n)
+            local old = self.count
+            self.count = n
+            inst:PushEvent("stacksizechange", { oldstacksize = old, stacksize = n })
+        end,
+        Get = function(self, n) self:SetStackSize(self.count - n) return S.item(inst.prefab, n) end,
         Put = function(self, other) local n = math.min(self.maxsize - self.count, other.components.stackable.count)
-            self.count = self.count + n other.components.stackable.count = other.components.stackable.count - n
+            self:SetStackSize(self.count + n) other.components.stackable:SetStackSize(other.components.stackable.count - n)
             if other.components.stackable.count == 0 then other:Remove() return nil end return other end } end
     if name == "locomotor" then return { Stop = noop, StopMoving = noop, WalkForward = noop, RunForward = noop,
         GoToPoint = function(self, pos) self.destination = pos end, SetExternalSpeedMultiplier = function(self, _, _, n) self.multiplier = n end } end

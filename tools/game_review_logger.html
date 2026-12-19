@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>猪人砍树实机近景 | 宠伴同行</title>
+<style>
+:root{color-scheme:dark;--ink:#f8e7c9;--gold:#f0bf72}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:16px/1.6 "Noto Serif CJK SC",serif;background:radial-gradient(ellipse at top,#353026,#111818 70%);min-height:100vh}
+main{max-width:800px;margin:auto;padding:16px}
+a{color:var(--gold);text-underline-offset:4px}
+h1{font-size:clamp(22px,4vw,32px);line-height:1.4;margin:4px 0}
+nav,header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+nav{margin:12px 0}
+button{background:#1e2825;color:var(--ink);border:1px solid #80643f;border-radius:6px;padding:8px 13px;font:inherit;cursor:pointer}
+button[aria-pressed=true]{color:#211a10;background:var(--gold)}
+video{display:block;max-height:66vh;width:100%;aspect-ratio:1;object-fit:contain;background:#101412;border-radius:9px}
+p,footer{font-size:14px;color:#d9c8ad}
+footer{border-top:1px solid #67573e;padding-top:12px}
+</style></head>
+<body><main>
+<header><h1>猪人砍树 · 重步与受击反馈</h1><a href="./#motion">返回画廊</a></header>
+<p>此处保留二阶动作调整前的实机录像，用于对照。</p>
+<nav><div><button id="near" aria-pressed="true">砍树近景</button> <button id="all" aria-pressed="false">完整走跑</button></div>
+<div><button id="normal" aria-pressed="true">原速</button> <button id="slow" aria-pressed="false">半速</button></div></nav>
+<video id="video" controls autoplay muted loop playsinline poster="motion/@@POSTER@@"></video>
+<p id="caption">同一段游戏实录，直接从举斧开始。五刀都在动作第 15 帧接触树干。</p>
+<footer><span>实机录制 · 30 FPS · 静音</span><a href="motion/@@FULL@@" download>下载完整 MP4</a></footer>
+</main><script>
+const v=document.getElementById("video"),caption=document.getElementById("caption");
+const byId=id=>document.getElementById(id);
+const select=(a,b,flag)=>{byId(a).setAttribute("aria-pressed",String(flag));byId(b).setAttribute("aria-pressed",String(!flag))};
+let url="",rate=1,request=0;
+async function load(near){
+  const serial=++request;
+  const src=near?"motion/@@CUT@@":"motion/@@FULL@@";
+  select("near","all",near);
+  caption.textContent=near?"斧刃触树时定住两帧，树干压缩回弹。最后一刀接倒树动作。":"固定镜头，先走后跑，约第 4 秒第一刀落下。收斧后可看待机呼吸。";
+  v.pause();v.muted=true;v.poster=near?"motion/@@POSTER@@":"motion/@@ORIGINAL_POSTER@@";
+  if(url)URL.revokeObjectURL(url);
+  try{
+    const r=await fetch(src);
+    if(!r.ok)throw Error(r.status);
+    const bytes=await r.arrayBuffer();
+    if(serial!==request)return;
+    v.src=url=URL.createObjectURL(new Blob([bytes],{type:"video/mp4"}));
+  }catch(e){if(serial!==request)return;v.src=src}
+  v.playbackRate=rate;
+  try{await v.play()}catch(e){if(serial===request)caption.textContent="点击播放器的播放键查看实录。"}
+}
+function speed(s){v.defaultPlaybackRate=v.playbackRate=rate=s;select("normal","slow",s===1)}
+byId("normal").onclick=()=>speed(1);byId("slow").onclick=()=>speed(.5);
+byId("near").onclick=()=>load(true);byId("all").onclick=()=>load(false);
+load(true);
+</script></body></html>

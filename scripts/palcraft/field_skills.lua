@@ -133,7 +133,7 @@ function M.OnElementHit(pet, target, element)
     return false
 end
 function M.Trigger(pet, skill_id, target)
-    return skills.TriggerSkill(pet, skill_id, target)
+    return skills.RequestSkill(pet, skill_id, target, { manual = true })
 end
 function M.OnSkillExecuted(pet, id, target)
     if not target or not target.IsValid or not target:IsValid() then return end

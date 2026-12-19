@@ -191,7 +191,8 @@ function PalGenetics:Tick()
     if stats.mode == "combat" and not (inst.pal_combat_order and inst.pal_combat_order.type == "retreat") then
         for _, id in ipairs(skills.AutoOrder(self)) do
             local d = skills.Skills[id]
-            if d.category ~= "life" and d.trigger ~= "passive" and skills.TriggerSkill(inst, id, c.combat and c.combat.target) then break end
+            if d.category ~= "life" and d.trigger ~= "passive"
+                and skills.RequestSkill(inst, id, c.combat and c.combat.target, { auto = true }) then break end
         end
     end
     self:RefreshStats()

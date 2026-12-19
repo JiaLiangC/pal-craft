@@ -218,6 +218,15 @@ local function farm(a, b, base, days, retill, beds)
         check(spawn("pc_pal_bed", 4, -2, b).components.pal_workplace:Assign(picker, false), "picker bed")
     end
     local meals = 0
+    local harvests, dormant = 0, 0
+    picker:ListenForEvent("pal_work_completed", function(_, event)
+        if event.kind == "harvest" then harvests = harvests + 1 end
+    end)
+    picker:ListenForEvent("newstate", function(inst)
+        local job = inst.components.pal_worker.job
+        if inst.sg.currentstate.name == "work" and job and job.kind == "harvest"
+            and job.target:IsValid() and job.target:IsAsleep() then dormant = dormant + 1 end
+    end)
     for _, pal in ipairs({planter, picker}) do
         pal:ListenForEvent("pal_fed", function(_, event)
             if event.food == "cutgrass" then meals = meals + 1 end
@@ -269,6 +278,7 @@ local function farm(a, b, base, days, retill, beds)
         eq(initial - left, meals, "food stock vs consumption day " .. i)
         eq(TheWorld.state.cycles, day + i, "natural cycle")
     end
+    print("SOAK_HARVEST: starts_at_dormant_crop=" .. dormant .. " harvests=" .. harvests)
     check(planted and crop_day, "no natural planting and harvest")
     print("SOAK_YIELD: carrots_received=" .. delivered .. " manual_hoe_actions=" .. tilled)
     if retill and days >= 10 then check(tilled > 0 and delivered > 4, "no second harvest") end

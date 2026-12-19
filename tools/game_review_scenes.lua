@@ -60,6 +60,7 @@ end
 function Q.Clear()
     for _, task in ipairs(Q.tasks or {}) do task:Cancel() end
     Q.tasks, Q.evidence, Q.base = {}, {}, nil
+    Q.source, Q.dest, Q.vein, Q.enemy = nil, nil, nil, nil
     for _, inst in ipairs(Q.entities) do if inst:IsValid() then inst:Remove() end end
     for _, tile in pairs(Q.turf) do TheWorld.Map:SetTile(tile.x, tile.z, tile.original) end
     Q.turf = {}
@@ -71,7 +72,7 @@ function Q.Clear()
     end
     Q.Climate()
 end
-function Q.Data(id, level, shiny, gear)
+function Q.Data(id, level, shiny, gear, combat)
     local d = assert(record.New(id, Q.player.userid))
     d.shiny, d.gear, d.bond = shiny == true, gear, 92
     -- A high-level fixture has passed through both unlocks, not just its
@@ -82,15 +83,23 @@ function Q.Data(id, level, shiny, gear)
     end
     if level and level > 1 then d.level, d.xp = level, growth.XpThresholds[level] end
     if level and level >= 12 then
-        local form = species.Get(id).forms[1]
+        local form = species.Get(id).forms[combat and combat.branch or 1]
         d.stage, d.form, d.rift_affinity = "evolved", form.id, form.faction
         skills.UnlockDefaults(d)
+        if combat and combat.move then
+            assert(skills.SetMode(d,"combat"))
+            assert(skills.Knows(d,combat.move) and skills.Compatible(d,combat.move))
+            for slot, move in ipairs(d.skills) do
+                if move == combat.move then d.skills[1], d.skills[slot] = move, d.skills[1] break end
+            end
+            if not skills.IsEquipped(d,combat.move) then assert(skills.EquipSkill(d,1,combat.move)) end
+        end
     end
     return assert(record.Validate(d))
 end
-function Q.Pet(id, level, shiny, x, z, gear, working)
+function Q.Pet(id, level, shiny, x, z, gear, working, combat)
     local pet = Q.Spawn(species.Get(id).prefab, x, z)
-    assert(pet.components.pal_companion:ApplyRecord(Q.Data(id, level, shiny, gear)))
+    assert(pet.components.pal_companion:ApplyRecord(Q.Data(id, level, shiny, gear, combat)))
     if working then
         assert(pet.components.pal_worker:SetFollowOnly(false, Q.base))
         pet.components.pal_companion:RefreshOwner()
@@ -380,55 +389,100 @@ function Q.ActionBase()
     b:Sync()
     return b
 end
+-- Set up the stage before recording, then start the actual brains together.
+function Q.Release()
+    local starts = Q.starts
+    Q.starts = nil
+    for _, start in ipairs(starts or {}) do start() end
+end
+local function startBrain(pet)
+    local function start()
+        pet:RestartBrain()
+        pet.components.pal_companion:RefreshOwner()
+    end
+    if Q.starts then table.insert(Q.starts, start) else start() end
+end
 function Q.Track(pet)
+    pet:ListenForEvent("pal_motion_cue", function(_, cue)
+        if cue.id ~= "impact" then return end
+        local e, anim = Q.evidence, pet.AnimState
+        e.contacts = e.contacts or {}
+        e.contacts[cue.clip] = (e.contacts[cue.clip] or 0) + 1
+        if not anim:IsCurrentAnimation(cue.clip) or anim:GetCurrentAnimationFrame() ~= cue.frame then
+            e.desync = (e.desync or 0)+1
+        end
+        if cue.skill then
+            e.skills = e.skills or {}
+            e.skills[cue.skill] = (e.skills[cue.skill] or 0) + 1
+        end
+    end)
     pet:ListenForEvent("pal_work_completed", function(_, event)
         local kind = event.kind
         Q.evidence[kind] = (Q.evidence[kind] or 0) + 1
+        local w = pet.components.pal_worker
+        if kind == "haul" and pet.pal_species.id == "beefalo" then
+            Q.evidence.loaded = w:CargoCount()
+            Q.evidence.layer = pet._pc_cargo_layer
+        elseif kind == "deliver" and Q.dest and Q.dest:IsValid() then
+            Q.evidence.unloaded = Q.dest.components.container:Has("log",12)
+            Q.evidence.empty = w:CargoCount() == 0 and pet._pc_cargo_layer == nil
+        end
     end)
 end
-function Q.Work(pet, kind, target)
+function Q.Work(pet, kind, target, nextKind, nextTarget)
     local w = pet.components.pal_worker
     assert(w:SetFollowOnly(false, Q.base))
-    pet:StopBrain()
+    assert(skills.SetMode(pet, "work"))
     Q.Track(pet)
+    if nextKind then
+        local function finished(_, event)
+            if event.kind ~= kind then return end
+            pet:RemoveEventCallback("pal_work_completed",finished)
+            Q.tasks[#Q.tasks+1] = pet:DoTaskInTime(.6, function()
+                if nextTarget:IsValid() then w:Assign({kind=nextKind,target=nextTarget,field=true}) end
+            end)
+        end
+        pet:ListenForEvent("pal_work_completed", finished)
+    end
     assert(w:Assign({ kind = kind, target = target, field = true }))
-    Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(.25, function() w:Step(.25) end)
+    startBrain(pet)
     return w
 end
 function Q.ActionChop()
     Q.ActionBase()
     for i = 1, 6 do Q.Spawn("evergreen", -9+i*2.6, -5) end
-    local pig = Q.Pet("pigman", 12, false, -2, 0)
-    local first = Q.Spawn("evergreen", -1, 0)
-    first.components.growable:SetStage(3)
-    first.components.workable:SetWorkLeft(1)
-    local w = Q.Work(pig, "chop", first)
-    assert(w:Complete())
-    pig.components.inventory:DropEverything()
-    local tree = Q.Spawn("evergreen", 1, 0)
+    local pig = Q.Pet("pigman", 12, false, -1.5, .78)
+    local tree = Q.Spawn("evergreen", .4, 0)
     tree.components.growable:SetStage(3)
-    tree.components.workable:SetWorkLeft(100)
-    assert(w:Assign({ kind="chop", target=tree, field=true }))
+    local tool = tree.components.workable
+    Q.evidence.initial_work = tool:GetWorkLeft()
+    Q.evidence.strikes = {}
+    local worked = tool.WorkedBy_Internal
+    tool.WorkedBy_Internal = function(self, worker, ...)
+        if worker == pig then
+            table.insert(Q.evidence.strikes, pig.AnimState:GetCurrentAnimationFrame())
+        end
+        return worked(self, worker, ...)
+    end
+    pig:ListenForEvent("itemget",function(_, data)
+        if data.item and data.item.prefab == "log" then Q.evidence.timber = true end
+    end)
+    Q.Work(pig, "chop", tree)
 end
 function Q.ActionHaul()
     local b = Q.ActionBase()
     Q.source = Q.Box(-6, -1, "wood", "田间中转箱")
     Q.dest = Q.Box(6, -1, "wood", "主仓")
     for i = 1, 5 do Q.Spawn("farm_plant_carrot", -8+i*3, -5) end
-    local bull = Q.Pet("beefalo", 12, false, -4, 0)
+    local bull = Q.Pet("beefalo", 12, false, -5, 0)
     local w = bull.components.pal_worker
-    assert(w:SetFollowOnly(false, Q.base))
     local logs = Q.Fill(Q.source, "log", 12)
     assert(Q.source.components.container:RemoveItem(logs, true))
-    logs.Transform:SetPosition(bull.Transform:GetWorldPosition())
-    assert(w:Pickup(logs))
-    require("palcraft/pal_alife").DisplayCargo(bull, true)
+    logs.Transform:SetPosition(Q.x-6,0,Q.z)
     w.plan = { role="haul", destination=Q.dest.components.pal_storage_owner.id }
     w.route_open = true
-    bull.components.locomotor.walkspeed, bull.components.locomotor.runspeed = .8, .8
-    Q.Work(bull, "deliver", Q.dest)
-    bull.components.locomotor:GoToPoint(Q.dest:GetPosition(), nil, false)
-    Q.evidence.loaded = 12
+    b:Scan()
+    Q.Work(bull, "haul", logs, "deliver", Q.dest)
 end
 function Q.ActionFarm()
     Q.ActionBase()
@@ -456,10 +510,8 @@ function Q.ActionFarm()
     local gekko = Q.Pet("grassgekko", 5, false, -4, 0)
     local rabbit = Q.Pet("bunnyman", 5, false, 4, 0)
     local butterfly = Q.Pet("butterfly", 5, false, 1, -1)
-    local w = Q.Work(gekko, "plant", soil)
-    assert(w:Complete(), "real seed planting")
-    assert(Q.Work(rabbit, "harvest", ripe):Complete(), "ripe harvest")
-    assert(w:Assign({kind="water", target=crop, field=true}))
+    Q.Work(gekko, "plant", soil, "water", crop)
+    Q.Work(rabbit, "harvest", ripe)
     Q.Work(butterfly, "tend", crop)
 end
 function Q.ActionGather()
@@ -468,17 +520,51 @@ function Q.ActionGather()
     Q.vein = Q.Spawn("pc_pal_vein", -4, -1, true)
     local rock = Q.Spawn("rock1", -1, -1)
     local rocky = Q.Pet("rocky", 5, false, -5, 0)
-    local mine = Q.Work(rocky, "mine", Q.vein)
-    assert(mine:Complete())
-    assert(mine:Assign({kind="mine",target=Q.vein,field=true}))
+    Q.Work(rocky, "mine", Q.vein)
     local mole = Q.Pet("mole", 5, false, -1, 0)
     Q.Work(mole, "mine", rock)
     local bush = Q.Spawn("berrybush", 3, -1)
     local cat = Q.Pet("catcoon", 5, false, 2, 0)
-    Q.Work(cat, "gather", bush):Complete()
+    Q.Work(cat, "gather", bush)
     local grass = Q.Spawn("grass", 5, -1)
     local rabbit = Q.Pet("rabbit", 5, false, 5, 0)
     Q.Work(rabbit, "gather", grass)
+end
+function Q.ActionFish()
+    local b = Q.ActionBase()
+    b.production_targets.fish = 1
+    -- A short disposable shoreline places the authorised bin on an actual
+    -- boat. Clear restores the tiles before the next stage.
+    local map = TheWorld.Map
+    local tx,tz = map:GetTileCoordsAtPoint(Q.x-10,0,Q.z)
+    for x=tx-2,tx+1 do
+        for z=tz-2,tz+2 do
+            Q.turf[x..":"..z] = {x=x,z=z,original=map:GetTile(x,z)}
+            map:SetTile(x,z,WORLD_TILES.OCEAN_COASTAL)
+        end
+    end
+    local bx,_,bz = map:GetTileCenterPoint(tx,tz)
+    local boat = Q.Spawn("boat",bx-Q.x,bz-Q.z)
+    local bin = Q.Spawn("fish_box",bx-Q.x+2.5,bz-Q.z,true)
+    assert(map:GetPlatformAtPoint(bin.Transform:GetWorldPosition())==boat)
+    bin.components.pal_storage_owner.auto = true
+    local pond = Q.Spawn("pond",2.25,0)
+    local pet = Q.Pet("otter",12,false,.05,.55,nil,false,{branch=2})
+    local rod = Q.Spawn("fishingrod",0,0)
+    assert(pet.components.inventory:GiveItem(rod))
+    local uses = rod.components.finiteuses:GetUses()
+    b:Scan()
+    assert(b:FishStorage("pondfish")==bin)
+    pet:ListenForEvent("pal_work_completed",function(_,event)
+        if event.kind=="fish" then
+            local cargo = pet.components.pal_worker:Cargo()
+            Q.evidence.rod_used = uses-rod.components.finiteuses:GetUses()
+            Q.evidence.catch = cargo and cargo.prefab
+        elseif event.kind=="deliver" then
+            Q.evidence.fish_stored = bin.components.container:Has("pondfish",1)
+        end
+    end)
+    Q.Work(pet,"fish",pond,"deliver",bin)
 end
 function Q.ActionCombat()
     Q.ActionBase()
@@ -486,14 +572,16 @@ function Q.ActionCombat()
     Q.enemy:StopBrain()
     Q.enemy:FacePoint(Q.x, 0, Q.z + 1)
     Q.enemy.components.health:SetMaxHealth(100000)
+    local moves = { "pack_pounce", "flame_combo", "cold_breath" }
     for i,id in ipairs({"hound","firehound","icehound"}) do
-        local pet = Q.Pet(id, 12, false, (i-2)*2.1, i == 2 and 1 or 0)
+        local pet = Q.Pet(id, 12, false, (i-2)*2.1, i == 2 and 1 or 0, nil, false,
+            {branch = i == 1 and 1 or 2, move = moves[i]})
         assert(skills.SetMode(pet, "combat"))
+        assert(skills.IsEquipped(pet, moves[i]))
         pet:FacePoint(Q.enemy.Transform:GetWorldPosition())
+        Q.Track(pet)
         pet.components.combat:SetTarget(Q.enemy)
-        Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(1, function()
-            pet:PushEvent("doattack")
-        end, i*.2)
+        startBrain(pet)
     end
     Q.evidence.attackers = {}
     Q.enemy:ListenForEvent("attacked", function(_, event)
@@ -595,10 +683,11 @@ function Q.Audit(name)
             local w=pet.components.pal_worker
             local cargo=w:Cargo()
             local animation
-            for _,clip in ipairs({"work","walk","run","attack","sleep_loop","idle"}) do
+            for _,clip in ipairs({"work","chop","mine","pick","dig","tend","haul","fish","fish_wait","cast","guard","walk","run","attack","sleep_loop","idle"}) do
                 if pet.AnimState:IsCurrentAnimation(clip) then animation=clip break end
             end
             pets[#pets+1]={species=pet.pal_species.id,state=pet.sg.currentstate.name,animation=animation,
+                frame=pet.AnimState:GetCurrentAnimationFrame(),cargo_count=w:CargoCount(),cargo_layer=pet._pc_cargo_layer,
                 job=w.job and w.job.kind,cargo=cargo and cargo.prefab,build=pet._pc_appearance.build,
                 health=pet.components.health:GetPercent(),sleeping=pet._pal_sleeping==true}
         end

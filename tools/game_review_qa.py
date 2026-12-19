@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import time
+import qa_renderer
 
 REPO = Path(__file__).resolve().parents[1]
 QA = Path('/tmp/palcraft-client-qa')
@@ -24,7 +25,7 @@ ENV = dict(os.environ, DISPLAY=':93', SDL_AUDIODRIVER='dummy',
            PIPEWIRE_REMOTE='palcraft-no-audio', ALSOFT_DRIVERS='null',
            PULSE_SINK='auto_null', XDG_RUNTIME_DIR='/run/user/1000',
            DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/1000/bus',
-           LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='6',
+           LP_NUM_THREADS='6',
            SteamAppId='322330', SteamGameId='322330')
 ENV['LD_LIBRARY_PATH'] = str(DST / 'bin64/lib64')
 
@@ -113,7 +114,8 @@ def restartclient():
         shutil.chown(directory, user='jialiang', group='jialiang')
         for name in files:
             shutil.chown(Path(directory) / name, user='jialiang', group='jialiang')
-    launch('client', ['runuser', '-u', 'jialiang', '--', str(DST / 'bin64/dontstarve_steam_x64'), '-persistent_storage_root', str(QA),
+    prefix = qa_renderer.client_prefix(REPO, ENV)
+    launch('client', [*prefix, str(DST / 'bin64/dontstarve_steam_x64'), '-persistent_storage_root', str(QA),
            '-conf_dir', 'client', '-offline', '-console', '-skip_update_server_mods',
            '-w', '-width', '1280', '-height', '800'])
     deadline = time.monotonic() + 25
@@ -211,8 +213,16 @@ def audio():
     assert not any(p.startswith('/dev/snd/') for p in fds), 'QA opened a physical ALSA device'
     report = dict(pid=pid, streams=len(streams), routes=routes, physical_alsa_fds=0,
                   sinks=[v.get('node.name') for v in nodes.values() if v.get('media.class') == 'Audio/Sink'])
+    report['renderer'] = renderer()
     (RAW / 'audio-route.json').write_text(json.dumps(report, indent=2))
     print(json.dumps(report))
+
+
+def renderer():
+    name = qa_renderer.from_log(QA / 'client-output.log')
+    if ENV.get("PALCRAFT_QA_RENDERER") == "gpu" and qa_renderer.software(name):
+        raise RuntimeError("The game did not select the required GPU: " + name)
+    return name
 
 
 def shot(name):
@@ -251,6 +261,7 @@ def shot(name):
             if entry['name'] == name:
                 audits[name]['server'] = entry
     audits[name]['server']['pets'] = server_pets
+    audits[name]['renderer'] = renderer()
     assert name in audits, 'No current client audit'
     assert audits[name]['screen'] in ('HUD', 'PalCraftManagement', 'PalCraftArchive', 'PalCraftQuickOrders',
                                       'PalCraftGarden'), audits[name]['screen']
@@ -354,7 +365,9 @@ def prepare_careers(take=None):
             take('13b_ui_D01_flower_book')
     finally:
         client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
-    server('PCShots.DefenseTest(true);PCShots.Open()')
+    server('PCShots.DefenseTest(true)')
+    time.sleep(.85)
+    server('assert(PCShots.evidence.defense_silk==1);PCShots.Open()')
     try:
         time.sleep(1.25)
         client('local s=TheFrontEnd:GetActiveScreen();PCShotsClient.guardCamp=assert(s.snapshot);'
@@ -410,7 +423,7 @@ def capture(part=None):
         server('PCShots.Open()')
         time.sleep(1)
         client('assert(TheFrontEnd:GetActiveScreen().name=="PalCraftManagement");PCShotsClient.Close()')
-        server('PCShots.pets[1].components.pal_career:Emote("",true)')
+        server('PCShots.pets[1].components.pal_career:Emote("*在寻找熟悉的身影*",true)')
         take('04_district_lines_and_bubbles')
         server('PCShots.Spawn("researchlab2",-2,0,true); PCShots.player.Physics:Teleport(PCShots.x,0,PCShots.z)')
         frame(22)
@@ -514,7 +527,8 @@ def capture(part=None):
                 subprocess.run(['xdotool', 'mousemove', '40', '40'], env=ENV, check=True)
             frame(distance)
             server('PCShots.' + scene + '()')
-            time.sleep(.25 if scene == 'ActionFarm' else 4 if scene == 'ActionSpa' else 1.5)
+            # Capture during the real loading/planting cycle, not after delivery.
+            time.sleep({'ActionFarm':2.2, 'ActionHaul':.72, 'ActionSpa':4}.get(scene,1.5))
             if scene=='ActionCombat':
                 subprocess.run(['xdotool', 'mousemove', '230', '235'], env=ENV, check=True)
                 client('ThePlayer.HUD.controls.pc_combat_wheel:Begin()')

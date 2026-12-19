@@ -1,0 +1,779 @@
+local H = require("harness")
+local S = require("support")
+local motion = require("palcraft/animations")
+local growth = require("palcraft/pal_growth")
+local frame = 1 / 30
+
+-- Load the actual shared graph without altering other tests' DST globals.
+local function noop() end
+local function identity(v) return v end
+local common = { AddFrozenStates = function(states)
+    states[#states+1] = { name = "thaw", tags = { "busy", "thawing" }, events = { unfreeze = noop }, onexit = noop }
+    states[#states+1] = { name = "frozen", tags = { "busy", "frozen" }, onenter = noop }
+end, AddHitState = function(states)
+    states[#states+1] = { name = "hit", tags = { "busy", "hit" }, onenter = noop }
+end, AddDeathState = function(states)
+    states[#states+1] = { name = "death", tags = { "busy", "dead" } }
+end }
+local graph = setfenv(assert(loadfile("scripts/stategraphs/SGpc_grassgekko.lua")), {
+    require = function(name) if name ~= "stategraphs/commonstates" then return require(name) end end,
+    CommonStates = setmetatable(common, { __index = function() return noop end }),
+    CommonHandlers = setmetatable({}, { __index = function() return noop end }),
+    State = identity, EventHandler = function(name, fn) return { name = name, fn = fn } end,
+    StateGraph = function(_, states, events)
+        local result = {}
+        for _, state in ipairs(states) do result[state.name] = state end
+        for _, event in pairs(events) do result[event.name] = event.fn end
+        return result
+    end,
+    FRAMES = frame, GetTime = function() return S.time end, math = math, ipairs = ipairs, type = type, RemovePhysicsColliders = noop,
+})()
+
+local function attach(pet)
+    local sg, anim, move = { wakeups = 0 }, pet.AnimState, pet.components.locomotor
+    pet.sg, anim.rate = sg, 1
+    pet.DropDeathLoot = noop
+    function pet:ForceFacePoint(point, y, z) self.facing = z and Vector3(point, y, z) or point end
+    function anim:PlayAnimation(name, loop)
+        pet.animation, self.loop, self.at = name, loop, 0
+    end
+    function anim:SetDeltaTimeMultiplier(rate) self.rate = rate end
+    function anim:GetCurrentAnimationFrame() return self.at end
+    function anim:SetFrame(n) self.at = n end
+    function move:GetWalkSpeed() return self.walkspeed end
+    function move:GetRunSpeed() return self.runspeed end
+    function move:WantsToMoveForward() return self.moving end
+    function move:WantsToRun() return self.running end
+    function sg:HasStateTag(tag)
+        for _, v in ipairs(self.currentstate.tags) do if v == tag then return true end end
+        return false
+    end
+    function sg:GoToState(name, data)
+        if self.currentstate and self.currentstate.onexit then self.currentstate.onexit(pet, name) end
+        self.laststate, self.currentstate, self.statemem, self.wait = self.currentstate, graph[name], {}, nil
+        self.currentstate.onenter(pet, data)
+    end
+    function sg:SetTimeout(seconds)
+        -- Native StateGraphWrangler:Sleep wakes on floor(now + ticks) + 1.
+        self.wait = math.floor(seconds / frame) + 1
+    end
+    function sg:Advance(drift)
+        local ticks = assert(self.wait)
+        self.wait, self.wakeups = nil, self.wakeups + 1
+        S.time = S.time + ticks * frame
+        anim.at = anim.at + math.floor(ticks * anim.rate) + (drift or 0)
+        self.currentstate.ontimeout(pet)
+    end
+    sg:GoToState("idle")
+    return sg
+end
+
+H.test("Motion: every species resolves its movement, attack and supported impact clips", function()
+    local count = 0
+    for _, def in pairs(require("palcraft/species").All) do
+        count = count + 1
+        local worker = {}
+        local pet = { pal_species = def, components = { pal_worker = worker } }
+        for _, state in ipairs({ "walk", "run" }) do
+            local clip = motion.Clip(pet, state)
+            H.equal(clip.frames > 0 and clip.speed > 0, true)
+        end
+        local attack = motion.Clip(pet, "attack")
+        H.equal(attack.impact > 0 and attack.impact < attack.frames, true)
+        for _, kind in ipairs({ "chop", "mine" }) do
+            worker.job = { kind = kind }
+            if def.work_roles[kind] then
+                H.equal(motion.Resolve(pet, "work"), kind)
+                H.equal(motion.Clip(pet, kind).impact, 15)
+            else
+                H.equal(motion.Resolve(pet, "work"), "work")
+            end
+        end
+    end
+    H.equal(count, 27)
+end)
+
+local function resource(kind, amount)
+    local target = S.entity(kind == "chop" and "evergreen" or "rock1", 1)
+    if kind == "chop" then
+        target:AddTag("tree")
+        target.components.growable = { stage = 3 }
+    end
+    target:AddComponent("workable")
+    local tool = target.components.workable
+    tool:SetWorkAction(kind == "chop" and ACTIONS.CHOP or ACTIONS.MINE)
+    tool:SetWorkLeft(amount)
+    return target, tool
+end
+
+local function workerAt(id, kind, amount)
+    local player = S.player()
+    local pet = S.pet(id, player)
+    local worker, sg = pet.components.pal_worker, attach(pet)
+    local target, tool = resource(kind, amount)
+    assert(worker:Assign({ kind = kind, target = target, field = true }))
+    return worker, sg, target, tool
+end
+
+H.test("Motion: walk/run carry the foot phase; stopping restores rate without an update loop", function()
+    local pet = S.pet("pigman", S.player())
+    local sg, anim, move = attach(pet), pet.AnimState, pet.components.locomotor
+    local tasks = #pet.tasks
+    move.moving, move.walkspeed = true, 4
+    graph.locomote(pet)
+    H.equal(pet.animation, "walk")
+    H.near(anim.rate, 1.5)
+    anim.at = math.floor(motion.Clip(pet, "walk").frames * .5)
+    local nextFrame = math.floor(anim.at * motion.Clip(pet, "run").frames / motion.Clip(pet, "walk").frames)
+    move.running, move.runspeed = true, .1
+    graph.locomote(pet)
+    H.equal(pet.animation, "run")
+    H.equal(anim.at, nextFrame)
+    H.near(anim.rate, .75)
+    move.moving = false
+    graph.locomote(pet)
+    H.equal(pet.animation, "idle")
+    H.equal(anim.rate, 1)
+    H.equal(sg.wait, nil)
+    for _, name in ipairs({ "idle", "walk", "run", "work", "attack", "pal_cast" }) do H.equal(graph[name].onupdate, nil) end
+    H.equal(#pet.tasks, tasks)
+end)
+
+H.test("Motion: belly slide uses native one-shot entry and exit bridges", function()
+    local pet = S.pet("penguin", S.player())
+    local sg, anim, move = attach(pet), pet.AnimState, pet.components.locomotor
+    function anim:PushAnimation(name, loop) self.next, self.repeat_next = name, loop end
+    move.moving, move.running, move.runspeed = true,true,6
+    graph.locomote(pet)
+    H.equal(pet.animation, "slide_in")
+    H.equal(anim.next, "run")
+    H.equal(anim.repeat_next, true)
+    anim:PlayAnimation(anim.next,true)
+    move.moving = false
+    graph.locomote(pet)
+    H.equal(pet.animation,"slide_out")
+    H.equal(anim.next,"idle")
+    H.equal(sg.wait,nil)
+end)
+
+H.test("Motion: a removed rod or revoked fish bin cancels a pending hook", function()
+    for _,case in ipairs({"catch","revoked","removed","hit"}) do
+        S.reset()
+        local owner = S.player()
+        local terminal, base = S.base(owner,3)
+        local bin = S.box(owner,base,"fish_box",2)
+        local pet, pond = S.pet("otter",owner), S.entity("pond",1)
+        local worker, sg = pet.components.pal_worker, attach(pet)
+        worker.base = terminal
+        local rod = S.item("fishingrod",false)
+        local durability = 5
+        rod.components.fishingrod = {}
+        rod.components.finiteuses = {
+            GetUses = function() return durability end,
+            Use = function(_,n) durability = durability-n end,
+        }
+        pond.components.fishable = {
+            fishleft=2, HookFish=function() return S.item("pondfish",false) end,
+        }
+        assert(pet.components.inventory:GiveItem(rod))
+        base:Scan()
+        assert(worker:Assign({kind="fish",target=pond,field=true}))
+        assert(worker:Step(.5))
+        H.equal(pet.animation,"fish_wait")
+        H.equal(durability,5)
+        sg:Advance()
+        H.equal(pet.animation,"fish")
+        if case=="removed" then pet.components.inventory:RemoveItem(rod)
+        elseif case=="revoked" then bin.components.pal_storage_owner.auto=false
+        elseif case=="hit" then sg:GoToState("hit") end
+        if sg.wait then sg:Advance() end
+        local n = case=="catch" and 1 or 0
+        H.equal(durability,5-n)
+        H.equal(pond.components.fishable.fishleft,2-n)
+        H.equal(worker:Cargo()~=nil,n==1)
+    end
+end)
+
+H.test("Motion: interrupted clips restore only their own local rate; thaw keeps native cleanup", function()
+    local worker, sg = workerAt("pigman", "chop", 12)
+    local pet, anim = worker.inst, worker.inst.AnimState
+    function anim:GetDeltaTimeMultiplier() return self.rate end
+    anim.rate = .85
+    worker:Step(.5)
+    H.equal(anim.rate ~= .85, true)
+    worker:CancelJob()
+    H.near(anim.rate, .85)
+    sg:GoToState("attack")
+    H.near(anim.rate, 1)
+    sg:GoToState("idle")
+    H.near(anim.rate, .85)
+    sg:GoToState("attack")
+    anim.rate = .6
+    sg:GoToState("idle")
+    H.near(anim.rate, .6)
+    pet.SoundEmitter = { PlaySound = noop }
+    pet.components.freezable = { IsFrozen = function() return true end }
+    sg:GoToState("thaw")
+    H.equal(pet.animation, "frozen")
+    H.equal(graph.thaw.events.unfreeze, noop)
+    H.equal(graph.thaw.onexit, noop)
+end)
+
+H.test("Motion: five pig swings land on frame 15 with exactly two SG wakeups per cycle", function()
+    local worker, sg, target, tool = workerAt("pigman", "chop", 15)
+    local pet, hits, rewards = worker.inst, 0, 0
+    local tasks, original = #pet.tasks, tool.WorkedBy
+    function tool:WorkedBy(actor, amount)
+        H.equal(actor.AnimState:GetCurrentAnimationFrame(), 15)
+        H.equal(actor.animation, "chop")
+        hits = hits + 1
+        original(self, actor, amount)
+    end
+    pet:ListenForEvent("pal_work_completed", function() rewards = rewards + 1 end)
+    target.x = 2
+    worker:Step(.5)
+    H.equal(sg.currentstate.name, "idle")
+    H.equal(pet.components.locomotor.destination.x, 2)
+    H.near(pet.components.locomotor.arrive_dist, 1.4)
+    target.x = 1.25
+    worker:Step(.5)
+    local period = math.floor(60 / growth.WorkSpeed(growth.GetStats(pet, "chop")) + .5) * frame
+    for i = 1, 5 do
+        H.equal(pet.facing.x, target.x)
+        H.equal(pet.AnimState.loop, false)
+        local mem = sg.statemem
+        worker:Step(100)
+        H.equal(sg.statemem, mem)
+        H.equal(hits, i - 1)
+        sg:Advance(i % 3 - 1)
+        H.equal(hits, i)
+        H.equal(worker:SwingImpact(mem), false)
+        H.equal(rewards, i == 5 and 1 or 0)
+        H.equal(pet.animation, "chop")
+        sg:Advance()
+        H.near(S.time, i * period)
+    end
+    H.equal(sg.wakeups, 10)
+    H.equal(sg.currentstate.name, "idle")
+    H.equal(tool:GetWorkLeft(), 0)
+    H.equal(worker.job, nil)
+    H.equal(#pet.tasks, tasks)
+end)
+
+H.test("Motion: mine resolves once at contact, retaining the existing one-hit order", function()
+    for _, id in ipairs({ "rocky", "mole" }) do
+        local worker, sg, target, tool = workerAt(id, "mine", 10)
+        worker:Step(.5)
+        H.equal(worker.inst.animation, "mine")
+        H.equal(worker.inst.facing.x, target.x)
+        H.equal(tool:GetWorkLeft(), 10)
+        sg:Advance(-1)
+        H.equal(worker.inst.AnimState.at, 15)
+        H.equal(tool:GetWorkLeft(), 10 - worker:Level("mine"))
+        sg:Advance()
+        H.equal(tool:GetWorkLeft(), 10 - worker:Level("mine"))
+        H.equal(worker.job, nil)
+        H.equal(sg.wait, nil)
+    end
+end)
+
+H.test("Motion: rock smash and equipment change exact work ticks, not half-second buckets", function()
+    local worker, sg = workerAt("rocky", "mine", 30)
+    local genes = worker.inst.components.pal_genetics
+    local function speed(skills, gear)
+        genes.skills, genes.gear = skills, gear
+        local value = growth.WorkSpeed(growth.GetStats(worker.inst, "mine"))
+        worker:Step(.5)
+        local ticks = sg.statemem.ticks
+        H.equal(ticks, math.floor(60 / value + .5))
+        sg:GoToState("idle")
+        return value, ticks
+    end
+    local bare, plain = speed({})
+    local boosted, faster = speed({ "rock_smash" })
+    local geared, quickest = speed({ "rock_smash" }, "pc_work_gear")
+    H.near(boosted, bare * 1.2)
+    H.near(geared, boosted * 1.2)
+    H.equal(plain > faster and faster > quickest, true)
+end)
+
+local castFixture = { frames = 24, impact = 12, markers = {
+    { frame = 6, id = "windup" }, { frame = 12, id = "spark" },
+    { frame = 12, id = "impact" }, { frame = 12, id = "impact" },
+    { frame = 12, id = "ring" }, { frame = 18, id = "recover" },
+} }
+
+local function startCast(pet, data, clip)
+    local catalog = require("palcraft/motion_catalog")[pet.pal_species.id]
+    data.clip = "fixture"
+    catalog.fixture = clip or castFixture
+    local ok, why = pcall(pet.sg.GoToState, pet.sg, "pal_cast", data)
+    catalog.fixture = nil
+    assert(ok, why)
+end
+
+H.test("Motion: accelerated cast releases once before simultaneous feedback and uses sparse wakeups", function()
+    local pet, target = S.pet("pigman", S.player()), S.entity("spider", 1.5)
+    local sg, events, tasks = attach(pet), {}, #pet.tasks
+    local data = { target = target, skill = "mock_skill", rate = 2 }
+    data.release = function(actor, request)
+        H.equal(actor, pet)
+        H.equal(request, data)
+        H.equal(actor.AnimState.at, 12)
+        events[#events+1] = "release"
+        graph.pal_cast.ontimeout(actor)
+        return true
+    end
+    pet:ListenForEvent("pal_motion_cue", function(_, cue)
+        H.equal(cue.target, target)
+        H.equal(cue.clip, data.clip)
+        H.equal(cue.skill, data.skill)
+        H.equal(pet.AnimState.at, cue.frame)
+        events[#events+1] = cue.id
+    end)
+    startCast(pet, data)
+    H.equal(pet.facing.x, target.x)
+    H.equal(sg:HasStateTag("caninterrupt"), true)
+    H.equal(pet.AnimState.rate, 2)
+    for _ = 1, 4 do
+        H.equal(sg.wait, 3)
+        sg:Advance(-1)
+    end
+    H.equal(table.concat(events, ","), "windup,release,impact,spark,ring,recover")
+    H.equal(sg.currentstate.name, "idle")
+    H.equal(pet.AnimState.rate, 1)
+    H.equal(#pet.tasks, tasks)
+    H.near(S.time, .4)
+end)
+
+H.test("Motion: rejected or interrupted casts cannot release late or issue success cues", function()
+    for _, reason in ipairs({ "hit", "death", "frozen", "asleep", "expired", "removed", "reject" }) do
+        local pet, target = S.pet("pigman", S.player()), S.entity("spider", 1)
+        local sg, releases, events = attach(pet), 0, {}
+        pet:ListenForEvent("pal_motion_cue", function(_, cue) events[#events+1] = cue.id end)
+        startCast(pet, { target = target, rate = .75, release = function()
+            releases = releases + 1
+            return false
+        end })
+        sg:Advance()
+        if reason == "hit" or reason == "death" or reason == "frozen" then sg:GoToState(reason)
+        elseif reason == "asleep" then pet.asleep = true
+        elseif reason == "expired" then S.time = S.time + 4
+        elseif reason == "removed" then target:Remove() end
+        if sg.wait then sg:Advance() end
+        if sg.wait then sg:Advance() end
+        H.equal(releases, reason == "reject" and 1 or 0)
+        H.equal(table.concat(events, ","), "windup")
+        H.equal(pet.AnimState.rate, 1)
+        H.equal(sg.wait, nil)
+    end
+end)
+
+H.test("Motion: a transition inside release or a same-frame cue cancels the remaining markers", function()
+    for _, stop in ipairs({ "release", "spark" }) do
+        local pet = S.pet("pigman", S.player())
+        local sg, events = attach(pet), {}
+        local function record(id)
+            events[#events+1] = id
+            if id == stop then sg:GoToState("hit") end
+        end
+        pet:ListenForEvent("pal_motion_cue", function(_, cue) record(cue.id) end)
+        startCast(pet, { release = function() record("release") return true end },
+            { frames = 24, markers = castFixture.markers })
+        sg:Advance()
+        sg:Advance()
+        H.equal(table.concat(events, ","), stop == "release" and "windup,release" or "windup,release,impact,spark")
+        H.equal(sg.currentstate.name, "hit")
+        H.equal(sg.wait, nil)
+    end
+end)
+
+H.test("Motion: interrupted, superseded, sleeping or invalid swings cannot spend work", function()
+    for _, interrupt in ipairs({
+        function(w) w:CancelJob() end,
+        function(w) w:SetStandby(true) end,
+        function(w) w:Assign({ kind = "chop", target = resource("chop", 3), field = true }) end,
+        function(w) w.plan = { role = "haul" } end,
+        function(w) w.inst.components.pal_genetics.career.mode = "combat" end,
+        function(w) w.inst.components.combat.target = S.entity("enemy") end,
+        function(w) w.inst.sg:GoToState("idle") end,
+        function(w) w.inst:OnEntitySleep() end,
+        function(w) w.inst.asleep = true end,
+        function() S.time = S.time + 10 end,
+        function(w) w.virtual = true end,
+        function(w) w.inst.x = 10 end,
+        function(w) w.job.target:Remove() end,
+        function(w) w.job.target.asleep = true end,
+        function(w) w.job.target.components.workable = resource("chop", 3).components.workable end,
+        function(w) w.job.target:AddTag("stump") end,
+        function(w) w.job.target.components.workable:SetWorkAction(ACTIONS.MINE) end,
+        function(w) w.inst.animation = "hit" end,
+    }) do
+        local worker, sg, _, tool = workerAt("pigman", "chop", 12)
+        worker:Step(.5)
+        local mem = sg.statemem
+        interrupt(worker)
+        if sg.wait then sg:Advance() end
+        H.equal(worker:SwingImpact(mem), false)
+        H.equal(tool:GetWorkLeft(), 12)
+        H.equal(sg.wait, nil)
+    end
+end)
+
+H.test("Motion: base work checks the reservation, role changes during recovery, and resumes close to the tree", function()
+    for _, interrupt in ipairs({ "windup", "recovery", "reassign" }) do
+        local player = S.player()
+        local baseinst, base = S.base(player)
+        base.replant = false
+        local pet = S.pet("pigman", player)
+        local worker, sg = pet.components.pal_worker, attach(pet)
+        local target, tool = resource("chop", 12)
+        worker.base, worker.followonly, worker.plan = baseinst, false, { role = "chop" }
+        assert(base:Reserve(target, pet))
+        assert(worker:Assign({ kind = "chop", target = target }))
+        target.x = 2.75
+        sg:GoToState("work")
+        H.equal(sg.currentstate.name, "idle")
+        H.equal(sg.wait, nil)
+        target.x = 1.2
+        worker:Step(.5)
+        if interrupt == "windup" then base:ReleaseTarget(target, pet) end
+        sg:Advance()
+        if interrupt ~= "windup" then
+            if interrupt == "recovery" then base:ReleaseTarget(target, pet)
+            else worker.plan.role = "haul" end
+            sg:Advance()
+        end
+        H.equal(tool:GetWorkLeft(), interrupt == "windup" and 12 or 9)
+        H.equal(sg.currentstate.name, "idle")
+        H.equal(worker.job, nil)
+    end
+end)
+
+H.test("Motion: attack uses its species contact frame and never hits a replacement target", function()
+    local player = S.player()
+    for _, id in ipairs({ "pigman", "hound" }) do
+        local pet, target = S.pet(id, player), S.entity("spider", 1)
+        pet.components.pal_companion:Bind(player)
+        pet.components.pal_genetics.career.mode = "combat"
+        target:AddComponent("health")
+        target:AddComponent("combat")
+        local sg, combat, clip, hits = attach(pet), pet.components.combat, motion.Clip(pet, "attack"), 0
+        function combat:DoAttack(victim)
+            H.equal(victim, target)
+            H.equal(pet.AnimState.at, clip.impact)
+            hits = hits + 1
+        end
+        combat.target = target
+        graph.doattack(pet)
+        H.equal(sg.wait, clip.impact)
+        H.equal(pet.facing.x, target.x)
+        sg:Advance(1)
+        H.equal(hits, 1)
+        H.equal(sg.wait, clip.frames - clip.impact)
+        sg:Advance()
+        graph.doattack(pet)
+        combat.target = nil
+        sg:Advance()
+        sg:Advance()
+        H.equal(hits, 1)
+        H.equal(sg.currentstate.name, "idle")
+    end
+end)
+
+H.test("Motion: simulation without a timed graph retains direct progress", function()
+    local worker, _, _, tool = workerAt("pigman", "chop", 12)
+    worker.inst.sg = nil
+    worker:Step(10)
+    H.equal(tool:GetWorkLeft(), 9)
+end)
+
+H.test("Motion: freight replaces a stale follow destination once and takes over the final waypoint", function()
+    local player = S.player()
+    local terminal, base = S.base(player, 3)
+    local box, pet = S.box(player, base, "treasurechest", 216, 153), S.pet("beefalo", player)
+    local worker, move = pet.components.pal_worker, pet.components.locomotor
+    attach(pet)
+    pet.x, pet.z, worker.base = 204, 153, terminal
+    assert(pet.components.inventory:GiveItem(S.item("log", 12)))
+    local function destination(x, z)
+        return { GetPoint = function() return x, 0, z end }
+    end
+    local calls = 0
+    function move:GoToPoint(point)
+        calls = calls + 1
+        self.dest = destination(point.x, point.z)
+    end
+    move.dest = destination(210, 142)
+    assert(worker:Assign({ kind = "deliver", target = box, field = true }))
+    worker:Step(.5)
+    local x, _, z = move.dest:GetPoint()
+    H.equal(x, 216)
+    H.equal(z, 153)
+    worker:Step(.5)
+    H.equal(calls, 1)
+    local job = worker.job
+    job.alife_path, job.alife_index, job.alife_direction = { { x = 210, z = 153 } }, 1, 1
+    worker:Step(.5)
+    H.equal(calls, 2)
+    pet.x = 210
+    worker:Step(.5)
+    H.equal(calls, 3)
+    H.equal(job.alife_path, nil)
+    box.x = 216.1
+    worker:Step(.5)
+    H.equal(calls, 3)
+    box.x = 217
+    worker:Step(.5)
+    H.equal(calls, 4)
+    H.equal(worker:CargoCount(), 12)
+end)
+
+local function untilContact(sg)
+    if sg.statemem.preparing then sg:Advance() end
+    H.equal(sg.currentstate.name, "work")
+    H.equal(sg.statemem.hit, nil)
+end
+
+H.test("Motion: timed pick, farm and freight orders settle only at their contact frame", function()
+    for _, case in ipairs({
+        { "grassgekko", "plant", "dig" }, { "grassgekko", "water", "tend" },
+        { "bunnyman", "tend", "tend" }, { "otter", "harvest", "pick" }, { "rabbit", "gather", "pick" },
+        { "beefalo", "haul", "haul" }, { "beefalo", "deliver", "haul" }, { "crow", "haul", "work" },
+    }) do
+        S.reset()
+        local id, kind, clip = unpack(case)
+        local player = S.player()
+        local terminal, base = S.base(player, 3)
+        local box, pet = S.box(player, base, "treasurechest", 1), S.pet(id, player)
+        local worker, sg = pet.components.pal_worker, attach(pet)
+        worker.base = terminal
+        local completed, acted, target = 0, 0
+        local function apply()
+            H.equal(pet.animation, clip)
+            H.equal(pet.AnimState.at, 15)
+            acted = acted + 1
+            return true
+        end
+        S.tilled["1:0"] = true
+        if kind == "plant" then
+            target = S.entity("farm_soil", 1)
+            local seed = S.item("seeds", false)
+            seed.components.farmplantable = { Plant = apply }
+            assert(box.components.container:GiveItem(seed))
+        elseif kind == "haul" then
+            target = S.item("log", 3)
+            target.x = 1
+            pet:ListenForEvent("itemget", apply)
+        elseif kind == "deliver" then
+            assert(pet.components.inventory:GiveItem(S.item("log", 3)))
+            target = box
+            box:ListenForEvent("itemget", apply)
+        else
+            target = S.entity(kind == "gather" and "berrybush" or "farm_plant_carrot", 1)
+            if kind ~= "gather" then target:AddTag("farm_plant") end
+            if kind == "harvest" then target.asleep = true end
+            if kind == "water" then TheWorld.components.farming_manager = { AddSoilMoistureAtPoint = apply }
+            elseif kind == "tend" then
+                target:AddTag("tendable_farmplant")
+                target.components.farmplanttendable = { TendTo = apply }
+            else target.components.pickable = { CanBePicked = function() return true end, Pick = apply } end
+        end
+        pet:ListenForEvent("pal_work_completed", function(_, data)
+            H.equal(data.kind, kind)
+            completed = completed + 1
+        end)
+        assert(worker:Assign({ kind = kind, target = target, field = true }))
+        worker:Step(.5)
+        untilContact(sg)
+        H.equal(pet.animation, clip)
+        worker:Step(100)
+        H.equal(acted, 0)
+        sg:Advance()
+        H.equal(acted, 1)
+        H.equal(completed, 1)
+        H.equal(worker.job, nil)
+        H.equal(pet.events.pal_motion_cue.id, "impact")
+        sg:Advance()
+        H.equal(sg.currentstate.name, "idle")
+        H.equal(acted, 1)
+    end
+end)
+
+H.test("Motion: a garden point revalidates the flower bed, supplies and owner before one payment", function()
+    for _, action in ipairs({ "plant", "missing", "occupied", "handoff", "cancel" }) do
+        S.reset()
+        local garden, items = require("palcraft/gardening"), require("palcraft/items")
+        local player = S.player()
+        local pet = S.pet("butterfly", player, 20)
+        local inv, worker, sg = player.components.inventory, pet.components.pal_worker, attach(pet)
+        local seeds, petals = S.item("seeds", 2), S.item("petals", 2)
+        inv:GiveItem(seeds)
+        inv:GiveItem(petals)
+        local spawn, planted = SpawnPrefab, 0
+        SpawnPrefab = function(name)
+            if name ~= "planted_flower" then return spawn(name) end
+            H.equal(pet.animation, "dig")
+            H.equal(pet.AnimState.at, 15)
+            planted = planted + 1
+            local flower = S.entity("flower")
+            flower:AddTag("flower")
+            flower:AddComponent("pickable")
+            return flower
+        end
+        assert(garden.Start(player, pet, { kind = "single", flower = "wild", x = 2, z = 0 }))
+        local job = worker.quick
+        local point = job.points[job.cursor]
+        pet.Transform:SetPosition(point.x, 0, point.z)
+        garden.Step(pet, .5)
+        untilContact(sg)
+        garden.Step(pet, 100)
+        H.equal(items.Count(inv, "seeds"), 2)
+        H.equal(planted, 0)
+        local mem = sg.statemem
+        if action == "missing" then inv:RemoveItem(petals)
+        elseif action == "occupied" then S.entity("flower", point.x, point.z):AddTag("flower")
+        elseif action == "handoff" then player.components.pal_garden.job = nil
+        elseif action == "cancel" then worker.quick = nil end
+        sg:Advance()
+        H.equal(garden.Impact(pet, mem), false)
+        local count = action == "plant" and 1 or 0
+        H.equal(planted, count)
+        H.equal(items.Count(inv, "seeds"), 2 - count)
+        H.equal(items.Count(inv, "petals"), action == "missing" and 0 or 2 - count)
+        H.equal(pet.components.pal_genetics.career.garden.used, count)
+        if sg.wait then sg:Advance() end
+        H.equal(sg.currentstate.name, "idle")
+        SpawnPrefab = spawn
+    end
+end)
+
+H.test("Motion: freight follows real stacks without posing as equipment or polling", function()
+    local slots, alife = require("palcraft/motion_slots"), require("palcraft/pal_alife")
+    local pet = S.pet("beefalo", S.player())
+    pet:AddComponent("container")
+    slots.Init(pet)
+    pet.RefreshPalGear = slots.RefreshGear
+    local worker, inv, pack = pet.components.pal_worker, pet.components.inventory, pet.components.container
+    local tasks = #pet.tasks
+    worker.work_tool = S.item("fishingrod", false)
+    assert(inv:GiveItem(worker.work_tool))
+    assert(pack:GiveItem(S.item("goldnugget", 20)))
+    alife.DisplayCargo(pet, true)
+    H.equal(worker:CargoCount(), 0)
+    H.equal(pet._pc_cargo_layer, nil)
+    local log = S.item("log", 1)
+    assert(worker:Pickup(log))
+    H.equal(pet.layers.slot_cargo_half, true)
+    H.equal(pet.layers.slot_cargo, false)
+    H.equal(pet._pal_gear:value(), "")
+    local changes = pet.layer_changes
+    log.components.stackable:SetStackSize(11)
+    alife.DisplayCargo(pet, false)
+    H.equal(pet.layer_changes, changes)
+    log.components.stackable:SetStackSize(12)
+    H.equal(pet.layers.slot_cargo_half, false)
+    H.equal(pet.layers.slot_cargo, true)
+    pet._pal_gear:set("pc_lunar_saddle")
+    pet:RefreshPalGear()
+    H.equal(pet.layers.slot_pack, true)
+    H.equal(pet.overrides.slot_pack.build, "pc_gear_lunar_cooler_bag")
+    H.equal(pet.layers.slot_cargo, true)
+    local split = log.components.stackable:Get(1)
+    H.equal(pet._pc_cargo_layer, "slot_cargo_half")
+    log.components.stackable:Put(split)
+    H.equal(pet._pc_cargo_layer, "slot_cargo")
+    slots.ApplyAppearance(pet, { stage = "evolved", shiny = true })
+    H.equal(pet.overrides.slot_pack.bank, "pc_buddy_beefalo_shiny")
+    H.equal(pet.layers.slot_cargo, true)
+    require("palcraft/items").Drop(log, pet)
+    H.equal(worker:Cargo(), nil)
+    H.equal(pet._pc_cargo_layer, nil)
+    H.equal(pet.layers.slot_cargo, false)
+    H.equal(pet.layers.slot_pack, true)
+    H.equal(pet._pal_gear:value(), "pc_lunar_saddle")
+    H.equal(#log.listeners.stacksizechange, 0)
+    H.equal(#pet.tasks, tasks)
+end)
+
+H.test("Motion: loaded relay parcels regain their saved owner and unload from the pack", function()
+    local player = S.player()
+    local terminal, base = S.base(player, 3)
+    local box, pet = S.box(player, base), S.pet("beefalo", false)
+    pet:AddComponent("container")
+    local worker, parcel = pet.components.pal_worker, S.item("log", 12)
+    assert(pet.components.container:GiveItem(parcel))
+    H.equal(worker:CargoCount(), 0)
+    worker:OnLoad({ version = 4, base_id = base.id, route_cargo = parcel.GUID,
+        plan = { role = "haul", destination = require("palcraft/logistics").ID(box) } })
+    worker:LoadPostPass({ [parcel.GUID] = { entity = parcel } })
+    local saved = S.data(player.userid, "beefalo")
+    assert(pet.components.pal_companion:ApplyRecord(saved))
+    H.equal(worker.base, terminal)
+    H.equal(parcel._alife_route, saved.id)
+    H.equal(worker:CargoCount(), 12)
+    H.equal(pet._pc_cargo_layer, "slot_cargo")
+    H.equal(worker:Unload(base, box), 12)
+    H.equal(worker:CargoCount(), 0)
+    H.equal(pet._pc_cargo_layer, nil)
+    H.equal(require("palcraft/items").Count(box.components.container, "log"), 12)
+end)
+
+H.test("Motion: missing cargo refs are harmless and removed workers stop watching stack changes", function()
+    local pet = S.pet("beefalo", S.player())
+    local worker, item = pet.components.pal_worker, S.item("log", 12)
+    require("palcraft/motion_slots").BindCargo(pet)
+    assert(pet.components.inventory:GiveItem(item))
+    H.equal(#item.listeners.stacksizechange, 1)
+    worker:OnRemoveFromEntity()
+    H.equal(#item.listeners.stacksizechange, 0)
+    item.components.stackable:SetStackSize(2)
+    H.equal(pet._pc_cargo_layer, nil)
+    local empty = S.pet("beefalo", S.player("second"))
+    empty.components.inventory = nil
+    local unloaded = empty.components.pal_worker
+    local saved = unloaded:OnSave()
+    saved.route_cargo = -1
+    unloaded:OnLoad(saved)
+    unloaded:LoadPostPass(nil)
+    S.runTasks(empty)
+    H.equal(unloaded:Cargo(), nil)
+    H.equal(unloaded:CargoCount(), 0)
+    H.equal(empty._pc_cargo_layer, nil)
+end)
+
+H.test("Motion: late client binds existing equipment; dedicated only drives cargo layers", function()
+    package.loaded["brains/pc_grassgekkobrain"] = {}
+    require("ui_support")()
+    local prefab = require("palcraft/companion_factory").Make(require("palcraft/species").Get("beefalo"))
+    TheWorld.ismastersim = false
+    TheNet.IsDedicated = function() return false end
+    local pet = prefab.fn()
+    pet._pal_gear:set("pc_large_pack")
+    pet._pal_stage:set("evolved")
+    pet.AnimState:Show("slot_cargo")
+    S.runTasks(pet)
+    H.equal(pet._pc_effect_gear.slot, "slot_pack")
+    H.equal(pet.overrides.slot_pack.bank, pet.build)
+    H.equal(pet.layers.slot_cargo, true)
+    local changes = pet.layer_changes
+    pet:PushEvent("pc_gear_dirty")
+    H.equal(pet.layer_changes, changes)
+    pet._pal_gear:set("pc_work_gear")
+    pet:PushEvent("pc_gear_dirty")
+    H.equal(pet.layers.slot_gear, true)
+    H.equal(pet.layers.slot_pack, false)
+    H.equal(pet.layers.slot_cargo, true)
+    TheWorld.ismastersim = true
+    TheNet.IsDedicated = function() return true end
+    local server = prefab.fn()
+    TheNet.IsDedicated = function() return false end
+    H.equal(server.RefreshPalGear, nil)
+    H.equal(server.listeners.pc_gear_dirty, nil)
+    assert(server.components.inventory:GiveItem(S.item("log", 1)))
+    H.equal(server.layers.slot_cargo_half, true)
+    H.equal(server._pc_effect_gear, nil)
+    H.equal(server._pal_gear:value(), "")
+end)
+
+return { attach = attach, graph = graph }

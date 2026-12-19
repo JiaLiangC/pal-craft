@@ -10,6 +10,10 @@ require("talents")
 require("defense")
 require("gardening")
 require("worker_restore")
+require("motion_runtime")
+require("tree_response")
+require("skill_cast")
+require("quick_motion")
 require("assets")
 for _, test in ipairs(H.tests) do
     local original = test.fn

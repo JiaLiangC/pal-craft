@@ -458,8 +458,9 @@ function M.TrySynergy(owner, target, trigger_type)
             if match and M.CanTarget(pet, target) then
                 for _, id in ipairs(skills.AutoOrder(state(pet))) do
                     local d = skills.Skills[id]
-                    if d.category ~= "life" and d.trigger == "active" and skills.TriggerSkill(pet, id, target) then
-                        pet._pal_synergy_after, used = now() + 8, true
+                    if d.category ~= "life" and d.trigger == "active"
+                        and skills.RequestSkill(pet, id, target, { synergy = owner }) then
+                        used = true
                         break
                     end
                 end
