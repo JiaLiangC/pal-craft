@@ -34,6 +34,8 @@ local skin = { ember = "fire", frost = "ice", bolt = "bolt", shadow = "shadow", 
     heal = "heal", mist = "heal", leaf = "heal", grass = "heal", nature = "heal" }
 local elemental = { fire = "fire", ice = "ice", bolt = "bolt", lightning = "bolt", thunder = "bolt", electric = "bolt",
     dark = "shadow", shadow = "shadow", lunar = "lunar", heal = "heal", nature = "heal", grass = "heal" }
+local impact_scatter = { fire = "fountain", ice = "burst2", bolt = "burst2", shadow = "vortex",
+    lunar = "burst2", heal = "fountain" }
 
 -- Public tuple interface shared by runtime tests and asset-contract validation.
 function M.Resolve(cue)
@@ -47,28 +49,27 @@ function M.Resolve(cue)
     local function ground(clip, loop)
         return { bank = "pc_fx_ground", build = "pc_fx_ground" .. (element and "_" .. element or ""),
             clip = clip, opts = { ground = true, loop = loop, bloom = element ~= nil, element = element,
-                duration = skill and skill.duration } }
+                scale = element and .92 or 1, duration = skill and skill.duration } }
     end
     local function scatter(clip, loop)
         return { bank = "pc_fx_scatter", build = "pc_fx_" .. particle, clip = clip,
-            opts = { loop = loop, scale = .64, bloom = element ~= nil, element = element, directional = clip == "burst2",
+            opts = { loop = loop, scale = element and .56 or .64, bloom = element ~= nil, element = element,
+                directional = not loop and clip ~= "fall",
                 duration = skill and skill.duration } }
     end
     if cue.id == "windup" then
         result[1], result[2] = ground("rune_pre", true), scatter("orbit_pre", true)
         return result
     end
-    local slash = signatures[cue.clip] == "slash" or (symbol == "slash") or (skill and skill.power and not skill.radius and not skill.beam
-        and (kind == "shadow" or kind == "lunar")) or cue.clip == "attack" or cue.clip == "chop"
+    local slash = element == nil and (signatures[cue.clip] == "slash" or symbol == "slash"
+        or cue.clip == "attack" or cue.clip == "chop")
     local bank = slash and "pc_fx_slash" or element and "pc_fx_" .. element or "pc_fx_burst"
-    local reskin = slash and (kind == "shadow" or kind == "lunar") and kind
     local guard = cue.clip == "guard" or (skill and skill.trigger == "aura")
     result[1] = ground(guard and "rune_pre" or "shock", guard == true)
-    result[2] = { bank = bank, build = bank .. (reskin and "_" .. reskin or ""), clip = "burst",
-        opts = { directional = slash == true, bloom = element ~= nil, element = element } }
+    result[2] = { bank = bank, build = bank, clip = "burst",
+        opts = { directional = slash == true, bloom = element ~= nil, element = element, scale = element and 1.08 or 1 } }
     local clip = guard and "orbit_pre" or (cue.clip == "chop" or cue.clip == "mine" or slash) and "burst2"
-        or cue.clip == "fish" and "fall" or (element == "heal" or element == "fire") and "fountain"
-        or (element == "shadow" or element == "lunar") and "vortex" or "burst1"
+        or cue.clip == "fish" and "fall" or impact_scatter[element] or "burst1"
     result[3] = scatter(clip, guard == true)
     return result
 end
@@ -144,8 +145,10 @@ local function cueSound(inst, cue)
     playSound(inst, sound, volume)
 end
 
+local hit_colours = { fire = { .2, .07, .02 }, ice = { .05, .13, .2 }, bolt = { .2, .18, .04 },
+    shadow = { .12, .04, .18 }, lunar = { .12, .17, .2 }, heal = { .06, .18, .08 } }
 local function feedback(inst, target, cue)
-    cueSound(inst, cue)
+    cueSound(cue.id == "impact" and target and target.SoundEmitter and target or inst, cue)
     if cue.id ~= "impact" then return end
     if work[cue.clip] or not target or not target.AnimState or not target.AnimState.SetAddColour
         or not target.DoTaskInTime then return end
@@ -164,8 +167,9 @@ local function feedback(inst, target, cue)
     end
     record.restore = restore
     target._pc_hit_flash = record
-    target.AnimState:SetAddColour(math.min(1, (base[1] or 0)+.13),
-        math.min(1, (base[2] or 0)+.11), math.min(1, (base[3] or 0)+.07), base[4] or 0)
+    local colour = hit_colours[soundKind(cue)] or { .13, .11, .07 }
+    target.AnimState:SetAddColour(math.min(1, (base[1] or 0)+colour[1]),
+        math.min(1, (base[2] or 0)+colour[2]), math.min(1, (base[3] or 0)+colour[3]), base[4] or 0)
     for _, event in ipairs({ "onremove", "death", "entitysleep" }) do target:ListenForEvent(event, restore) end
     record.task = target:DoTaskInTime(.09, restore)
 end

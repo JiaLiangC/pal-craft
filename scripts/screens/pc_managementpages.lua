@@ -28,7 +28,7 @@ function pages.base(self, data)
         self:Image("districtIcon" .. id, "district_" .. id, x - 98, y, 60)
         self:Crest("district" .. id, district_elements[id], x-76, y-20, 25)
         self:Label("districtName" .. id, (state.active and "★ " or "") .. definition.name, 18, x + 32, y + 19, 183, state.active and C.green or C.ink, 24, ANCHOR_LEFT)
-        self:Label("districtNeed" .. id, state.active and definition.effect or state.missing or definition.need, 14, x + 32, y - 13, 183, C.muted, 38, ANCHOR_LEFT)
+        self:Label("districtNeed" .. id, state.active and definition.effect or state.missing or definition.need, 16, x + 32, y - 13, 183, C.muted, 40, ANCHOR_LEFT)
     end
     local reminder = data.priority_notice
     self:Card("priority", 0, -88, 838, 47, "strip")
@@ -142,12 +142,12 @@ function pages.pals(self, data, pal)
             self:Portrait("roster" .. i, entry, -400, y, 36)
             self:Crest("roster" .. i, entry, -384, y-13, 21)
             self:Label("rosterName" .. i, entry.name or S.Species[entry.species_id] or "伙伴",
-                18, -331, y+12, 90, C.ink, 30, ANCHOR_LEFT)
-            self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 18, -257, y+12, 56, C.ink, 30, ANCHOR_RIGHT)
+                18, -331, y+12, 90, C.ink, 28, ANCHOR_LEFT)
+            self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 16, -257, y+12, 56, C.ink, 26, ANCHOR_RIGHT)
             local state = entry.downed and "倒下" or entry.status or "待命"
             if state:find("库存达标",1,true) then state="库存达标" end
             self:Label("rosterStatus" .. i, state,
-                18, -302, y-12, 145, C.muted, 30, ANCHOR_LEFT)
+                16, -302, y-12, 145, C.muted, 26, ANCHOR_LEFT)
         end
     end
     if total > 1 then

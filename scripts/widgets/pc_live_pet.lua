@@ -12,9 +12,12 @@ local LivePet = Class(Widget, function(self, data, width, height)
     self:SetClickable(false)
     UI.Card(self, 0, 0, self.width, self.height, "specimen")
     UI.CornerFlourishes(self, self.width, self.height)
-    self.baseline = -self.height/2 + 48
+    self.baseline = -self.height/2 + 66
+    self.preview_height = self.height/2 - 14 - self.baseline
+    self.demo_y = -self.height/2 + 6 + 27/2
     UI.Image(self, "journal_pedestal", 0, self.baseline-4, self.width-22, 32)
-    self.fallback = UI.Image(self, "paw", 0, 19, self.width-52, self.height-50)
+    self.fallback_size = math.min(self.width-52, self.preview_height)
+    self.fallback = UI.Image(self, "paw", 0, self.baseline+self.preview_height/2, self.fallback_size)
     self.crest = UI.Crest(self, data, self.width/2-23, self.height/2-23, 28)
     self:SetSpecies(data)
 end)
@@ -29,7 +32,7 @@ function LivePet:SetSpecies(data)
     local build, key, tint
     if def then build, key, tint = appearance.Resolve(def, self.data) end
     self.fallback:SetTexture(UI.Resolve(key or "paw"))
-    self.fallback:SetSize(self.width-52, self.height-50)
+    self.fallback:SetSize(self.fallback_size, self.fallback_size)
     self.fallback:SetTint(unpack(tint or { 1, 1, 1, 1 }))
     if not has_uianim or not build or build == "" then return end
     local ok = pcall(function()
@@ -48,7 +51,7 @@ function LivePet:SetSpecies(data)
         end
         -- Leave overhead and lateral room for the authored signature's windup.
         local body = native_height[def.id] or (def.mark_height or 2.8) * 100
-        local scale = math.min((self.width-42)/(body*1.35), (self.height-59)/(body*1.2))
+        local scale = math.min((self.width-42)/(body*1.35), self.preview_height/(body*1.2))
         self.live:SetScale(scale)
         self.live:SetPosition(0, self.baseline)
         self.bank, self.build, self.anim = build, build, anim

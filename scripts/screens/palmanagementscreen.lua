@@ -42,16 +42,17 @@ function Management:Keep(key, create)
     return self.controls[key]
 end
 function Management:Label(key, value, size, x, y, width, color, height, align)
-    size = math.max(18, size or 18)
-    local font = size >= 21 and HEADERFONT or UIFONT
+    size = math.max(16, size or 18)
+    local font = size >= 21 and UI.fonts.heading or UI.fonts.body
     local control = self:Keep("t" .. key, function() return UI.Label(self.content, "", size, x, y, width, height, color, { align = align, font = font }) end)
     control.pc_size = size
     control:SetSize(size)
     control:SetFont(font)
     control:SetHAlign(align or ANCHOR_MIDDLE)
-    control:EnableWordWrap(height ~= nil and height > size * 2)
+    control.pc_wrap = height ~= nil and height >= size * 2
+    control:EnableWordWrap(control.pc_wrap)
     control:SetRegionSize(width, math.max(height or 0, math.ceil(size * 1.65)))
-    UI.SetLabel(control, value, width, height and height > size * 2)
+    UI.SetLabel(control, value, width, control.pc_wrap)
     control:SetPosition(x, y)
     control:SetColour(unpack(color or C.cream))
     return control

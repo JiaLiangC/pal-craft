@@ -8,6 +8,7 @@ local C = {
 }
 C.cream = C.ink
 M.colors = C
+M.fonts = { body = CHATFONT or NEWFONT or UIFONT, heading = HEADERFONT or TITLEFONT or BODYTEXTFONT }
 M.atlases = { ui = M.atlas, portrait = "images/ui/pc_portraits.xml", boss = "images/ui/pc_bosses.xml", inventory = "images/inventoryimages/pc_items.xml" }
 M.atlases.myth = "images/ui/pc_myth_ui.xml"
 function M.tex(key) return "pc_" .. key .. ".tex" end
@@ -119,7 +120,7 @@ function M.SetLabel(text, value, width, multiline)
     value = tostring(value or "")
     -- Keep maxwidth at least as large as the fixed region. Bound glyph
     -- count as well, since a fixed region can mask overflow in native Text.
-    if width and not multiline then
+    if width and not (multiline or text.pc_wrap) and text.pc_truncate ~= false then
         local size = text.pc_size
         local available = width - (text.pc_padding or 0)
         local used, count = 0, 0
@@ -135,16 +136,18 @@ function M.SetLabel(text, value, width, multiline)
 end
 function M.Label(parent, value, size, x, y, width, height, color, opts)
     opts = opts or {}
-    size = math.max(18, size or 18)
-    local text = parent:AddChild(require("widgets/text")(opts.font or (size < 21 and UIFONT or BODYTEXTFONT), size, ""))
+    size = math.max(16, size or 18)
+    local text = parent:AddChild(require("widgets/text")(opts.font or (size >= 21 and M.fonts.heading or M.fonts.body), size, ""))
     text.pc_size = size
+    text.pc_truncate = opts.truncate ~= false
     text:SetPosition(x or 0, y or 0)
     if width then text:SetRegionSize(width, math.max(height or 0, math.ceil(size * 1.65))) end
     text:SetHAlign(opts.align or ANCHOR_MIDDLE)
     text:SetColour(unpack(color or C.ink))
     text:SetClickable(false)
-    local wrap = height and height > size * 2
-    if wrap then text:EnableWordWrap(true) end
+    local wrap = opts.wrap == true or opts.wrap ~= false and height ~= nil and height >= size * 2
+    text.pc_wrap = wrap
+    text:EnableWordWrap(wrap)
     M.SetLabel(text, value, width, wrap)
     return text
 end
@@ -247,7 +250,7 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     if style == "primary" then
         button.pc_plank = M.Image(button, "camp_sign", 0, 0, w, h)
     end
-    button.pc_label = M.Label(button, "", 18, 0, 1, nil, nil, nil, { font = UIFONT })
+    button.pc_label = M.Label(button, "", 18, 0, 1, nil, nil, nil, { font = M.fonts.body })
     if style == "tab" then
         button.pc_bookmark = M.Image(button, "journal_knot", -w/2+17, 1, 24)
         button.pc_bookmark:SetTint(1, .78, .4, 1)

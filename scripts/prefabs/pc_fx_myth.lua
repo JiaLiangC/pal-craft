@@ -74,37 +74,58 @@ local function ghostFacing(inst, facings)
     else inst.Transform:SetTwoFaced() end
 end
 
-local function fadeLight(inst)
+local function pulseLight(inst, duration, intensity, radius)
     if not renders() then return end
-    local colour = colours[inst._pc_tint:value()] or colours[1]
+    local colour = colours[inst._pc_tint:value()] or { 1, .9, .65 }
     inst.Light:SetColour(unpack(colour))
     if inst._pc_light_started then return end
     inst._pc_light_started = GetTime()
+    local rise = 2 * (FRAMES or 1/30)
     local function update()
-        local remaining = math.max(0, 1 - (GetTime() - inst._pc_light_started) / .38)
-        inst.Light:SetIntensity(.78 * remaining)
-        inst.Light:SetRadius(3.4 * remaining)
-        inst.Light:Enable(remaining > 0)
-        if remaining == 0 then cancel(inst, "_pc_light_task") end
+        local age = math.max(0, GetTime() - inst._pc_light_started)
+        local energy
+        if age < rise then
+            energy = 1 - (1 - age/rise)^3
+        else
+            energy = math.max(0, 1 - (age-rise)/(duration-rise))^3
+        end
+        inst.Light:SetIntensity(intensity * energy)
+        inst.Light:SetRadius(radius * math.sqrt(energy))
+        inst.Light:Enable(energy > 0)
+        if age >= duration then cancel(inst, "_pc_light_task") end
     end
     update()
     inst._pc_light_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
 end
 
+local function fadeLight(inst)
+    pulseLight(inst, .4, .82, 3.4)
+end
+
 local function depthLight(inst)
     if not renders() then return end
-    inst.Light:SetColour(unpack(colours[inst._pc_tint:value()] or { 1, .9, .65 }))
-    if inst._pc_kind ~= "ritual" or inst._pc_light_started then return end
-    inst._pc_light_started = GetTime()
+    if inst._pc_kind == "ritual" then pulseLight(inst, .55, .9, 4.2)
+    else inst.Light:SetColour(unpack(colours[inst._pc_tint:value()] or { 1, .9, .65 })) end
+end
+
+local function tailFade(inst)
+    if not renders() then return end
+    local anim = inst.AnimState
+    if not anim.GetCurrentAnimationTime or not anim.GetCurrentAnimationLength then return end
     local function update()
-        local remaining = math.max(0, 1 - (GetTime() - inst._pc_light_started) / .55)
-        inst.Light:SetIntensity(.88 * remaining)
-        inst.Light:SetRadius(4.2 * remaining)
-        inst.Light:Enable(remaining > 0)
-        if remaining == 0 then cancel(inst, "_pc_light_task") end
+        -- Native clip time follows replicated pre/loop/pst changes on every client.
+        local length = anim:GetCurrentAnimationLength()
+        local alpha = 1
+        if length > 0 and not anim:IsCurrentAnimation("rune_pre") and not anim:IsCurrentAnimation("rune_loop") then
+            local duration = math.min(length, inst._pc_kind == "ritual" and .65 or 2.5)
+            local tail = math.min(.22, duration*.45)
+            local t = math.max(0, math.min(1, (anim:GetCurrentAnimationTime()-duration+tail)/tail))
+            alpha = 1 - t*t*(3-2*t)
+        end
+        anim:SetMultColour(1, 1, 1, alpha)
     end
     update()
-    inst._pc_light_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
+    inst._pc_alpha_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
 end
 
 local function ghostDirty(inst)
@@ -135,7 +156,7 @@ end
 local function cleanup(inst)
     detach(inst)
     for _, key in ipairs({ "_pc_timeout", "_pc_autofinish", "_pc_pst_timeout", "_pc_light_task",
-        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task" }) do cancel(inst, key) end
+        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task", "_pc_alpha_task" }) do cancel(inst, key) end
 end
 
 local function serverLifecycle(inst)
@@ -194,6 +215,7 @@ local function base(kind)
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.persists = false
+    inst._pc_kind = kind
     local anim = inst.AnimState
     if kind == "ground" then
         anim:SetOrientation(ANIM_ORIENTATION.OnGround)
@@ -205,11 +227,11 @@ local function base(kind)
         anim:PlayAnimation("shock", false)
     elseif kind == "glow" then
         inst.entity:AddLight()
-        inst.Light:SetRadius(3.4)
-        inst.Light:SetIntensity(.78)
+        inst.Light:SetRadius(0)
+        inst.Light:SetIntensity(0)
         inst.Light:SetFalloff(.65)
         inst.Light:SetColour(unpack(colours[1]))
-        inst.Light:Enable(true)
+        inst.Light:Enable(false)
         if inst.Light.EnableClientModulation then inst.Light:EnableClientModulation(true) end
         bloom(anim, .95)
         anim:SetFinalOffset(2)
@@ -227,16 +249,15 @@ local function base(kind)
         anim:SetBuild("pc_fx_chips")
         anim:PlayAnimation("burst1", false)
     elseif kind == "projectile" or kind == "ritual" then
-        inst._pc_kind = kind
         local projectile = kind == "projectile"
         inst.Transform:SetTwoFaced()
         inst.entity:AddSoundEmitter()
         inst.entity:AddLight()
-        inst.Light:SetRadius(projectile and 2.2 or 4.2)
-        inst.Light:SetIntensity(projectile and .72 or .88)
+        inst.Light:SetRadius(projectile and 2.2 or 0)
+        inst.Light:SetIntensity(projectile and .72 or 0)
         inst.Light:SetFalloff(.65)
         inst.Light:SetColour(1, .9, .65)
-        inst.Light:Enable(true)
+        inst.Light:Enable(projectile)
         if inst.Light.EnableClientModulation then inst.Light:EnableClientModulation(true) end
         bloom(anim, projectile and .95 or 1)
         anim:SetFinalOffset(3)
@@ -267,6 +288,7 @@ local function base(kind)
             inst._pc_initial_task = inst:DoTaskInTime(0, ghostDirty)
         end
     end
+    if kind == "ground" or kind == "ritual" then tailFade(inst) end
     inst:ListenForEvent("onremove", cleanup)
     inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
@@ -321,6 +343,7 @@ end
 local projectile_elements = { fire = true, ice = true, bolt = true, shadow = true, lunar = true }
 local projectile_particles = { fire = "ember", ice = "frost", bolt = "spark",
     shadow = "shadow_wisp", lunar = "frost" }
+local projectile_scatter = { fire = "fountain", ice = "burst2", bolt = "burst2", shadow = "vortex", lunar = "burst2" }
 local function validPosition(entity)
     return entity and entity.Transform and (not entity.IsValid or entity:IsValid())
 end
@@ -353,7 +376,8 @@ local function projectileFn()
             local fx = SpawnPrefab(prefab)
             if not fx then return end
             fx.Transform:SetPosition(x, y, z)
-            local config = { scale = size, element = element }
+            local config = { scale = size, element = element,
+                rotation = prefab == "pc_fx_scatter_fx" and self.Transform:GetRotation() or 0 }
             local ok
             if prefab == "pc_fx_glow_fx" then ok = fx:ConfigureFX(build, build, clip, config)
             else ok = fx:ConfigureFX(build, clip, config) end
@@ -370,7 +394,7 @@ local function projectileFn()
             effect("pc_fx_glow_fx", element and "pc_fx_" .. element or "pc_fx_burst",
                 "burst", tx, ty, tz, scale)
             effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
-                "burst1", tx, ty, tz, scale*.42)
+                projectile_scatter[element] or "burst1", tx, ty, tz, scale*.5)
             if type(opts.on_arrive) == "function" then opts.on_arrive(self, target) end
             self:Remove()
         end

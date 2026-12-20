@@ -57,7 +57,7 @@ function Profile:Header()
     local face = parent:AddChild(LivePet(pal, 185, 159))
     face:SetPosition(-205, 102)
     self.live_preview = face
-    local demo = self:Button("演示动作", -205, 54, 132, 27, face:CanPreview() and function() face:PreviewSignature() end or nil,
+    local demo = self:Button("演示动作", -205, 102+face.demo_y, 132, 27, face:CanPreview() and function() face:PreviewSignature() end or nil,
         face:CanPreview() and "在卷轴中演示招式" or "当前使用静态画像")
     demo.pc_silent_click = true
     local gear_id = idof(pal.gear)
@@ -65,8 +65,6 @@ function Profile:Header()
     UI.Crest(parent, pal, -112, 161, 27)
     UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 22, 4, 161, 190, 37, C.ink, { font = HEADERFONT, align = ANCHOR_LEFT })
     UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 18, 195, 161, 190, 30, C.muted, { align = ANCHOR_RIGHT })
-    local attribute = S.Attributes[pal.attribute] or ""
-    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 18, -205, 28, 164, 30, C.muted)
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
     for i, meter in ipairs(meters) do
         local y = 132 - (i - 1) * 22
@@ -110,11 +108,13 @@ function Profile:Skills()
     local talent = require("palcraft/talents").Get(pal.species_id) or pal.talent
     local aptitude = pal.aptitude
     if talent then
-        self:Button("天赋 · " .. talent.name, -222, -63, 156, 26, function() self:OpenDrawer("talent") end, talent.description)
+        local badge = self:Button("", -207, -63, 186, 26, function() self:OpenDrawer("talent") end, talent.description)
+        badge.pc_label.pc_truncate = false
+        UI.Style(badge, "天赋 · " .. talent.name, false)
     end
     if aptitude then
         UI.Label(parent, string.format("生产 %d  战斗 %d  辅助 %d", aptitude.production, aptitude.combat, aptitude.support),
-            15, -10, -63, 260, 24, C.ink)
+            16, 7, -63, 224, 26, C.ink)
     end
     local camp = pal.preset ~= "adventure"
     local editable = not pal.defending and not pal.edit_blocked and pal.active ~= false and pal.owned ~= false
@@ -133,25 +133,25 @@ function Profile:Skills()
         local lock = slot == 2 and "Lv.5 蜕变解锁" or "Lv.12 后正式进化解锁"
         local can_edit = editable and unlocked and slot <= #(pal.skills or {}) + 1
         local tip = blocked or not unlocked and lock or not can_edit and "请先补齐前面的空位" or "点技能卡直接换招"
-        local card = self:Button("", x, -116, 195, 76, can_edit and function() self:OpenDrawer("skills", index) end or nil,
+        local card = self:Button("", x, -122, 195, 84, can_edit and function() self:OpenDrawer("skills", index) end or nil,
             tip, false, "card")
         if skill then
-            UI.Image(card, "skill_" .. id, -65, 16, 36)
-            UI.Label(card, skill.name, 17, 22, 23, 135, 21)
-            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 14, 22, 5, 134, 18, C.green)
-            UI.Label(card, skill.effect, 14, 0, -19, 175, 31, C.muted)
+            UI.Image(card, "skill_" .. id, -65, 22, 32)
+            UI.Label(card, skill.name, 18, 22, 25, 135, 26, C.ink, { truncate = false })
+            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 16, 22, 7, 134, 24, C.green, { truncate = false })
+            UI.Label(card, skill.effect, 16, 0, -21, 185, 40, C.muted, { wrap = true, truncate = false })
         else
             UI.Image(card, unlocked and "book" or "lock",0,11,35)
-            UI.Label(card, unlocked and "缺兼容技能 · 点此学招" or lock, 15,0,-19,184,25,C.muted)
+            UI.Label(card, unlocked and "缺兼容技能 · 点此学招" or lock, 16,0,-19,184,32,C.muted, { wrap = true, truncate = false })
         end
     end
     local id = idof(pal.gear)
     local gear = id and S.Gear[id]
-    local slot = self:Button("", 0, -177, 602, 40, function() self:OpenDrawer("gear") end,
+    local slot = self:Button("", 0, -182, 602, 30, function() self:OpenDrawer("gear") end,
         pal.edit_blocked or "从背包或本人授权仓选择已有装备。", false, "card")
-    UI.Image(slot, gear and "gear_" .. id or "journal_slot", -268, 0, 35)
+    UI.Image(slot, gear and "gear_" .. id or "journal_slot", -268, 0, 28)
     local detail = pal.edit_blocked or gear and gear.effect or (pal.active == false and "先取出伙伴再换装" or "点此换装")
-    UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. " · " .. detail, 17, 7, 0, 528, 39)
+    UI.Label(slot, "携带装备 · " .. (gear and gear.name or "空格") .. " · " .. detail, 16, 7, 0, 528, 28)
 end
 function Profile:Growth()
     local pal, parent = self.pal, self.content
