@@ -3,6 +3,7 @@
 import argparse
 from hashlib import sha256
 import json
+from math import pi, sin
 from pathlib import Path
 from statistics import median
 from struct import unpack_from
@@ -112,9 +113,8 @@ def tracks(kind, cels, groups, world_height):
     # Beefalo's canonical illustration is frontal. Retain it at body[0] while
     # playing the walk-anchored side idle, so no runtime pose turns front-on.
     rest = states[0] if kind == "beefalo" else 0
-    idle_cycle = [rest, states[0], states[1], states[0], states[2], rest]
     definitions = {
-        "idle": (30, [idle_cycle[min(5, frame*6//50)] for frame in range(50)]),
+        "idle": (30, [rest]*50),
         "walk": (30, stride18*2 if kind == "beefalo" else stride24),
         "run": (30, stride24 if kind == "beefalo" else stride18),
         "attack": (30, attack), "cast": (30, cast), "work": (30, work),
@@ -147,12 +147,16 @@ def tracks(kind, cels, groups, world_height):
     clips, timing = [], {}
     for name, (fps, indices) in definitions.items():
         frames = []
-        for index in indices:
+        for frame, index in enumerate(indices):
             cel = cels[index]
+            sy = 1.0
+            if name == "sleep_loop":
+                phase = frame / len(indices) * 2*pi
+                sy += .006 * (1-sin(phase+pi/2)) / 2
             lift = 0
             if action == "pounce" and name in impacts and index in strike[5:10]:
                 lift = (.03, .10, .14, .10, .05)[strike.index(index)-5]*world_height
-            body = ("body", index, "body", (scale, 0, 0, scale, 0, -cel.height*scale/2-lift))
+            body = ("body", index, "body", (scale, 0, 0, scale*sy, 0, -cel.height*scale*sy/2-lift))
             elements = [(slot, 0, slot, (.65, 0, 0, .65, x*world_height, y*world_height))
                         for slot, (x, y) in zip(SLOTS, positions)]
             elements.append(body)

@@ -78,13 +78,13 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 | 档位 | 适用资产 | 固定规格 | 预算理由 |
 |---|---|---|---|
-| 红档：高密度整身手绘 | `sig_cleave/sig_pounce/sig_charge`；旗舰伙伴 `walk/run/chop`；旗舰 `fire/ice/bolt/shadow/lunar/heal` 爆发及冲刺残影 | 技能与 FX **40 FPS**，走跑/劳动 **30 FPS**；每核心动作 **12–16+ 张独立整身原画**，16 格采用 **4×4** 表；高速斩弧/冲刺按 **1s**（30–40 有效 FPS），蓄力/步幅按 **1s–2s**（15–20+ 有效 FPS）；主导爆发尺度 **192–224 px**；旗舰伙伴永久退出纸片切骨路线 | 玩家视线集中于步幅、砍击与爆发；核心运动低于 15 有效 FPS 会读成卡顿/PPT。冲击短停顿可明确保留，不以其替代高速动作 |
+| 红档：高密度整身手绘 | `sig_cleave/sig_pounce/sig_charge`；旗舰伙伴 `walk/run/chop`；旗舰 `fire/ice/bolt/shadow/lunar/heal` 爆发 | 技能与 FX **40 FPS**，走跑/劳动 **30 FPS**；每核心动作 **12–16+ 张独立整身原画**，16 格采用 **4×4** 表；高速斩弧/冲刺按 **1s**（30–40 有效 FPS），蓄力/步幅按 **1s–2s**（15–20+ 有效 FPS）；主导爆发尺度 **192–224 px**；旗舰伙伴永久退出纸片切骨路线 | 玩家视线集中于步幅、砍击与爆发；核心运动低于 15 有效 FPS 会读成卡顿/PPT。冲击短停顿可明确保留，不以其替代高速动作 |
 | 黄档：少贴图、高曲线 | 碎屑、火星、花瓣、霜片、涡流、旋转地面符文/震环（`OnGround`） | **40 FPS** 时钟，**1–7 张手绘素材**；**14–18 个错峰粒子**，多元素非对称拖曳/重力/螺旋/喷泉曲线，**8 档原生 BILD Alpha** 淡出 | 以轨迹采样获得密集流动，节省图集；不要求每个粒子绘制 16 格 |
-| 绿档：极简低格数 | `idle/sleep_loop/guard/hit/frozen/death` 与调色/进化换皮 | **30 FPS**，每状态 **1–4 张独立原画**及轻微原生正弦呼吸缩放；兼容换皮采用轻量 **`build_only`**，符号、索引与尺寸须匹配共享 bank | 周边与慢状态不占 16 格预算，把美术和图集留给红档 |
+| 绿档：极简低格数 | `idle/sleep_loop/guard/hit/frozen/death` 与调色/进化换皮 | 旗舰待机固定单格、`sx=sy=1`；睡眠单格纵向呼吸最大 **0.6%**；其余状态 **1–4 张独立原画**；兼容换皮采用轻量 **`build_only`**，符号、索引与尺寸须匹配共享 bank | 周边与慢状态不占 16 格预算，把美术和图集留给红档 |
 
 **原生 DST 客户端渲染铁律。** 所有视觉/渲染初始状态必须在客户端也执行的专用 prefab 构造器中，置于 `SetPristine()` 和 `if not TheWorld.ismastersim` 提前返回之前：`AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)`、`SetLayer(LAYER_BACKGROUND)`、`SetSortOrder`、`SetBloomEffectHandle("shaders/anim.ksh")`、`SetLightOverride`、`Transform:SetTwoFaced()`、`entity:AddLight()`。服务端专用初始化不会替远端客户端配置这些渲染状态；后续表现更新也须有明确的客户端执行路径。
 
-自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。镜像只用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，禁止负数 `SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 渐隐 `pc_fx_afterimage` 残影 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；中断须清理位移/残影，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
+自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。镜像只用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，禁止负数 `SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；`motion_dash.lua` 不生成角色复制残影，接触、回收、退出与中断均制动，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
 
 | 木刻模板 | 动作与资源 | Wave 2A |
 |---|---|---|
@@ -118,7 +118,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 **当前 Wave 4A 整身手绘基准优先于下列旧骨骼诊断记录。** 基础猪人与森林领班各使用三张 `1024×1024 / 4×4 / 16-cel` 红档动作表（walk/chop/cleave），既有 `1024×512 / 4×2` 状态表与原始身份图逐字节保留。`tools/build_handdrawn_pet.py` 只处理整格原画、正比例注册和脚底基线，右向 `side=5`，原生双向镜像；不调用旧切骨模块。每包含 57 张本体图（原画 1 + 动作 48 + 状态 8），目标图集不超过 `2048×2048`，必要时上限 `4096×2048`，尺寸与压缩 ZIP 字节数以当前编译报告为准。
 
-16 格动作保持既有运行时长度：run 为 16 帧全 1s（30 有效 FPS）；walk 为 24 帧交替 2s/1s（20 有效 FPS）；haul/secondary 为 30 帧（16 有效 FPS）；chop/work 为 30 帧、F15–16 接触停顿，高速下挥 F12–14 全 1s；attack/cast 为 24 帧、F12 首次接触；sig_cleave 为 32 帧 / 40 FPS，F12–15 全 1s 下挥、F16–18 三帧冲击停顿，标记 F6/F16/F24。动作表 cel 10 对应三类精确接触，cel 11 起回收。idle 六段各四帧、最多四张原画与轻微正弦呼吸；sleep_loop 使用卧姿单格加连续轻呼吸，不新增状态表。双方基础包嵌入重劈，`pc_sig_pigman.zip` 同步相同基猪重劈与 body 索引。默认 `python3 -u tools/build_handdrawn_pet.py` 只编译这三个包，生成 `/tmp/pigman-16cel-sheet.webp` 及相邻构建报告；不会发布预览或隐式运行测试套件。
+16 格动作保持既有运行时长度：run 为 16 帧全 1s（30 有效 FPS）；walk 为 24 帧交替 2s/1s（20 有效 FPS）；haul/secondary 为 30 帧（16 有效 FPS）；chop/work 为 30 帧、F15–16 接触停顿，高速下挥 F12–14 全 1s；attack/cast 为 24 帧、F12 首次接触；sig_cleave 为 32 帧 / 40 FPS，F12–15 全 1s 下挥、F16–18 三帧冲击停顿，标记 F6/F16/F24。动作表 cel 10 对应三类精确接触，cel 11 起回收。idle 固定原始身份图 body[0] 24 帧、缩放恒为 1；sleep_loop 使用卧姿单格加最大 0.6% 纵向呼吸，不新增状态表。走跑搬运不叠加程序拉伸，重劈冲击也不缩身；站立/接触高度为原始高度的 0.99–1 倍，只有过顶武器将整格高度扩至 1.05–1.18 倍。四种旗舰伙伴 idle 保留 50 帧，猎犬固定 body[0]，牛固定右向 states[0]，不切换其他状态图。双方基础包嵌入重劈，`pc_sig_pigman.zip` 同步相同基猪重劈与 body 索引。默认 `python3 -u tools/build_handdrawn_pet.py` 只编译这三个包，生成 `/tmp/pigman-16cel-sheet.webp` 及相邻构建报告；不会发布预览或隐式运行测试套件。
 
 旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失朝向连续性，且躯干和腰带共用刚性旋转。只查一个关键帧会漏检接触前后的跳变。
 
@@ -308,7 +308,7 @@ sh tools/check.sh
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 
-Wave 4A 猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，每项绑定原画参考，默认只生成六张 `art_raw/pets_hd/` 红档 4×4 帧表，拒绝重画两张既有状态表；`--register-only` 只按真实透明间隙取出完整轮廓、整表统一缩放并注册到每格 y=224，保留至少 24 px 空边，不调用 API。`python3 -u tools/build_handdrawn_pet.py` 编译两个独立 BILD 6 / ANIM 4 / DXT5 本体包并同步 `pc_sig_pigman.zip`，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；`/tmp/pigman-16cel-sheet.json` 记录原画哈希、独立格数、帧序、接触、实际图集尺寸与 ZIP 字节。全 96 格预览只写相邻 WebP，不触碰共享发布目录；仅限基础与森林领班，其他外观仍保留其既有包。
+猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，统一 `gpt-image-2.6-flare`、high 质量。walk 绑定原画并先完成；chop/cleave 绑定原画和对应已认可 walk 双参考。默认只生成六张 `art_raw/pets_hd/` 红档 4×4 帧表，拒绝重画两张既有状态表；`--only` 可限定重绘，既有工头 walk 可保留。`--register-only` 只按真实透明间隙取出完整轮廓、整表统一缩放并注册到每格 y=216，保留至少 40 px 空边，不调用 API。`python3 -u tools/build_handdrawn_pet.py --sheet /tmp/pigman-upright-sheet.webp` 编译两个独立 BILD 6 / ANIM 4 / DXT5 本体包并同步 `pc_sig_pigman.zip`，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；相邻 JSON 记录原画哈希、独立格数、帧序、接触、实际图集尺寸与 ZIP 字节。全 96 格预览只写相邻紧凑 WebP，不触碰共享发布目录；仅限基础与森林领班，其他外观仍保留其既有包。
 
 在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `logger chop combat pigman_fx cast1` 只刷新重点场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
 

@@ -119,24 +119,6 @@ function M.Begin(inst, clip, target, opts)
     inst:ListenForEvent("pal_motion_cue", active.cue)
     inst.Physics:SetMotorVel(speed, 0, 0)
 
-    local skill = opts.skill and require("palcraft/pal_skills").Skills[opts.skill]
-    local element = opts.faction or opts.element or (skill and (skill.faction or (skill.heal and "heal") or skill.element))
-        or (inst._pc_appearance and inst._pc_appearance.faction)
-    local facings = opts.facings
-    if not facings and inst.pal_species then
-        local motion = require("palcraft/motion_catalog")[inst.pal_species.id]
-        facings = motion and motion.facings
-    end
-    local function ghost()
-        if inst._pc_motion_dash ~= active or not available(inst) or not SpawnPrefab
-            or not Prefabs or not Prefabs.pc_fx_afterimage then return end
-        local fx = SpawnPrefab("pc_fx_afterimage")
-        if fx and (not fx.ConfigureGhost or not fx:ConfigureGhost(inst,
-            { clip = clip, element = element, facings = facings or 2, owner = inst })) then fx:Remove() end
-    end
-    for _, delay in ipairs({ .02, .09, .16 }) do
-        if delay < duration then active.tasks[#active.tasks + 1] = inst:DoTaskInTime(delay, ghost) end
-    end
     active.tasks[#active.tasks + 1] = inst:DoTaskInTime(duration, active.stop)
     active.tasks[#active.tasks + 1] = inst:DoPeriodicTask(TICK, function()
         if inst._pc_motion_dash ~= active then return end
