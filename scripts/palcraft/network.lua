@@ -343,6 +343,7 @@ function M.Install(env)
     env.AddClassPostConstruct("widgets/controls", function(controls)
         if G.TheNet:IsDedicated() then return end
         require("widgets/pc_combat_wheel").Install(controls, env)
+        require("widgets/pc_party_hud").Install(controls, env)
         require("widgets/pccompanionmark").Install(controls)
         controls.pc_district_lines = controls:AddChild(require("widgets/pc_district_lines")())
         local log = controls.pc_eventlog

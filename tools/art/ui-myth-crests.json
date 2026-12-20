@@ -1,0 +1,63 @@
+{
+  "defaults": {
+    "model": "gpt-image-2.6-flare",
+    "style": "dst-icon",
+    "quality": "high",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": true,
+    "square": true,
+    "pad_ratio": 0.1,
+    "resize": "256x256",
+    "meta_out": true
+  },
+  "items": [
+    {
+      "id": "crest_fire",
+      "out": "../../art_raw/ui_myth/crest_fire.png",
+      "prompt": "One crisp FIRE elemental woodcut crest for a Don't Starve Together parchment UI. Flat irregular wax-seal silhouette, charcoal carved outlines, a bold three-pronged flame with ivory negative-space cuts, muted burnt-red wax and antique ochre accents. Readable at 24 pixels, very sparse crosshatching, no glossy 3D, no gradients, no lettering, no glow, no surrounding paper or background. Centered isolated emblem, genuinely transparent RGBA. Warm parchment and charcoal palette."
+    },
+    {
+      "id": "crest_ice",
+      "out": "../../art_raw/ui_myth/crest_ice.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's exact charcoal line weight, flat carved wax-seal shape, antique parchment palette and sparse woodcut cuts. Replace its flame with one bold six-point ICE snowflake cut into muted slate-blue wax. A distinct simple silhouette readable at 24 pixels, ivory negative space. One centered isolated UI crest, no lettering, no glossy 3D, no gradients, no glow, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "crest_bolt",
+      "out": "../../art_raw/ui_myth/crest_bolt.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's charcoal outline weight, flat irregular carved wax-seal style and antique parchment palette. Draw a BOLT elemental seal: a single bold zigzag lightning bolt in ivory negative space inside muted ochre wax, tiny angular carved notches, sparse hatching. Readable at 24 pixels. One isolated centered UI emblem, no lettering, no glossy 3D, no gradients, no glow, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "crest_shadow",
+      "out": "../../art_raw/ui_myth/crest_shadow.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's charcoal line weight, flat carved wax seal and antique parchment palette. SHADOW faction crest: a bold ominous almond eye enclosed by three hooked dark tendrils, charcoal-black wax, pale ivory negative-space eye, desaturated umber accent. Sparse crisp woodcut carving, legible at 24 pixels. One centered isolated UI seal, no lettering, no purple glow, no glossy 3D, no gradients, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "crest_lunar",
+      "out": "../../art_raw/ui_myth/crest_lunar.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's charcoal outline weight, flat irregular carved wax-seal style and antique parchment palette. LUNAR faction crest: a bold ivory crescent moon cradling one tiny four-point star, muted sage-gray wax, charcoal carved contours and sparse crisp cuts. Legible at 24 pixels. One isolated centered UI emblem, no lettering, no glossy 3D, no gradients, no glow, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "crest_heal",
+      "out": "../../art_raw/ui_myth/crest_heal.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's charcoal line weight, flat carved wax seal and antique parchment palette. HEAL elemental crest: a simple ivory heart sprouting a pair of bold medicinal leaves, muted moss-green wax, distinct clear heart silhouette, sparse woodcut cuts. Legible at 24 pixels. One centered isolated UI seal, no lettering, no glossy 3D, no gradients, no glow, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "crest_earth",
+      "out": "../../art_raw/ui_myth/crest_earth.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Match the reference's charcoal outline weight, flat irregular carved wax-seal style and antique parchment palette. EARTH elemental crest: a bold three-peaked mountain above three short branching roots, muted warm umber wax and ivory negative-space cuts, sparse crisp woodcut carving. Readable at 24 pixels. One centered isolated UI emblem, no lettering, no glossy 3D, no gradients, no glow, no surrounding paper, transparent RGBA."
+    },
+    {
+      "id": "scroll_corner",
+      "out": "../../art_raw/ui_myth/scroll_corner.png",
+      "refs": ["../../art_raw/ui_myth/crest_fire.png"],
+      "prompt": "Use the same crisp charcoal ink and dry hand-carved woodcut linework as the reference. Draw ONLY a delicate botanical TOP LEFT parchment scroll CORNER ornament, not a wax seal. An open L-shaped sprig: two short perpendicular curling stems along the TOP and LEFT edges, three small leaves and a seed pod, empty transparent inner lower-right area. Thin but crisp dark-umber ink strokes with a few antique ochre cuts, elegant sparse design, readable at 64 pixels. No enclosing circle, no full frame, no lettering, no paper, no background, no glossy 3D, transparent RGBA."
+    }
+  ]
+}

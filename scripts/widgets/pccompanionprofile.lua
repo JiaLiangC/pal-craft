@@ -2,6 +2,7 @@ local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
 local S = require("palcraft/strings")
 local Portrait = require("widgets/pcportrait")
+local LivePet = require("widgets/pc_live_pet")
 local C = UI.colors
 local roles = require("palcraft/career_data").RoleNames
 local tabs = { "技能与装备", "进化与特性", "对比与带徒" }
@@ -51,19 +52,21 @@ function Profile:Back()
 end
 function Profile:Header()
     local pal, parent = self.pal, self.content
-    UI.Card(parent, 0, 102, 604, 166, "card")
-    UI.Card(parent, -205, 102, 185, 159, "specimen")
-    UI.Image(parent,"journal_pedestal",-205,57,164,50)
-    local face = parent:AddChild(Portrait(pal, 153, 153))
-    face:SetPosition(-205, 110)
+    local header = UI.Card(parent, 0, 102, 604, 166, "card")
+    UI.CornerFlourishes(header, 604, 166)
+    local face = parent:AddChild(LivePet(pal, 185, 159))
+    face:SetPosition(-205, 102)
+    self.live_preview = face
+    local demo = self:Button("演示动作", -205, 54, 132, 27, face:CanPreview() and function() face:PreviewSignature() end or nil,
+        face:CanPreview() and "在卷轴中演示招式" or "当前使用静态画像")
+    demo.pc_silent_click = true
     local gear_id = idof(pal.gear)
-    if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 48, -40, 34) end
-    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 22, -16, 161, 166, 31, C.ink, { font = HEADERFONT, align = ANCHOR_LEFT })
-    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 15, 176, 161, 217, 24, C.muted, { align = ANCHOR_RIGHT })
+    if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 65, -18, 30) end
+    UI.Crest(parent, pal, -112, 161, 27)
+    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 22, 4, 161, 190, 37, C.ink, { font = HEADERFONT, align = ANCHOR_LEFT })
+    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 18, 195, 161, 190, 30, C.muted, { align = ANCHOR_RIGHT })
     local attribute = S.Attributes[pal.attribute] or ""
-    UI.Card(parent, -205, 38, 162, 27, "dark")
-    if attribute ~= "" and pal.attribute ~= "neutral" then UI.Image(parent, "attribute_" .. pal.attribute, -269, 38, 21) end
-    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 15, -197, 38, 118, 23, C.cream_light)
+    UI.Label(parent, attribute .. " " .. (S.Attributes[pal.faction] or ""), 18, -205, 28, 164, 30, C.muted)
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
     for i, meter in ipairs(meters) do
         local y = 132 - (i - 1) * 22

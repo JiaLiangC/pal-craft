@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="pc_myth_ui.tex" />
+  <Elements>
+    <Element name="pc_crest_fire.tex" u1="0.0087890625" u2="0.2568359375" v1="0.7431640625" v2="0.9912109375" />
+    <Element name="pc_crest_ice.tex" u1="0.2744140625" u2="0.5224609375" v1="0.7431640625" v2="0.9912109375" />
+    <Element name="pc_crest_bolt.tex" u1="0.5400390625" u2="0.7880859375" v1="0.7431640625" v2="0.9912109375" />
+    <Element name="pc_crest_shadow.tex" u1="0.0087890625" u2="0.2568359375" v1="0.4775390625" v2="0.7255859375" />
+    <Element name="pc_crest_lunar.tex" u1="0.2744140625" u2="0.5224609375" v1="0.4775390625" v2="0.7255859375" />
+    <Element name="pc_crest_heal.tex" u1="0.5400390625" u2="0.7880859375" v1="0.4775390625" v2="0.7255859375" />
+    <Element name="pc_crest_earth.tex" u1="0.0087890625" u2="0.2568359375" v1="0.2119140625" v2="0.4599609375" />
+    <Element name="pc_scroll_corner.tex" u1="0.2744140625" u2="0.5224609375" v1="0.2119140625" v2="0.4599609375" />
+  </Elements>
+</Atlas>
