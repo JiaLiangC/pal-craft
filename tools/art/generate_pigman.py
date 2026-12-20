@@ -44,7 +44,7 @@ def register_sheet(path):
         if not box or min(box[0], box[1], cell.width-box[2], cell.height-box[3]) < 2:
             raise ValueError(f"{path}: cel {i} is empty or clipped; regenerate, never crop it")
         cells.append(cell.crop(box))
-    scale = min(1, 200/max(c.width for c in cells), 200/max(c.height for c in cells))
+    scale = min(1, 176/max(c.width for c in cells), 176/max(c.height for c in cells))
     result = Image.new("RGBA", (1024, 1024))
     for i, cell in enumerate(cells):
         size = (max(1, round(cell.width*scale)), max(1, round(cell.height*scale)))
@@ -52,7 +52,7 @@ def register_sheet(path):
         cell.putalpha(cell.getchannel("A").point(lambda a: a if a >= 12 else 0))
         cell = cell.crop(cell.getchannel("A").getbbox())
         result.paste(cell, (i % 4 * 256+(256-cell.width)//2,
-                            i // 4 * 256+224-cell.height))
+                            i // 4 * 256+216-cell.height))
     result.save(path)
 
 
@@ -77,8 +77,8 @@ def main():
             manifest["identities"][item["character"]], item["prompt"],
             "CRITICAL LAYOUT: SIXTEEN small separate figures, FOUR rows by FOUR columns. "
             "Each full silhouette including every weapon arc must fit within the central "
-            "208x208 area of its 256x256 cell, leaving at least 24 EMPTY TRANSPARENT PIXELS "
-            "on ALL four sides. Planted hooves share baseline y=224 in each cell. "
+            "176x176 area of its 256x256 cell, leaving 40 EMPTY TRANSPARENT PIXELS "
+            "(14-18 percent margin) on ALL four sides. Planted hooves share baseline y=216 in each cell. "
             "CRITICAL FACING: snout points RIGHT in EVERY cell, including recoil and follow-through."))
         with tempfile.TemporaryDirectory(prefix="pc-handdrawn-") as folder:
             path = Path(folder) / "request.json"
@@ -97,9 +97,12 @@ def main():
              and (not args.only or item["id"] in args.only)]
     if args.only and set(args.only) - {item["id"] for item in items}:
         parser.error("Unknown or protected state-sheet id; only the six red-tier sheets may change")
-    with ThreadPoolExecutor(max_workers=max(1, min(args.jobs, 4))) as pool:
-        for name in pool.map(generate, items):
-            print("REGISTERED" if args.register_only else "GENERATED", name, flush=True)
+    # Finish walk anchors before dependent dual-reference requests read them.
+    for phase in ("walk", "actions"):
+        selected = [item for item in items if item["id"].endswith("_walk") == (phase == "walk")]
+        with ThreadPoolExecutor(max_workers=max(1, min(args.jobs, 4))) as pool:
+            for name in pool.map(generate, selected):
+                print("REGISTERED" if args.register_only else "GENERATED", name, flush=True)
 
 
 if __name__ == "__main__":

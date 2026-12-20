@@ -81,12 +81,12 @@ def load_character(kind):
             if action == "walk":
                 ratio = CEL_HEIGHT / median(c.height for c in cells)
             elif action in ("chop", "cleave"):
-                # Raised weapons extend the silhouette; crouches stay shorter.
-                heights = ((1, 1.04, 1.09, 1.14, 1.18, 1.21, 1.22, 1.17,
-                            1.08, .98, .88, .90, .94, .97, .99, 1)
+                # Only overhead weapons extend the standing silhouette.
+                heights = ((1, 1, 1, 1, 1.08, 1.14, 1.18, 1.08,
+                            1, .99, .99, .99, 1, 1, 1, 1)
                            if action == "chop" else
-                           (.90, .97, 1.05, 1.14, 1.22, 1.27, 1.23, 1.15,
-                            1.04, .93, .84, .88, .94, 1, 1.03, 1))
+                           (1, 1, 1, 1, 1.12, 1.18, 1.12, 1.05,
+                            1, .99, .99, .99, 1, 1, 1, 1))
                 ratio = CEL_HEIGHT * heights[i] / cell.height
             else:
                 ratio = scale
@@ -109,7 +109,7 @@ def held(indices, durations):
 
 def tracks(cels, groups):
     walk, chop, cleave, states = (groups[k] for k in ("walk", "chop", "cleave", "states"))
-    idle = held([0, states[0], states[1], states[0], 0, states[2]], [4]*6)
+    idle = [0]*24
     work = held(chop, [2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3])
     skill = held(cleave, [2]*6 + [1]*4 + [3] + [2, 2, 3, 3, 3])
     attack = held(cleave, [2, 2] + [1]*8 + [2]*6)
@@ -145,15 +145,8 @@ def tracks(cels, groups):
             cel = cels[index]
             phase = frame / len(indices) * 2*pi
             sx = sy = 1.0
-            if name in ("idle", "sleep_loop"):
-                sy += .023 * (1-sin(phase+pi/2)) / 2
-                sx -= (sy-1)*.3
-            elif name in ("walk", "run", "haul", "secondary"):
-                # The bounce changes body height about planted feet, never root Y.
-                sy += .012*sin(2*phase)
-                sx += .012 if name == "run" else 0
-            elif name == "sig_cleave" and 16 <= frame <= 18:
-                sx, sy = 1.025, .975
+            if name == "sleep_loop":
+                sy += .006 * (1-sin(phase+pi/2)) / 2
             a, d = PAINT_TO_WORLD*sx, PAINT_TO_WORLD*sy
             # Centre cropped alpha horizontally; bottom is exactly the ground.
             body = ("body", index, "body", (a, 0, 0, d, 0, -cel.height*d/2))
@@ -196,7 +189,7 @@ def contact_sheet(characters, output):
             canvas.paste(original, ((label_width-original.width)//2, top+135-original.height), original)
             for col, index in enumerate(groups[action]):
                 cel = cels[index].copy()
-                # One review scale preserves crouch/raise height across the row.
+                # One review scale preserves standing/weapon height across the row.
                 cel = resize(cel, min(120/max(cels[i].height for i in groups[action]),
                                       (width-6)/max(cels[i].width for i in groups[action])))
                 x, bottom = label_width+col*width+(width-cel.width)//2, top+135
@@ -204,6 +197,9 @@ def contact_sheet(characters, output):
                 canvas.paste(cel, (x, bottom-cel.height), cel)
     output.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(output, "WEBP", quality=70, method=6)
+    while output.stat().st_size > 120_000:
+        canvas = canvas.resize((round(canvas.width*.9), round(canvas.height*.9)), Image.Resampling.LANCZOS)
+        canvas.save(output, "WEBP", quality=70, method=6)
 
 
 def compile_character(kind, output):
