@@ -1,0 +1,53 @@
+{
+  "defaults": {
+    "model": "gpt-image-2.6-flare",
+    "quality": "high",
+    "background": "transparent",
+    "output_format": "png",
+    "style": "dst-woodcut",
+    "size": "1024x1024",
+    "resize": "1024x1024",
+    "trim": false,
+    "square": false,
+    "meta_out": false
+  },
+  "identity_lock": "Keep the EXACT same character identity, proportions, palette, clothing, markings, weapon, charcoal line weight, and flat hand-inked woodcut texture in EVERY single cell. Do NOT add or remove accessories, do NOT change face shape, do NOT add soft glow, gradients, 3D shading, or background.",
+  "sheet_prompt": "Production whole-body hand-drawn Don't Starve Together creature animation. Every cel is an individually redrawn complete quadruped, never paper-doll limbs, a rotated standing cutout, or repeated static clones. Always face RIGHT in canonical side=5 view, including sleeping and recoil: nose to the RIGHT, tail to the LEFT. Match the master illustration's head-to-body ratio, exact snout, eyes, ears, fur lengths, horn geometry, leaf headband, crescent marking, charcoal outline weight and hatching density. Never turn front-on or leftward. Transparent RGBA, ZERO visible grid lines, boxes, borders, text, numbers, background, checkerboard, ground lines or cast shadows. Every silhouette fits inside its own equal 256x256 cell with 14-18 percent EMPTY transparent margin on all sides; complete ears, paws, horns, tails and smears must never be clipped. Keep the SAME anatomical scale across actions and all rows; planted paws share y=216 inside each cell. Whole creatures approximately 160-176 pixels tall; prone poses naturally lower, never enlarged to fill the cell. The second reference, when supplied, is ONLY the approved walk scale/style/identity anchor: do not copy its gait instead of the requested action.",
+  "characters": {
+    "hound": {
+      "master": "pets/hound_base.png",
+      "skill": "pounce",
+      "world_height": 281.5,
+      "native_idle_bounds": [6.125, -140.5, 276.75, 281.5],
+      "identity": "EXACT original small shaggy charcoal-brown hound, stocky compact quadruped, enormous blunt dusty-pink boar-like muzzle, single visible pale expressive eye with heavy dark lid, pointed shaggy ears, dark short paws, small upward-curled tail, off-white flank fur patch and teal crescent on shoulder, green-and-ochre twisted rope brow band with one green and one ochre leaf. Preserve these existing markings and the pink snout in EVERY pose. No collar, armor, saddle, weapons, extra ornaments, elongated wolf muzzle or realistic wolf redesign. Fur stays dark brown, never red, blue or gray."
+    },
+    "firehound": {
+      "master": "pets/firehound_base.png",
+      "skill": "pounce",
+      "world_height": 288.25,
+      "native_idle_bounds": [8.5, -143.0, 289.5, 288.25],
+      "identity": "EXACT original small shaggy red firehound, stocky compact quadruped with deep brick-red and burgundy pointed fur, enormous blunt pale dusty-pink boar-like muzzle, pale expressive eye with heavy dark lid, pointed shaggy ears, dark short paws, small upward-curled red tail, pale chest streak and teal shoulder crescent, green-and-ochre twisted rope brow band with one green and one ochre leaf. No collar, armor, saddle, weapons or extra ornaments; do not turn into a long-snouted wolf. Red fur remains fur; only tiny flat ember-shaped ink accents on fast action cels, no glowing aura or huge flame mane."
+    },
+    "icehound": {
+      "master": "pets/icehound_base.png",
+      "skill": "pounce",
+      "world_height": 277.125,
+      "native_idle_bounds": [8.6875, -137.0625, 288.625, 277.125],
+      "identity": "EXACT original small shaggy icehound, stocky compact quadruped, slate-blue upper mane and ears, icy silver-white long cheek/chest/flank fur with dark woodcut hatching, enormous blunt dark slate-gray boar-like muzzle, pale expressive eye, pointed ears, dark short paws, white upward-curled tail, teal crescent on shoulder, green-and-ochre twisted rope brow band with one green and one ochre leaf. No collar, armor, saddle, weapon, crystals, new markings or wolf redesign. Fur stays slate-blue and silver-white; only tiny flat frost-shaped ink accents on impact, no luminous aura."
+    },
+    "beefalo": {
+      "master": "pets/beefalo_base.png",
+      "skill": "charge",
+      "world_height": 516.125,
+      "native_idle_bounds": [-2.3125, -257.3125, 504.875, 516.125],
+      "identity": "EXACT original friendly stocky broad shaggy beefalo quadruped: warm brown domed hump, tan-gold shaggy chest/flanks, cream forehead tuft and pale brow ring, dark brown broad blunt muzzle and chin beard, small pale eyes, TWO large ivory horns sweeping upward/outward with black tips, short dark cloven hooves, thin curled tail, teal crescent on left shoulder and green-and-ochre twisted rope brow band with one green and one ochre leaf. Reinterpret the original front three-quarter illustration as a readable RIGHT-facing side three-quarter creature; preserve original horn pair, face and head-to-body ratio. No saddle, cargo, armor, collar, new ornaments or weapons; the stocky body must never become a long realistic cow.",
+      "states_prompt": "ABSOLUTE FACING OVERRIDE: The FIRST reference beefalo illustration is FRONT-facing and is ONLY an identity/color reference. EVERY one of these EIGHT state drawings must instead use the RIGHT-FACING SIDE THREE-QUARTER pose from the SECOND WALK reference. Cels 0,1,2 MUST have snout protruding clearly to the RIGHT, near eye and near cheek visible, far eye mostly hidden, tail LEFT. They must NOT copy the frontal idle pose of the original. This is a right-facing quadruped game bank, never frontal. All eight must face RIGHT, including sleeping cels 5,6 and fallen cel 7. Match walk horns and stocky anatomy exactly. Exactly TWO rows of FOUR complete small beefalos. Entire silhouettes INCLUDING last fallen horns and tail inside their 256px square, 40px clear margins from ALL edges. No floor or shadows. Sleep eyes peacefully SHUT."
+    }
+  },
+  "actions": {
+    "walk": "EXACTLY FOUR rows by FOUR columns, 16 equal 256x256 cells on a 1024x1024 canvas. Seamless natural four-legged trot/gallop cycle, FOUR legs with near/far pairs, not biped walking. Explicit row-major milestones: Row 1 cels 0,1,2,3: near forepaw contact, loading, lowest compression, hind-leg push. Row 2 cels 4,5,6,7: gathered passing legs, spring, extended reach, opposite-pair preparation. Row 3 cels 8,9,10,11: opposite forepaw contact, opposite loading, opposite compression, opposite hind push. Row 4 cels 12,13,14,15: opposite gathered passing legs, spring, reaching extension, return toward cel 0. Keep moving fur, headband leaves, ears, mane and tail subtly flowing with the stride. All sixteen silhouettes are genuinely different progressive drawings. Cel 15 loops smoothly back to 0. No motion-smear overlay hiding leg anatomy in this locomotion sheet.",
+    "pounce": "EXACTLY FOUR rows by FOUR columns, 16 equal 256x256 cells on a 1024x1024 canvas. Explosive quadruped pounce, SAME exact hound as BOTH references. Explicit row-major milestones: Row 1 cels 0,1,2,3: alert ready, bend forelegs, lower torso, coil hindlegs. Row 2 cels 4,5,6,7: 4 deepest predatory crouch; 5 explosive takeoff; 6 ascending airborne stretched torso; 7 forward airborne snapping jaws with dry-brush speed smear trailing LEFT. Row 3 cels 8,9,10,11: 8 fast descending lunge and open fangs; 9 near-contact extended jaw with sharp ink smear; 10 EXACT strongest bite/elemental impact crunch, jaws snap shut, forepaws braced, compressed torso; 11 low agile landing recoil. Row 4 cels 12,13,14,15: balanced landing, lift head with fierce snarl, retract limbs, return to alert ready. Cels 5-9 are separate fast 40 FPS drawings, never repeated. Tiny elemental flecks may appear only for the elemental hound, never change fur identity. No target, foe, background, floor, shadow or detached particle clouds. Keep entire complete character and smears inside margins.",
+    "charge": "EXACTLY FOUR rows by FOUR columns, 16 equal 256x256 cells on a 1024x1024 canvas. Heavy RIGHT-facing lowered-horn quadruped charge, exact SAME beefalo in BOTH references. Explicit row-major milestones: Row 1 cels 0,1,2,3: planted ready, tense shoulder hump, scrape near forehoof, scrape opposite forehoof. Row 2 cels 4,5,6,7: 4 lower head and aim horns RIGHT; 5 deepest head-down heavy coil; 6 explosive hind-hoof drive and first woodcut speed stroke; 7 thunderous stretched charge, horn tips leading RIGHT and mane flowing back LEFT. Row 3 cels 8,9,10,11: 8 fastest charging thrust with dry-brush streaks; 9 final lowered-horn forward drive; 10 EXACT strongest horn-gore slam, firmly planted forehooves, crushed shoulder pose, tiny dry ink impact strokes; 11 low heavy recoil. Row 4 cels 12,13,14,15: absorb weight, stomp recovering hoof, raise head, settle ready. Cels 6-9 are distinct 40 FPS one-on-one smear drawings. All FOUR hooves, BOTH horns and entire tail fit within the cell. No ground, dust clouds, target, rocks, background or shadows.",
+    "states": "EXACTLY FOUR columns and TWO rows, EIGHT equal 256x256 cells on a 1024x512 transparent canvas, NOT sixteen. Same exact character/line weight/anatomical scale as BOTH references. Row 1 cels 0,1,2,3: 0 reference's calm original idle stance facing RIGHT, 1 subtle breathing inhale and ear twitch in SAME pose, 2 subtle calm blink in SAME pose, 3 braced defensive guard with bared hound fangs or lowered beefalo horns. Row 2 cels 4,5,6,7: 4 recoil hit flinch with eyes squeezed shut; 5 cozy curled quadruped lying DOWN on the ground, beginning peaceful sleep with shut eyes; 6 fully curled low sleeping body, paws folded beneath, eyes SHUT peacefully and muzzle pointing RIGHT; 7 knocked-out horizontal flop on the ground with closed eyes. All eight are distinct whole-body drawings; sleep and death must be genuinely prone, never standing poses tilted or rotated. Sleep cels stay naturally shorter than idle, same body mass, face, leaf headband, markings, fur/horns, not a baby reskin. NO ZZZ text, pillow, floor or shadows. Cel 0 of the final animation bank is supplied directly from the canonical original, not a reinterpretation."
+  }
+}

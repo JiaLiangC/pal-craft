@@ -55,7 +55,8 @@ def author(kind):
 
 
 def directions():
-    return {kind: 2 if kind == "pigman" else author(kind).facings(kind) for kind in FAMILY}
+    handdrawn = {"pigman", "hound", "firehound", "icehound", "beefalo"}
+    return {kind: 2 if kind in handdrawn else author(kind).facings(kind) for kind in FAMILY}
 
 
 def render_skin(groups):
