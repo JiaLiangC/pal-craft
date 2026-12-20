@@ -414,6 +414,10 @@ def _goat(r, im):
             _paste(body,ImageOps.mirror(rump),(175,244),(226,244+dy),1.16)
     else:
         _paste(body,trunk,(220,244),(220+dx,244+dy))
+    if pack and side:
+        # Continue the load carrier's narrow neck into the withers. The poll
+        # and breast counter-rotate during gallop and need overlapping skin.
+        body.alpha_composite(_coat((root[0]+dx+7,root[1]+dy+21),(23,36),color,.4))
     spine = _spine(r,body,178 if rear else 189,244 if rear else 255)
     neck = (root[0]+dx-(22 if rear else 0),root[1]+dy)
     u,v = root

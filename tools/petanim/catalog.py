@@ -34,6 +34,20 @@ LOOPS = frozenset(("idle", "walk", "run", "sleep_loop", "work", "fish_wait",
                    "chop", "mine", "pick", "tend", "dig", "haul"))
 BRIDGES = {"penguin": {"run": ("slide_in","slide_out")}}
 MARKERS = ((5, "windup"), (12, "impact"), (18, "recover"))
+# Incremental clips are deliberately outside timing(): locomotion banks and
+# the 98-appearance QA roster retain their original clocks and clip names.
+SIGNATURES = {
+    "pigman": dict(clip="sig_cleave", frames=32, fps=40, source="chop",
+                   markers=((6, "windup"), (16, "impact"), (24, "recover")),
+                   skills=("combo_slam", "despair_hammer")),
+    **{kind: dict(clip="sig_pounce", frames=28, fps=40, source="attack",
+                 markers=((5, "windup"), (13, "impact"), (21, "recover")),
+                 skills=("pack_pounce", "shadow_fang", "flame_combo", "ice_shatter", "void_raid"))
+       for kind in ("hound", "firehound", "icehound", "frostfirehound")},
+    "beefalo": dict(clip="sig_charge", frames=32, fps=40, source="attack",
+                    markers=((6, "windup"), (16, "impact"), (24, "recover")),
+                    skills=("horn_intercept", "combo_slam", "lunar_stomp")),
+}
 
 
 def author(kind):
@@ -116,6 +130,13 @@ def render(facings):
             if clip == "fish":
                 detail.append('prepare="fish_wait"')
             fields.append(clip + "={" + ",".join(detail) + "}")
+        if kind in SIGNATURES:
+            sig = SIGNATURES[kind]
+            marks = ",".join(f'{{frame={tick},id="{event}"}}' for tick,event in sig["markers"])
+            fields.append(sig["clip"] + "={frames=" + str(sig["frames"]) + ",fps=40,impact="
+                          + str(sig["markers"][1][0]) + ",markers={" + marks + "}}")
+            skills = ",".join(f'{skill}=true' for skill in sig["skills"])
+            fields.append(f'signature={{bank="pc_buddy_{kind}",clip="{sig["clip"]}",skills={{' + skills + "}}")
         rows.append("    " + kind + " = { " + ", ".join(fields) + " },")
     return "\n".join(rows + ["}", ""])
 

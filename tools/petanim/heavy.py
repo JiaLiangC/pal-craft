@@ -471,7 +471,7 @@ def _spider(r):
         rest, fall = m.rest, m.fall
         dx = (20*wind-62*strike if side else 2*m.sway) + 15*m.hit
         dy = 2*m.bounce + 4*m.wave + 23*wind + 14*recover + 34*rest
-        dy += 26*m.guard + 12*m.coil - 16*m.cast
+        dy += 14*m.guard + 12*m.coil - 16*m.cast
         pitch = 8*wind - 12*strike + 9*m.cast - 6*m.echo if side else 0
         if pounce:
             dx, dy, pitch = _POUNCE(f.frame)
@@ -527,7 +527,7 @@ def _spider(r):
             x += (200-x)*.38*m.guard
             if i < 2:
                 x += (-49 if side else sign*31)*m.cast
-                y -= (106-32*i)*m.cast + (56-22*i)*m.guard
+                y -= (106-32*i)*m.cast + (26-8*i)*m.guard
             elif m.cast:
                 x += (200-x)*.21*m.cast
             x += sign*(14*wind-33*rest)
@@ -636,8 +636,8 @@ def _tree(r):
             sign = 2*i-1
             swing = 17*sign*m.sway if side else -5*m.sway
             turn = (-30*m.wind + 65*reach - 11*m.follow)*(1 if side else -.32*sign)
-            turn += (96*m.coil + 20*m.cast + 39*m.echo)*(1 if side else -sign)
-            turn += (104 if side else 75*sign)*m.guard
+            turn += ((96 if f.action == "cast" else 28)*m.coil + 20*m.cast + 39*m.echo)*(1 if side else -sign)
+            turn += (78 if side else 75*sign)*m.guard
             curl = sign*(8*lag + 18*m.wind - 14*m.follow) - 21*reach + 28*m.guard
             if attack:
                 arm, end = _BRANCH(swing_time - (.81 if side and not i else 0))

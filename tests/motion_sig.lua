@@ -1,0 +1,286 @@
+local standalone = ... == nil
+package.path = "./scripts/?.lua;./tests/?.lua;" .. package.path
+local H, S = require("harness"), require("support")
+local timeline = require("palcraft/motion_timeline")
+local expressions = require("palcraft/motion_expressions")
+local catalog = require("palcraft/motion_catalog")
+local FRAME = 1 / 30
+
+local function noop() end
+local graph = setfenv(assert(loadfile("scripts/stategraphs/SGpc_grassgekko.lua")), {
+    require = function(name) if name ~= "stategraphs/commonstates" then return require(name) end end,
+    CommonStates = setmetatable({}, { __index=function() return noop end }),
+    CommonHandlers = setmetatable({}, { __index=function() return noop end }),
+    State = function(v) return v end,
+    EventHandler = function(name, fn) return { name=name, fn=fn } end,
+    StateGraph = function(_, states)
+        local result = {}
+        for _, state in ipairs(states) do result[state.name] = state end
+        return result
+    end,
+    FRAMES=FRAME, GetTime=function() return S.time end,
+    math=math, ipairs=ipairs, type=type,
+})()
+
+local function actor(kind)
+    local inst = { pal_species={ id=kind or "pigman" }, listeners={}, tasks={}, cues={},
+        _pc_appearance={build="pc_buddy_" .. (kind or "pigman")}, valid=true }
+    local anim = { rate=1, at=0, visible={}, colour={.02,.03,.04,0}, scale={1,1}, available=true }
+    local sg = { statemem={}, currentstate={name="idle"} }
+    inst.AnimState, inst.sg = anim, sg
+    inst.components = { health={IsDead=function() return false end}, locomotor={StopMoving=noop} }
+    function inst:IsValid() return self.valid end
+    function inst:IsAsleep() return self.asleep end
+    function inst:IsInLimbo() return false end
+    function inst:ForceFacePoint() end
+    function inst:ListenForEvent(name, fn)
+        self.listeners[name] = self.listeners[name] or {}
+        table.insert(self.listeners[name], fn)
+    end
+    function inst:PushEvent(name, data)
+        if name == "pal_motion_cue" then self.cues[#self.cues+1] = { id=data.id, time=S.time, frame=data.frame } end
+        for _, fn in ipairs(self.listeners[name] or {}) do fn(self, data) end
+    end
+    function inst:DoTaskInTime(delay, fn)
+        local task = { at=S.time+delay, fn=fn, Cancel=function(t) t.cancelled=true end }
+        self.tasks[#self.tasks+1] = task
+        return task
+    end
+    function inst:Advance(seconds)
+        local finish = S.time+seconds
+        while true do
+            local nexttask
+            for _, task in ipairs(self.tasks) do
+                if not task.cancelled and task.at <= finish and (not nexttask or task.at < nexttask.at) then nexttask=task end
+            end
+            if not nexttask then break end
+            S.time, nexttask.cancelled = nexttask.at, true
+            nexttask.fn()
+        end
+        S.time=finish
+    end
+    function anim:PlayAnimation(name)
+        self.clip, self.at = name, 0
+        self.fps = catalog[inst.pal_species.id][name] and catalog[inst.pal_species.id][name].fps or 30
+    end
+    function anim:HasAnimation() return self.available end
+    function anim:GetBuild() return inst._pc_appearance.build end
+    function anim:GetDeltaTimeMultiplier() return self.rate end
+    function anim:SetDeltaTimeMultiplier(rate) self.rate=rate end
+    function anim:IsCurrentAnimation(name) return self.clip == name end
+    function anim:GetCurrentAnimationFrame() return math.floor(self.at+.000001) end
+    function anim:SetFrame(frame) self.at=frame end
+    function anim:Show(name) self.visible[name]=true end
+    function anim:Hide(name) self.visible[name]=false end
+    function anim:GetAddColour() return unpack(self.colour) end
+    function anim:SetAddColour(...) self.colour={...} end
+    function anim:GetScale() return unpack(self.scale) end
+    function anim:SetScale(x,y) self.scale={x,y} end
+    function sg:SetTimeout(seconds) self.wait=math.floor(seconds/FRAME)+1 end
+    function sg:GoToState(name)
+        if self.currentstate.onexit then self.currentstate.onexit(inst) end
+        self.currentstate, self.statemem = graph[name] or {name=name}, {}
+        self.currentstate.onenter(inst)
+    end
+    return inst
+end
+
+local function tick(inst)
+    local anim, sg = inst.AnimState, inst.sg
+    local ticks = assert(sg.wait)
+    sg.wait=nil
+    inst:Advance(ticks*FRAME)
+    anim.at = anim.at+ticks*anim.fps*anim.rate/30
+    return timeline.Advance(inst)
+end
+
+H.test("Signatures: native 40 FPS clips finish at 21/24 ticks, impact once, without drift", function()
+    for _, kind in ipairs({"pigman","beefalo","hound","firehound","icehound","frostfirehound"}) do
+        local inst, hits = actor(kind), 0
+        local spec = catalog[kind].signature
+        local clip = catalog[kind][spec.clip]
+        local start = S.time
+        H.equal(timeline.Play(inst,spec.clip,function() hits=hits+1 return true end), true)
+        H.equal(inst.sg.statemem.ticks, clip.frames == 28 and 21 or 24)
+        H.near(inst.AnimState.rate, 1)
+        while tick(inst) ~= true do end
+        H.near(S.time-start,clip.frames/40)
+        H.equal(hits,1)
+        H.equal(#inst.cues,3)
+        H.equal(inst.cues[2].id,"impact")
+        H.equal(inst.cues[2].frame,clip.impact)
+        H.near(inst.cues[2].time-start,math.floor(clip.impact*30/40+.5)*FRAME)
+        timeline.Exit(inst)
+        H.near(inst.AnimState.rate,1)
+    end
+end)
+
+H.test("Signatures: duration/rate retiming restores playback speed and preserves 30 FPS behavior", function()
+    for _, row in ipairs({{"sig_cleave",nil,2,12},{"sig_cleave",1.6,1,48},{"cast",nil,1,24},{"attack",nil,1,24},{"chop",2,1,60}}) do
+        local inst, hits = actor(), 0
+        inst.AnimState.rate=.8
+        local start=S.time
+        H.equal(timeline.Play(inst,row[1],function() hits=hits+1 return true end,row[2],row[3]),true)
+        H.equal(inst.sg.statemem.ticks,row[4])
+        while tick(inst) ~= true do end
+        H.near(S.time-start,row[4]/30)
+        H.equal(hits,1)
+        timeline.Exit(inst)
+        H.near(inst.AnimState.rate,.8)
+    end
+end)
+
+H.test("Signatures: misses, interruptions, skipped ticks and state changes never release twice", function()
+    local inst,hits=actor(),0
+    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return false end)
+    while tick(inst) ~= true do end
+    H.equal(hits,1)
+    H.equal(#inst.cues,1)
+    inst=actor()
+    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return true end)
+    inst.asleep=true
+    H.equal(tick(inst),false)
+    H.equal(hits,1)
+    inst=actor()
+    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return true end)
+    S.time=S.time+1
+    H.equal(timeline.Advance(inst),false)
+    H.equal(hits,1)
+    inst=actor()
+    timeline.Play(inst,"sig_cleave",function(pet) hits=hits+1 pet.sg.statemem={} return true end)
+    tick(inst)
+    H.equal(tick(inst),nil)
+    H.equal(hits,2)
+    H.equal(#inst.cues,1)
+end)
+
+H.test("Signatures: invalid clocks are rejected and external playback changes survive exit", function()
+    local clip=catalog.pigman.sig_cleave
+    for _, fps in ipairs({0,-1,math.huge,0/0,"40"}) do
+        local old=clip.fps
+        clip.fps=fps
+        local result=timeline.Play(actor(),"sig_cleave",function() return true end)
+        clip.fps=old
+        H.equal(result,false)
+    end
+    for _, rate in ipairs({0,-1,math.huge,0/0,"fast"}) do
+        H.equal(timeline.Play(actor(),"sig_cleave",function() return true end,nil,rate),false)
+    end
+    for _, duration in ipairs({0,-1,math.huge,0/0,"slow"}) do
+        H.equal(timeline.Play(actor(),"sig_cleave",function() return true end,duration),false)
+    end
+    local inst=actor()
+    timeline.Play(inst,"sig_cleave",function() return true end,nil,2)
+    inst.AnimState.rate=1.7
+    timeline.Exit(inst)
+    H.near(inst.AnimState.rate,1.7)
+    H.equal(inst.sg.statemem.schedule,nil)
+end)
+
+H.test("Signatures: runtime requires matching skill, real bank/build and loaded clip", function()
+    local cases = { {"pigman","combo_slam","sig_cleave"},{"beefalo","horn_intercept","sig_charge"},
+        {"hound","pack_pounce","sig_pounce"},{"firehound","flame_combo","sig_pounce"},
+        {"icehound","ice_shatter","sig_pounce"},{"frostfirehound","shadow_fang","sig_pounce"} }
+    for _, row in ipairs(cases) do
+        for _, form in ipairs({"base","shiny","evolved","everstone","cub","stage1_shiny","unloaded","other_skill","guard","mismatch","no_api"}) do
+            local inst=actor(row[1])
+            expressions.Bind(inst)
+            local expected=row[3]
+            local data={skill=row[2],clip="cast",release=function() return true end}
+            if form == "shiny" or form == "evolved" then
+                inst._pc_appearance.build=inst._pc_appearance.build .. "_" .. form
+                expected="cast"
+            elseif form == "unloaded" then inst.AnimState.available=false expected="cast"
+            elseif form == "other_skill" then data.skill="cold_breath" expected="cast"
+            elseif form == "guard" then data.clip="guard" expected="guard"
+            elseif form == "mismatch" then inst.AnimState.GetBuild=function() return "other" end expected="cast"
+            elseif form == "no_api" then inst.AnimState.HasAnimation=nil expected="cast" end
+            inst.sg.currentstate=graph.pal_cast
+            graph.pal_cast.onenter(inst,data)
+            H.equal(inst.AnimState.clip,expected)
+            H.equal(inst.sg.statemem.skill,data.skill)
+            H.equal(inst._pc_expression.mood,"focus")
+            graph.pal_cast.onexit(inst)
+            H.equal(inst._pc_expression,nil)
+        end
+    end
+    local inst=actor("rabbit")
+    graph.pal_cast.onenter(inst,{skill="combo_slam",clip="sig_cleave",release=function() return true end})
+    H.equal(inst.AnimState.clip,"cast")
+end)
+
+H.test("Expressions: state and cue transitions are idempotent and presentation only", function()
+    local inst=actor("penguin")
+    expressions.Bind(inst)
+    expressions.Bind(inst)
+    H.equal(#inst.listeners.newstate,1)
+    inst:PushEvent("newstate",{statename="pal_cast"})
+    H.equal(inst._pc_expression.mood,"focus")
+    H.equal(inst.AnimState.visible.lid_half,true)
+    H.equal(inst.AnimState.visible.lid,false)
+    inst:PushEvent("attacked")
+    H.equal(inst._pc_expression.mood,"wince")
+    H.equal(inst.AnimState.visible.lid,true)
+    inst:Advance(.11)
+    H.near(inst.AnimState.colour[1],.02)
+    inst:PushEvent("newstate",{statename="sleeping"})
+    inst:Advance(1)
+    H.equal(inst._pc_expression.mood,"sleep")
+    inst:PushEvent("newstate",{statename="wake"})
+    H.equal(inst._pc_expression,nil)
+    H.equal(inst.AnimState.visible.lid_half,true)
+    inst:PushEvent("pal_motion_cue",{id="windup"})
+    H.equal(inst._pc_expression.mood,"focus")
+    inst:PushEvent("pal_motion_cue",{id="recover"})
+    H.equal(inst._pc_expression,nil)
+    H.equal(next(inst.sg.statemem),nil)
+    H.equal(#inst.cues,2)
+end)
+
+H.test("Expressions: cheerful blink/bounce, rapid interruption and remove clean every task", function()
+    local inst=actor()
+    expressions.Bind(inst)
+    inst:PushEvent("feed")
+    H.equal(inst._pc_expression.mood,"happy")
+    H.near(inst.AnimState.scale[2],1.025)
+    inst:Advance(.13)
+    H.near(inst.AnimState.scale[2],1)
+    H.equal(inst.AnimState.visible.lids,false)
+    inst:Advance(.12)
+    H.equal(inst.AnimState.visible.lids,true)
+    inst:PushEvent("newstate",{statename="attack"})
+    inst:Advance(.2)
+    H.equal(inst._pc_expression.mood,"focus")
+    inst:PushEvent("onremove")
+    H.equal(inst._pc_expression,nil)
+    H.near(inst.AnimState.colour[1],.02)
+    H.near(inst.AnimState.scale[1],1)
+    for _, task in ipairs(inst.tasks) do H.equal(task.cancelled,true) end
+end)
+
+H.test("Expressions: all eyelid conventions and absent AnimState APIs are safe", function()
+    for _, kind in ipairs({"pigman","rabbit","beefalo","penguin","lavae","bee"}) do
+        local inst=actor(kind)
+        expressions.Apply(inst,"sleep")
+        for _, symbol in ipairs(require("palcraft/motion_skin")[kind]) do
+            if symbol == "lid0" or symbol == "lid1" or symbol == "lids" or symbol == "lid" or symbol == "eyelids" then
+                H.equal(inst.AnimState.visible[symbol],true)
+            end
+        end
+        expressions.Reset(inst)
+    end
+    local inst={}
+    expressions.Bind(inst)
+    for _, mood in ipairs({"neutral","focus","wince","sleep","happy"}) do H.equal(expressions.Apply(inst,mood),true) end
+    H.equal(expressions.Apply(inst,"unknown"),false)
+    expressions.Reset(inst)
+    H.equal(inst._pc_expression,nil)
+end)
+
+if standalone then
+    for _, test in ipairs(H.tests) do
+        local fn=test.fn
+        test.fn=function() S.reset() fn() end
+    end
+    H.run()
+end

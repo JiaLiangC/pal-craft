@@ -3,7 +3,7 @@ from math import cos, radians, sin, tau
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageOps
 
-from .core import canvas, compose, cut, erase, ink, joint, pulse, smooth, transform
+from .core import canvas, compose, cut, erase, ink, inverse, joint, pulse, smooth, transform
 from .deform import Ribbon
 from .dynamics import gait, ring
 from .mechanics import Path
@@ -257,6 +257,14 @@ def _rabbit(r):
             f.set(prefix+"foot", angle=11*attack)
         for i, part in enumerate(("paw", "far_paw")):
             f.set(part, -12*m.contact, 17*m.rest, (54-11*i)*attack + 35*nose + 29*m.rest)
+        if m.fall:
+            # The ears trail the roll while the legs fold against the belly.
+            f.offset("head", angle=-24*m.fall)
+            for i, prefix in enumerate(("", "far_")):
+                f.offset("near" if not i else "far", angle=(34+8*i)*m.fall)
+                f.offset(prefix+"paw", angle=38*m.fall)
+                f.offset(prefix+"thigh", angle=-22*m.fall)
+                f.offset(prefix+"hock", angle=35*m.fall)
         if f.action in ("cast", "guard"):
             tilt = 7*m.cast - 6*m.guard - 5*m.curl
             f.set("head", 8*m.guard, 14*m.guard, 13*m.cast - 16*m.guard - 8*m.curl)
@@ -389,12 +397,12 @@ def _mole(r):
         anticipation = pulse(m.t,.04,.21,.43) if digging else 0
         dx, dy, pitch, flex = _SHOULDER(30*m.t) if digging else (0,0,0,0)
         dx += -44*jab + 15*m.hit + 8*m.curl + 8*m.guard
-        dy += base + bob + 3*m.wave - 7*m.cast + 7*m.guard + 13*m.rest
-        pitch += 3*shift - 6*jab + 13*m.hit + 109*m.fall - 4*m.guard
+        dy += base + bob + 3*m.wave - 7*m.cast + 7*m.guard + 13*m.rest + 35*m.fall
+        pitch += 3*shift - 6*jab + 13*m.hit - 24*m.fall - 4*m.guard
         rip = ring(30*m.t,15,1.5,.44) if digging else 0
-        _flex(f,spine,(218,306),dx,dy,pitch,flex+6*shift,6*shift-3*m.wave+6*rip)
+        _flex(f,spine,(218,306),dx,dy,pitch,flex+6*shift-36*m.fall,6*shift-3*m.wave+6*rip-15*m.fall)
         f.set("head", -13*jab-7*m.cast, 2*m.wave+3*shift+3*rip,
-              2*m.wave-3*shift-3*anticipation+5*m.release-6*m.rest+17*m.cast-9*m.guard)
+              2*m.wave-3*shift-3*anticipation+5*m.release-6*m.rest+17*m.cast-9*m.guard-30*m.fall)
         sniff = sin(2*tau*m.t) if f.action not in ("frozen","death") else 0
         if f.action=="idle":
             listen = pulse(m.t,.03,.31,.67)
@@ -419,7 +427,7 @@ def _mole(r):
                          angle*(.38 if run else .52),.72 if plain else 1,.84 if plain else 1)
             if m.fall or m.rest:
                 back = compose(f.matrix("body_strip1_1"),joint(backpad,heel[0]-backpad[0],
-                               heel[1]-backpad[1]-base-14*m.rest,0,.72 if plain else 1,.84 if plain else 1))
+                               heel[1]-backpad[1]-base-14*m.rest-19*m.fall,-36*m.fall,.72 if plain else 1,.84 if plain else 1))
                 heel = transform(back,backpad)
             f.place(rear,back)
             # The short base heel needs the sleeve tucked inside its sole.
@@ -454,8 +462,8 @@ def _mole(r):
             shelf = max(0,min(28,(span-29)*.54)) if digging else 0
             upper = (at[0]+span,min(at[1]-18+shelf,shoulder[1]+7))
             if m.fall or m.rest:
-                pad = compose(f.matrix("body"),joint(palm,at[0]-palm[0]+13*m.rest,
-                            at[1]-palm[1]-base-17*m.rest,-17*m.rest,1,1))
+                pad = compose(f.matrix("body"),joint(palm,at[0]-palm[0]+13*m.rest+30*m.fall,
+                            at[1]-palm[1]-base-17*m.rest-20*m.fall,-17*m.rest-32*m.fall,1,1))
                 at = transform(pad,palm)
                 upper = f.point("body",(anchor[0]-i*46+28,anchor[1]))
             f.place(name,pad)
@@ -742,8 +750,15 @@ def _otter(r):
             else:
                 palm = f.point("body",(shoulder[0]-29-27*i,shoulder[1]+31+8*i))
                 palm = (palm[0]-(48-19*i)*(jab+dive)-36*m.cast,
-                        palm[1]+20*dive-39*jab-48*m.cast-57*m.guard)
+                        palm[1]+20*dive-39*jab-48*m.cast-31*m.guard)
                 angle = -34 + 21*jab + 18*m.guard + 12*dive + 69*m.fall
+            if holding or m.guard:
+                # Slide the scapula with a raised grip; rotating a fixed,
+                # low shoulder would put the sleeve backwards across the neck.
+                local = inverse(f.matrix("body"))
+                bx, by = transform(local, base)
+                px, py = transform(local, palm)
+                base = f.point("body", (bx, min(by, py+.24*abs(px-bx))))
             f.place(name,joint((113,146),palm[0]-113,palm[1]-146,angle,.81,.85))
             f.fit(name+"_arm",(120,87),(114,166),base,palm,.78)
             limb = "foot_"+str(i)

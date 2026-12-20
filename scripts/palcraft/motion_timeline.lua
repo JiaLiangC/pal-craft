@@ -97,14 +97,19 @@ function M.Play(inst, name, apply, duration, rate)
     if type(clip) ~= "table" or not clip.frames or clip.frames < 2 or type(apply) ~= "function" then return false end
     rate = rate or 1
     if type(rate) ~= "number" or rate <= 0 or rate ~= rate or rate == math.huge then return false end
+    local clip_fps = clip.fps or 30
+    if type(clip_fps) ~= "number" or clip_fps <= 0 or clip_fps ~= clip_fps or clip_fps == math.huge then return false end
+    if duration and (type(duration) ~= "number" or duration <= 0 or duration ~= duration or duration == math.huge) then return false end
     local rows = schedule(clip)
     if not rows then return false end
     mem.clip, mem.schedule, mem.apply, mem.cursor = name, rows, apply, 1
-    mem.ticks = math.max(2, math.floor((duration and duration / FRAME or clip.frames / rate) + .5))
+    mem.ticks = math.max(2, math.floor((duration and duration / FRAME or clip.frames / (clip_fps * rate / 30)) + .5))
     mem.frames = clip.frames
     mem.started, mem.nexttick = GetTime(), 0
     inst.AnimState:PlayAnimation(name, false)
-    M.SetRate(inst, clip.frames / mem.ticks)
+    -- ANIM already advances at its encoded FPS. Only apply the quantised
+    -- duration correction here; multiplying by 40/30 would speed it up twice.
+    M.SetRate(inst, clip.frames * 30 / (clip_fps * mem.ticks))
     return M.Advance(inst) ~= false
 end
 
