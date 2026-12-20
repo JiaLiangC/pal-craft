@@ -6,6 +6,7 @@ local work = { chop = "chips", mine = "shards", tend = "mist", dig = "leaf", pic
     haul = "aura", fish = "splash" }
 local elements = { fire = "ember", ice = "frost", lightning = "bolt", thunder = "bolt",
     electric = "bolt", rock = "shards", dark = "shadow" }
+local signatures = { sig_cleave = "slash", sig_pounce = "slash", sig_charge = "shards" }
 
 function M.Symbol(cue)
     if type(cue) ~= "table" then return end
@@ -19,7 +20,7 @@ function M.Symbol(cue)
         if cue.clip == "guard" then return "guard" end
         return elements[skill.element] or (skill.beam and "bolt") or "slash"
     end
-    return work[cue.clip] or elements[cue.clip] or (cue.clip == "guard" and "guard")
+    return work[cue.clip] or elements[cue.clip] or signatures[cue.clip] or (cue.clip == "guard" and "guard")
         or ((cue.clip == "nature" or cue.clip == "grass") and "leaf")
         or ((cue.clip == "shadow" or cue.clip == "lunar" or cue.clip == "heal") and cue.clip)
         or (cue.clip == "attack" and "slash" or nil)
@@ -45,26 +46,26 @@ function M.Resolve(cue)
     local result = {}
     local function ground(clip, loop)
         return { bank = "pc_fx_ground", build = "pc_fx_ground" .. (element and "_" .. element or ""),
-            clip = clip, opts = { ground = true, loop = loop, bloom = element ~= nil,
+            clip = clip, opts = { ground = true, loop = loop, bloom = element ~= nil, element = element,
                 duration = skill and skill.duration } }
     end
     local function scatter(clip, loop)
         return { bank = "pc_fx_scatter", build = "pc_fx_" .. particle, clip = clip,
-            opts = { loop = loop, scale = .64, bloom = element ~= nil, directional = clip == "burst2",
+            opts = { loop = loop, scale = .64, bloom = element ~= nil, element = element, directional = clip == "burst2",
                 duration = skill and skill.duration } }
     end
     if cue.id == "windup" then
         result[1], result[2] = ground("rune_pre", true), scatter("orbit_pre", true)
         return result
     end
-    local slash = (symbol == "slash") or (skill and skill.power and not skill.radius and not skill.beam
+    local slash = signatures[cue.clip] == "slash" or (symbol == "slash") or (skill and skill.power and not skill.radius and not skill.beam
         and (kind == "shadow" or kind == "lunar")) or cue.clip == "attack"
     local bank = slash and "pc_fx_slash" or element and "pc_fx_" .. element or "pc_fx_burst"
     local reskin = slash and (kind == "shadow" or kind == "lunar") and kind
     local guard = cue.clip == "guard" or (skill and skill.trigger == "aura")
     result[1] = ground(guard and "rune_pre" or "shock", guard == true)
     result[2] = { bank = bank, build = bank .. (reskin and "_" .. reskin or ""), clip = "burst",
-        opts = { directional = slash == true, bloom = element ~= nil } }
+        opts = { directional = slash == true, bloom = element ~= nil, element = element } }
     local clip = guard and "orbit_pre" or (cue.clip == "chop" or cue.clip == "mine" or slash) and "burst2"
         or cue.clip == "fish" and "fall" or (element == "heal" or element == "fire") and "fountain"
         or (element == "shadow" or element == "lunar") and "vortex" or "burst1"
@@ -125,6 +126,97 @@ local function feedback(inst, target, cue)
     record.task = target:DoTaskInTime(.09, restore)
 end
 
+local function valid(inst)
+    return inst and (not inst.IsValid or inst:IsValid())
+end
+
+local function spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue)
+    local prefab = selection.bank == "pc_fx_ground" and "pc_fx_ground_fx"
+        or selection.bank == "pc_fx_scatter" and "pc_fx_scatter_fx"
+        or selection.bank == "pc_fx_slash" and "pc_fx_slash_fx" or "pc_fx_glow_fx"
+    -- The legacy path also supports callers with a minimal mock prefab registry.
+    local fx = Prefabs and Prefabs[prefab] and SpawnPrefab(prefab) or nil
+    if fx and (not fx.ConfigureFX or not fx.Transform) then fx:Remove() fx = nil end
+    fx = fx or SpawnPrefab("pc_skill_fx")
+    if not fx then return end
+    if not fx.Transform or (not fx.ConfigureFX and not fx.SetFX) then fx:Remove() return end
+    local opts = {}
+    for key, value in pairs(selection.opts or {}) do opts[key] = value end
+    opts.scale, opts.y_offset, opts.owner = scale * (opts.scale or 1), opts.ground and 0 or offset, inst
+    opts.rotation = opts.directional and rotation or 0
+    fx.Transform:SetPosition(x, y, z)
+    local configured
+    if fx.ConfigureFX then
+        if prefab == "pc_fx_glow_fx" then
+            configured = fx:ConfigureFX(selection.bank, selection.build, selection.clip, opts)
+        else configured = fx:ConfigureFX(selection.build, selection.clip, opts) end
+    else configured = fx:SetFX(selection.bank, selection.build, selection.clip, opts) end
+    if not configured then fx:Remove() return end
+    if opts.loop then
+        fx._pc_aura_kind = cue.id == "windup" and "windup" or "guard"
+        inst._pc_motion_auras = inst._pc_motion_auras or {}
+        inst._pc_motion_auras[#inst._pc_motion_auras + 1] = fx
+        fx:ListenForEvent("onremove", function()
+            local active = inst._pc_motion_auras
+            if not active then return end
+            for i = #active, 1, -1 do
+                if active[i] == fx then table.remove(active, i) end
+            end
+            if #active == 0 then inst._pc_motion_auras = nil end
+        end)
+    end
+    return fx
+end
+
+local blast_events = { "newstate", "onremove", "death", "entitysleep" }
+local function cancelBlast(inst)
+    local active = inst._pc_motion_blast
+    if not active then return end
+    inst._pc_motion_blast = nil
+    for _, task in ipairs(active.tasks) do task:Cancel() end
+    for _, event in ipairs(blast_events) do inst:RemoveEventCallback(event, active.cancel) end
+end
+
+local function heavyImpact(cue)
+    if cue.id ~= "impact" or work[cue.clip] then return false end
+    if cue.clip == "sig_cleave" or cue.clip == "sig_charge" then return true end
+    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
+    return skill and not skill.heal and skill.trigger ~= "aura" and
+        ((tonumber(skill.radius) or 0) > 0 or (tonumber(skill.power) or 0) >= 1.4
+        or (elemental[skill.faction or skill.element] and (tonumber(skill.power) or 0) > 0)) or false
+end
+
+local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, offset, rotation)
+    cancelBlast(inst)
+    local element = selections[2] and selections[2].opts.element
+    local bank = element and "pc_fx_" .. element or "pc_fx_burst"
+    local secondary = { bank = bank, build = bank, clip = "burst", opts = { element = element } }
+    local function stage(distance, size, first, final)
+        if not valid(inst) or (inst.IsAsleep and inst:IsAsleep()) then return end
+        local x, z = ax + dx * distance, az + dz * distance
+        spawnFX(inst, selections[1], x, ay, z, scale * size, offset, rotation, cue)
+        spawnFX(inst, first and selections[2] or secondary, x, ay, z, scale * size, offset, rotation, cue)
+        if first or final then
+            spawnFX(inst, selections[3], x, ay, z, scale * size, offset, rotation, cue)
+        end
+    end
+    stage(.8, .95, true, false)
+    if not inst.DoTaskInTime then return end
+    local active = { tasks = {} }
+    active.cancel = function() cancelBlast(inst) end
+    inst._pc_motion_blast = active
+    for _, event in ipairs(blast_events) do inst:ListenForEvent(event, active.cancel) end
+    for _, row in ipairs({ { .08, 1.7, 1.18 }, { .16, 2.6, 1.38 } }) do
+        local delay, distance, size = unpack(row)
+        active.tasks[#active.tasks + 1] = inst:DoTaskInTime(delay, function()
+            if inst._pc_motion_blast ~= active then return end
+            if not valid(inst) or not valid(TheWorld) then cancelBlast(inst) return end
+            stage(distance, size, false, delay == .16)
+            if delay == .16 then cancelBlast(inst) end
+        end)
+    end
+end
+
 local function worldFX(inst, cue)
     if not TheWorld or not TheWorld.ismastersim or not SpawnPrefab or not inst.Transform
         or (inst.IsValid and not inst:IsValid()) or (inst.IsAsleep and inst:IsAsleep()) then return end
@@ -133,49 +225,35 @@ local function worldFX(inst, cue)
     M.Finish(inst, guard == true)
     local target = cue.target
     if target and (not target.Transform or (target.IsValid and not target:IsValid())) then target = nil end
-    local ax, _, az = inst.Transform:GetWorldPosition()
-    local tx, tz = ax+1, az
-    if target then tx, _, tz = target.Transform:GetWorldPosition() end
+    local ax, ay, az = inst.Transform:GetWorldPosition()
+    local facing = math.rad(inst.Transform.GetRotation and inst.Transform:GetRotation() or 0)
+    local tx, tz = ax + math.cos(facing), az - math.sin(facing)
+    if target then
+        local target_x, _, target_z = target.Transform:GetWorldPosition()
+        tx, tz = target_x, target_z
+    end
     local dx, dz = tx-ax, tz-az
-    local rotation = math.atan2(-dz, dx)*180/math.pi
+    local length = math.sqrt(dx*dx + dz*dz)
+    if length < .001 then dx, dz, length = math.cos(facing), -math.sin(facing), 1 end
+    -- DST GetAngleToPoint uses atan2(z1 - z, x - x1): +X=0, -Z=90.
+    local rotation = math.deg(math.atan2(-dz, dx))
     local scale, offset = M.Size(inst)
     local anchor = cue.id == "impact" and not guard and target or inst
     if not anchor or not anchor.Transform or (anchor.IsValid and not anchor:IsValid()) then anchor = inst end
     local x, y, z = anchor.Transform:GetWorldPosition()
     if anchor == inst then
-        local length = math.sqrt(dx*dx+dz*dz)
         if cue.id == "impact" and not guard and length > 0 then
             x, z = x+dx/length*.65*scale, z+dz/length*.65*scale
         end
     end
-    for _, selection in ipairs(selections) do
-        local fx = SpawnPrefab("pc_skill_fx")
-        if fx then
-            if fx.SetFX and fx.Transform then
-                local opts = {}
-                for key, value in pairs(selection.opts or {}) do opts[key] = value end
-                opts.scale, opts.y_offset, opts.owner = scale*(opts.scale or 1), opts.ground and 0 or offset, inst
-                opts.rotation = opts.directional and rotation or 0
-                opts.flip = opts.directional and dx < 0
-                fx.Transform:SetPosition(x, y, z)
-                if fx:SetFX(selection.bank, selection.build, selection.clip, opts) then
-                    if opts.loop then
-                        fx._pc_aura_kind = cue.id == "windup" and "windup" or "guard"
-                        inst._pc_motion_auras = inst._pc_motion_auras or {}
-                        inst._pc_motion_auras[#inst._pc_motion_auras+1] = fx
-                        fx:ListenForEvent("onremove", function()
-                            local active = inst._pc_motion_auras
-                            if not active then return end
-                            for i = #active, 1, -1 do
-                                if active[i] == fx then table.remove(active, i) end
-                            end
-                            if #active == 0 then inst._pc_motion_auras = nil end
-                        end)
-                    end
-                else fx:Remove() end
-            else
-                fx:Remove()
-            end
+    if not guard and heavyImpact(cue) and #selections >= 3 then
+        advancingBlast(inst, cue, selections, ax, ay, az, dx/length, dz/length, scale, offset, rotation)
+        if ShakeAllCameras and CAMERASHAKE then
+            ShakeAllCameras(CAMERASHAKE.VERTICAL, .22, .02, .18, anchor, 16)
+        end
+    else
+        for _, selection in ipairs(selections) do
+            spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue)
         end
     end
     feedback(inst, target, cue)
