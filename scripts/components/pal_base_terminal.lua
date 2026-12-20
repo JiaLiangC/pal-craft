@@ -9,6 +9,7 @@ local forestry = require("palcraft/forestry")
 local offscreen = require("palcraft/pal_offscreen")
 local defense = require("palcraft/defense")
 local supply = require("palcraft/battle_supply")
+local camp = require("palcraft/camp_state")
 local limits = { { workers = 4, followers = 1 }, { workers = 8, followers = 1 }, { workers = 12, followers = 2 },
     { workers = 16, followers = 3 }, { workers = 20, followers = 3 } }
 
@@ -47,7 +48,10 @@ local PalBaseTerminal = Class(function(self, inst)
     end
     inst:ListenForEvent("onremove", function() self:OnRemoveFromEntity() end)
 end)
-function PalBaseTerminal:Sync() if self.inst._pal_level then self.inst._pal_level:set(self.level) end end
+function PalBaseTerminal:Sync()
+    if self.inst._pal_level then self.inst._pal_level:set(self.level) end
+    camp.Refresh(self.inst)
+end
 function PalBaseTerminal:LongUpdate(dt)
     if self.offscreen and type(dt) == "number" and dt > 0 then
         self.offscreen.started = self.offscreen.started - dt
@@ -142,6 +146,7 @@ function PalBaseTerminal:Upgrade(player,route,level)
     self.industry = nil
     self.level = quote.level self:Sync()
     self.inst:PushEvent("pal_base_upgraded", { level = self.level })
+    camp.Pulse(self.inst, "upgrade")
     return true
 end
 function PalBaseTerminal:ScanTargets(center, radius)

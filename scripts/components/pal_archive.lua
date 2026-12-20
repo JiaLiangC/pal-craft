@@ -3,6 +3,7 @@ local cooldown = require("palcraft/cooldown")
 local rules = require("palcraft/rules")
 local catalog = require("palcraft/career_data")
 local species = require("palcraft/species")
+local camp = require("palcraft/camp_state")
 local Archive = Class(function(self, inst)
     self.inst, self.entries, self.capacity = inst, {}, 48
     self.id, self.serial = catalog.ID("archive"), 0
@@ -165,7 +166,9 @@ function Archive:Act(player, operation, id)
         if not base or type(id) ~= "table" then return false, "COLLECTION_CAMP_REQUIRED" end
         local management = require("palcraft/management")
         if operation == "squad_save" then return management.SaveSquad(base, player, id.slot, id.members) end
-        return management.ApplySquad(base, player, id.slot)
+        local result, message = management.ApplySquad(base, player, id.slot)
+        if result then camp.Transfer(self.inst, player, self.inst, "archive") end
+        return result, message
     end
     if type(id) == "table" then id = id.entry_id end
     if type(id) ~= "string" or #id > 96 then return false, "请刷新并重新选择装载球。" end
@@ -177,6 +180,10 @@ function Archive:Act(player, operation, id)
     if not ok then
         print("[Pal-Craft] archive transaction failed: " .. tostring(result))
         return false, "操作失败，请检查库存。"
+    end
+    if result and (operation == "deposit" or operation == "withdraw") then
+        camp.Transfer(self.inst, operation == "deposit" and player or self.inst,
+            operation == "deposit" and self.inst or player, "archive")
     end
     return result, message
 end

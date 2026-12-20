@@ -1,4 +1,5 @@
 local access = require("palcraft/access")
+local camp = require("palcraft/camp_state")
 local PalRest = Class(function(self, inst)
     self.inst, self.spa, self.improved, self.sleepers = inst, false, false, {}
     inst:ListenForEvent("onbuilt", function(_, event) self.owner = event and event.builder and event.builder.userid end)
@@ -21,6 +22,7 @@ function PalRest:CanRest(pet)
 end
 function PalRest:Claim(pet)
     if not self:CanRest(pet) then return false end
+    local entered = not self.sleepers[pet]
     if not self.sleepers[pet] then self.sleepers[pet] = { night = TheWorld.state.cycles or 0, progress = 0,
         phase = TheWorld.state.isnight and (TheWorld.state.timeinphase or 0) or 0, was_night = TheWorld.state.isnight == true } end
     local needs = pet.components.pal_sanity
@@ -29,6 +31,8 @@ function PalRest:Claim(pet)
     pet._pal_sleeping = not (worker and worker.virtual)
     local data = pet.components.pal_companion:GetRecord()
     self.resident_species = data and data.species
+    camp.Refresh(self.inst)
+    if entered and self.spa and not (worker and worker.virtual) then camp.Pulse(self.inst, "splash", pet, self.inst) end
     return true
 end
 function PalRest:Release(pet)
@@ -37,6 +41,7 @@ function PalRest:Release(pet)
     if w and w.rest_target == self.inst then w.rest_target = nil end
     pet._pal_sleeping = nil
     if pet.components.pal_sanity then pet.components.pal_sanity.sleeping = false end
+    camp.Refresh(self.inst)
 end
 function PalRest:Recover(pet,fraction)
     local sleep = self.sleepers[pet]

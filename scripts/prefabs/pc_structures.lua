@@ -1,23 +1,20 @@
 local logistics = require("palcraft/logistics")
 local registry = require("palcraft/registry")
+local camp = require("palcraft/camp_state")
 local definitions = {
-    pc_dark_terminal = { component = "pal_base_terminal", scale = 1.85 },
-    pc_pal_feeder = { component = "pal_feeder", workplace = "area", supply = true, container = true, scale = 1.45 },
-    pc_pal_bed = { component = "pal_rest", workplace = "home", scale = 1.6 },
-    pc_pal_bed_improved = { component = "pal_rest", workplace = "home", improved = true, bank = "pc_pal_bed_upgraded", scale = 1.75 },
-    pc_shadow_spa = { component = "pal_rest", workplace = "home", spa = true, scale = 1.95 },
-    pc_flesh_nursery = { component = "pal_nursery", container = true, scale = 1.65 },
-    pc_pal_furnace = { component = "pal_furnace", workplace = "smelt", container = true, scale = 1.65 },
-    pc_pal_workpost = { workplace = "area", configurable = true, scale = 1.3 },
-    pc_pal_supply_crate = { supply = true, container = true, scale = 1.35 },
+    pc_dark_terminal = { camp = "terminal", component = "pal_base_terminal", scale = 1.85 },
+    pc_pal_feeder = { camp = "feeder", component = "pal_feeder", workplace = "area", supply = true, container = true, scale = 1.45 },
+    pc_pal_bed = { camp = "bed", component = "pal_rest", workplace = "home", scale = 1.6 },
+    pc_pal_bed_improved = { camp = "improved", component = "pal_rest", workplace = "home", improved = true, bank = "pc_pal_bed_upgraded", scale = 1.75 },
+    pc_shadow_spa = { camp = "spa", component = "pal_rest", workplace = "home", spa = true, scale = 1.95 },
+    pc_flesh_nursery = { camp = "nursery", component = "pal_nursery", container = true, scale = 1.65 },
+    pc_pal_furnace = { camp = "furnace", component = "pal_furnace", workplace = "smelt", container = true, scale = 1.65 },
+    pc_pal_workpost = { camp = "workpost", workplace = "area", configurable = true, scale = 1.3 },
+    pc_pal_supply_crate = { camp = "storage", supply = true, container = true, scale = 1.35 },
 }
 -- The private collection chest remains registered by its dedicated prefab file.
 local function pose(inst)
-    if not inst.AnimState then return end
-    local c = inst.components
-    local state = inst._pal_open and "open" or c.pal_nursery and c.pal_nursery.offspring and "working"
-        or c.pal_furnace and c.pal_furnace.progress > 0 and "working" or "idle"
-    if state ~= inst._pal_pose then inst.AnimState:PlayAnimation(state, true) inst._pal_pose = state end
+    camp.Refresh(inst)
 end
 local function make(name, definition)
     local bank = definition.bank or name
@@ -48,6 +45,7 @@ local function make(name, definition)
             inst._pal_parent_owner = net_string(inst.GUID, name .. ".owner", "pal_station_dirty")
             inst._pal_trait_mask = net_tinybyte(inst.GUID, name .. ".traits", "pal_station_dirty")
         end
+        camp.Init(inst, definition.camp, definition.scale)
         inst.entity:SetPristine()
         if definition.component == "pal_base_terminal" then
             local function levelAppearance(item)
@@ -72,8 +70,8 @@ local function make(name, definition)
             inst:AddComponent("container") inst:AddComponent("pal_storage_owner")
             inst.components.pal_storage_owner.auto = name == "pc_pal_supply_crate"
             inst.components.container:WidgetSetup(name)
-            inst.components.container.onopenfn = function(item) item._pal_open = true pose(item) end
-            inst.components.container.onclosefn = function(item) item._pal_open = nil pose(item) end
+            inst.components.container.onopenfn = function(item) item._pal_open = true pose(item) camp.Pulse(item, "open") end
+            inst.components.container.onclosefn = function(item) item._pal_open = nil pose(item) camp.Pulse(item, "close") end
             logistics.Register(inst, name)
         end
         if definition.component then inst:AddComponent(definition.component) end
@@ -93,22 +91,26 @@ local function make(name, definition)
         inst:AddComponent("lootdropper") inst:AddComponent("workable")
         inst.components.workable:SetWorkAction(ACTIONS.HAMMER) inst.components.workable:SetWorkLeft(4)
         inst.components.workable.savestate = true
+        inst.components.workable:SetOnWorkCallback(camp.Hit)
         inst.components.workable:SetOnFinishCallback(function(item)
             if item.components.pal_nursery and item.components.pal_nursery.offspring then item.components.workable:SetWorkLeft(4) return end
             if item.components.container then item.components.container:DropEverything() end
+            camp.Collapse(item)
             item.components.lootdropper:SpawnLootPrefab("boards") item:Remove()
         end)
         inst:ListenForEvent("itemget", pose) inst:ListenForEvent("itemlose", pose) inst:ListenForEvent("pal_smelted", pose)
         inst:ListenForEvent("onremove", function(item) registry.RemoveStation(item) logistics.Unregister(item) end)
         MakeSmallBurnable(inst) MakeSmallPropagator(inst)
         inst.components.burnable:SetOnBurntFn(function(item)
+            camp.Stop(item)
             if item.components.pal_nursery then item.components.pal_nursery:OnRemoveFromEntity() end
             if item.components.container then item.components.container:DropEverything() end
             DefaultBurntFn(item)
         end)
+        camp.Attach(inst)
         return inst
     end
-    return Prefab(name, fn, { Asset("ANIM", "anim/" .. bank .. ".zip") }, { "boards", "ash", "pc_pal_sphere", "pc_ley_essence", "pc_pal_archive" })
+    return Prefab(name, fn, { Asset("ANIM", "anim/" .. bank .. ".zip") }, { "boards", "ash", "pc_pal_sphere", "pc_ley_essence", "pc_pal_archive", "pc_camp_fx" })
 end
 local prefabs, names = {}, {}
 for name in pairs(definitions) do names[#names + 1] = name end

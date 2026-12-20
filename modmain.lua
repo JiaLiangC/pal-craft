@@ -6,7 +6,7 @@ local network = G.require("palcraft/network")
 local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx", "pc_fx_myth" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx", "pc_fx_myth", "pc_camp_fx" }
 for _, path in ipairs(G.require("palcraft/fx_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
 for _, path in ipairs(G.require("palcraft/ui_myth_assets")) do Assets[#Assets + 1] = G.Asset(path:sub(-4) == ".xml" and "ATLAS" or "IMAGE", path) end
 for _, path in ipairs(G.require("palcraft/sig_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
@@ -25,6 +25,7 @@ G.require("palcraft/field_order").Install(env)
 G.require("palcraft/guidance").Install(env)
 G.require("palcraft/recall").Install(env)
 G.require("palcraft/activity_log").Install(env)
+G.require("palcraft/camp_hooks").Install(env)
 
 local actions = {}
 local function action(id, label, callback, right, distance, priority)

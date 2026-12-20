@@ -1,4 +1,5 @@
 local logistics = require("palcraft/logistics")
+local camp = require("palcraft/camp_state")
 local REGEN_SECONDS, REGEN_COST, REPAIR_AMOUNT = 3 * 480, 10, 30
 local function altarAt(x, y, z)
     for _, altar in ipairs(TheSim:FindEntities(x, y, z, 16, nil, { "INLIMBO" })) do
@@ -16,11 +17,12 @@ local function fullCoreRecipe()
 end
 local function fn()
     local inst = CreateEntity()
-    inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddNetwork()
+    inst.entity:AddTransform() inst.entity:AddAnimState() inst.entity:AddSoundEmitter() inst.entity:AddNetwork()
     MakeObstaclePhysics(inst, 0.6) inst.Transform:SetScale(1.5, 1.5, 1.5)
     inst.AnimState:SetBank("pc_pal_vein") inst.AnimState:SetBuild("pc_pal_vein") inst.AnimState:PlayAnimation("idle", true)
     inst:AddTag("structure") inst:AddTag("pal_regenerative_vein")
     inst._pal_durability = net_byte(inst.GUID, "pc_pal_vein.durability", "pal_vein_dirty")
+    camp.Init(inst, "vein", 1.5)
     inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
     inst.durability, inst.core_built = 100, false
@@ -29,8 +31,7 @@ local function fn()
     inst.components.workable.savestate = true
     local function sync(item)
         item._pal_durability:set(item.durability)
-        local active = item.core_built and item.components.workable:CanBeWorked()
-        item.AnimState:PlayAnimation(active and "idle" or "spent", active == true)
+        camp.Refresh(item)
     end
     inst.components.inspectable.descriptionfn = function(item)
         return "远古再生矿脉 · 耐久" .. item.durability .. "/100，每3天再生消耗10；地脉精华恢复30，绝不自动消耗四季核心或紫宝石"
@@ -43,7 +44,7 @@ local function fn()
         if not single then return false end
         single:Remove() item.durability = math.min(100, item.durability + REPAIR_AMOUNT)
         if item.pending_regrow and not item.components.timer:TimerExists("pal_vein_regrow") then item.components.timer:StartTimer("pal_vein_regrow", 0) end
-        sync(item) return true
+        sync(item) camp.Pulse(item, "restore") return true
     end
     inst.AutoMaintain = function(item)
         if item.durability > 70 or not item.core_built then return false end
@@ -55,14 +56,15 @@ local function fn()
         logistics.ConsumeEscrow(escrow, base)
         item.durability = math.min(100, item.durability + REPAIR_AMOUNT)
         if item.pending_regrow and not item.components.timer:TimerExists("pal_vein_regrow") then item.components.timer:StartTimer("pal_vein_regrow", 0) end
-        sync(item) return true
+        sync(item) camp.Pulse(item, "restore") return true
     end
+    inst.components.workable:SetOnWorkCallback(camp.Hit)
     inst.components.workable:SetOnFinishCallback(function(item)
         if not item.core_built then return end
         for _, prefab in ipairs({ "rocks", "rocks", "flint" }) do item.components.lootdropper:SpawnLootPrefab(prefab) end
         item.components.workable:SetWorkLeft(0) item.pending_regrow = true
         if not item.components.timer:TimerExists("pal_vein_regrow") then item.components.timer:StartTimer("pal_vein_regrow", REGEN_SECONDS) end
-        sync(item)
+        sync(item) camp.Pulse(item, "collapse")
     end)
     inst:ListenForEvent("timerdone", function(item, event)
         if not event or event.name ~= "pal_vein_regrow" or not item.core_built then return end
@@ -70,6 +72,7 @@ local function fn()
         if item.durability >= REGEN_COST then
             item.durability, item.pending_regrow = item.durability - REGEN_COST, false
             item.components.workable:SetWorkLeft(6)
+            camp.Pulse(item, "restore")
         end
         sync(item)
     end)
@@ -95,6 +98,7 @@ local function fn()
         item:DoTaskInTime(0, sync)
     end
     inst:DoPeriodicTask(240, function(item) if not (item.IsAsleep and item:IsAsleep()) then item:AutoMaintain() end end)
+    camp.Attach(inst)
     sync(inst)
     return inst
 end
@@ -104,5 +108,5 @@ local function testPlacement(inst)
         return altarAt(position.x, position.y or 0, position.z)
     end end
 end
-return Prefab("pc_pal_vein", fn, { Asset("ANIM", "anim/pc_pal_vein.zip") }, { "rocks", "flint", "pc_ley_essence" }),
+return Prefab("pc_pal_vein", fn, { Asset("ANIM", "anim/pc_pal_vein.zip") }, { "rocks", "flint", "pc_ley_essence", "pc_camp_fx" }),
     MakePlacer("pc_pal_vein_placer", "pc_pal_vein", "pc_pal_vein", "idle", nil, nil, nil, 1.5, nil, nil, testPlacement)
