@@ -55,7 +55,8 @@ def author(kind):
 
 
 def directions():
-    handdrawn = {"pigman", "hound", "firehound", "icehound", "beefalo"}
+    handdrawn = {"pigman", "hound", "firehound", "icehound", "beefalo",
+                "bunnyman", "shadow_monkey", "bee", "lightninggoat"}
     return {kind: 2 if kind in handdrawn else author(kind).facings(kind) for kind in FAMILY}
 
 
