@@ -369,6 +369,20 @@ def motion_gallery(source, dest):
     return wave2_feature(records) + Path(__file__).with_name("game_review_motion.html").read_text().replace("@@OVERLAY@@",link)
 
 
+def wave6_links(dest):
+    links = (
+        ('wave6a-fx-sheet.webp', 'Wave 6A · 仪式与投射物'),
+        ('wave6b-ui-crests.webp', 'Wave 6B · 手绘元素蜡封'),
+        ('batch2-16cel-sheet.webp', 'Wave 6C · 四伙伴 16 格原画'),
+        ('wave6d-ui-base.webp', '实机 · 营地管理'),
+        ('wave6d-ui-profile.webp', '实机 · 动态伙伴详情'),
+        ('wave6d-ui-hud.webp', '实机 · 三伙伴 HUD'),
+    )
+    items = ''.join(f'<a href="motion/{name}">{title}</a>' for name, title in links
+                    if (dest / 'motion' / name).is_file())
+    return '<nav aria-label="Wave 6 画廊">' + items + '</nav>' if items else ''
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
@@ -438,7 +452,7 @@ def main():
 </style></head><body>''' + navigation('/game-review/') + '''<header>
 <h1>Pet Together 宠伴同行</h1>
 ''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#looks">形态对照</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
-</header>''' + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
+</header>''' + wave6_links(args.dest) + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
 <footer><a href="manifest.json">查看实机截图的拍摄记录</a></footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''

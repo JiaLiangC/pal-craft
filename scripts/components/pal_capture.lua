@@ -175,6 +175,9 @@ function PalCapture:Land(timedout)
                 if data and self:SetRecord(data) then
                     if target.components.inventory then target.components.inventory:DropEverything() end
                     if target.components.container then target.components.container:DropEverything() end
+                    if target.Transform and SpawnPrefab and TheWorld and TheWorld.ismastersim then
+                        pcall(require("palcraft/motion_effects").PlayRitual, target, "capture")
+                    end
                     target:Remove()
                     require("palcraft/pal_world_loop").RememberCompanion(data)
                     local network = require("palcraft/network")
@@ -222,6 +225,9 @@ function PalCapture:Adopt(doer, target, food)
     if meal then meal:Remove() end
     if target.components.inventory then target.components.inventory:DropEverything() end
     if target.components.container then target.components.container:DropEverything() end
+    if target.Transform and SpawnPrefab and TheWorld and TheWorld.ismastersim then
+        pcall(require("palcraft/motion_effects").PlayRitual, target, "capture")
+    end
     target:Remove()
     require("palcraft/pal_world_loop").RememberCompanion(data)
     self._busy = nil
@@ -278,6 +284,9 @@ function PalCapture:Release(doer)
         return false, failure or "SPAWN"
     end
     self._busy = nil
+    if pet.Transform and SpawnPrefab and TheWorld and TheWorld.ismastersim then
+        pcall(require("palcraft/motion_effects").PlayRitual, pet, "release")
+    end
     return true
 end
 function PalCapture.PreviewEvolution(doer, target, item)

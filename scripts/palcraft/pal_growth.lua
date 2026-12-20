@@ -165,6 +165,9 @@ local function transformed(inst, g, form_id)
         require("palcraft/pal_world_loop").RememberCompanion(companion:GetRecord())
     end
     emit(inst, "pal_evolution_started", { form = form_id, stage = g.stage, duration = 1.5 })
+    if inst.Transform and SpawnPrefab and TheWorld and TheWorld.ismastersim then
+        pcall(require("palcraft/motion_effects").PlayRitual, inst, g.rift_affinity and "rift_" .. g.rift_affinity or "evolve")
+    end
     if inst.DoTaskInTime then
         inst:DoTaskInTime(1.5, function() emit(inst, "pal_evolution_finished", { form = form_id, stage = g.stage }) end)
     end
