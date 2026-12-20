@@ -3,6 +3,7 @@ local rules = require("palcraft/rules")
 local animations = require("palcraft/animations")
 local timeline = require("palcraft/motion_timeline")
 local expressions = require("palcraft/motion_expressions")
+local effects = require("palcraft/motion_effects")
 
 local function castClip(inst, data)
     local signature = animations.Clip(inst, "signature")
@@ -90,7 +91,8 @@ local function attackImpact(inst, mem)
     if combat.target ~= mem.target or not rules.CanFight(inst, mem.target) then return false end
     -- Native DoAttack returns nil even on a hit. Preserve its miss events.
     local landed = not combat.CanHitTarget or combat:CanHitTarget(mem.target, combat:GetWeapon())
-    return combat:DoAttack(mem.target) ~= false and landed
+    mem.impact_landed = combat:DoAttack(mem.target) ~= false and landed
+    return mem.impact_landed
 end
 
 local function canCast(inst, data)
@@ -105,7 +107,82 @@ end
 
 local function castImpact(inst, mem)
     local data = mem.cast
-    return data.target == mem.target and canCast(inst, data) and data.release(inst, data) == true
+    mem.impact_landed = data.target == mem.target and canCast(inst, data) and data.release(inst, data) == true
+    return mem.impact_landed
+end
+
+local function attackRecovery(inst)
+    local mem = inst.sg.statemem
+    local clip = animations.Clip(inst, mem.clip)
+    if not clip or not clip.impact or not mem.schedule then return end
+    local rows = {}
+    for i, row in ipairs(mem.schedule) do
+        if row.id == "recover" then return end
+        rows[i] = row
+    end
+    local frame = math.min(clip.frames-1, math.max(clip.impact+1, math.floor(clip.frames*.75)))
+    if frame <= clip.impact then return end
+    -- The timeline cache is shared by all actors; extend only this swing's copy.
+    rows[#rows+1] = { frame = frame, id = "recover", order = #rows+1 }
+    table.sort(rows, function(a, b) return a.frame < b.frame or a.frame == b.frame and a.order < b.order end)
+    mem.schedule = rows
+end
+
+local function releaseRecovery(inst, cue)
+    local sg, mem = inst.sg, inst.sg.statemem
+    local clip = animations.Clip(inst, mem.clip)
+    if type(cue) ~= "table" or cue.id ~= "recover" or cue.clip ~= mem.clip or cue.skill ~= mem.skill
+        or not mem.hit or not mem.impact_landed or mem.recovering or not clip
+        or type(cue.frame) ~= "number" or cue.frame <= (clip.impact or 0)
+        or inst._pc_motion_dash or inst:IsAsleep() or inst.components.health:IsDead()
+        or (inst.components.freezable and inst.components.freezable:IsFrozen())
+        or (inst.components.sleeper and inst.components.sleeper:IsAsleep()) then return end
+    mem.recovering = true
+    sg:RemoveStateTag("attack")
+    sg:RemoveStateTag("busy")
+    sg:AddStateTag("caninterrupt")
+    sg:AddStateTag("canrotate")
+    if sg.currentstate.name == "attack" and mem.next_cast then
+        require("palcraft/skill_cast").TryQueued(inst)
+    end
+end
+
+local function canReact(inst)
+    local sg, c = inst.sg, inst.components
+    return not inst:IsAsleep() and not inst:IsInLimbo() and not c.health:IsDead()
+        and not sg:HasStateTag("busy") and not sg:HasStateTag("attack") and not sg:HasStateTag("sleeping")
+        and not sg:HasStateTag("palcasting") and not inst._pc_motion_dash
+        and not (c.sleeper and c.sleeper:IsAsleep()) and not (c.freezable and c.freezable:IsFrozen())
+        and not (c.combat and rules.CanFight(inst, c.combat.target))
+        and not (c.pal_worker and (c.pal_worker.virtual or c.pal_worker.in_routine))
+end
+
+local function scheduleQuirk(inst)
+    local now, mem = GetTime(), inst.sg.mem
+    if not mem.next_quirk_time then
+        mem.prev_quirk_time, mem.next_quirk_time = now, now + 18 + math.random()*12
+    end
+    inst.sg:SetTimeout(math.max(1, mem.next_quirk_time-now))
+end
+
+local function idleQuirk(inst)
+    local c, mem, now = inst.components, inst.sg.mem, GetTime()
+    local worker = c.pal_worker
+    if now >= mem.next_quirk_time then
+        if canReact(inst) and c.pal_sanity and c.pal_sanity.hunger >= 30
+            and not (worker and (worker.working or worker.job or worker.quick or worker.returning)) then
+            effects.PlayPersonality(inst)
+        end
+        mem.prev_quirk_time, mem.next_quirk_time = now, now + 18 + math.random()*12
+    end
+    scheduleQuirk(inst)
+end
+
+local function onJoy(inst)
+    if not canReact(inst) or inst.sg.currentstate.name == "pal_joy" or inst.sg:HasStateTag("moving")
+        or inst.components.locomotor:WantsToMoveForward()
+        or GetTime() - (inst.sg.mem.prev_joy_time or -2) < 1.5 then return end
+    inst.sg:GoToState("pal_joy")
 end
 
 local function finishAction(inst)
@@ -125,6 +202,27 @@ local states = {
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
             loop(inst,"idle")
+            scheduleQuirk(inst)
+        end,
+        ontimeout = idleQuirk,
+    },
+    State {
+        name = "pal_joy",
+        tags = { "caninterrupt", "canrotate" },
+        onenter = function(inst)
+            inst.components.locomotor:StopMoving()
+            -- Reuse the steady pose; joy lives in sound and original petal FX.
+            loop(inst, "idle")
+            local now = GetTime()
+            inst.sg.mem.prev_joy_time, inst.sg.mem.prev_quirk_time = now, now
+            inst.sg.mem.next_quirk_time = now + 18 + math.random()*12
+            inst.sg.statemem.joy_fx = effects.PlayJoy(inst)
+            inst.sg:SetTimeout(.6)
+        end,
+        ontimeout = function(inst) inst.sg:GoToState("idle") end,
+        onexit = function(inst)
+            local fx = inst.sg.statemem.joy_fx
+            if fx and fx:IsValid() then fx:Remove() end
         end,
     },
     State {
@@ -221,9 +319,11 @@ local states = {
             if inst.sg.statemem.target ~= nil then
                 inst:ForceFacePoint(inst.sg.statemem.target:GetPosition())
             end
-            if not timeline.Play(inst, "attack", attackImpact) then inst.sg:GoToState("idle") end
+            if not timeline.Play(inst, "attack", attackImpact) then inst.sg:GoToState("idle")
+            else attackRecovery(inst) end
         end,
         ontimeout = finishAction,
+        events = { EventHandler("pal_motion_cue", releaseRecovery) },
         onexit = function(inst) timeline.Exit(inst) expressions.Reset(inst) end,
     },
     State {
@@ -243,6 +343,7 @@ local states = {
             require("palcraft/motion_dash").Begin(inst, mem.clip, mem.target, { skill = mem.skill })
         end,
         ontimeout = finishAction,
+        events = { EventHandler("pal_motion_cue", releaseRecovery) },
         onexit = function(inst)
             require("palcraft/motion_dash").Stop(inst)
             timeline.Exit(inst)
@@ -284,10 +385,12 @@ end
 
 return StateGraph("pc_grassgekko", states, {
     EventHandler("locomote", function(inst)
-        if not inst.sg:HasStateTag("idle") and not inst.sg:HasStateTag("moving") then
+        local sg, locomotor = inst.sg, inst.components.locomotor
+        local cancellable = sg.currentstate.name == "pal_joy" or sg.statemem.recovering
+        if not sg:HasStateTag("idle") and not sg:HasStateTag("moving")
+            and not (cancellable and locomotor:WantsToMoveForward()) then
             return
         end
-        local locomotor = inst.components.locomotor
         local nextstate = not locomotor:WantsToMoveForward() and "idle"
             or (locomotor:WantsToRun() and "run" or "walk")
         if inst.sg.currentstate.name ~= nextstate then
@@ -298,6 +401,12 @@ return StateGraph("pc_grassgekko", states, {
     CommonHandlers.OnDeath(),
     CommonHandlers.OnSleep(),
     CommonHandlers.OnFreeze(),
+    EventHandler("oneat", onJoy),
+    EventHandler("pal_fed", onJoy),
+    EventHandler("feed", onJoy),
+    EventHandler("petted", onJoy),
+    EventHandler("celebrate", onJoy),
+    EventHandler("celebration", onJoy),
     EventHandler("doattack", function(inst)
         if not inst.components.health:IsDead() and not inst.sg:HasStateTag("busy")
             and rules.CanFight(inst, inst.components.combat.target) then

@@ -14,11 +14,12 @@
 | Wave 2A P0：世界 FX 精修 | 六元素独立木刻轮廓、地面 / 主体 / 密集散射三层、左右方向、昼夜可读性与有界光环 | 当前 `art_raw/fx/` 共 23 张、24 包（9 完整 + 1 动作 + 14 外观），全清单 202 张 PNG、190 包；主体 16 帧，地面 16/12/40/12 帧，16 粒子八 clip；原生 Bloom、体型与锚点、音效与短命中闪光 | `tools/check.sh` 检查 Lua 5.1、全部 Python/Lua、资产完整性及 `--strict-family biped`；六元素非克隆、alpha/bbox/网格、方向、生命周期、确定性与跨包引用；86 个解码组合 + 16 合成场景，21 秒 40 FPS 静音预览。检查结果随交付说明报告 |
 | Wave 2B / 2C：招牌技能与画廊集成 | 按 80/20 优先高频反馈和少量招牌动作，维护既有伙伴稳定性 | 六个 40 FPS `anim_only` 包已注册，共 196 包；接入表情及原生 DST 签名入口，禁止覆盖基础移动 clip/facing | 本轮按用户要求不运行测试套件，仅 Lua 语法与隔离静音实机录制。基础猪人展示签名、森林领班保留普通施法；昼夜元素演出不代表额外技能已习得 |
 | Wave 4A：三档标准与猪人 16 格 | [架构三档/客户端铁律](ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)、[视觉 §1/§3](design/visual-and-ui.md#v3)、[资产 §0/§2](design/asset-inventory.md#2-宠物全生命周期动作与外界交互资源22-类)锁定，既有 ASCII/HTML 无交互改动 | 仅基础猪人/森林领班 walk/chop/cleave 六张 4×4 表、双方本体包及同步签名包；两张绿档状态表和原始身份图不动，运行时长度与命中契约不变 | 只做直接编译、逐格视觉/注册检查、重复构建哈希和 `git diff --check`；严格不运行任何测试套件。预览仅 `/tmp/pigman-16cel-sheet.webp`，不写共享 `/srv/`，不改 Lua/运行时/FX，不提交、推送或委派 |
+| Wave 8A：战斗手感与伙伴反应 | 只读研读 ReForged、官方精英猪人/小宠物、官方/勋章 FX 五项结构；既有蓝图、ASCII 与 HTML 操作不变 | 已实现表面接触、散射客户端可见子层、蓄力/护盾 SetParent、重击物种＋武器/元素双轨、recover 取消窗口、可打断 pal_joy 与 18–30 秒稳姿待机鸣声；仅指定三份 Lua 与架构/计划 | 仅核对官方音效源码、`luac -p` 和 `git diff --check`；不运行测试套件或游戏，不提交/推送/委派。客户端观感、复制时序与负载仍待实机验收 |
 | 后续：联机负载 | 原生实机镜头、独立静音测试存档 | 双客户端、洞穴分片与密集 FX 场景 | 验证复制、回收与实际观感；长期平衡仍待完成，未经授权不上工坊 |
 
 Wave 3 为基础猪人与森林领班建立原画锁定、整身手绘与静音实机拍摄试点。Wave 4A 在独立 `wave4-pigman-16cel-docs` 工作树将三个红档动作从 8 格升级为各 16 格；每外观仍为三张动作表加一张未改动状态表。双方签名保留 32 帧 / 40 FPS，原画表 cel 10 为接触：chop/work F15–16、sig_cleave F16–18；普攻/施法 F12。run 为 30、walk 20、haul/work 16、attack/cast/signature 20 整段有效 FPS，重劈高速下挥四格为真实 40 FPS。idle 六段各四帧和 sleep_loop 连续正弦微呼吸沿用绿档预算，不重画状态。
 
-后续所有旗舰按三档 Myth 80/20 标准排期：红档核心技能/FX 40 FPS、移动/工作 30 FPS、12–16+ 整身原画、4×4 与 192–224 px 主导爆发；高速 1s、蓄力/步幅 1s–2s，永久弃用旗舰纸片切骨。黄档以 1–7 图、14–18 错峰粒子、40 FPS 非对称曲线和八档 BILD Alpha 控制成本；绿档各状态 1–4 格、30 FPS 与轻呼吸，兼容换皮 build_only。客户端构造器必须先于 SetPristine/非主模拟返回配置地面、层级、Bloom/Light 和双向；零自定义 shader、负缩放镜像、3D/Blender。重型招牌有界 MotorVel、禁止角色复制残影、三段前进地面发光震波和受保护震屏的运行时完成度另行验收，Wave 4A 不据文档推定已完成。新编译与离线审图不替代真实双客户端、洞穴、昼夜渲染或长期负载验收，不代表已发布。
+后续所有旗舰按三档 Myth 80/20 标准排期：红档核心技能/FX 40 FPS、移动/工作 30 FPS、12–16+ 整身原画、4×4 与 192–224 px 主导爆发；高速 1s、蓄力/步幅 1s–2s，永久弃用旗舰纸片切骨。黄档以 1–7 图、14–18 错峰粒子、40 FPS 非对称曲线和八档 BILD Alpha 控制成本；绿档各状态 1–4 格、30 FPS 与轻呼吸，兼容换皮 build_only。联网可见实体的客户端构造器必须先于 SetPristine/非主模拟返回配置地面、层级、Bloom/Light 和双向，纯代理的本地子层在客户端首次播放前配置；零自定义 shader、负 Transform 缩放、3D/Blender，显式镜像仅用 AnimState 原生缩放。重型招牌有界 MotorVel、禁止角色复制残影、三段前进地面发光震波和受保护震屏的运行时完成度另行验收，Wave 4A 不据文档推定已完成。新编译与离线审图不替代真实双客户端、洞穴、昼夜渲染或长期负载验收，不代表已发布。
 
 Wave 2A 的历史边界只含世界 FX，不改当时的伙伴动作；Wave 4A 仅在上表列明的猪人资源和文档范围继续精修，均不代表已发布。当前任务禁止提交、推送和委派。离线夜底色不等于实机 Bloom 验收；真实双客户端、洞穴、昼夜与长期负载仍待完成。80% 新美术精力投入高频世界 FX、劳动接触与增量招牌技能，20% 保护现有伙伴与 QA。
 
@@ -26,11 +27,11 @@ Wave 2A 的历史边界只含世界 FX，不改当时的伙伴动作；Wave 4A �
 
 ## Wave 8+ 源码对标可落地优化清单
 
-**未来待办，均未在本轮实现或验收。** 根据当前工作树 `motion_effects`、`pc_skill_fx`、`pc_fx_myth`、`pc_party_hud`、`pcportrait` 与 `forgeui` 的实读差距排序；已存在的有界突进、三段震波、单 FX 灯光淡出、三宠拖动/折叠不重复立项。参考文件及约束见[架构对照基准](ARCHITECTURE.md#dst-reference-patterns)、[中文 UI](design/visual-and-ui.md#dst-ui-reference)和[团战层级](design/visual-and-ui.md#dst-combat-readability)。
+**下表为 Wave 8A 后仍未实现/验收的增量。** Wave 8A 已完成五项工程模式，详见上表及[架构](ARCHITECTURE.md#dst-reference-patterns)；散射可见层已不联网，但仍为每次 FX 生成一个联网代理，尚未达成伙伴实体上的批次触发。其余按 `motion_effects`、`pc_skill_fx`、`pc_fx_myth`、`pc_party_hud`、`pcportrait` 与 `forgeui` 的差距排序；既有有界突进、三段震波、单 FX 灯光淡出、三宠拖动/折叠不重复立项。参考[中文 UI](design/visual-and-ui.md#dst-ui-reference)和[团战层级](design/visual-and-ui.md#dst-combat-readability)。
 
 | 顺序 | 待落地增量与源码依据 | 当前差距 / 完成判据（未来） |
 |---|---|---|
-| P0 · 1 | 高频火星/碎屑改为既有实体触发的客户端 FX；官方 `prefabs/fx.lua`、勋章 `prefabs/medal_fx.lua`、UM 本地地面环、ReForged `CreateTail/CreateFXNetwork` | 当前三层仍生成联网 FX。增加独立客户端消费与有界事件批次；一次接触的粒子数量不再增加复制实体/包数，主机不双播，专服不建可见层；官方 proxy 本身仍联网 |
+| P0 · 1 | 从 Wave 8A 散射代理继续迁移到既有实体触发的客户端 FX；官方 `prefabs/fx.lua`、勋章 `prefabs/medal_fx.lua`、UM 本地地面环、ReForged `CreateTail/CreateFXNetwork` | 已有散射本地可见层、专服门控和主机单播；代理与其余两层仍联网。尚需伙伴实体上的有界事件批次，减少每次接触新增的复制实体/包数；官方 proxy 本身也仍联网 |
 | P0 · 2 | 重砸落点/半径提前预警；官方 `SGdeerclops.lua` 冰枪 ping + `deerclops_mutated_fx.lua`、ReForged `forge_reticules.lua` | 现有脚下蓄力环/命中震环不表达未来受击区。把预警绑定施法状态、锁定目标位置及实际范围，取消即撤，晚加入可恢复剩余阶段；保留蓝图伤害与时机 |
 | P1 · 3 | 三宠 HUD 按字段 dirty 更新；ReForged `components/pethealthbars.lua`、`widgets/debuff_display.lua` | 当前每 0.5 秒找宠、每 0.2 秒刷新各行。保留低频发现兜底，增量更新已绑定实体；无变化不重写文字/图标，换宠/销毁解绑，静态身份与热生命字段分离 |
 | P1 · 4 | 三宠关键状态图标与 `UIAnim` 冷却扫圈；ReForged `target_badge.lua`、`forge_main.lua` 的充能接线与官方技能树 | 当前栏只有身份、生命、指令，无技能扫圈/减益图标。同步起止/速率变化、本地插值，暂停和重连校正；冷却到点不授予施法，三槽详情仍归 C01 |
@@ -39,6 +40,8 @@ Wave 2A 的历史边界只含世界 FX，不改当时的伙伴动作；Wave 4A �
 | P2 · 7 | C01 单个伙伴 `UIAnim` 活展示、蜡封状态与焦点音画；官方 `skilltreebuilder.lua`、勋章 `medalpaytributepage.lua` | 当前 `pcportrait` 为静态 Image。复用原创 pc_* 外观与装备挂点；仅当前展示播放、隐藏即停，动画失败退头像，成功回执才盖章，不扩大常驻 HUD |
 
 Wave 7C 仅完成只读研读与上述规范/排期；未运行测试套件、游戏或性能基准，不据此更新既有验收数字。后续实现按优先级逐项推进，真实双客户端、洞穴与长期负载仍待验收。
+
+Wave 8A 仅做原创新实现与快速静态核对，不沿用历史测试结果。本轮保持伤害/冷却和工作接触结算不变；普攻 recover 只加到实例时间线，喜悦仅声音/原创花瓣，待机无程序晃动。发力/日常音覆盖已核实物种（四种猎犬共表）；未知物种不借用其他动物叫声。伏特羊使用官方 DLC001 `bleet`，蜘蛛战士用原生拼接的 `attack_grunt`，浣猫亲昵用官方幼猫 `emote_nuzzle`，未采用示例中不存在的 attack/purr 路径。
 
 <a id="career-rollout"></a>
 

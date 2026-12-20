@@ -82,9 +82,9 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 | 黄档：少贴图、高曲线 | 碎屑、火星、花瓣、霜片、涡流、旋转地面符文/震环（`OnGround`） | **40 FPS** 时钟，**1–7 张手绘素材**；**14–18 个错峰粒子**，多元素非对称拖曳/重力/螺旋/喷泉曲线，**8 档原生 BILD Alpha** 淡出 | 以轨迹采样获得密集流动，节省图集；不要求每个粒子绘制 16 格 |
 | 绿档：极简低格数 | `idle/sleep_loop/guard/hit/frozen/death` 与调色/进化换皮 | 旗舰待机固定单格、`sx=sy=1`；睡眠单格纵向呼吸最大 **0.6%**；其余状态 **1–4 张独立原画**；兼容换皮采用轻量 **`build_only`**，符号、索引与尺寸须匹配共享 bank | 周边与慢状态不占 16 格预算，把美术和图集留给红档 |
 
-**原生 DST 客户端渲染铁律。** 所有视觉/渲染初始状态必须在客户端也执行的专用 prefab 构造器中，置于 `SetPristine()` 和 `if not TheWorld.ismastersim` 提前返回之前：`AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)`、`SetLayer(LAYER_BACKGROUND)`、`SetSortOrder`、`SetBloomEffectHandle("shaders/anim.ksh")`、`SetLightOverride`、`Transform:SetTwoFaced()`、`entity:AddLight()`。服务端专用初始化不会替远端客户端配置这些渲染状态；后续表现更新也须有明确的客户端执行路径。
+**原生 DST 客户端渲染铁律。** 联网可见实体的所有视觉/渲染初始状态必须在客户端也执行的专用 prefab 构造器中，置于 `SetPristine()` 和 `if not TheWorld.ismastersim` 提前返回之前：`AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)`、`SetLayer(LAYER_BACKGROUND)`、`SetSortOrder`、`SetBloomEffectHandle("shaders/anim.ksh")`、`SetLightOverride`、`Transform:SetTwoFaced()`、`entity:AddLight()`。纯代理在此边界前声明 netvar；其不联网可见子层在专用客户端构造路径首次播放前配置全部渲染状态。服务端专用初始化不会替远端客户端配置这些渲染状态；后续表现更新也须有明确的客户端执行路径。
 
-自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。镜像只用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，禁止负数 `SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；`motion_dash.lua` 不生成角色复制残影，接触、回收、退出与中断均制动，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
+自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。朝向使用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，显式水平镜像使用 `AnimState:SetScale(-1, 1)`，禁止负数 `Transform:SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；`motion_dash.lua` 不生成角色复制残影，接触、回收、退出与中断均制动，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
 
 | 木刻模板 | 动作与资源 | Wave 2A |
 |---|---|---|
@@ -92,7 +92,9 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 | B 少贴图、多曲线 | `pc_fx_scatter_anim`，16 粒子，固定种子、错峰、拖曳、重力、自旋和深度排序 | `burst1/2` 各 24 帧；`fall/fountain` 各 28 帧；`vortex` 32 帧；`orbit_pre/loop/pst` 为 12/40/12 帧。六种三纹理 `build_only` 材质 |
 | C 共享地面几何与斩击换皮 | `pc_fx_ground` 完整包 + 六元素地面 `build_only`；暗影/月亮斩击仍共享物理 bank | 地面 `shock` 16 帧、`rune_pre/loop/pst` 为 12/40/12 帧；三张俯视空心环，各派生八档 Alpha，共 24 个 BILD 帧，运行时投到地面并原生淡出。旧元素冲击星换皮及对应 PNG/ZIP 已移除 |
 
-**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip,opts}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，每次成功接触另生成三层：地面震环、主体、非对称散射。蓄力在伙伴脚下开启两层环绕，护盾在伙伴位置开启有界环。成功接触在有效目标位置，失效目标回退前方 `0.65 × 体型` 单位；斩击与前向散射按攻击者至目标向量设置旋转和左右翻转。small/medium/large/boss 尺度为 0.7/1/1.35/1.75，并乘成长尺度；主体垂直锚点为 0.04/0.12/0.24/0.4，地面为零，散射使用主体 0.64 倍尺度以保持主体可读。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
+**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip,opts}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，每次成功接触另生成三层：地面震环、主体、非对称散射。蓄力与护盾的循环环通过 `opts.attach=owner`、`entity:SetParent(owner.entity)` 和局部 `(0,0,0)` 跟随伙伴移动转身，主人死亡、休眠或移除即清理。有效目标的地面冲击固定 `(tx,0,tz)`；非地面冲击沿目标朝攻击者的单位向量偏移 `min(1.4, radius×0.85)`，高度为目标基准 `y+0.55±0.225`，缺半径固定回退 0.5，重合位置回退朝向。重击首段和投射物到达复用同一表面接触规则；无目标仍回退前方 `0.65 × 体型` 单位。斩击与前向散射按攻击向量旋转；small/medium/large/boss 尺度为 0.7/1/1.35/1.75，并乘成长尺度；非接触主体垂直锚点为 0.04/0.12/0.24/0.4，地面为零，散射使用主体 0.64 倍尺度。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
+
+Wave 8A 的 `pc_fx_scatter_fx` 为轻量联网代理：仅复制白名单 build/clip、循环/Bloom/镜像配置及原生 Transform；非专服下一调度帧创建无 `Network` 的原创可见子实体，每个代理只持有一个子层，主机只播放一次。可见层负责动画、pre→loop 与结束回收，代理负责 pst/超时与主人生命周期；专服不创建可见子层或视觉初始化/淡出任务。一次性代理按片长加 0.25 秒回收，循环仍有 6 秒硬上限。这不是零网络流量，也尚未实现既有伙伴上的批次事件、全视口配额或对象池。
 
 `pc_skill_fx:SetFX(bank,build,clip,opts)` 只接受白名单组合，支持 `scale/y_offset/rotation/flip/ground/bloom/light/loop/duration/owner`。`ground=true` 设置 `ANIM_ORIENTATION.OnGround`、`LAYER_BACKGROUND`、排序 3。元素使用原生 `SetBloomEffectHandle("shaders/anim.ksh")` 及 0.45～0.65 的 LightOverride，方法缺失时安全退化；仓库不含自定义 shader。实体有 `Transform`、`AnimState`、`Network`、`FX/NOCLICK`，无物理或玩法组件、不持久化。一次性 FX 在 `animover` 回收，安全超时 2.5 秒；光环按 `pre → loop → pst` 播放，`FinishFX(pst_clip)` 幂等收束，pst 另有 0.5 秒兜底，总生存硬上限 6 秒。命中、换状态结束蓄力；已命中的护盾保留声明时长，新护盾替换旧护盾，普通动作不提前撤掉护盾表现。主人 `onremove/death/entitysleep` 立即清理，注销监听、计时器及持有者的 FX 引用。命中可调用有保护的原版音效，战斗目标加色闪光 0.09 秒后恢复原色，重叠闪光与目标离场均安全回收，劳作不新增目标计时器。专服无需音频设备；所有表现都不结算玩法。
 
@@ -106,7 +108,15 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 ### 主流开源模组与官方引擎工程精华（DST 对照基准）
 
-以下仅提炼 `/jialiangc/bigdata/prjs/dst-mod-refs/` 四个只读源码快照的结构，不复制实现或资源；采用项见 [Wave 8+ 待办](PLAN.md#wave8-reference-backlog)。这是后续工程约束，不代表当前实现或性能验收。
+以下仅提炼 `/jialiangc/bigdata/prjs/dst-mod-refs/` 四个只读源码快照的结构，不复制实现或资源；Wave 8A 已在自有 Lua 中采用下列五项，其余仍见 [Wave 8+ 待办](PLAN.md#wave8-reference-backlog)。代码完成不代表客户端观感或性能验收。
+
+| Wave 8A 已实现 | 边界 |
+|---|---|
+| ReForged 表面接触锚点 | 原创半径偏移与小幅随机接触高度；地面独立，重击首段/远程到达共用，不改伤害 |
+| 官方/勋章客户端 FX 与原生挂接 | 散射联网代理＋不联网可见子层；蓄力/护盾零偏移父节点挂接，显式镜像仅改 AnimState |
+| 官方精英猪人双轨音效 | 重击/招牌蓄力时由攻击者播放低音量物种发力声，另保留武器/元素声；劳作无发力声。`motion_effects.Vocals` 使用官方事件，四种猎犬共表；伏特羊用 DLC001 `bleet`、蜘蛛战士用 `attack_grunt`，浣猫亲昵用官方幼猫 `emote_nuzzle`，不虚构 attack/purr 路径 |
+| 官方精英猪人恢复取消 | `attack/pal_cast` 只在成功接触后的 recover 且无突进/睡眠/冻结时移除 attack/busy；允许移动和后续指令，已排队技能可在窗口接续。普攻无原生 recover 时仅扩展本次调度副本，不改共享 catalog |
+| 官方小宠物生活反应 | `oneat/pal_fed/feed/petted/celebrate/celebration` 安全触发 0.6 秒 `pal_joy`，可被移动/战斗/工作打断，声音与原创花瓣不改数值；待机按 18–30 秒冷却，仅清醒、饱食且无工作/战斗时低声鸣叫，身体姿态与缩放不变 |
 
 #### FX：复制触发与状态，装饰在客户端展开
 
@@ -120,7 +130,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 客户端门控不等于取消联网：`UncompromisingMode/scripts/prefabs/hooded_forest_rubble.lua` 是联网载体配确定性本地碎石，`scripts/prefabs/wathom_heartbeat_ringfx.lua` 才是无 Network 的地面环；`ReForged/scripts/_common_equipment_functions.lua` 的 `CreateTail` 无 Network，由投射物 `_hastail` 开启客户端尾迹。`scripts/_common_functions.lua` 的 `CreateFXNetwork` 与 `scripts/components/fxnetwork_replica.lua` 展示 dirty 事件建/撤 FX 的思路，但含跟踪及重连 TODO，不整套照搬。
 
-大规模注册与运行成本分开：`UncompromisingMode/modmain.lua` 从 `scripts/uncompromising_prefabs.lua` 集中登记 prefab，再按 `init/` 模块安装挂钩；本项目沿用依赖清单、通用构造与客户端/主模拟分界，不因登记数多而给每个实体增加常驻轮询。现有 `pc_skill_fx`、`pc_fx_myth` 是联网表现，`motion_effects` 在主模拟生成；迁移应保留权威判定，单独增加客户端消费路径。20 宠驻守、3 宠随行沿用蓝图编制；按视口限制活跃装饰、尾迹、Light、声音和池容量，优先保留预警与主体轮廓，超预算先减碎屑。池复用必须复原父节点、层/排序、朝向、Alpha、Bloom、声音、监听与任务；休眠/离场停止更新。60 FPS 是待测目标，零粒子复制不能保证帧率。
+大规模注册与运行成本分开：`UncompromisingMode/modmain.lua` 从 `scripts/uncompromising_prefabs.lua` 集中登记 prefab，再按 `init/` 模块安装挂钩；本项目沿用依赖清单、通用构造与客户端/主模拟分界，不因登记数多而给每个实体增加常驻轮询。`motion_effects` 仍在主模拟生成；Wave 8A 仅将 `pc_fx_myth` 散射可见层迁到客户端，其代理、其余 FX 与 `pc_skill_fx` 仍联网，基于既有伙伴的事件批次仍待实现。20 宠驻守、3 宠随行沿用蓝图编制；后续按视口限制活跃装饰、尾迹、Light、声音和池容量，优先保留预警与主体轮廓，超预算先减碎屑。池复用必须复原父节点、层/排序、朝向、Alpha、Bloom、声音、监听与任务；休眠/离场停止更新。60 FPS 是待测目标，零粒子复制不能保证帧率。
 
 #### 状态图：预警、接触、回收共享权威时间线
 
