@@ -276,7 +276,8 @@ def wave2_feature(records):
             f'src="motion/pigman-handdrawn-sheet.webp?v={token}" '
             'alt="基础猪人与森林领班：原画及整身手绘动作对照" '
             'style="display:block;width:100%;height:auto;border:1px solid #80643f"></a>'
-            '<p><a href="motion/pigman-handdrawn-sheet.json">查看原画哈希、动画帧数与包字节</a></p></section>')
+            '<p><a href="motion/pigman-handdrawn-sheet.json">查看原画哈希、动画帧数与包字节</a></p>'
+            '<p><a href="motion/flagship-16cel-sheet.webp">三犬与皮弗娄牛 · 16 格手绘帧表</a></p></section>')
 
 
 def logger_page(dest, recording, records):
