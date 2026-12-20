@@ -97,7 +97,7 @@ function M.Finish(inst, include_guards)
     inst._pc_motion_auras = #keep > 0 and keep or nil
 end
 
--- Literal native events verified against the installed DST scripts.zip.
+-- Native events verified against the read-only official DST script snapshot.
 M.Sounds = {
     fire = { windup = "dontstarve_DLC001/creatures/dragonfly/swipe", impact = "dontstarve/common/fireAddFuel" },
     ice = { windup = "dontstarve/common/gem_shatter", impact = "dontstarve/common/break_iceblock" },
@@ -107,14 +107,33 @@ M.Sounds = {
     lunar = { windup = "dontstarve/common/together/moonbase/moonstaff_place",
         impact = "turnoftides/common/together/moon_glass/mine" },
     heal = { windup = "dontstarve/common/together/moonbase/repair", impact = "wanda2/characters/wanda/watch/heal" },
-    heavy = { windup = "dontstarve_DLC001/creatures/bearger/swhoosh",
+    heavy = { windup = "dontstarve/wilson/attack_whoosh",
         impact = "dontstarve_DLC001/creatures/bearger/groundpound" },
     chop = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/use_axe_tree" },
     mine = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/use_pick_rock" },
     fish = { windup = "dontstarve/common/fishingpole_cast", impact = "dontstarve/common/fishingpole_fishcaught" },
     tend = { windup = "dontstarve/wilson/pickup_plants", impact = "dontstarve/wilson/plant_seeds" },
-    attack = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/hit" },
+    attack = { windup = "dontstarve/wilson/attack_whoosh", impact = "dontstarve/wilson/hit" },
 }
+
+-- Literal events (including case) follow the official prefab/SG sound tables.
+M.Vocals = {
+    pigman = { effort = "dontstarve/pig/attack", ambient = "dontstarve/pig/oink" },
+    hound = { effort = "dontstarve/creatures/hound/attack", ambient = "dontstarve/creatures/hound/bark" },
+    beefalo = { effort = "dontstarve/beefalo/angry", ambient = "dontstarve/beefalo/grunt" },
+    bunnyman = { effort = "dontstarve/creatures/bunnyman/attack", ambient = "dontstarve/creatures/bunnyman/happy" },
+    spider_warrior = { effort = "dontstarve/creatures/spiderwarrior/attack_grunt" },
+    lightninggoat = { effort = "dontstarve_DLC001/creatures/lightninggoat/bleet" },
+    catcoon = { effort = "dontstarve_DLC001/creatures/catcoon/attack",
+        ambient = "dontstarve_DLC001/creatures/together/kittington/emote_nuzzle" },
+}
+for _, id in ipairs({ "firehound", "icehound", "frostfirehound" }) do M.Vocals[id] = M.Vocals.hound end
+
+function M.PersonalitySound(inst, kind)
+    local def = inst.pal_species or {}
+    local voice = M.Vocals[def.id] or (def.family == "hound" and M.Vocals.hound)
+    return voice and voice[kind == "effort" and "effort" or "ambient"] or nil
+end
 
 local function soundKind(cue)
     if work[cue.clip] then
@@ -139,16 +158,28 @@ local function playSound(inst, sound, volume)
     end
 end
 
-local function cueSound(inst, cue)
+local function heavyAction(cue, vocal)
+    if work[cue.clip] then return false end
+    if signatures[cue.clip] and (vocal or cue.clip ~= "sig_pounce") then return true end
+    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
+    return skill and not skill.heal and not skill.friendly and skill.trigger ~= "aura" and
+        ((tonumber(skill.radius) or 0) > 0 or (tonumber(skill.power) or 0) >= 1.4
+        or (elemental[skill.faction or skill.element] and (tonumber(skill.power) or 0) > 0)) or false
+end
+
+local function cueSound(inst, target, cue)
     local sound, kind = M.Sound(cue)
     local volume = cue.id == "windup" and .38 or kind == "bolt" and .28 or kind == "heavy" and .45 or .65
-    playSound(inst, sound, volume)
+    playSound(cue.id == "impact" and target and target.SoundEmitter and target or inst, sound, volume)
+    if cue.id == "windup" and heavyAction(cue, true) then
+        playSound(inst, M.PersonalitySound(inst, "effort"), .24)
+    end
 end
 
 local hit_colours = { fire = { .2, .07, .02 }, ice = { .05, .13, .2 }, bolt = { .2, .18, .04 },
     shadow = { .12, .04, .18 }, lunar = { .12, .17, .2 }, heal = { .06, .18, .08 } }
 local function feedback(inst, target, cue)
-    cueSound(cue.id == "impact" and target and target.SoundEmitter and target or inst, cue)
+    cueSound(inst, target, cue)
     if cue.id ~= "impact" then return end
     if work[cue.clip] or not target or not target.AnimState or not target.AnimState.SetAddColour
         or not target.DoTaskInTime then return end
@@ -191,6 +222,7 @@ local function spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue)
     local opts = {}
     for key, value in pairs(selection.opts or {}) do opts[key] = value end
     opts.scale, opts.y_offset, opts.owner = scale * (opts.scale or 1), opts.ground and 0 or offset, inst
+    if opts.loop then opts.attach = inst end
     opts.rotation = opts.directional and rotation or 0
     fx.Transform:SetPosition(x, y, z)
     local configured
@@ -226,15 +258,26 @@ local function cancelBlast(inst)
 end
 
 local function heavyImpact(cue)
-    if cue.id ~= "impact" or work[cue.clip] then return false end
-    if cue.clip == "sig_cleave" or cue.clip == "sig_charge" then return true end
-    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
-    return skill and not skill.heal and skill.trigger ~= "aura" and
-        ((tonumber(skill.radius) or 0) > 0 or (tonumber(skill.power) or 0) >= 1.4
-        or (elemental[skill.faction or skill.element] and (tonumber(skill.power) or 0) > 0)) or false
+    return cue.id == "impact" and heavyAction(cue)
 end
 
-local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, offset, rotation)
+function M.ImpactPosition(inst, target)
+    local tx, ty, tz = target.Transform:GetWorldPosition()
+    local ax, _, az = inst.Transform:GetWorldPosition()
+    local dx, dz = ax-tx, az-tz
+    local length = math.sqrt(dx*dx + dz*dz)
+    if length < .001 then
+        local facing = math.rad(inst.Transform.GetRotation and inst.Transform:GetRotation() or 0)
+        dx, dz, length = -math.cos(facing), math.sin(facing), 1
+    end
+    local radius = tonumber(target.GetPhysicsRadius and target:GetPhysicsRadius(.5)
+        or (target.Physics and target.Physics.GetRadius and target.Physics:GetRadius()))
+    if not radius or radius ~= radius or radius < 0 or radius == math.huge then radius = .5 end
+    local reach = math.min(1.4, radius*.85)
+    return tx + dx/length*reach, ty + .55 + (math.random()-.5)*.45, tz + dz/length*reach
+end
+
+local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, offset, rotation, contact)
     cancelBlast(inst)
     local element = selections[2] and selections[2].opts.element
     local bank = element and "pc_fx_" .. element or "pc_fx_burst"
@@ -242,10 +285,13 @@ local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, 
     local function stage(distance, size, first, final)
         if not valid(inst) or (inst.IsAsleep and inst:IsAsleep()) then return end
         local x, z = ax + dx * distance, az + dz * distance
-        spawnFX(inst, selections[1], x, ay, z, scale * size, offset, rotation, cue)
-        spawnFX(inst, first and selections[2] or secondary, x, ay, z, scale * size, offset, rotation, cue)
+        if first and contact then x, z = contact.tx, contact.tz end
+        spawnFX(inst, selections[1], x, 0, z, scale * size, 0, rotation, cue)
+        local y, lift = ay, offset
+        if first and contact then x, y, z, lift = contact.x, contact.y, contact.z, 0 end
+        spawnFX(inst, first and selections[2] or secondary, x, y, z, scale * size, lift, rotation, cue)
         if first or final then
-            spawnFX(inst, selections[3], x, ay, z, scale * size, offset, rotation, cue)
+            spawnFX(inst, selections[3], x, y, z, scale * size, lift, rotation, cue)
         end
     end
     stage(.8, .95, true, false)
@@ -295,10 +341,11 @@ local function worldFX(inst, cue)
         local projectile = Prefabs and Prefabs.pc_fx_projectile and SpawnPrefab("pc_fx_projectile")
         if projectile then
             if projectile.Launch and projectile:Launch(inst, target, { element = element, scale = scale*.8,
+                contact_position = function(victim) return M.ImpactPosition(inst, victim) end,
                 on_arrive = function(_, victim)
                     local hit = valid(victim) and victim or nil
                     -- A persistent emitter lets the one-shot finish after the bolt is removed.
-                    feedback(hit and hit.SoundEmitter and hit or inst, hit, cue)
+                    feedback(inst, hit, cue)
                 end }) then return end
             projectile:Remove()
         end
@@ -306,22 +353,47 @@ local function worldFX(inst, cue)
     local anchor = cue.id == "impact" and not guard and target or inst
     if not anchor or not anchor.Transform or (anchor.IsValid and not anchor:IsValid()) then anchor = inst end
     local x, y, z = anchor.Transform:GetWorldPosition()
+    local contact
+    if cue.id == "impact" and not guard and target then
+        local cx, cy, cz = M.ImpactPosition(inst, target)
+        contact = { x = cx, y = cy, z = cz, tx = tx, tz = tz }
+    end
     if anchor == inst then
         if cue.id == "impact" and not guard and length > 0 then
             x, z = x+dx/length*.65*scale, z+dz/length*.65*scale
         end
     end
     if not guard and heavyImpact(cue) and #selections >= 3 then
-        advancingBlast(inst, cue, selections, ax, ay, az, dx/length, dz/length, scale, offset, rotation)
+        advancingBlast(inst, cue, selections, ax, ay, az, dx/length, dz/length, scale, offset, rotation, contact)
         if ShakeAllCameras and CAMERASHAKE then
             ShakeAllCameras(CAMERASHAKE.VERTICAL, .22, .02, .18, anchor, 16)
         end
     else
         for _, selection in ipairs(selections) do
-            spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue)
+            if selection.opts.ground then
+                spawnFX(inst, selection, x, 0, z, scale, 0, rotation, cue)
+            elseif contact then
+                spawnFX(inst, selection, contact.x, contact.y, contact.z, scale, 0, rotation, cue)
+            else spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue) end
         end
     end
     feedback(inst, target, cue)
+end
+
+function M.PlayPersonality(inst, joy)
+    local sound = M.PersonalitySound(inst, "ambient") or (joy and M.Sounds.tend.windup)
+    playSound(inst, sound, joy and .22 or .14)
+    return sound ~= nil
+end
+
+function M.PlayJoy(inst)
+    if not valid(inst) or not inst.Transform or not SpawnPrefab or not TheWorld or not TheWorld.ismastersim
+        or (inst.IsAsleep and inst:IsAsleep()) then return end
+    M.PlayPersonality(inst, true)
+    local x, y, z = inst.Transform:GetWorldPosition()
+    return spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_petal", clip = "burst1",
+        opts = { scale = .32, bloom = true, element = "heal", attach = inst } },
+        x, y, z, M.Size(inst), 0, 0, { id = "joy" })
 end
 
 local rituals = {
