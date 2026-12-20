@@ -55,7 +55,7 @@ def author(kind):
 
 
 def directions():
-    return {kind: author(kind).facings(kind) for kind in FAMILY}
+    return {kind: 2 if kind == "pigman" else author(kind).facings(kind) for kind in FAMILY}
 
 
 def render_skin(groups):
@@ -84,9 +84,9 @@ def timing(kind):
     big = kind == "beefalo"
     fast = family in ("canine", "wings")
     clips = {
-        "idle": (50, 30),
+        "idle": (24 if kind == "pigman" else 50, 30),
         "walk": (36 if big else 24, 30),
-        "run": (24 if big else 18, 30),
+        "run": (16 if kind == "pigman" else 24 if big else 18, 30),
         "work": (30, 30), "attack": (20 if fast else 24, 30),
         "sleep_pre": (12, 20), "sleep_loop": (15, 8), "sleep_pst": (12, 20),
         "hit": (8, 24), "death": (15, 24), "frozen": (1, 30),
@@ -136,7 +136,8 @@ def render(facings):
             fields.append(sig["clip"] + "={frames=" + str(sig["frames"]) + ",fps=40,impact="
                           + str(sig["markers"][1][0]) + ",markers={" + marks + "}}")
             skills = ",".join(f'{skill}=true' for skill in sig["skills"])
-            fields.append(f'signature={{bank="pc_buddy_{kind}",clip="{sig["clip"]}",skills={{' + skills + "}}")
+            banks = 'banks={pc_buddy_pigman=true,pc_buddy_pigman_forest_foreman=true},' if kind == "pigman" else ''
+            fields.append(f'signature={{bank="pc_buddy_{kind}",' + banks + f'clip="{sig["clip"]}",skills={{' + skills + "}}")
         rows.append("    " + kind + " = { " + ", ".join(fields) + " },")
     return "\n".join(rows + ["}", ""])
 

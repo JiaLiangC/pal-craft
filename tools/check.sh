@@ -8,6 +8,7 @@ cd "$root"
 rg --files -0 -g '*.lua' -g '!dist/**' . | xargs -0 "$luac_bin" -p
 python3 tools/test_pet_encoder.py
 python3 tools/test_fx_pipeline.py
+python3 tools/test_sig_anims.py
 python3 tools/test_pet_motion.py
 python3 tools/test_woodcut_script.py
 python3 tools/test_motion_script.py

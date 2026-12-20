@@ -292,9 +292,13 @@ sh tools/check.sh
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 
-在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `cast1`、`combat` 等场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
+Wave 3 猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，每项绑定原画参考，生成八张 `art_raw/pets_hd/` 帧表。`python3 tools/build_handdrawn_pet.py` 编译两个独立 BILD 6 / ANIM 4 / DXT5 包，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，站姿逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；帧表旁 JSON 记录原画哈希、帧序、接触与字节。仅限基础与森林领班，其他外观仍保留其既有包。
 
-十二段场景录像（含猪人走跑伐木、花圃、守卫与池塘垂钓）取自实际测试任务。九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。仅在 21 段齐全时切换录像清单。加 `--tuner` 可额外生成隐藏的独立调试页。单独刷新调试页只需用 `build_motion_tuner.py` 生成并替换 `tuner.html`，不重写实机清单。
+在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `logger chop combat pigman_fx cast1` 只刷新重点场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
+
+十二段日常场景录像（含猪人走跑伐木、花圃、守卫与池塘垂钓）取自实际任务，另有 `pigman_fx` 专用演出。Wave 3 的后者以 40 FPS 采集基础猪人和森林领班各自包内的 `sig_cleave`、昼夜与五类 FX，并按双方 build 回读客户端签名片段；演出不授予猪人额外元素技能。`combat` 保留火犬和冰犬的进化技能条件，以基础猎犬展示签名扑击。原生 DST 没有 `AnimState:HasAnimation` 时，状态图在启动时间线前以实际片段长度探测签名；未列入签名 banks 的进化及异色外观仍安全回退。
+
+九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。局部刷新按场景 ID 合并清单，保留未重录条目；首页和猪人页置顶重点录像并链接 `fx-preview.html`，不覆盖 `motion/fx-*`。加 `--tuner` 可额外生成隐藏的独立调试页。单独刷新调试页只需用 `build_motion_tuner.py` 生成并替换 `tuner.html`，不重写实机清单。
 
 同一存档执行 `python3 tools/review_pet_forms.py`，或追加物种 ID 只重拍某几行。基础、分支、异色各取 4 个姿势，客户端读回外观包名、动作名、帧号、可见坐标后才允许裁切实机像素。输出到 `forms/`；发布时校验种类、尺寸、清单和哈希。这不是手绘预览器生成的图片，也不是 392 场实际生产。普通蝴蝶只展示飞行和工作。
 

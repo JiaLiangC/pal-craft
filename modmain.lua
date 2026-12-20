@@ -13,6 +13,7 @@ for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire",
     "chips", "shards", "petal", "ember", "frost", "splash" }) do
     Assets[#Assets + 1] = G.Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
 end
+for _, path in ipairs(G.require("palcraft/sig_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
 tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
 tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS

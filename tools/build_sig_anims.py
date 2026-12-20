@@ -140,6 +140,14 @@ def compile_pack(root, output, kind):
     bank, pack = "pc_buddy_"+kind, "pc_sig_"+kind
     _, _, dimensions, source = target(root, bank)
     spec = SIGNATURES[kind]
+    if kind == "pigman":
+        # Wave 3 owns complete painted cels inside the bank. Never resample
+        # them through the legacy cutout performance or its biped author.
+        clips = [clip for clip in source if clip[0] == spec["clip"]]
+        if len(clips) != 1 or clips[0][1] != 5:
+            raise ValueError("Build Pigman with tools/build_handdrawn_pet.py first")
+        return encode(pack, dimensions, clips, Path(output)/"anim"/(pack+".zip"),
+                      package="anim_only", bank=bank, snap_bounds=True)
     clips = [(spec["clip"], mask, 40.0, signature(kind, poses, mask))
              for name,mask,_,poses in source if name == spec["source"]]
     if {mask for _,mask,_,_ in clips} != set(FACING[author(kind).facings(kind)].values()):
@@ -181,21 +189,23 @@ def validate_sig_anims(root=ROOT):
                         raise ValueError("anim_only must contain ONLY anim.bin")
                     clips = read_animation(archive.read("anim.bin"), bank, symbols, names)
                 base_names = {name for name,_,_,_ in base}
-                masks = set(FACING[author(kind).facings(kind)].values())
+                masks = {5} if kind == "pigman" else set(FACING[author(kind).facings(kind)].values())
                 if len(clips) != len(masks) or {c[1] for c in clips} != masks:
                     raise ValueError("signature facings disagree with runtime bank")
                 for clip,_,fps,poses in clips:
-                    if clip in base_names or ident(clip) in {ident(n) for n in base_names}:
+                    if kind != "pigman" and (clip in base_names or ident(clip) in {ident(n) for n in base_names}):
                         raise ValueError("signature collides with an existing clip")
                     if clip != spec["clip"] or fps != 40.0 or len(poses) != spec["frames"]:
                         raise ValueError("signature name/FPS/length mismatch")
+                if kind == "pigman" and clips != [c for c in base if c[0] == spec["clip"]]:
+                    raise ValueError("Pigman compatibility pack must equal its hand-drawn bank clip")
                 compile_pack(root, staging, kind)
                 if path.read_bytes() != (Path(staging)/"anim"/path.name).read_bytes():
                     raise ValueError("signature pack is stale or non-deterministic")
             except (BadZipFile, StructError, ValueError, OSError) as error:
                 raise ValueError(f"{pack}: {error}") from error
             result[pack] = dict(bank=bank, clip=spec["clip"], fps=40.0, frames=spec["frames"],
-                                facings=author(kind).facings(kind), bytes=path.stat().st_size)
+                                facings=2 if kind == "pigman" else author(kind).facings(kind), bytes=path.stat().st_size)
     if (root/"scripts/palcraft/sig_assets.lua").read_text() != asset_lua():
         raise ValueError("signature asset list is stale")
     return result

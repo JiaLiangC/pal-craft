@@ -95,6 +95,10 @@ function Q.Data(id, level, shiny, gear, combat)
             if not skills.IsEquipped(d,combat.move) then assert(skills.EquipSkill(d,1,combat.move)) end
         end
     end
+    if combat and combat.base then
+        d.stage, d.form, d.rift_affinity = "morphed", "base", nil
+        skills.NormalizePresets(d)
+    end
     return assert(record.Validate(d))
 end
 function Q.Pet(id, level, shiny, x, z, gear, working, combat)
@@ -414,6 +418,8 @@ function Q.Track(pet)
         if cue.skill then
             e.skills = e.skills or {}
             e.skills[cue.skill] = (e.skills[cue.skill] or 0) + 1
+            e.skill_clips = e.skill_clips or {}
+            e.skill_clips[cue.skill] = cue.clip
         end
     end)
     pet:ListenForEvent("pal_work_completed", function(_, event)
@@ -566,7 +572,7 @@ function Q.ActionFish()
     end)
     Q.Work(pet,"fish",pond,"deliver",bin)
 end
-function Q.ActionCombat()
+function Q.ActionCombat(baseForms)
     Q.ActionBase()
     Q.enemy = Q.Spawn("tallbird", 0, -1)
     Q.enemy:StopBrain()
@@ -575,7 +581,7 @@ function Q.ActionCombat()
     local moves = { "pack_pounce", "flame_combo", "cold_breath" }
     for i,id in ipairs({"hound","firehound","icehound"}) do
         local pet = Q.Pet(id, 12, false, (i-2)*2.1, i == 2 and 1 or 0, nil, false,
-            {branch = i == 1 and 1 or 2, move = moves[i]})
+            {branch = i == 1 and 1 or 2, move = moves[i], base = baseForms and i == 1})
         assert(skills.SetMode(pet, "combat"))
         assert(skills.IsEquipped(pet, moves[i]))
         pet:FacePoint(Q.enemy.Transform:GetWorldPosition())

@@ -12,10 +12,11 @@ import game_review_qa as qa
 
 RAW = qa.RAW / "motion"
 LIVE = {
-    "logger": ("LoggerStage", "猪人 · 步行、奔跑与伐木", 14, 11),
+    "pigman_fx": ("PigmanFX", "手绘逐帧猪人 + 森林领班 · 昼夜 40 FPS 重劈与三层特效", 14, 14),
+    "logger": ("LoggerStage", "手绘逐帧基础猪人 · 走跑与五次第 15 帧伐木接触", 14, 11),
     "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
-    "chop": ("ActionChop", "林场伐木", 14, 8),
+    "chop": ("ActionChop", "手绘逐帧森林领班 · 林场伐木", 14, 8),
     "haul": ("ActionHaul", "负重运送原木", 18, 8),
     "farm": ("ActionFarm", "农田照料", 16, 7),
     "gather": ("ActionGather", "矿区采集", 17, 5),
@@ -61,9 +62,17 @@ def verify_live(key, proof):
     if key == "haul" and not (proof.get("loaded") == 12 and proof.get("layer") == "slot_cargo"
                                and proof.get("unloaded") and proof.get("empty")):
         raise ValueError(f"Haul: incomplete cargo round trip: {proof}")
-    if key == "combat" and not (proof.get("hits") and contacts.get("cast") and
+    if key == "combat" and not (proof.get("hits") and (contacts.get("cast") or contacts.get("sig_pounce")) and
                                 {"pack_pounce","flame_combo","cold_breath"} <= proof.get("skills",{}).keys()):
         raise ValueError(f"Combat: no actual skill impact: {proof}")
+    if key == "pigman_fx" and not (proof.get("phases", {}).get("day") and proof.get("phases", {}).get("night")
+            and proof.get("playback", {}).get("pc_buddy_pigman") == "sig_cleave"
+            and proof.get("playback", {}).get("pc_buddy_pigman_forest_foreman") == "sig_cleave"
+            and proof.get("handdrawn")
+            and all(abs(proof.get("phase_builds", {}).get(phase+":"+bank, 0)-.8) < .001
+                    for phase in ("day", "night") for bank in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman"))
+            and {"attack", "fire", "lightning", "shadow", "lunar"} <= proof.get("elements", {}).keys()):
+        raise ValueError(f"Pigman FX: missing native signature or day/night cues: {proof}")
     if key == "gather" and not (contacts.get("mine") and contacts.get("pick") and proof.get("gather")):
         raise ValueError(f"Mine and gather: incomplete contacts: {proof}")
     if key == "farm" and not (proof.get("plant") and proof.get("harvest") and contacts.get("tend")):
@@ -122,10 +131,22 @@ def record(key, title, distance, duration, scene, species, origin):
         qa.server(scene+'; PCShots.Park()')
     wait_for_cast()
     time.sleep(3.5 if key == "spa" else .3)
+    if key == "pigman_fx":
+        qa.client('local seen={};local task;task=ThePlayer:DoPeriodicTask(.1,function() '
+                  'local phase=TheWorld.state.phase;'
+                  'for _,p in pairs(Ents) do if p.pal_species and p.pal_species.id=="pigman" '
+                  'and p.AnimState:IsCurrentAnimation("sig_cleave") then '
+                  'local build=p.AnimState:GetBuild();local key=phase..":"..build;'
+                  'if not seen[key] then seen[key]=true;'
+                  'print("SHOT_MYTH_CLIENT "..json.encode({phase=phase,build=build,clip="sig_cleave",'
+                  'frame=p.AnimState:GetCurrentAnimationFrame(),length=p.AnimState:GetCurrentAnimationLength()}));'
+                  'end end end end);ThePlayer:DoTaskInTime(15,function() task:Cancel() end)')
     if species:
         qa.server("PCShots.Demonstrate()")
     elif key == "logger":
         qa.server("PCShots.player:DoTaskInTime(.5,PCShots.LoggerGo)")
+    elif key == "pigman_fx":
+        qa.server("PCShots.player:DoTaskInTime(.5,PCShots.PigmanFXGo)")
     elif key in JOBS:
         qa.server("PCShots.player:DoTaskInTime(.35, PCShots.Release)")
     elif key == "evolve":
@@ -137,7 +158,7 @@ def record(key, title, distance, duration, scene, species, origin):
     if key == "logger":
         framing = "crop=1088:680:96:60"
     command = [encoder(), "-loglevel", "error", "-y", "-f", "x11grab", "-draw_mouse", "0",
-               "-framerate", "30", "-video_size", "1280x800", "-i", ":93.0",
+               "-framerate", "40" if key == "pigman_fx" else "30", "-video_size", "1280x800", "-i", ":93.0",
                "-t", str(duration), "-an", "-vf", framing,
                "-c:v", "libx264", "-threads", "2", "-pix_fmt", "yuv420p", "-preset", "veryfast",
                "-crf", "20", "-movflags", "+faststart", str(video)]
@@ -155,6 +176,16 @@ def record(key, title, distance, duration, scene, species, origin):
                  if "SHOT_SERVER_AUDIT " in x and f'"motion_{key}"' in x)
     proof = audit["evidence"]
     verify_live(key, proof)
+    if key == "pigman_fx":
+        client_log = (qa.QA / "client-output.log").read_text(errors="replace").splitlines()
+        proof["client_signature"] = [json.loads(line.split("SHOT_MYTH_CLIENT ", 1)[1])
+                                     for line in client_log if "SHOT_MYTH_CLIENT " in line]
+        expected = {(phase, bank) for phase in ("day", "night")
+                    for bank in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman")}
+        actual = {(row["phase"], row.get("build")) for row in proof["client_signature"]
+                  if abs(row.get("length", 0)-.8) < .001}
+        if not expected <= actual:
+            raise RuntimeError("Both hand-drawn signatures must reach the day/night client renderer")
     checks = {"logger":"chop", "chop":"chop", "haul":"loaded", "fish":"fish_stored", "combat":"hits", "spa":"recovered",
               "sleep":"fed", "gather":"mine", "farm":"plant", "evolve":"evolved"}
     if species:
@@ -166,13 +197,14 @@ def record(key, title, distance, duration, scene, species, origin):
     elif key == "guard":
         if proof.get("defense_silk") != 1 or proof.get("defense_engaged") != 2 or not proof.get("defense_restored"):
             raise RuntimeError("Guard duty or silk charge was not restored correctly")
-    elif not proof.get(checks[key]):
+    elif key != "pigman_fx" and not proof.get(checks[key]):
         raise RuntimeError(f"{key}: missing action evidence {proof}")
     poster = RAW / (key + ".pending.webp")
     subprocess.run([encoder(), "-loglevel","error","-y","-ss","9" if key=="garden" else "1","-i",str(video),
                     "-frames:v","1","-vf","scale=512:-2","-quality","78",str(poster)],check=True)
     digest = hashlib.sha256(video.read_bytes()).hexdigest()[:12]
     result = dict(id=key, title=title, duration=duration, species=species, evidence=proof, renderer=qa.renderer(),
+                  fps=40 if key == "pigman_fx" else 30,
                   video=f"{key}-{digest}.mp4", poster=f"{key}-{digest}.webp")
     video.replace(RAW / result["video"])
     poster.replace(RAW / result["poster"])
@@ -183,6 +215,8 @@ def record(key, title, distance, duration, scene, species, origin):
 @qa.exclusive
 def main():
     scenes = {k:(title,dist,secs,f"PCShots.{name}()",[]) for k,(name,title,dist,secs) in LIVE.items()}
+    title, dist, secs, _, ids = scenes["combat"]
+    scenes["combat"] = title, dist, secs, "PCShots.ActionCombat(true)", ids
     for i,(names,title) in enumerate(LINEUPS,1):
         ids=names.split()
         listing=",".join(json.dumps(name) for name in ids)

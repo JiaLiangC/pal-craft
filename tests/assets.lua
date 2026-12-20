@@ -18,7 +18,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path("tools").resolve()))
 from dxt5 import decode_ktex, validate_ktex
-from build_fx import PACKS, validate_assets, validate_fx
+from build_fx import PACKS, validate_fx
+from build_sig_anims import SIG_PACKS, validate_assets, validate_sig_anims
 
 atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
@@ -59,8 +60,12 @@ for xml in atlases:
         print("texture", path, element.attrib["name"])
 
 fx_builds, fx_animations = validate_fx(Path("."))
+signatures = validate_sig_anims(Path("."))
 for path in bundles:
     assert not path.match("pc_buddy_*_evolved.zip"), path
+    if path.stem in SIG_PACKS:
+        print("bundle", path.stem, signatures[path.stem]["clip"])
+        continue
     if path.stem in PACKS:
         kind, bank = PACKS[path.stem]
         for name in (fx_animations[bank] if kind != "build_only" else ["build_only"]):
@@ -318,6 +323,10 @@ local function checkArchives(anim)
     for _, flower in ipairs(require("palcraft/flowers").Pool) do own(flower.prefab) end
     own("pc_skillbook")
     own("pc_motion_fx")
+    for _, path in ipairs(require("palcraft/sig_assets")) do
+        local name, kind = path:match("^anim/(pc_sig_(.+))%.zip$")
+        own(name, require("palcraft/motion_catalog")[kind].signature.clip)
+    end
     own("pc_fx_slash", "burst")
     own("pc_fx_burst", "burst")
     own("pc_fx_ground", "shock rune_pre rune_loop rune_pst")
@@ -331,7 +340,7 @@ local function checkArchives(anim)
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 190)
+    H.equal(count(owned), 196)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()

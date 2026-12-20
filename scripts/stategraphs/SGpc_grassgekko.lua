@@ -7,11 +7,18 @@ local expressions = require("palcraft/motion_expressions")
 local function castClip(inst, data)
     local signature = animations.Clip(inst, "signature")
     local anim, appearance = inst.AnimState, inst._pc_appearance
+    local build = appearance and appearance.build
+    local supported = signature and (signature.banks and signature.banks[build] or build == signature.bank)
     if signature and signature.skills[data.skill] and (not data.clip or data.clip == "cast" or data.clip == signature.clip)
-        and appearance and appearance.build == signature.bank
-        and (not anim.GetBuild or anim:GetBuild() == signature.bank)
-        and anim.HasAnimation and anim:HasAnimation(signature.clip) then
-        return signature.clip
+        and supported and (not anim.GetBuild or anim:GetBuild() == build) then
+        if anim.HasAnimation then
+            if anim:HasAnimation(signature.clip) then return signature.clip end
+        elseif anim.GetCurrentAnimationLength then
+            -- Native DST exposes no HasAnimation. Probe the registered clip
+            -- before the timeline starts, retaining the missing-asset fallback.
+            anim:PlayAnimation(signature.clip, false)
+            if anim:GetCurrentAnimationLength() > 0 then return signature.clip end
+        end
     end
     -- A signature asset may be absent before integration, or the current
     -- evolved/shiny build may have its own bank. Never ask it for a missing clip.

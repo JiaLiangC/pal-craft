@@ -245,7 +245,41 @@ def form_gallery(source, dest):
     (out/'index.json').write_text(json.dumps(proofs,ensure_ascii=False))
 
 
-def logger_page(dest, recording):
+def wave2_feature(records):
+    cards = []
+    for key in ("pigman_fx", "logger", "chop"):
+        recording = next((r for r in records if r["id"] == key), None)
+        if not recording:
+            continue
+        video, poster = (html.escape(recording[k], quote=True) for k in ("video", "poster"))
+        title = html.escape(recording["title"])
+        cards.append(f'<article id="handdrawn-{key}"><h3>{title}</h3><video controls muted loop playsinline preload="metadata" '
+                     f'poster="motion/{poster}" src="motion/{video}" '
+                     'style="display:block;width:100%;height:auto;aspect-ratio:8/5;object-fit:contain"></video>'
+                     f'<p><a href="motion/{video}" download>下载实机 MP4</a></p></article>')
+    if not cards:
+        return ''
+    sheet = Path('/srv/pal-craft-preview/game-review/motion/pigman-handdrawn-sheet.webp')
+    token = hashlib.sha256(sheet.read_bytes()).hexdigest()[:12] if sheet.is_file() else ''
+    return ('<section id="wave3"><h2>手绘逐帧版猪人 · 基础猪人 + 森林领班</h2>'
+            '<p>零旧绑骨算法。原画身份锁定，整身手绘帧直接编译原生动画；'
+            '双方均演出 32 帧 / 40 FPS sig_cleave（0.80 秒），第 16 帧接触。'
+            '以下均为隔离静音 DST 客户端实录，昼夜火、雷、暗影与月辉属于专用特效演出。</p>'
+            '<h3>昼夜 40 FPS 重劈 + 三层神话特效实机视频</h3>' + cards[0] +
+            '<h3>手绘逐帧走跑与伐木实机视频</h3>'
+            '<p>基础猪人真实走跑、五次第 15 帧命中；森林领班独立伐木，接触格保持两帧。</p>'
+            '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));'
+            'gap:18px">' + ''.join(cards[1:]) + '</div>'
+            '<h3>手绘逐帧原画帧表总览</h3>'
+            '<p>未改动原画 vs 走跑 / 伐木 / 40 FPS 重劈 / 睡眠，分别展示基础猪人与森林领班。</p>'
+            f'<a href="motion/pigman-handdrawn-sheet.webp?v={token}"><img loading="lazy" '
+            f'src="motion/pigman-handdrawn-sheet.webp?v={token}" '
+            'alt="基础猪人与森林领班：原画及整身手绘动作对照" '
+            'style="display:block;width:100%;height:auto;border:1px solid #80643f"></a>'
+            '<p><a href="motion/pigman-handdrawn-sheet.json">查看原画哈希、动画帧数与包字节</a></p></section>')
+
+
+def logger_page(dest, recording, records):
     from game_review_motion import encoder
     folder = dest / "motion"
     source = folder / recording["video"]
@@ -261,8 +295,9 @@ def logger_page(dest, recording):
     subprocess.run([encoder(),"-loglevel","error","-y","-ss","0.62","-i",str(target),
                     "-frames:v","1","-quality","84",str(poster)],check=True)
     template = Path(__file__).with_name("game_review_logger.html").read_text()
-    link = '<a href="overlay.html#chop">看新版原画与骨架叠加录像</a> · ' if (dest/"overlay.html").is_file() else ''
+    link = ''
     template = template.replace("@@OVERLAY@@",link)
+    template = template.replace("@@WAVE2@@", wave2_feature(records))
     page = (template.replace("@@CUT@@",target.name).replace("@@POSTER@@",poster.name)
             .replace("@@FULL@@",source.name).replace("@@ORIGINAL_POSTER@@",recording["poster"]))
     (dest/"pigman.html").write_text(page,encoding="utf8")
@@ -308,8 +343,14 @@ def motion_gallery(source, dest):
             for name in (data["video"],data["poster"]):
                 shutil.copyfile(raw / name,folder / name)
             records.append(data)
-        if len(records)==len(keys):
-            logger_page(dest,next(r for r in records if r["id"]=="logger"))
+        if records:
+            previous = json.loads(index.read_text()) if index.exists() else []
+            merged = {r["id"]: r for r in previous}
+            merged.update({r["id"]: r for r in records})
+            records = list(merged.values())
+            logger = next((r for r in records if r["id"] == "logger"), None)
+            if logger:
+                logger_page(dest, logger, records)
             index.write_text(json.dumps(records,ensure_ascii=False,indent=2))
     if not index.exists():
         return ""
@@ -323,7 +364,8 @@ def motion_gallery(source, dest):
     if (dest/"motion-qa.html").is_file():
         link += ('<a href="motion-qa.html#chop" class="logger-direct">'
                  '<strong>双足伙伴 · 动作修前与修后</strong><b>看 A/B 诊断图</b></a>')
-    return Path(__file__).with_name("game_review_motion.html").read_text().replace("@@OVERLAY@@",link)
+    records = json.loads(index.read_text())
+    return wave2_feature(records) + Path(__file__).with_name("game_review_motion.html").read_text().replace("@@OVERLAY@@",link)
 
 
 def main():

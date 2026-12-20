@@ -156,7 +156,7 @@ function q.LoggerStage()
     local lane, treeX = .72, 4.3
     local tree = q.Spawn("evergreen", treeX, 0)
     tree.components.growable:SetStage(3)
-    local pig = q.Pet("pigman", 12, false, -6.5, lane)
+    local pig = q.Pet("pigman", 12, false, -6.5, lane, nil, false, { base = true })
     local worker = pig.components.pal_worker
     assert(pig:GetDistanceSqToInst(q.base) <= base.radius^2 and tree:GetDistanceSqToInst(q.base) <= base.radius^2)
     assert(worker:SetFollowOnly(false, q.base))

@@ -49,9 +49,8 @@ local function fn()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.persists = false
-    inst.AnimState:SetBank("pc_fx_burst")
-    inst.AnimState:SetBuild("pc_fx_burst")
-    inst.AnimState:PlayAnimation("burst", false)
+    -- SetFX selects bank, build and clip together before replication. Starting
+    -- burst here makes SetBank look it up again in ground/scatter banks.
     inst.AnimState:SetFinalOffset(2)
     inst.entity:SetPristine()
     if not TheWorld or not TheWorld.ismastersim then return inst end

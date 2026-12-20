@@ -125,6 +125,13 @@ def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=No
     props = {k: fetch("prop_" + k) for k in PROPS}
     skins = {}
     for kind, key, name in appearances(keys, kinds):
+        if name in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman"):
+            from build_handdrawn_pet import compile_character, LEGACY
+            result, _ = compile_character("base" if name == "pc_buddy_pigman" else "foreman", output / "anim")
+            if key == PET_ASSETS[kind]:
+                skins[kind] = ("body", *LEGACY)
+            yield name, result
+            continue
         bank = compile_tracks(kind, key, name, fetch(key), props, WIDTH[kind]/480, **options)
         if key == PET_ASSETS[kind]:
             skins[kind] = tuple(bank.images)

@@ -130,3 +130,55 @@ function q.Demonstrate()
         end)
     end
 end
+
+-- A directed real-engine gallery scene; the extra elemental cues are a
+-- presentation sampler, not additional learned or damaging Pigman skills.
+function q.PigmanFX()
+    q.Clear()
+    clearBirds()
+    q.evidence.phases, q.evidence.elements, q.evidence.playback = {}, {}, {}
+    q.evidence.handdrawn, q.evidence.phase_builds = true, {}
+    q.evidence.scripted_fx = true
+    local fire = q.Spawn("campfire", 0, -2.8, true)
+    fire.components.fueled:SetPercent(1)
+    for i = 1, 2 do
+        local x = i == 1 and -3.2 or 3.2
+        local pet = q.Pet("pigman", i == 1 and 5 or 12, false, x, .5)
+        local target = q.Spawn("punchingbag", x + (i == 1 and 1.4 or -1.4), .5)
+        pet:ForceFacePoint(target:GetPosition())
+        pet.components.talker:ShutUp()
+        q.Track(pet)
+        pet:ListenForEvent("pal_motion_cue", function(_, cue)
+            if cue.id ~= "impact" then return end
+            local e = q.evidence
+            e.phases[TheWorld.state.phase] = (e.phases[TheWorld.state.phase] or 0) + 1
+            local build = pet._pc_appearance.build
+            e.playback[build] = cue.clip
+            e.phase_builds[TheWorld.state.phase .. ":" .. build] = pet.AnimState:GetCurrentAnimationLength()
+            local element = pet._gallery_element
+            e.elements[element] = (e.elements[element] or 0) + 1
+            require("palcraft/motion_effects").OnCue(pet,
+                { id = "impact", clip = element, target = target })
+            print("SHOT_MYTH_IMPACT", TheWorld.state.phase, build, cue.clip, element,
+                pet.AnimState:GetCurrentAnimationLength())
+        end)
+        pet._gallery_target = target
+    end
+    q.Park()
+end
+
+function q.PigmanFXGo()
+    local elements = { "attack", "fire", "lightning", "shadow", "lunar" }
+    for n = 1, 10 do
+        local element = elements[(n - 1) % #elements + 1]
+        local delay = .45 + (n - 1) * 1.2 + (n > 5 and .6 or 0)
+        q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(delay, function()
+            if n == 6 then q.Climate("night") end
+            for _, pet in ipairs(q.pets) do
+                pet._gallery_element = element
+                pet.sg:GoToState("pal_cast", { skill = "combo_slam", target = pet._gallery_target,
+                    release = function() return true end })
+            end
+        end)
+    end
+end
