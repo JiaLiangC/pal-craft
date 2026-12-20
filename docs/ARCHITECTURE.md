@@ -102,6 +102,38 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产分配遵守上表三档 80/20 标准。
 
+<a id="dst-reference-patterns"></a>
+
+### 主流开源模组与官方引擎工程精华（DST 对照基准）
+
+以下仅提炼 `/jialiangc/bigdata/prjs/dst-mod-refs/` 四个只读源码快照的结构，不复制实现或资源；采用项见 [Wave 8+ 待办](PLAN.md#wave8-reference-backlog)。这是后续工程约束，不代表当前实现或性能验收。
+
+#### FX：复制触发与状态，装饰在客户端展开
+
+官方 `scripts/prefabs/fx.lua` 的 `MakeFx` **仍创建含 `Network` 的 proxy**；非专服端下一调度帧用 `SetFromProxy` 定位不联网的可见实体，播放音画，结束后回收（带 Follower 的直接移除）。`ClientSleepableEntityPool` 复用可见层，`EntityPool` 复用 proxy；所以它减少可见层复制与分配，不能称为零网络流量。`FunctionalMedal/scripts/prefabs/medal_fx.lua` 与 `scripts/medal_defs/medal_fx_defs.lua` 也把 bank/build、音效延迟、Bloom 与回收声明分离。
+
+| 路径 | 采用边界 | 同步与生命周期 |
+|---|---|---|
+| 纯本地 FX | 碎屑、命中火星、飞行尾迹、装饰环；不参与碰撞、伤害、照明生存判定 | 客户端 `CreateEntity`，无 `AddNetwork`，`FX/NOCLICK`、`persists=false`；在 `not TheNet:IsDedicated()` 路径生成，动画结束或超时回收 |
+| 既有实体上的表现事件 | 高频接触一次携带类型、位置/朝向、种子及序号，客户端展开多层 `pc_*` | 每次接触 O(1) 通知，不逐粒子/逐帧发包，不新增每粒子的复制实体。短促装饰可丢弃过期事件；连续同值 netvar 可能合并，须有界批次/序号，不能当可靠事件队列 |
+| 联网实体或持有者持续状态 | 真实投射物、持续伤害区、护盾起止、所有观察者必须看到的危险预警 | 服务端权威；用阶段、位置/半径、起止时刻恢复当前状态，支持晚加入与重新进视野。纯事件不能替代持续状态；装饰子层仍可本地展开 |
+
+客户端门控不等于取消联网：`UncompromisingMode/scripts/prefabs/hooded_forest_rubble.lua` 是联网载体配确定性本地碎石，`scripts/prefabs/wathom_heartbeat_ringfx.lua` 才是无 Network 的地面环；`ReForged/scripts/_common_equipment_functions.lua` 的 `CreateTail` 无 Network，由投射物 `_hastail` 开启客户端尾迹。`scripts/_common_functions.lua` 的 `CreateFXNetwork` 与 `scripts/components/fxnetwork_replica.lua` 展示 dirty 事件建/撤 FX 的思路，但含跟踪及重连 TODO，不整套照搬。
+
+大规模注册与运行成本分开：`UncompromisingMode/modmain.lua` 从 `scripts/uncompromising_prefabs.lua` 集中登记 prefab，再按 `init/` 模块安装挂钩；本项目沿用依赖清单、通用构造与客户端/主模拟分界，不因登记数多而给每个实体增加常驻轮询。现有 `pc_skill_fx`、`pc_fx_myth` 是联网表现，`motion_effects` 在主模拟生成；迁移应保留权威判定，单独增加客户端消费路径。20 宠驻守、3 宠随行沿用蓝图编制；按视口限制活跃装饰、尾迹、Light、声音和池容量，优先保留预警与主体轮廓，超预算先减碎屑。池复用必须复原父节点、层/排序、朝向、Alpha、Bloom、声音、监听与任务；休眠/离场停止更新。60 FPS 是待测目标，零粒子复制不能保证帧率。
+
+#### 状态图：预警、接触、回收共享权威时间线
+
+- **先可读，再命中。** `UncompromisingMode/scripts/stategraphs/SGmoonmaw_dragonfly.lua` 将三次踩地与声效放在独立 `TimeEvent`；`ReForged/scripts/stategraphs/SGboarrior.lua` 的重砸区分先导声、接触和后续地裂。官方 `scripts/stategraphs/SGdeerclops.lua` 裂隙冰枪先锁定落点并生成 ping，稍后才发射。沿用项目接触标记，预备阶段显示范围/方向，接触时重验目标后结算一次并派发表现，恢复段允许回到移动；SG 的 `FRAMES` 与 40 FPS 资源采样时钟分别换算。
+- **位移与中断成对收束。** `UncompromisingMode/scripts/stategraphs/SGhoodedwidow.lua` 展示跳跃与落地分段；安全退出以官方 `scripts/stategraphs/SGbearger.lua` 的碰撞恢复、`ClearMotorVelOverride` 和 `Physics:Stop` 为基准。项目同时清普通 `SetMotorVel`，中断取消未提交的延迟任务、关闭循环音/蓄力、恢复朝向模式和倍率。三段前进震波沿合法地面展开；若含判定则共享本次施法命中集合，现有纯视觉波段不重复结算或追加蓝图外伤害，禁止复制角色作半透明残影。
+- **持续与短停顿有边界。** 官方 `scripts/stategraphs/SGwarg.lua` 用 `pre/loop/pst`、共享 targets 和退出分支管理喷吐，`scripts/stategraphs/SGwilson.lua` 的 `combat_lunge` 在退出时撤销 Bloom/加色及临时物理修改；`parry_hit` 的短状态锁定不是全局慢放。本项目冲击停顿遵循已定关键帧，不暂停服务器时钟、伤害或冷却。此快照没有独立 `SGbearger_mutated.lua`、`SGdeerclops_mutated.lua`、`SGwarg_mutated.lua`，裂隙逻辑位于上述共用 SG。
+
+#### HUD：状态增量与本地动画分开
+
+- `ReForged/scripts/components/pethealthbars.lua` 从生命变化生成客户端 dirty 事件，`scripts/widgets/debuff_display.lua` 复用状态图标并在换目标时解绑；`scripts/forge_ui.lua` 扩展官方队友徽章，`scripts/forge_main.lua` 连接宠物血条与装备充能显示。UM `scripts/widgets/ampbadge.lua` 也从 dirty 缓存数值，但仍逐帧写文字；本项目只在值变化时改控件。**不把 ReForged 整串宠物数据的 net_string 同步推广到 20 宠**：热路径仅传量化生命、状态枚举/位集与技能起止信息；大面板继续按需快照，静态名称/外观不随生命重发。
+- netvar 在 `SetPristine()` 前声明，客户端读取 replica/网络字段；绑定时先读当前值，dirty 只刷新对应槽位。换宠、移除、销毁均解绑，主机本地更新另有明确入口。`FunctionalMedal/scripts/widgets/medal_buff_panel.lua` 预建最多 15 行、折叠限显 2 行、本地每秒倒计时并在服务器暂停时停表；本项目只保留三宠稳定槽位，以服务端剩余时长建立客户端计时锚点再插值，不直接相减两端 `GetTime`，暂停/重连校正，到点不自判技能可用。
+- 官方 `scripts/widgets/redux/skilltreewidget.lua` 管面板层级与说明，`skilltreebuilder.lua` 管按钮状态、焦点和短命 `UIAnim`。沿用这个边界：数据适配不操纵玩法，控件负责状态映射与动画回收；勋章的拖动坐标/折叠偏好留在本地，隐藏时停止装饰更新。字体、展示与战斗层级采用[视觉对照标准](design/visual-and-ui.md#dst-ui-reference)。
+
 ## 实体动作管线
 
 **先做一个完整动作，再推广骨架。** 不用「能播放」「有很多层」「武器跟手」「60 FPS」替代动作验收。角色在实际游戏镜头下，即使没有特效，玩家也应能分清蓄力、发力方向、接触、余势和复位。第一轮基准是林木工头连续砍倒一棵成熟常青树。
