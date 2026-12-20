@@ -9,6 +9,7 @@ local C = {
 C.cream = C.ink
 M.colors = C
 M.atlases = { ui = M.atlas, portrait = "images/ui/pc_portraits.xml", boss = "images/ui/pc_bosses.xml", inventory = "images/inventoryimages/pc_items.xml" }
+M.atlases.myth = "images/ui/pc_myth_ui.xml"
 function M.tex(key) return "pc_" .. key .. ".tex" end
 M.assets = {}
 local function index(key, atlas) M.assets[key] = { atlas = atlas, texture = M.tex(key) } end
@@ -47,11 +48,64 @@ for _, id in ipairs(Species.Ordered) do
     portrait(def, { stage = "evolved", shiny = true })
     for _, form in ipairs(def.forms) do portrait(def, { stage = "evolved", form = form.id }) end
 end
+local crest_alias = { thunder = "bolt", lightning = "bolt", dark = "shadow", rock = "earth", grass = "heal" }
+local crest_fallback = { fire = "fire", ice = "ice", bolt = "thunder", shadow = "shadow", lunar = "lunar", heal = "grass", earth = "rock" }
+for element, fallback in pairs(crest_fallback) do
+    M.assets["crest_" .. element] = { atlas = M.atlases.myth, texture = M.tex("crest_" .. element), fallback = "attribute_" .. fallback }
+end
+M.assets.scroll_corner = { atlas = M.atlases.myth, texture = M.tex("scroll_corner") }
+local function myth_available(texture)
+    if not TheSim or not TheSim.AtlasContains then return false end
+    local ok, exists = pcall(function()
+        local atlas = resolvefilepath_soft and resolvefilepath_soft(M.atlases.myth) or M.atlases.myth
+        return atlas and TheSim:AtlasContains(atlas, texture)
+    end)
+    return ok and exists == true
+end
+function M.Element(data)
+    if type(data) == "table" then
+        local def = Species.Get(data.species_id or data.species)
+        local faction = data.rift_affinity
+        if faction ~= "shadow" and faction ~= "lunar" then faction = data.faction end
+        if faction ~= "shadow" and faction ~= "lunar" then faction = def and def.faction end
+        data = (faction == "shadow" or faction == "lunar") and faction or data.attribute or data.element or def and def.element
+    end
+    return crest_alias[data] or data or "earth"
+end
 function M.Resolve(key)
     local asset = M.assets[key]
-    if asset then return asset.atlas, asset.texture end
+    if asset then
+        if asset.fallback and not myth_available(asset.texture) then return M.Resolve(asset.fallback) end
+        return asset.atlas, asset.texture
+    end
     local atlas = key:sub(1, 4) == "pet_" and M.atlases.portrait or key:sub(1, 5) == "boss_" and M.atlases.boss or M.atlas
     return atlas, M.tex(key)
+end
+function M.Crest(parent, element, x, y, size)
+    local image = M.Image(parent, "paw", x, y, size or 28)
+    function image:SetElement(value)
+        local id = M.Element(value)
+        local key = crest_fallback[id] and "crest_" .. id or "paw"
+        if self.pc_crest_key ~= key then
+            self:SetTexture(M.Resolve(key))
+            self:SetSize(size or 28, size or 28)
+            self.pc_crest_key = key
+        end
+    end
+    image:SetElement(element)
+    return image
+end
+function M.CornerFlourishes(parent, w, h)
+    local root = parent:AddChild(require("widgets/widget")("ScrollCornerFlourishes"))
+    root:SetClickable(false)
+    if not myth_available(M.tex("scroll_corner")) then return root end
+    local size = math.min(64, w * .11, h * .16)
+    for _, corner in ipairs({ { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } }) do
+        local image = M.Image(root, "scroll_corner", corner[1] * (w/2-size/2-12), corner[2] * (h/2-size/2-12), size)
+        image:SetScale(-corner[1], corner[2], 1)
+        image:SetTint(.72, .65, .52, .8)
+    end
+    return root
 end
 function M.Image(parent, key, x, y, w, h)
     local atlas, texture = M.Resolve(key)
@@ -81,10 +135,11 @@ function M.SetLabel(text, value, width, multiline)
 end
 function M.Label(parent, value, size, x, y, width, height, color, opts)
     opts = opts or {}
-    local text = parent:AddChild(require("widgets/text")(opts.font or BODYTEXTFONT, size, ""))
+    size = math.max(18, size or 18)
+    local text = parent:AddChild(require("widgets/text")(opts.font or (size < 21 and UIFONT or BODYTEXTFONT), size, ""))
     text.pc_size = size
     text:SetPosition(x or 0, y or 0)
-    if width then text:SetRegionSize(width, height or size * 1.5) end
+    if width then text:SetRegionSize(width, math.max(height or 0, math.ceil(size * 1.65))) end
     text:SetHAlign(opts.align or ANCHOR_MIDDLE)
     text:SetColour(unpack(color or C.ink))
     text:SetClickable(false)
@@ -144,15 +199,21 @@ local function refresh(button)
     for _, tile in pairs(button.pc_skin.tiles) do
         if not button.pc_enabled then tile:SetTint(.88,.87,.83,.94)
         elseif bright then tile:SetTint(1.22,1.10,.84,1)
+        elseif button.pc_selected then tile:SetTint(1.10,.96,.74,1)
         else tile:SetTint(1,1,1,1) end
     end
     local color = button.pc_light and (button.pc_enabled and C.cream_light or {.94,.90,.82,1}) or C.ink
     button.pc_label:SetColour(unpack(color))
+    button:SetScale(bright and 1.03 or 1)
+    if button.pc_bookmark then
+        if button.pc_selected then button.pc_bookmark:Show() else button.pc_bookmark:Hide() end
+        button.pc_label:SetPosition(button.pc_selected and 8 or 0, 1)
+    end
 end
 function M.Available(button, enabled, tip)
     button:SetTooltip(tip)
     button:SetClickable(true)
-    button:SetOnClick(enabled and button.pc_action or nil)
+    button:SetOnClick(enabled and button.pc_click or nil)
     button.pc_enabled = enabled
     if button.pc_skin then refresh(button) end
 end
@@ -160,6 +221,7 @@ function M.Style(button, caption, selected, style)
     local prefix = skins[style or "secondary"] or "btns"
     if selected and (prefix == "card" or prefix == "btns") then prefix = "btna" end
     button.pc_skin:Skin(prefix)
+    button.pc_selected = selected == true
     button.pc_light = prefix == "btnp" or prefix == "btnd" or prefix == "btng"
     if button.pc_plank then
         local use = style == "primary" and button.pc_action ~= nil
@@ -185,7 +247,11 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     if style == "primary" then
         button.pc_plank = M.Image(button, "camp_sign", 0, 0, w, h)
     end
-    button.pc_label = M.Label(button, "", h < 34 and 16 or 18, 0, 1, nil, nil, nil, { font = UIFONT })
+    button.pc_label = M.Label(button, "", 18, 0, 1, nil, nil, nil, { font = UIFONT })
+    if style == "tab" then
+        button.pc_bookmark = M.Image(button, "journal_knot", -w/2+17, 1, 24)
+        button.pc_bookmark:SetTint(1, .78, .4, 1)
+    end
     function button:Resize(width,height)
         if self.pc_width == width and self.pc_height == height then return end
         self.pc_width,self.pc_height = width,height
@@ -193,9 +259,9 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
         self:ForceImageSize(width,height)
         self.pc_skin:Resize(width,height)
         if self.pc_plank then self.pc_plank:SetSize(width,height) end
-        self.pc_label.pc_size = height < 34 and 16 or 18
+        self.pc_label.pc_size = 18
         self.pc_label:SetSize(self.pc_label.pc_size)
-        self.pc_label:SetRegionSize(width,height)
+        self.pc_label:SetRegionSize(width, math.max(height, math.ceil(18 * 1.65)))
         M.SetLabel(self.pc_label,self.pc_caption,width)
     end
     button:Resize(w,h)
@@ -211,6 +277,11 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
         refresh(self)
     end
     button.pc_action = action
+    button.pc_click = function()
+        if not button.pc_enabled or not button.pc_action then return end
+        if not button.pc_silent_click and TheFrontEnd and TheFrontEnd.GetSound then TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move") end
+        return button.pc_action()
+    end
     M.Style(button, caption, selected, style)
     M.Available(button, action ~= nil, tip)
     return button

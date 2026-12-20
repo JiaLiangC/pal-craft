@@ -21,7 +21,8 @@ local Management = Class(Screen, function(self, snapshot, page)
     self.root:SetHAnchor(ANCHOR_MIDDLE)
     self.root:SetVAnchor(ANCHOR_MIDDLE)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
-    UI.Frame(self.root, 0, 0, 930, 610, true)
+    local scroll = UI.Frame(self.root, 0, 0, 930, 610, true)
+    UI.CornerFlourishes(scroll, 930, 610)
     UI.Card(self.root, 0, -232, 886, 49, "inset")
     self.content = self.root:AddChild(Widget("CampContent"))
     self.controls, self.history, self.page = {}, {}, page or "base"
@@ -41,14 +42,15 @@ function Management:Keep(key, create)
     return self.controls[key]
 end
 function Management:Label(key, value, size, x, y, width, color, height, align)
-    local font = size >= 21 and HEADERFONT or color == C.cream_light and UIFONT or BODYTEXTFONT
+    size = math.max(18, size or 18)
+    local font = size >= 21 and HEADERFONT or UIFONT
     local control = self:Keep("t" .. key, function() return UI.Label(self.content, "", size, x, y, width, height, color, { align = align, font = font }) end)
     control.pc_size = size
     control:SetSize(size)
     control:SetFont(font)
     control:SetHAlign(align or ANCHOR_MIDDLE)
     control:EnableWordWrap(height ~= nil and height > size * 2)
-    control:SetRegionSize(width, height or size * 1.5)
+    control:SetRegionSize(width, math.max(height or 0, math.ceil(size * 1.65)))
     UI.SetLabel(control, value, width, height and height > size * 2)
     control:SetPosition(x, y)
     control:SetColour(unpack(color or C.cream))
@@ -72,6 +74,12 @@ end
 function Management:Portrait(key, pal, x, y, size)
     local control = self:Keep("p" .. key, function() return self.content:AddChild(require("widgets/pcportrait")(pal, size, size)) end)
     control:SetSpecies(pal)
+    control:SetPosition(x, y)
+    return control
+end
+function Management:Crest(key, element, x, y, size)
+    local control = self:Keep("crest" .. key, function() return UI.Crest(self.content, element, x, y, size) end)
+    control:SetElement(element)
     control:SetPosition(x, y)
     return control
 end
@@ -165,8 +173,9 @@ function Management:Render()
         wanderers="world", tribute="world", tribute_delivery="world", bosses="world", encyclopedia="world" }
     if not self.pending then
         for i, entry in ipairs(nav) do
-            self:Button("nav" .. i, entry[2], -350 + (i - 1) * 175, -232, 168, 37,
-                function() self:Navigate(entry[1]) end, (sections[self.page] or self.page) == entry[1], nil, nil, "tab")
+            local selected = (sections[self.page] or self.page) == entry[1]
+            self:Button("nav" .. i, entry[2], -350 + (i - 1) * 175, selected and -227 or -234, 168, selected and 41 or 34,
+                function() self:Navigate(entry[1]) end, selected, nil, nil, "tab")
         end
     else
         local pending = self.pending

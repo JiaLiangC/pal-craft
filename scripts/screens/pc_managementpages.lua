@@ -2,6 +2,8 @@ local UI = require("palcraft/forgeui")
 local S = require("palcraft/strings")
 local network = require("palcraft/network")
 local C, pages = UI.colors, {}
+local district_elements = { golden_forest = "earth", aroma_kitchen = "fire", bee_garden = "heal",
+    recovery_court = "heal", logistics_hub = "earth", hearth_workshop = "fire" }
 local function goto_page(self, page) return function() self:Navigate(page) end end
 local function empty(self, text) self:Label("empty", text, 21, 0, 20, 790, C.muted, 80) end
 local function tabs(self, selected)
@@ -22,8 +24,9 @@ function pages.base(self, data)
     for i, id in ipairs(S.DistrictOrder) do
         local definition, state = S.Districts[id], districts[id] or {}
         local x, y = -282 + (i - 1) % 3 * 282, i <= 3 and 62 or -23
-        self:Button("district" .. id, "", x, y, 270, 80, goto_page(self, "upgrade"), false, nil, state.active and definition.effect or state.missing or definition.need, "panel")
+        self:Button("district" .. id, "", x, y, 270, 80, goto_page(self, "upgrade"), state.active, nil, state.active and definition.effect or state.missing or definition.need, "panel")
         self:Image("districtIcon" .. id, "district_" .. id, x - 98, y, 60)
+        self:Crest("district" .. id, district_elements[id], x-76, y-20, 25)
         self:Label("districtName" .. id, (state.active and "★ " or "") .. definition.name, 18, x + 32, y + 19, 183, state.active and C.green or C.ink, 24, ANCHOR_LEFT)
         self:Label("districtNeed" .. id, state.active and definition.effect or state.missing or definition.need, 14, x + 32, y - 13, 183, C.muted, 38, ANCHOR_LEFT)
     end
@@ -137,13 +140,14 @@ function pages.pals(self, data, pal)
             self:Button("roster" .. i, "", -324, y, 202, step-3,
                 function() self.selected_pal = entry.id self:Render() end, entry.id == pal.id, nil, entry.status, "card")
             self:Portrait("roster" .. i, entry, -400, y, 36)
+            self:Crest("roster" .. i, entry, -384, y-13, 21)
             self:Label("rosterName" .. i, entry.name or S.Species[entry.species_id] or "伙伴",
-                17, -327, y+10, 97, C.ink, 21, ANCHOR_LEFT)
-            self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 15, -257, y+10, 50, C.ink, 21, ANCHOR_RIGHT)
+                18, -331, y+12, 90, C.ink, 30, ANCHOR_LEFT)
+            self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 18, -257, y+12, 56, C.ink, 30, ANCHOR_RIGHT)
             local state = entry.downed and "倒下" or entry.status or "待命"
             if state:find("库存达标",1,true) then state="库存达标" end
-            self:Label("rosterStatus" .. i, (S.Attributes[entry.attribute] or "伙伴") .. " · " .. state,
-                14, -302, y-10, 145, C.muted, 20, ANCHOR_LEFT)
+            self:Label("rosterStatus" .. i, state,
+                18, -302, y-12, 145, C.muted, 30, ANCHOR_LEFT)
         end
     end
     if total > 1 then
