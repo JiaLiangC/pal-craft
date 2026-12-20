@@ -8,7 +8,7 @@
 
 **既有定稿 179 张：Tier-C 及此前 161 张 + 花艺 18 张**。27 张基础伙伴、44 张全分支二阶进化、27 张手绘闪光异色、12 张建筑（含 Lv.5 监工台）、6 张精灵球、15 张装备与贡箱、7 张补给、4 张挂件道具、16 张 Boss 卡、3 张 UI 原画，另有 18 张专属花卉。其中补给包含地脉精华、四季核心、伙伴口粮与精灵球袋。贡箱和营地补给箱共享木刻源图。
 
-上述 179 张全部保留。Wave 1 在 `art_raw/fx/` 追加 16 张原创透明 FX 帧表，当前共 **195 张**清单内定稿；生成 17 个新 FX ZIP，与旧 166 包合计 183 包。[§4](#4-40-fps-原创木刻-fx三种解耦模板)定义新增清单及三类包契约。
+上述 179 张全部保留。Wave 2A 的 `art_raw/fx/` 当前登记 23 张原创透明 FX 帧表，共 **202 张**清单内定稿；生成 24 个 FX ZIP，与旧 166 包合计 190 包。[§4](#4-40-fps-原创木刻-fx三种解耦模板)定义当前清单及三类包契约。
 
 为了避免独立 Mod 陷入“画几百套动画画不完”的陷阱，全部资源按工程实现成本分为三类：
 - **A 类 · 原生机制复用（0 重画）**：复用饥荒原生播放器、计时和制作栏图标框架；新增世界 FX 只使用原创 `pc_fx_*` 美术；
@@ -20,7 +20,7 @@
 | 1. 宠物实体外形、进化与异色 | 27 物种 + 进化/升华 + 异色 | 原版体态参考 | 动作轨道、缩放、基础态异色调色与微光 | 27 基础 + 44 进化 + 27 异色，生成 98 套动画与头像 | 4 物种（猪/牛/犬/蜂）形态、异色与立绘 |
 | 2. 宠物生命周期动作 | 22 类设计场景 | 原生播放器、受力与掉落 | 分件骨架、动作约束、事件与特效 | 8 个身体结构模块、98 套原生动作包 | 核心劳作/战斗/休息动作 |
 | 3. 精灵球与装备纸娃娃 | 6 精灵球 + 14 携带装备 + 货舱 | 飞行抛物线/掉落逻辑复用 | 空载、半载、满载独立层 | 6 球图标与实体 + 14 装备图标与纸娃娃挂件 | 4 常规球 + 6 基础装备 + 货舱 3 档 |
-| 4. 技能特效与战斗反馈 | 46 技能 + 属性/阵营/主宠反馈 | 原生符号替换与计时 | A/B/C 三种 40 FPS 解耦模板 | 保留身体笔触；新增 16 张 FX 帧表、17 包 | 战斗与劳动共用接触事件 |
+| 4. 技能特效与战斗反馈 | 46 技能 + 属性/阵营/主宠反馈 | 原生符号替换、地面投影与计时 | A/B/C 三种 40 FPS 解耦模板 | 保留身体笔触；23 张 FX 帧表、24 包 | 三层、16 粒子、方向与有界光环 |
 | 5. 营地建筑与大世界反馈 | 9 类自建建筑 + 地面连线 + 冒泡 | 原版木箱/锅/农田等零重画 | 地面绿/金/红线与工作圈用代码绘制 | 9 类建筑贴图（监工台含 Lv.1～5 阶梯）+ 冒泡底框 | 监工台 Lv.1～3、窝、食槽、木牌、地面连线 |
 | 6. UI 皮肤、图标、Boss 卡与勋章 | 10 屏 UI + 图标/勋章/Boss 卡 | 原版制作栏/背包框复用 | 技能卡/特性卡/勋章用统一底框+符号拼装 | 暖木羊皮纸套件 + 环形/战斗轮盘 + 16 Boss 头像卡 | 10 屏统一 UI 皮肤 + 四季 4 Boss 卡 + 基础图标 |
 
@@ -104,28 +104,30 @@
 
 | 模板 | 手绘和帧率预算 | 包组合与作用 |
 |---|---|---|
-| A 高密度爆发 | 1～5 符号 × 6～12 手绘帧，40 FPS | `build+anim` 定义独立斩弧、冲击星/地面震环；`build_only` 元素/阵营换皮，不重复动画 |
-| B 少贴图多曲线 | 1～3 张清晰木刻元素，40 FPS 共享运动 | `anim_only` 提供 `burst1`、`burst2`、`fall`、`orbit_pre`、`orbit_loop`、`orbit_pst`；小型 `build_only` 提供木屑、矿屑、花瓣/芽、火星、霜晶、水花 |
-| C 元素/阵营换皮 | 相同 bank、符号 hash、帧索引与尺寸 | Fire / Ice / Lightning / Shadow / Lunar / Nature / Heal；只切换外观，Nature 用花瓣/嫩芽，柔和爆发共用治疗皮肤 |
+| A 独立主体爆发 | 物理八张 / 六元素各十二张原画，40 FPS 编码 16 帧 | 斩击、物理冲击及六元素各自 `build+anim`；六元素不共享冲击星轮廓，缩入 / 爆发 / 停顿 / 缓出长 0.40 秒 |
+| B 少贴图多曲线 | 每材质三纹理，每帧 16 元素，40 FPS | `anim_only` 提供径向/前向散射、下落、喷泉、涡流及环绕前/中/后；六种木刻 `build_only` 材质，固定种子、错峰、重力、拖曳、自旋、深度排序 |
+| C 可共享的几何换皮 | 相同 bank、符号 hash、帧索引与 128×128 尺寸 | 暗影/月亮斩击共享物理斩弧；七种地面环共享 `pc_fx_ground` 动作。Nature 使用植物治疗主体及花瓣 |
 
-### Wave 1 清单与 `art_raw/fx/` 登记
+### Wave 2A 清单与 `art_raw/fx/` 登记
 
-唯一新增 manifest 为 `tools/art/fx-40fps.json`，包含全部 16 张 PNG 的 ID、路径、网格、符号、生成模型和提示。八帧帧表为 1024×512（4×2），粒子条为 768×256（3×1）；保留每格中心注册，编译时统一至 128×128。原画由 `sub2api-image` 使用 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成；换皮引用本项目基础帧表。每格都需有可见墨线及透明背景，压缩 WebP 总览人工检查，不接收格框、文字、塑料高光或体积渲染。
+唯一 FX manifest 为 `tools/art/fx-40fps.json`，包含全部 23 张 PNG 的 ID、路径、网格、符号、生成模型和提示。物理八帧为 1024×512（4×2）；元素十二帧为 1024×768（4×3）；地面与粒子三纹理条为 768×256（3×1）。全部为透明 RGBA，每格 256×256，编译至 128×128。新增 13 张由 `sub2api-image`、`gpt-image-2.6-flare`、`dst-woodcut` 四路生成；六张元素旧换色星表及其 ZIP 已删除。`--register-sources` 按透明间隙恢复完整笔触，统一比例注册、对齐元素落脚线，不重绘或截断原画。每格 alpha/bbox/边距检查及源图、实际 DXT5 解码 WebP 人工检查，拒收格框、裁边、文字、塑料高光或体积渲染。
 
 | Manifest ID / `art_raw/` 路径 | ZIP（`anim/`） | 类型 / bank / clip |
 |---|---|---|
-| `fx_slash` / `fx/slash.png` | `pc_fx_slash.zip` | `build+anim` / `pc_fx_slash` / `burst`，八帧，0.20 秒 |
+| `fx_slash` / `fx/slash.png` | `pc_fx_slash.zip` | `build+anim` / `pc_fx_slash` / `burst`，八张原画，16 编码帧、0.40 秒 |
 | `fx_slash_shadow`、`fx_slash_lunar` / `fx/slash_{shadow,lunar}.png` | `pc_fx_slash_{shadow,lunar}.zip` | `build_only` / 共用 `pc_fx_slash` |
-| `fx_burst` / `fx/burst.png` | `pc_fx_burst.zip` | `build+anim` / `pc_fx_burst` / `burst`，八帧，0.20 秒 |
-| `fx_burst_{fire,ice,bolt,shadow,lunar,heal}` / `fx/burst_{fire,ice,bolt,shadow,lunar,heal}.png` | `pc_fx_burst_{fire,ice,bolt,shadow,lunar,heal}.zip` | 六个 `build_only` / 共用 `pc_fx_burst` |
-| 无新增贴图 | `pc_fx_scatter_anim.zip` | `anim_only` / `pc_fx_scatter` / 六 clip；散射/下落各 24 帧，环绕前后各 8 帧，环绕循环 40 帧 |
+| `fx_burst` / `fx/burst.png` | `pc_fx_burst.zip` | `build+anim` / `pc_fx_burst` / `burst`，八张原画，16 编码帧、0.40 秒 |
+| `fx_{fire,ice,bolt,shadow,lunar,heal}` / `fx/{fire,ice,bolt,shadow,lunar,heal}.png` | `pc_fx_{fire,ice,bolt,shadow,lunar,heal}.zip` | 六个独立 `build+anim` / 同名 bank / 各十二张原画、16 编码帧、0.40 秒；火柱/冰簇/叉雷/墨涡/月玻璃/植物光柱 |
+| `fx_ground` / `fx/ground.png` | `pc_fx_ground.zip` | `build+anim` / `pc_fx_ground` / `shock` 16、`rune_pre` 12、`rune_loop` 40、`rune_pst` 12 帧，共 80 帧；三张空心俯视环 × 八档原生 Alpha = 24 个 BILD 帧 |
+| `fx_ground_{fire,ice,bolt,shadow,lunar,heal}` / `fx/ground_{fire,ice,bolt,shadow,lunar,heal}.png` | `pc_fx_ground_{fire,ice,bolt,shadow,lunar,heal}.zip` | 六个 `build_only` / 共用 `pc_fx_ground`，每套三张源纹理、24 个 BILD 帧，原生淡出 |
+| 无新增贴图 | `pc_fx_scatter_anim.zip` | `anim_only` / `pc_fx_scatter` / `burst1/2` 各 24、`fall/fountain` 各 28、`vortex` 32、`orbit_pre/loop/pst` 12/40/12，共 200 帧，16 元素/帧 |
 | `fx_{chips,shards,petal,ember,frost,splash}` / `fx/{chips,shards,petal,ember,frost,splash}.png` | `pc_fx_{chips,shards,petal,ember,frost,splash}.zip` | 六个 `build_only` / `pc_fx_scatter`，每套三纹理 |
 
-共 **2 `build+anim` + 1 `anim_only` + 14 `build_only` = 17 包**；所有动画头均为 40.0 FPS，外观包本身不含帧率和 `anim.bin`。所有换皮使用同一符号尺寸，避免运动/外观错配。新增文件全部纳入 `tests/assets.lua` 的全 PNG 覆盖检查，总数 195；原有 166 个完整包及伙伴 QA 保持严格。
+共 **9 `build+anim` + 1 `anim_only` + 14 `build_only` = 24 包**，10 个 bank、20 个 clip、408 编码帧。所有动画头均为 40.0 FPS；外观包无 `anim.bin`，没有自身编码帧。所有共享外观保持同一符号尺寸与索引。文件纳入 `tests/assets.lua` 全 PNG 覆盖检查，总数 202；原有 166 个完整包及伙伴 QA 保持严格。
 
-运行时 `pc_skill_fx` 有 `FX` / `NOCLICK`，不持久化，`animover` 或 2 秒超时回收；只显示，不触发伤害、掉落、资源或冷却。`motion_effects` 在服务端映射 chop/mine/tend/dig/pick/fish/attack 与技能元素/阵营；保留 `trees.Impact`。原型编号与操作流程不变。80/20 精力优先高频世界 FX、劳动反馈和招牌动作增量，维护既有 2D 伙伴稳定性。
+运行时 `pc_skill_fx:SetFX(bank,build,clip,opts)` 组合地面 OnGround / 背景层 / 排序 3、主体、密集散射三层；按攻击向量旋转与翻转，按四档体型缩放和垂直锚定，元素调用受保护的原生 Bloom 与 0.45～0.65 LightOverride。一次性 `animover` 回收、2.5 秒兜底；蓄力和护盾使用 `pre → loop → pst`，`FinishFX` 收束，总上限六秒，主人移除/死亡/休眠立即清理。原版命中音效与 0.09 秒战斗目标闪光只负责表现；劳作保持独立树木接触反馈。无伤害、掉落、资源或冷却结算，原型编号与操作流程不变。
 
-[40 FPS 离线视频与总览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)从实际编译包解码，不替代双客户端、洞穴或长期平衡验收。
+[40 FPS 离线视频与总览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)从实际编译包解码：86 个包/clip 组合 + 16 个三层/昼夜/方向/光环场景，21 秒无音轨。地面投影为离线近似、夜底色不模拟引擎 Bloom；不替代真实双客户端、洞穴、昼夜和长期负载验收。
 
 ---
 
@@ -205,7 +207,7 @@
 - **目录与职责隔离**：
   - `art_raw/{pets,gear,spheres,buildings,supplies,props,bosses,ui,flowers}/`：存放原始 AI 底图与人工微修 PNG（仅开发期保留，**不打进 `tools/package.sh` 工坊包**）；
   - `art_raw/art_manifest.json`（可选）：覆盖每项资产的目标分辨率、挂点锚点 `(pivot_x, pivot_y)`、描边像素与归属打包组；
-  - `tools/art_pipeline.py --output /tmp/pc-stage` 调用 `build_pets.py`、`build_world.py`、`build_flowers.py` 和 `build_sphere_icons.py`，在隔离暂存目录生成旧 166 个完整动画包和四对 XML/TEX 图集；再用 `tools/build_fx.py --output /tmp/pc-stage` 追加 17 个解耦包。旧生成器仍严格验证 166 包，不能指向已含 FX 的目录。界面使用 `images/pc_forge`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像和 Boss 卡使用 `images/ui/pc_portraits` 与 `images/ui/pc_bosses`。加上 `--webp-dir mock/art` 可同步导出旧网页预览。
+  - `tools/art_pipeline.py --output /tmp/pc-stage` 调用 `build_pets.py`、`build_world.py`、`build_flowers.py` 和 `build_sphere_icons.py`，在隔离暂存目录生成旧 166 个完整动画包和四对 XML/TEX 图集；再用 `tools/build_fx.py --output /tmp/pc-stage` 追加 24 个解耦包。旧生成器仍严格验证 166 包，不能指向已含 FX 的目录。界面使用 `images/pc_forge`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像和 Boss 卡使用 `images/ui/pc_portraits` 与 `images/ui/pc_bosses`。加上 `--webp-dir mock/art` 可同步导出旧网页预览。
 - **Python 6 步标准化流水线**：
   1. **去背与边缘净化**：Alpha 通道抠图 + 1px 边缘收缩消除白边/灰边毛刺 + 清除 `<16px` 孤立噪点；
   2. **画布归位与锚点标定**：按 `art_manifest.json` 等比缩放到标准尺寸（图标 `64×64`、装备纸娃娃 `128×128`、立绘/Boss 卡 `256×256`、建筑 `512×512`）并严格对齐 `pivot`，保证 挂件与骨架按同一原点对齐；

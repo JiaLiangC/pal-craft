@@ -33,7 +33,7 @@ for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc", "flowers", "fx-40
         ids.add(key)
         paths.add(path)
         print("source", key, out)
-assert len(ids) == len(paths) == 195
+assert len(ids) == len(paths) == 202
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -175,8 +175,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 195 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 195)
+H.test("Assets: 202 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 202)
     local anim = registered()
     for level = 1, 5 do H.equal(anim["pc_dark_terminal_lv" .. level], true) end
     H.equal(sources.bldg_terminal_lv5, "buildings/terminal_lv5.png")
@@ -320,16 +320,18 @@ local function checkArchives(anim)
     own("pc_motion_fx")
     own("pc_fx_slash", "burst")
     own("pc_fx_burst", "burst")
-    own("pc_fx_scatter_anim", "burst1 burst2 fall orbit_pre orbit_loop orbit_pst")
-    for _, name in ipairs({ "slash_shadow", "slash_lunar", "burst_fire", "burst_ice", "burst_bolt",
-        "burst_shadow", "burst_lunar", "burst_heal", "chips", "shards", "petal", "ember", "frost", "splash" }) do
+    own("pc_fx_ground", "shock rune_pre rune_loop rune_pst")
+    for _, name in ipairs({ "fire", "ice", "bolt", "shadow", "lunar", "heal" }) do own("pc_fx_" .. name, "burst") end
+    own("pc_fx_scatter_anim", "burst1 burst2 fall fountain vortex orbit_pre orbit_loop orbit_pst")
+    for _, name in ipairs({ "slash_shadow", "slash_lunar", "ground_fire", "ground_ice", "ground_bolt",
+        "ground_shadow", "ground_lunar", "ground_heal", "chips", "shards", "petal", "ember", "frost", "splash" }) do
         own("pc_fx_" .. name, "build_only")
     end
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 183)
+    H.equal(count(owned), 190)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()

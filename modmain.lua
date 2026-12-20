@@ -7,8 +7,9 @@ local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
     "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx" }
-for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "burst_fire",
-    "burst_ice", "burst_bolt", "burst_shadow", "burst_lunar", "burst_heal", "scatter_anim",
+for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire", "ice", "bolt",
+    "shadow", "lunar", "heal", "ground", "ground_fire", "ground_ice", "ground_bolt",
+    "ground_shadow", "ground_lunar", "ground_heal", "scatter_anim",
     "chips", "shards", "petal", "ember", "frost", "splash" }) do
     Assets[#Assets + 1] = G.Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
 end

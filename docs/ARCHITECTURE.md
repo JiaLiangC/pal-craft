@@ -50,11 +50,11 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 ## 美术物料强绑定契约 (Asset Binding Contract)
 
-`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 追加 `art_raw/fx/` 的 16 张原创 FX 帧表，共 195 张。所有既有 2D 原画及 98 套伙伴动画原样保留。完整重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage` 生成原有动画包与图集，再运行 `python3 tools/build_fx.py --output /tmp/pc-stage` 追加 17 个 FX 包。仅更新仓库 FX 时运行 `python3 tools/build_fx.py`，不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
+`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 登记 `art_raw/fx/` 的 23 张原创 FX 帧表，共 202 张。所有既有 2D 伙伴原画及 98 套伙伴动画原样保留。完整重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage` 生成原有动画包与图集，再运行 `python3 tools/build_fx.py --output /tmp/pc-stage` 追加 24 个 FX 包。仅更新仓库 FX 时运行 `python3 tools/build_fx.py`，不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
 
 `species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种异色。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种异色，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按异色调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
 
-图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集与所有带外观动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。原有 166 包加 17 个解耦 FX 包，共 183 包；`anim_only` 不携带纹理。实际大小以本次构建为准。
+图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集与所有带外观动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。原有 166 包加 24 个解耦 FX 包，共 190 包；`anim_only` 不携带纹理。实际大小以本次构建为准。
 
 `tools/dxt5.py` 用 GCC 按需编译 C99 编码器，按源码 SHA-256 在系统临时目录缓存动态库。无 GCC 时自动使用 Python 实现。`python3 tools/art_pipeline.py --check-only` 在临时目录核对图集集合、KTEX 标志、逐级尺寸、行跨度和字节数。
 
@@ -72,23 +72,23 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `encoder.encode(..., package="build+anim", bank=None)` 保持旧调用与二进制输出兼容。`build_only` 的 clips 必须为空；`anim_only` 的 images 可仅声明符号的 `(width,height)` 列表，不创建贴图。`bank` 指定动画根 hash，与输出包名解耦；例如 `pc_fx_scatter_anim.zip` 注册 `pc_fx_scatter` bank。增量包的 clip/facing 不得与已加载动作重名覆盖。
 
-标准伙伴走跑、工作与休息保持 **30 FPS** 和现有 Tier-1 几何 QA。招牌技能增量与所有独立世界 FX 使用 **40.0 FPS**。提高帧率只改变表现采样，不改变 SG 接触时刻、工效、伤害、资源或冷却；Wave 1 只新增世界 FX，不重编伙伴基础动作。
+标准伙伴走跑、工作与休息保持 **30 FPS** 和现有 Tier-1 几何 QA。招牌技能增量与所有独立世界 FX 使用 **40.0 FPS**。提高帧率只改变表现采样，不改变 SG 接触时刻、工效、伤害、资源或冷却；Wave 2A 只升级世界 FX，不重编伙伴基础动作。
 
-| 木刻模板 | 动作与资源 | Wave 1 |
+| 木刻模板 | 动作与资源 | Wave 2A |
 |---|---|---|
-| A 高密度爆发 | 1～5 个符号 × 6～12 张手绘帧，40 FPS `build+anim` + `build_only` 换皮 | `pc_fx_slash`、`pc_fx_burst` 各 1 符号 × 8 帧，`burst` 长 0.20 秒；斩击暗影/月亮，冲击火/冰/雷/暗影/月亮/治疗换皮 |
-| B 少贴图、多曲线 | 1～3 张原创纹理 + 40 FPS 共享 `anim_only` | `pc_fx_scatter_anim` 含 `burst1`、`burst2`、`fall`、`orbit_pre`、`orbit_loop`、`orbit_pst`；木屑、矿屑、花瓣/嫩芽、余烬、霜晶、水花各一个 `build_only` |
-| C 元素/阵营换皮 | 原样复用相同 40 FPS bank，只换 `build_only` | Fire / Ice / Lightning / Shadow / Lunar / Heal 使用上述换皮；Nature 使用花瓣/嫩芽，柔和爆发共用治疗外观 |
+| A 独立爆发轮廓 | `build+anim`，16 编码帧 / 0.40 秒，缩入、爆发、停顿和缓出 | `pc_fx_slash`、`pc_fx_burst` 保留八张物理笔触；`pc_fx_fire/ice/bolt/shadow/lunar/heal` 各有独立 bank、符号和十二张原画，分别为火柱、冰簇、叉雷、墨涡、月玻璃和植物光柱。落雷先导闪固定在柱顶，火/治疗尾部光点继续上飘 |
+| B 少贴图、多曲线 | `pc_fx_scatter_anim`，16 粒子，固定种子、错峰、拖曳、重力、自旋和深度排序 | `burst1/2` 各 24 帧；`fall/fountain` 各 28 帧；`vortex` 32 帧；`orbit_pre/loop/pst` 为 12/40/12 帧。六种三纹理 `build_only` 材质 |
+| C 共享地面几何与斩击换皮 | `pc_fx_ground` 完整包 + 六元素地面 `build_only`；暗影/月亮斩击仍共享物理 bank | 地面 `shock` 16 帧、`rune_pre/loop/pst` 为 12/40/12 帧；三张俯视空心环，各派生八档 Alpha，共 24 个 BILD 帧，运行时投到地面并原生淡出。旧元素冲击星换皮及对应 PNG/ZIP 已移除 |
 
-**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，服务端另生成至多两只 `pc_skill_fx`：蓄力在伙伴前方 0.65 单位，成功接触在有效目标位置；失效目标回退伙伴偏移。身体 30 FPS 与世界 FX 40 FPS 各自播放，事件不重复结算。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
+**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip,opts}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，每次成功接触另生成三层：地面震环、主体、非对称散射。蓄力在伙伴脚下开启两层环绕，护盾在伙伴位置开启有界环。成功接触在有效目标位置，失效目标回退前方 `0.65 × 体型` 单位；斩击与前向散射按攻击者至目标向量设置旋转和左右翻转。small/medium/large/boss 尺度为 0.7/1/1.35/1.75，并乘成长尺度；主体垂直锚点为 0.04/0.12/0.24/0.4，地面为零，散射使用主体 0.64 倍尺度以保持主体可读。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
 
-`pc_skill_fx:SetFX(bank,build,clip)` 只接受白名单组合。实体含 `Transform`、`AnimState`、`Network`、`FX`/`NOCLICK`，不持久化、无物理和玩法组件；由服务端 `SetBank` / `SetBuild` / `PlayAnimation` 复制显示。`animover` 自动回收，2 秒安全超时；包括 `orbit_loop` 在内全部有限单次播放，不用 Lua 逐帧更新，不产生伤害、资源、冷却或循环玩法任务。专服只传原生表现状态，不读取画面或音频设备。
+`pc_skill_fx:SetFX(bank,build,clip,opts)` 只接受白名单组合，支持 `scale/y_offset/rotation/flip/ground/bloom/light/loop/duration/owner`。`ground=true` 设置 `ANIM_ORIENTATION.OnGround`、`LAYER_BACKGROUND`、排序 3。元素使用原生 `SetBloomEffectHandle("shaders/anim.ksh")` 及 0.45～0.65 的 LightOverride，方法缺失时安全退化；仓库不含自定义 shader。实体有 `Transform`、`AnimState`、`Network`、`FX/NOCLICK`，无物理或玩法组件、不持久化。一次性 FX 在 `animover` 回收，安全超时 2.5 秒；光环按 `pre → loop → pst` 播放，`FinishFX(pst_clip)` 幂等收束，pst 另有 0.5 秒兜底，总生存硬上限 6 秒。命中、换状态结束蓄力；已命中的护盾保留声明时长，新护盾替换旧护盾，普通动作不提前撤掉护盾表现。主人 `onremove/death/entitysleep` 立即清理，注销监听、计时器及持有者的 FX 引用。命中可调用有保护的原版音效，战斗目标加色闪光 0.09 秒后恢复原色，重叠闪光与目标离场均安全回收，劳作不新增目标计时器。专服无需音频设备；所有表现都不结算玩法。
 
-**构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare` / `sunburst`、`dst-woodcut`、透明背景生成和编辑原创帧表，凭据仅从技能环境读取。`tests/assets.lua` 调用 FX 验证适配层，在临时符号链接视图中原样执行旧 166 包检查，再对明确列出的 17 包检查成员、BILD/ANIM 版本、40 FPS、完整 DXT5 mip 链、符号表及所有跨包引用。未知包和清单外 PNG 继续失败，伙伴检查不放宽。
+**构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate --jobs 4` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成原创帧表，凭据仅从技能环境读取。新生成表可加 `--register-sources`：从真实透明行列间隙裁出完整笔触，整表统一缩放、注册为固定 256 格，保留帧间大小变化；地面居中、元素落脚线对齐。编译缩至 128×128，alpha/bbox/边距检查拒绝裁边、格框和不透明背景。`tests/assets.lua` 原样执行旧 166 包检查，再检查全部 24 个 FX 包的精确成员、原生版本、40 FPS、DXT5 mip 链和跨包符号引用。Python 还检查六元素 alpha 非克隆、16 粒子、方向锥、循环接缝与离线确定性。
 
-旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。追加 FX 后通过 `sh tools/check.sh` / `build_fx.validate_assets` 验收完整 183 包。此分界避免为了新增 FX 放宽任何已有伙伴/世界/UI 校验。
+旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。追加 FX 后通过 `sh tools/check.sh` / `build_fx.validate_assets` 验收完整 190 包。未知包、孤立 PNG 及伙伴 QA 继续严格阻断。
 
-`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码视频与 WebP 总览；预览依赖 ffmpeg/libx264（或可选 `imageio-ffmpeg`），无音轨。小于 120 KB 的原画总览用于风格与透明度人工 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴与长期负载验收仍待完成。生产精力按 80/20 分配：80% 给高频世界 FX、劳动接触与增量招牌技能，20% 给既有伙伴 2D 稳定性与 QA。
+`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产精力按 80/20 分配：80% 给高频世界 FX、劳动接触与增量招牌技能，20% 给既有伙伴 2D 稳定性与 QA。
 
 ## 实体动作管线
 
@@ -124,7 +124,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 | `motion_catalog / motion_skin` | 自动生成的时长、速度、接触标记、方向数和基础外观可染色部件；后者从 BILD 符号表复核，排除所有 `slot_*` | 手改配表、改变存档 |
 | `motion_timeline / SGpc_grassgekko` | SG 只唤醒到下个稀疏事件；同一接触先判定再发 `pal_motion_cue`，打断、失效或过期不追补，退出复原倍率；走跑换挡保留相位 | 每帧轮询、在客户端结算 |
 | `pal_worker / gardening / skill_cast` | 服务端在接触时重验目标、权限、距离、物资和模式。伐木采矿按工效调周期，一次性工种长准备只播一次接触。战斗请求先检查、到第 12 帧重验后再提交。普通攻击最多衔接一个可用技能 | 装备显示、特效和贴图 |
-| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定。保留 `pc_motion_fx` 身体提示，另以 `{bank,build,clip}` 生成有限 40 FPS 世界 FX | 修改技能效果、重复结算、无限跟随实体 |
+| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定。保留身体提示，另以 `{bank,build,clip,opts}` 生成三层 40 FPS FX；方向、体型、原生夜光、音效和有界光环均只负责表现 | 修改技能效果、重复结算、无限跟随实体 |
 
 **推广原则**：共享时钟与约束，不共享所有动作曲线。四足看肩胯错拍、承重和背部弹性；飞行动物看翼根驱动、翼端延迟和滑翔；鸟看支撑腿、颈部反向稳定与啄击；软体看局部体积传递。两向使用左右镜像，四向及六向增加独立前后姿势，不能把单张侧面算作多个视角。持续烹饪、制冷等站点按生产进度，离屏 A-Life 按账本，不为补演动画重做生产。
 
