@@ -1,0 +1,395 @@
+{
+  "defaults": {
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "high",
+    "complexity": "high",
+    "style": "dst-woodcut",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": false,
+    "square": false,
+    "meta_out": false
+  },
+  "identity_lock": "Keep the EXACT same character identity, proportions, palette, clothing, markings, weapon, charcoal line weight, and flat hand-inked woodcut texture in EVERY single cell. Do NOT add or remove accessories, do NOT change face shape, do NOT add soft glow, gradients, 3D shading, or background.",
+  "sheet_prompt": "Production whole-body hand-drawn Don't Starve Together animation. Draw each COMPLETE character separately in every cel, with coherent articulated anatomy; never paper-doll limbs, rotated cutouts, static clones, 3D rendering or rubber-band distortion. FIRST reference is the exact canonical original identity. SECOND reference when present is the APPROVED WALK and locks identical anatomy, proportions, scale, charcoal line weight, palette and dry-brush woodcut hatching density. STRICT RIGHT-FACING PROFILE in EVERY cell, DST side=5: head, beak, muzzle RIGHT; tail/rear LEFT. Never face front or left, never turn around. Constant adult body size and foot/hover baseline. ZERO body bounce. Wings must remain FULL-LENGTH, TALL and COMPLETE in every flight cel: use articulated upward/backward feather or membrane fans and vertical-axis yaw, never squash, shorten, clip or drop wing tips. Fixed equal 256x256 cells with 14-18 percent empty transparent padding on all sides of the complete silhouette including wingtips, ears, crest, tail, feet and tiny attached action strokes. Baseline y=216. ZERO grid lines, borders, boxes, labels, text, numbers, floor, ground shadows, checkerboard or scenery. Real RGBA transparency. No detached body parts, targets or props. Upright walk/skill poses retain full standing/hover height within 2 percent, only sleep/death fold naturally at unchanged adult anatomical scale.",
+  "characters": {
+    "crow": {
+      "master": "pets/crow_base.png",
+      "skill_prompt": "MANDATORY COMPACT IMPACT CORRECTION: full wing height 164 pixels, baseline y=216, tall wingtip y=52. EVERY complete cel INCLUDING beak tip, tail, feathers and contact strokes must fit x=40 through x=216 (176 pixels wide). Original compact approved walk anatomy is the width reference; do not extend neck, torso or beak forward. Peck is tiny jaw/neck articulation with body fixed, wings stay tall and sweep UP rather than horizontally behind. CEL 10 impact has exactly TWO TINY dry ink ticks touching the beak, only 2-3 pixels long, no long slash/smear/line or elongated neck. Preserve natural original adult proportions, no global shrinking or wing shortening to meet width.",
+      "approved_walk_sha256": "5b27d9aae349cf8201daf1f61e8bc2949eace1fb2b09dd8f8bfec8630ab35fca",
+      "registration_height": 164,
+      "identity": "EXACT original CROW: glossy obsidian-black charcoal feathers with subtle muted violet feather edges and thin gray engraved hatching, compact rounded breast, small round head, one expressive pale white eye with black pupil, sharp short blue-gray triangular beak pointing RIGHT. Layered pointed tail feathers sweep LEFT, two skinny gray bird legs and connected sharp toes. Green-and-ochre twisted rope brow band with ONE ochre leaf and ONE teal-green leaf; small teal crescent on near flank. Preserve same beak/head/body/tail ratio, crest leaves, feather layering and compact raven silhouette. Broad articulated feathered wings belong to this same crow, NEVER bat membranes, fingers, extra wings or new ornaments. Full-length near wing rises tall UP-LEFT while far wing is foreshortened; keep breast/head scale steady. Natural bird, not humanoid or another bird species.",
+      "walk": "SIXTEEN distinct hand-drawn HOP-FLAP / WING-BEAT drawings at fixed hover baseline. FULL TALL feather wings in ALL 16 cels, tips stay high, never truncated or squashed. Use tall wing fan opening, wrist articulation and vertical-axis yaw; alternate toe/ankle hop steps without translating or bouncing torso. Row 1 frames 1-4: tall open feather fan, near wing sweeps backward upright, wrist narrows fan, toes pass. Row 2 frames 5-8: tall narrow wing, feather fan reversal, fan spreads, toes reach. Row 3 frames 9-12: opposite tall open fan, near wing sweeps forward upright, wrist narrows fan, opposite toes pass. Row 4 frames 13-16: tall narrow fan, reversal, spread, clean loop to frame 1. Beak always RIGHT; pointed feather tips always complete.",
+      "skill": "SIXTEEN distinct hand-drawn SWOOPING PECK / FORAGING wing-braced gestures for attack/pick/cast/work. Keep tall complete feather wings and original adult breast/head height, compact wing-braced forward beak articulation rather than shrinking torso. Row 1 frames 1-4: ready hover, brace toes, open beak slightly, tall wing windup. Row 2 frames 5-8: wrist fans, neck draws back slightly, accelerate beak RIGHT, compact swoop. Row 3 frames 9-12: forward peck, near contact, frame 11 ZERO-BASED CEL 10 EXACT PECK APEX with two tiny attached charcoal strokes at beak, tall-wing recoil. Row 4 frames 13-16: retract beak, close beak, rebalance toes, ready hover. No large effect cloud; width below 1.10 times full wing height.",
+      "states_prompt": "State 0 is canonical alert RIGHT-facing crow with the same tall wing envelope as walk. States 1-4 retain full wing height. States 5-6 naturally fold the SAME adult wings against the breast, toes tucked, head RIGHT and eye shut. State 7 is a naturally collapsed crow resting low, full-size folded wings and tail, shut eye and relaxed toes, not a rotated standing sprite.",
+      "master_sha256": "a59d86046b564b1bae34ab02c6983672bfcb210463deed26134c0a72699b0a72",
+      "native_pack_sha256": "fff6bd8d26e3442cd7e2fc50c0a8708db8746eb223b8c5a8c050e0ad7a629d7f",
+      "world_height": 112.5,
+      "native_idle_bounds": [
+        -0.625,
+        -56.125,
+        132.5,
+        112.5
+      ],
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "pick": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        }
+      }
+    },
+    "lavae": {
+      "master": "pets/lavae_base.png",
+      "skill_prompt": "MANDATORY COMPACT FLAME CORRECTION: the original approved walk body, plates and tail remain the SAME compact plump size. Total complete tail-to-flame width in EVERY cel must stay below 1.88 times full body height; height 92 pixels and total width at most 173 pixels. Flame is TWO TINY attached yellow-orange dry ink tongues immediately at the black face, extending only 4-6 pixels, never a long breath plume or smoke. Keep tail curled compactly LEFT, not stretched farther left. No global body shrinking, no narrow elongated mantle, no head morphing. CEL 10 is the crisp tiny flame apex, not a wide fire cloud.",
+      "approved_walk_sha256": "7c3c171d1606f5f8041166aee2ad94bfad90df11a29b038115c4e65dd2b081b1",
+      "registration_height": 92,
+      "identity": "EXACT original EXTRA-ADORABLE LAVAE: long low plump glowing orange-gold molten larval body, bright yellow ink rim, trailing pointed molten tail LEFT, rounded tall mantle arch near head RIGHT, black oval rounded face with TWO tiny white round eyes. Three broad glossy charcoal-black segment plates directly behind face separated by thin orange molten cracks. Green-and-ochre twisted rope brow band with ONE ochre leaf and ONE teal-green leaf atop forehead; teal crescent on orange near flank. Preserve original horizontal larval silhouette, tiny face, broad plump magma mantle and exact black plate pattern. Convey heat ONLY through flat yellow/orange hand-inked markings, no soft glow or gradient. No invented dragon head, teeth, large horns, wings or legs absent from this exact master. Tiny mantle points may articulate, never change species or add accessories.",
+      "walk": "SIXTEEN distinct hand-drawn FIERY SCURRY / LOW HOVER larval gait. Keep original long horizontal plump lavae anatomy and fixed mantle top height and baseline, no global bounce or stretch. Animate small underside molten lobes like short larval footfalls and subtle tail-tip ripples, plates stay connected, never squash the mantle. Row 1 frames 1-4: near underside lobe contact, transfer, far lobe pushes, near lobe lifts. Row 2 frames 5-8: lobes pass, far lobe reaches, tail-tip ripple, far contact. Row 3 frames 9-12: far underside contact, transfer, near lobe pushes, far lobe lifts. Row 4 frames 13-16: opposite passing, near lobe reaches, tail ripple settles, loop into frame 1. Black face always RIGHT; identical adult body proportions. Entire silhouette width below 1.94 times height.",
+      "skill": "SIXTEEN distinct hand-drawn FLAME BREATH / FLARE BURST. Preserve black oval baby face, plump horizontal golden-orange magma mantle and all charcoal segment plates. Full body height fixed, no compressing windup. Flame is compact flat orange/yellow woodcut ink attached immediately to tiny mouth, no giant cloud or detached projectile. Row 1 frames 1-4: ready, brace lower lobes, face intent, mantle fin poised. Row 2 frames 5-8: open tiny mouth, plates tense, ember begins, short breath builds. Row 3 frames 9-12: tiny attached flame, near flare, frame 11 ZERO-BASED CEL 10 EXACT FLARE APEX, flame retracts. Row 4 frames 13-16: close mouth, mantle settles, lower lobes relax, ready. Face stays RIGHT, total tail-to-flame width below 1.94 times standing height.",
+      "states_prompt": "States 0-4 preserve the same low plump larval mantle height; guard braces underside lobes, recoil tilts face only, frozen holds still without adding ice objects. Sleeping states 5-6 curl trailing tail around the same full-size mantle and shut both white eyes; state 7 settles face and plates low with eye SHUT and tail tucked. Do not turn into a dragon, snail, slug without plates or featureless orange puddle.",
+      "master_sha256": "c1cda20a653e4a7f040e678b5576a2506ff0778d666a59d1861d2ce3c24f72a9",
+      "native_pack_sha256": "35159d592cb5410e2ae609ada812a6a93fbfd72636a89607e939f422faed2b33",
+      "world_height": 84.75,
+      "native_idle_bounds": [
+        0.375,
+        -39.875,
+        158.25,
+        84.75
+      ],
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        }
+      }
+    },
+    "saladmander": {
+      "master": "pets/saladmander_lunar.png",
+      "skill_prompt": "MANDATORY FINAL ANATOMY CORRECTION: match the APPROVED WALK body shape exactly. The original long TALL CURLED TAIL is the highest point: tail upper crest stays at y=84 in ALL SIXTEEN cells while foot baseline stays y=216. DO NOT lower or shorten the tail curl in impact cels 8-12. Keep the same raised tail arc, same back and head height and same full adult body length as walk. Lunge is a short forepaw jab BELOW the muzzle and jaw snap IN PLACE, no head extension, no lean, no horizontal tail extension. For THIS character omit ALL effect marks, heat ticks, lines, sparks and particles entirely: express heat through the fierce eye and original leaf hatching only. No marks outside body, including CEL 10. Total silhouette must fit x=40 to x=216, maximum width 176 pixels. Prioritize SAME TALL ORIGINAL TAIL and same compact walk anatomy in every cel over any long lunge. No global shrinking, no shorter tail, no body squash.",
+      "approved_walk_sha256": "29d267dd1e9a800ae2ed807324fb039d352aad98be3d9deb63910eae090af2ae",
+      "registration_height": 132,
+      "identity": "EXACT original LUNAR SALADMANDER: plump compact olive/khaki lizard with large wedge-shaped rounded head pointing RIGHT, enormous round dark eye with pale lime ring and tiny white highlights, small nostril and subtle mouth. Layered jagged olive-green dragonfruit-leaf lunar crest plates wrap the back and flank like zigzag leaves, pale cream engraved belly, FOUR tiny connected clawed legs. Thick long tapered olive tail curls upright LEFT with light tan inner face and darker charcoal ridges. Green-and-ochre twisted rope brow band with ONE ochre leaf and ONE teal leaf, teal crescent on near flank. Preserve exact master lunar olive palette, oversized eye, leaf plate arrangement and plump head/body ratio; never recolor red, pink or purple, never add dragon horns, wings, clothing or weapons. Same original curled tail, crisp charcoal outline and leaf hatching.",
+      "walk": "SIXTEEN distinct hand-drawn FOUR-LEGGED SCURRY. Same full height including tall curled tail and leaf crest, fixed back/head height and foot baseline; no torso bounce. All FOUR connected short clawed legs articulate below belly; tail stays compact LEFT. Row 1 frames 1-4: near forefoot plus far hindfoot contact, transfer, opposite legs lift, push. Row 2 frames 5-8: passing toes, far foreleg reaches, tail curl follows, far contact. Row 3 frames 9-12: far forefoot plus near hindfoot contact, transfer, first pair lifts, push. Row 4 frames 13-16: opposite passing toes, near foreleg reaches, leaf crest settles, loop into frame 1. Eye and muzzle always RIGHT. Full silhouette width below 1.38 times height.",
+      "skill": "SIXTEEN distinct hand-drawn HEATED LUNGE / FORAGING gestures for attack/pick/cast/work. Preserve original olive lunar leaf-crest palette; heat appears only as two tiny attached muted ochre ink strokes near muzzle, no recolor or detached flames. Head, back and curled tail maintain full adult height. Row 1 frames 1-4: alert ready, near forepaw lifts, far paw braces, crest fans slightly. Row 2 frames 5-8: hindfeet brace, muzzle prepares RIGHT, forepaw reaches, compact lunge begins. Row 3 frames 9-12: heated paw/muzzle sweep, near contact, frame 11 ZERO-BASED CEL 10 EXACT LUNGE/FORAGE APEX, recoil. Row 4 frames 13-16: retract forepaw, settle crest, four-foot balance, ready. No crawling, elongated body or added props; entire silhouette width below 1.38 times full tail height.",
+      "states_prompt": "State 0 is calm original plump lunar lizard with full tail curl; states 1-4 keep full upright height, original giant eye and crest. States 5-6 fold FOUR short legs under the same plump body, tail curls close around flank and eye SHUT; state 7 low natural collapse with head RIGHT, relaxed leaf crest and shut eye, tail tucked. Never rotate standing sprite or shrink adult head/body.",
+      "master_sha256": "88078602014b43df74792c362057c6005aa6487ccfa4a68c769092a0739be968",
+      "native_pack_sha256": "77b13d119d7feecfc3619d5e9ea21b52eaa886e1f0a4d92d8fec503a05379479",
+      "world_height": 181.625,
+      "native_idle_bounds": [
+        -5.375,
+        -87.6875,
+        244.75,
+        181.625
+      ],
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "pick": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        }
+      }
+    },
+    "cave_bat": {
+      "master": "pets/cave_bat_shadow.png",
+      "approved_walk_sha256": "96638a6b2beaba61bddedc02e481d9f0493fd8761659c1556ada39281e456523",
+      "registration_height": 172,
+      "walk_prompt": "MANDATORY WING HEIGHT CORRECTION: the LARGE NEAR BAT WING stays FULLY TALL in ALL SIXTEEN CELLS. Its upper pointed wingtip is at y=44, level with the ear tips, and feet baseline y=216 in EVERY cell. Keep the same LONG shoulder-to-upper-wingtip distance in all drawings. A large clearly visible plum membrane triangle MUST rise above the shoulder to ear-tip height in EVERY cel. Alternate upright wing fan width through finger/wrist articulation and vertical-axis yaw, never lower the wingtip, fold it down against flank, shorten the membrane or replace it with a tiny side flap. Retain original large adult wing area. Do not use conventional downward wingbeats. Tall upper membrane must stay visible even at the narrow phase, at least half the broadest wing width. Keep body and ears fixed and face RIGHT.",
+      "skill_prompt": "MANDATORY COMPACT TALL-WING CORRECTION: the same approved TALL upper bat membrane wing rises to ear-tip height in EVERY skill cel, including windup, dive and impact. Upper wingtip y=44, feet baseline y=216. Total COMPLETE silhouette including wingtip, ear, muzzle, fangs, claws and tiny sonic ticks must fit x=40 to x=216, at most 176 pixels wide in EVERY cell. Never draw long horizontal neck thrust, forward-leaning elongated body, wide sonic rings, sweeping slash or detached marks. Sonic exhale is exactly TWO tiny 2-pixel plum ticks touching the muzzle, jaw opens in place. Keep original head/body position and approved walk proportions, near wing points UP instead of extending horizontally LEFT. Full long upper membrane and finger bones stay adult size, never drop wingtip, tuck wing against flank, shorten wing length or shrink wing area. Articulate an upright wing fan. Full tall adult wing length is mandatory even at CEL 10.",
+      "identity": "EXACT original SHADOW CAVE BAT translated from front master to strict RIGHT-FACING PROFILE: shaggy charcoal-brown compact furry body, very large round ivory eye with tiny black pupil, short wrinkled purple-gray nose and muzzle RIGHT, distinctive long ivory fangs and small dark mouth. TWO extremely tall pointed upright ears with dusty muted plum inner membranes. TWO large scalloped pointed bat wings in dusty shadow-purple with charcoal joint fingers and veins, attached at shoulders. Green-and-ochre twisted rope brow band with ONE ochre leaf and ONE teal leaf, teal crescent on near lower flank, tiny curled clawed feet. Preserve original tall ear/body proportion, fur grain, fang anatomy and muted purple membrane palette. Near wing fans tall UP-LEFT, far wing foreshortened behind; retain FULL adult wing length and crisp intact scallops. No bird feathers, horn additions, batman silhouette, cute redesigned face, extra wings or new accessories.",
+      "walk": "SIXTEEN distinct hand-drawn CRISP TALL WING-FLAPS. FULL-LENGTH TALL membrane wings in EVERY cel, shoulder roots fixed, pointed ears never clipped. Use tall upward/backward wing fan articulation and VERTICAL-AXIS wing yaw while keeping upper wing tips and ear tips at constant top height. NEVER horizontal flattened wings, downward low flaps, squashed short wings, half wings or compressed body. Fixed hover baseline and zero torso bounce. Row 1 frames 1-4: tall open fan, tall near wing yaws back, long wrist narrows, finger joints flex. Row 2 frames 5-8: tall narrow fan, reversal, fingers spread, full fan. Row 3 frames 9-12: opposite tall open fan, near wing yaws forward, wrist narrows, fingers flex. Row 4 frames 13-16: tall narrow fan, reversal, spread, loop into frame 1. Muzzle and fangs always RIGHT. Keep total silhouette width below 1.06 times full height.",
+      "skill": "SIXTEEN distinct hand-drawn SONIC / SHADOW DIVE gestures. Body remains upright at same full hover height with tall complete wings, dive expressed by compact neck/muzzle reach and wing articulation rather than rotating or shrinking the entire bat. Row 1 frames 1-4: tall hover ready, claw brace, jaw opens, tall wing windup. Row 2 frames 5-8: finger joints open, muzzle aims RIGHT, accelerate, compact sonic exhale. Row 3 frames 9-12: tall shadow swoop, near contact, frame 11 ZERO-BASED CEL 10 EXACT SONIC APEX with two tiny attached plum charcoal sound strokes, tall recoil. Row 4 frames 13-16: jaw closes, wings reset, claws relax, ready. All fangs and ear/wing tips intact, no large rings or clouds; full silhouette width below 1.06 times height.",
+      "states_prompt": "States 0-4 use the SAME TALL complete wing envelope and upright pointed ears as walk, head and fangs RIGHT, no frontal face. State 0 is canonical calm hover. Sleeping states 5-6 naturally wrap the SAME FULL-LENGTH wings around torso, lower claws onto baseline, close eye and mouth, keep full adult ears and head size; no upside-down bat. State 7 natural low collapsed bat with folded membranes and eye shut, head RIGHT, intact ears/fangs, never a rotated rigid standing cutout.",
+      "master_sha256": "4aff19607ea1d4b3911782f0d770ecbe8af0ee95a7efcbefacd085139308c5d0",
+      "native_pack_sha256": "f2b1f3ea0eb178a8245545b417bdcd49a7a6af38b8b4ca26a1bcdd7b37da7457",
+      "world_height": 109.125,
+      "native_idle_bounds": [
+        -6.5625,
+        -91.1875,
+        121.625,
+        109.125
+      ],
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        }
+      }
+    }
+  },
+  "actions": {
+    "walk": "EXACTLY FOUR columns and FOUR rows: SIXTEEN equal 256x256 cells on 1024x1024 canvas, zero-based 0-15 in row-major order. SIXTEEN distinct complete hand-drawn poses; last loops smoothly to first.",
+    "skill": "EXACTLY FOUR columns and FOUR rows: SIXTEEN equal 256x256 cells on 1024x1024 canvas. Row-major frames 1-16, zero-based cels 0-15. Frame 11 = ZERO-BASED CEL 10 = row 3 column 3 = exact hit apex. Full standing/hover and wing height through impact.",
+    "states": "EXACTLY FOUR columns and TWO rows: EIGHT equal 256x256 cells on 1024x512 canvas, never sixteen. ALL eight face RIGHT. Row 1 frames 1-4 (zero-based 0-3): canonical calm idle, gentle blink, frozen stiff braced pose, defensive guard. Frozen cel 02 is rigid with wide alert eye, original palette, no added ice objects. Row 2 frames 5-8 (zero-based 4-7): hit recoil, sleep preparation with eye SHUT, curled/folded sleep with eye SHUT, naturally collapsed death with eye SHUT. States 0-4 retain full upright height; ONLY cels 05-07 fold lower at same adult anatomical scale. No ZZZ, skull, added ice, scenery or text."
+  }
+}
