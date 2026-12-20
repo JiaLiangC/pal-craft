@@ -9,7 +9,9 @@ local function castClip(inst, data)
     local signature = animations.Clip(inst, "signature")
     local anim, appearance = inst.AnimState, inst._pc_appearance
     local build = appearance and appearance.build
-    local supported = signature and (signature.banks and signature.banks[build] or build == signature.bank)
+    -- An explicit bank set is authoritative; older single-bank entries still work.
+    local supported = signature and (signature.banks ~= nil
+        and signature.banks[build] == true or signature.banks == nil and build == signature.bank)
     if signature and signature.skills[data.skill] and (not data.clip or data.clip == "cast" or data.clip == signature.clip)
         and supported and (not anim.GetBuild or anim:GetBuild() == build) then
         if anim.HasAnimation then
