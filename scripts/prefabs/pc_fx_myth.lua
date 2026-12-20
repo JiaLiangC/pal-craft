@@ -98,8 +98,13 @@ local function ghostDirty(inst)
     if not renders() or inst._pc_ghost_frame:value() == 0 then return end
     local clip = inst._pc_ghost_clip:value()
     if clip == "" then return end
+    if not inst.AnimState:IsCurrentAnimation(clip) then
+        -- Net fields can arrive before the native bank/build/animation snapshot.
+        cancel(inst, "_pc_initial_task")
+        inst._pc_initial_task = inst:DoTaskInTime(0, ghostDirty)
+        return
+    end
     ghostFacing(inst, inst._pc_ghost_facings:value())
-    inst.AnimState:PlayAnimation(clip, false)
     inst.AnimState:SetFrame(inst._pc_ghost_frame:value() - 1)
     if inst.AnimState.Pause then inst.AnimState:Pause() end
     if inst._pc_ghost_started then return end
@@ -212,9 +217,11 @@ local function base(kind)
         inst.Transform:SetTwoFaced()
         bloom(anim, kind == "ghost" and .60 or .75)
         anim:SetFinalOffset(3)
-        anim:SetBank("pc_fx_slash")
-        anim:SetBuild("pc_fx_slash")
-        anim:PlayAnimation("burst", false)
+        if kind ~= "ghost" then
+            anim:SetBank("pc_fx_slash")
+            anim:SetBuild("pc_fx_slash")
+            anim:PlayAnimation("burst", false)
+        end
         if kind == "ghost" then
             anim:SetMultColour(.75, .82, .95, .42)
             inst._pc_tint = net_tinybyte(inst.GUID, "pc_fx_ghost.tint", "_pc_ghost_dirty")

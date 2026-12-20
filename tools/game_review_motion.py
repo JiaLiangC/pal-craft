@@ -12,7 +12,7 @@ import game_review_qa as qa
 
 RAW = qa.RAW / "motion"
 LIVE = {
-    "pigman_fx": ("PigmanFX", "手绘逐帧猪人 + 森林领班 · 昼夜 40 FPS 重劈与三层特效", 14, 14),
+    "pigman_fx": ("PigmanFX", "手绘逐帧猪人 + 森林领班 · 昼夜 40 FPS 重劈与三层特效", 14, 23),
     "logger": ("LoggerStage", "手绘逐帧基础猪人 · 走跑与五次第 15 帧伐木接触", 14, 11),
     "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
@@ -140,7 +140,7 @@ def record(key, title, distance, duration, scene, species, origin):
                   'if not seen[key] then seen[key]=true;'
                   'print("SHOT_MYTH_CLIENT "..json.encode({phase=phase,build=build,clip="sig_cleave",'
                   'frame=p.AnimState:GetCurrentAnimationFrame(),length=p.AnimState:GetCurrentAnimationLength()}));'
-                  'end end end end);ThePlayer:DoTaskInTime(15,function() task:Cancel() end)')
+                  f'end end end end);ThePlayer:DoTaskInTime({duration+1},function() task:Cancel() end)')
     if species:
         qa.server("PCShots.Demonstrate()")
     elif key == "logger":

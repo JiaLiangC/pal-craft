@@ -59,7 +59,7 @@ function M.Resolve(cue)
         return result
     end
     local slash = signatures[cue.clip] == "slash" or (symbol == "slash") or (skill and skill.power and not skill.radius and not skill.beam
-        and (kind == "shadow" or kind == "lunar")) or cue.clip == "attack"
+        and (kind == "shadow" or kind == "lunar")) or cue.clip == "attack" or cue.clip == "chop"
     local bank = slash and "pc_fx_slash" or element and "pc_fx_" .. element or "pc_fx_burst"
     local reskin = slash and (kind == "shadow" or kind == "lunar") and kind
     local guard = cue.clip == "guard" or (skill and skill.trigger == "aura")

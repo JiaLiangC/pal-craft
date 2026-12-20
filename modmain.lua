@@ -6,7 +6,7 @@ local network = G.require("palcraft/network")
 local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx", "pc_fx_myth" }
 for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire", "ice", "bolt",
     "shadow", "lunar", "heal", "ground", "ground_fire", "ground_ice", "ground_bolt",
     "ground_shadow", "ground_lunar", "ground_heal", "scatter_anim",

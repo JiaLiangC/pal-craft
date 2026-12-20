@@ -238,10 +238,16 @@ local states = {
             if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
             if not timeline.Play(inst, castClip(inst, data), castImpact, nil, data.rate) then
                 inst.sg:GoToState("idle")
+                return
             end
+            require("palcraft/motion_dash").Begin(inst, mem.clip, mem.target, { skill = mem.skill })
         end,
         ontimeout = finishAction,
-        onexit = function(inst) timeline.Exit(inst) expressions.Reset(inst) end,
+        onexit = function(inst)
+            require("palcraft/motion_dash").Stop(inst)
+            timeline.Exit(inst)
+            expressions.Reset(inst)
+        end,
     },
 }
 

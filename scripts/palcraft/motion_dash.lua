@@ -105,8 +105,12 @@ function M.Begin(inst, clip, target, opts)
     if locomotor and locomotor.StopMoving then locomotor:StopMoving() end
     inst.Transform:SetRotation(rotation)
 
-    local active = { tasks = {}, started = GetTime() }
-    active.stop = function() M.Stop(inst) end
+    local active = { tasks = {}, started = GetTime(), statemem = inst.sg and inst.sg.statemem }
+    active.stop = function(_, data)
+        -- DST emits the entering state's newstate after its onenter callback.
+        if data and data.statename and inst.sg and inst.sg.statemem == active.statemem then return end
+        M.Stop(inst)
+    end
     active.cue = function(_, cue)
         if cue and (cue.id == "impact" or cue.id == "recover") then M.Stop(inst) end
     end

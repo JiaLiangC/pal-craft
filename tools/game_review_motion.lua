@@ -142,9 +142,10 @@ function q.PigmanFX()
     local fire = q.Spawn("campfire", 0, -2.8, true)
     fire.components.fueled:SetPercent(1)
     for i = 1, 2 do
-        local x = i == 1 and -3.2 or 3.2
+        local x = i == 1 and -3.8 or 3.8
         local pet = q.Pet("pigman", i == 1 and 5 or 12, false, x, .5)
-        local target = q.Spawn("punchingbag", x + (i == 1 and 1.4 or -1.4), .5)
+        local target = q.Spawn("punchingbag", x + (i == 1 and 2.2 or -2.2), .5)
+        pet._gallery_start = { x = q.x + x, z = q.z + .5 }
         pet:ForceFacePoint(target:GetPosition())
         pet.components.talker:ShutUp()
         q.Track(pet)
@@ -169,12 +170,14 @@ end
 
 function q.PigmanFXGo()
     local elements = { "attack", "fire", "lightning", "shadow", "lunar" }
+    -- Let DST's native eight-second ambient-light transition finish first.
+    q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(6.6, function() q.Climate("night") end)
     for n = 1, 10 do
         local element = elements[(n - 1) % #elements + 1]
-        local delay = .45 + (n - 1) * 1.2 + (n > 5 and .6 or 0)
+        local delay = .45 + (n - 1) * 1.2 + (n > 5 and 8.6 or 0)
         q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(delay, function()
-            if n == 6 then q.Climate("night") end
             for _, pet in ipairs(q.pets) do
+                pet.Physics:Teleport(pet._gallery_start.x, 0, pet._gallery_start.z)
                 pet._gallery_element = element
                 pet.sg:GoToState("pal_cast", { skill = "combo_slam", target = pet._gallery_target,
                     release = function() return true end })
