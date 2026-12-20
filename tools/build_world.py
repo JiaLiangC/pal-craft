@@ -6,7 +6,9 @@ this module never opens artwork or writes assets.
 from math import ceil, cos, radians, sin, tau
 from hashlib import sha256
 from pathlib import Path
+from shutil import copyfile
 from struct import pack
+import sys
 from xml.etree import ElementTree as XML
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -30,6 +32,10 @@ BUILDINGS = {
     "pc_pal_workpost": "bldg_worksign",
     "pc_pal_vein": "bldg_vein",
     "pc_pal_supply_crate": "prop_pigking_crate",
+}
+HANDDRAWN_PACKS = {
+    name: "build_camp_anims.py"
+    for name in (*BUILDINGS, *(f"pc_dark_terminal_lv{level}" for level in range(1, 6)))
 }
 
 
@@ -176,19 +182,43 @@ def structure_states(image):
     return {"idle": idle, "closed": idle, "working": working, "open": opened, "spent": spent}
 
 
-def build(images, pivots, output=ROOT):
+def preserve_handdrawn(name, output):
+    """Keep the approved fixed-base pack intact, also in an empty build stage."""
+    source = ROOT / "anim" / (name + ".zip")
+    destination = output / "anim" / source.name
+    compiler = HANDDRAWN_PACKS[name]
+    if not source.is_file():
+        raise ValueError(f"Protected hand-drawn pack missing: {source}; "
+                         f"build it with tools/{compiler}. Legacy fallback requires --force-legacy.")
+    if source.resolve() != destination.resolve():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(source, destination)
+    print(f"SKIP legacy {name}: preserved hand-drawn pack; rebuild with tools/{compiler}")
+    return {"handdrawn": True, "bytes": destination.stat().st_size}
+
+
+def build(images, pivots, output=ROOT, *, force_legacy=None):
+    # art_pipeline shares this CLI flag but does not forward it to world builds.
+    if force_legacy is None:
+        force_legacy = "--force-legacy" in sys.argv[1:]
     for name, key in BUILDINGS.items():
+        if name in HANDDRAWN_PACKS and not force_legacy:
+            preserve_handdrawn(name, output)
+            continue
         image = images[key]
         animation(name, structure_states(image), output / "anim" / (name + ".zip"), pivots[key])
     for level in range(1, 6):
+        name = f"pc_dark_terminal_lv{level}"
+        if name in HANDDRAWN_PACKS and not force_legacy:
+            preserve_handdrawn(name, output)
+            continue
         key = "bldg_terminal_lv5" if level >= 5 else "bldg_terminal_lv3" if level >= 3 else "bldg_terminal_lv1"
         drawing = images[key].copy()
         pen = ImageDraw.Draw(drawing)
         for mark in range(level):
             x, y = drawing.width * (.37 + mark * .055), drawing.height * .65
             pen.polygon(((x, y - 6), (x + 5, y), (x, y + 6), (x - 5, y)), fill="#B49A70", outline="#1D1B18")
-        animation(f"pc_dark_terminal_lv{level}", structure_states(drawing),
-                  output / "anim" / f"pc_dark_terminal_lv{level}.zip", pivots[key])
+        animation(name, structure_states(drawing), output / "anim" / (name + ".zip"), pivots[key])
 
 
 if __name__ == "__main__":
