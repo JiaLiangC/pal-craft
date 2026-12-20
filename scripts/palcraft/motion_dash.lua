@@ -4,6 +4,9 @@ local profiles = {
     sig_cleave = { speed = 6.5, duration = .18 },
     sig_pounce = { speed = 11.0, duration = .22 },
     sig_charge = { speed = 9.5, duration = .24 },
+    sig_volt = { speed = 7.8, duration = .15, max_distance = .8 },
+    sig_slam = { speed = 0, duration = .12, planted = true },
+    sig_flare = { speed = 6.0, duration = .14, max_distance = .65 },
 }
 local stop_events = { "newstate", "onremove", "death", "attacked", "gotosleep", "entitysleep", "freeze" }
 local pathcaps = { ignorewalls = false, ignorecreep = true, allowocean = false }
@@ -88,6 +91,11 @@ function M.Begin(inst, clip, target, opts)
     if inst.AnimState and inst.AnimState.IsCurrentAnimation and not inst.AnimState:IsCurrentAnimation(clip) then
         return false
     end
+    if profile.planted then
+        -- The painted trunk supplies the lean; planted roots never get a motor.
+        M.Stop(inst)
+        return false
+    end
     local x, y, z = inst.Transform:GetWorldPosition()
     local tx, _, tz = target.Transform:GetWorldPosition()
     local dx, dz = tx - x, tz - z
@@ -99,7 +107,8 @@ function M.Begin(inst, clip, target, opts)
     local duration = bounded(opts.duration, profile.duration, .08, profile.duration)
     local anticipation = bounded(opts.anticipation, .05, TICK, .08)
     -- Reserve one simulation tick of travel for timer quantisation.
-    local travel = math.min(distance - stopdistance, bounded(opts.max_distance, 2.3, .1, 2.3))
+    local maxdistance = profile.max_distance or 2.3
+    local travel = math.min(distance - stopdistance, bounded(opts.max_distance, maxdistance, .1, maxdistance))
     local speed = math.min(bounded(opts.speed, profile.speed, .1, profile.speed), travel / (duration + TICK))
     travel = speed * (duration + TICK)
     if travel < .08 or not clearPath(x, y, z, dx, dz, travel, bodyradius + .08) then return false end
