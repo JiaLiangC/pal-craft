@@ -71,6 +71,9 @@ local function endWork(inst, mem)
 end
 
 local function startWork(inst, mem, period)
+    mem.material, mem.native_chop = effects.WorkMaterial(mem.target), effects.NativeChopSound(mem.target)
+    local pickable = mem.target and mem.target.components and mem.target.components.pickable
+    mem.native_pick = pickable and pickable.picksound ~= nil
     if mem.garden then inst:ForceFacePoint(mem.point.x, 0, mem.point.z)
     else inst:ForceFacePoint(mem.target:GetPosition()) end
     -- Reserve the last second of a one-off task for its single contact.
@@ -145,6 +148,29 @@ local function releaseRecovery(inst, cue)
     if sg.currentstate.name == "attack" and mem.next_cast then
         require("palcraft/skill_cast").TryQueued(inst)
     end
+end
+
+local function castCue(inst, cue)
+    if cue and cue.id == "windup" then
+        local mem = inst.sg.statemem
+        local remaining = timeline.TimeToImpact(inst)
+        if remaining >= .12 then
+            require("palcraft/motion_dash").Begin(inst, mem.clip, mem.target, {
+                windup = true, duration = remaining-.05, anticipation = .05 })
+        end
+    end
+    releaseRecovery(inst, cue)
+end
+
+local function runStride(inst)
+    local mem, anim = inst.sg.statemem, inst.AnimState
+    local clip = animations.Clip(inst, "run")
+    if not clip or not anim:IsCurrentAnimation("run") then return end
+    local x, _, z = inst.Transform:GetWorldPosition()
+    local beat = math.floor(anim:GetCurrentAnimationFrame()*2/clip.frames)
+    if mem.stride_beat ~= nil and mem.stride_beat ~= beat and mem.stride_x
+        and (x-mem.stride_x)^2+(z-mem.stride_z)^2 > .02^2 then effects.Stride(inst) end
+    mem.stride_beat, mem.stride_x, mem.stride_z = beat, x, z
 end
 
 local function canReact(inst)
@@ -235,6 +261,7 @@ local states = {
         name = "run",
         tags = { "moving", "running", "canrotate" },
         onenter = stride,
+        onupdate = runStride,
         onexit = timeline.Exit,
     },
     State {
@@ -340,10 +367,9 @@ local states = {
                 inst.sg:GoToState("idle")
                 return
             end
-            require("palcraft/motion_dash").Begin(inst, mem.clip, mem.target, { skill = mem.skill })
         end,
         ontimeout = finishAction,
-        events = { EventHandler("pal_motion_cue", releaseRecovery) },
+        events = { EventHandler("pal_motion_cue", castCue) },
         onexit = function(inst)
             require("palcraft/motion_dash").Stop(inst)
             timeline.Exit(inst)

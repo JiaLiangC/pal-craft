@@ -1,5 +1,6 @@
 -- Native replicated presentation. Render setup belongs before SetPristine.
 local assets = {}
+local budget = require("palcraft/fx_budget")
 for _, path in ipairs(require("palcraft/fx_assets")) do
     assets[#assets + 1] = Asset("ANIM", path)
 end
@@ -72,6 +73,88 @@ local function renders()
     return not (TheNet and TheNet.IsDedicated and TheNet:IsDedicated())
 end
 
+local pool, poolworld = {}, nil
+local function recycle(visual)
+    if not visual or not visual:IsValid() or visual._pc_pooled then return end
+    cancel(visual, "_pc_recycle_task")
+    visual._pc_done = nil
+    if visual._pc_release then visual._pc_release() visual._pc_release = nil end
+    if visual._pc_proxy and visual._pc_proxy._pc_visual == visual then
+        visual._pc_proxy._pc_visual = nil
+    end
+    visual._pc_proxy = nil
+    visual.entity:SetParent(nil)
+    visual:Hide()
+    visual._pc_pooled = true
+    if poolworld == TheWorld and #pool < 32 then pool[#pool + 1] = visual
+    else visual:Remove() end
+end
+
+local function localVisual(bank, build, clip, opts)
+    if not renders() then return end
+    opts = opts or {}
+    local release = budget.Acquire("visual", opts.lifetime or 6)
+    if not release then return end
+    if poolworld ~= TheWorld then
+        for _, old in ipairs(pool) do if old:IsValid() then old:Remove() end end
+        pool, poolworld = {}, TheWorld
+    end
+    local visual
+    while #pool > 0 and not visual do
+        local candidate = table.remove(pool)
+        if candidate:IsValid() then visual = candidate end
+    end
+    if not visual then
+        visual = CreateEntity()
+        visual.entity:AddTransform()
+        visual.entity:AddAnimState()
+        visual.entity:SetCanSleep(false)
+        visual:AddTag("FX")
+        visual:AddTag("NOCLICK")
+        visual.persists = false
+        visual:ListenForEvent("animover", function(self)
+            if self._pc_done then self._pc_done(self) else recycle(self) end
+        end)
+        visual:ListenForEvent("onremove", function(self)
+            cancel(self, "_pc_recycle_task")
+            if self._pc_release then self._pc_release() self._pc_release = nil end
+        end)
+    end
+    visual._pc_pooled, visual._pc_release = nil, release
+    visual:Show()
+    visual.entity:SetParent(opts.parent and opts.parent.entity or nil)
+    visual.Transform:SetTwoFaced()
+    visual.Transform:SetPosition(opts.x or 0, opts.y or 0, opts.z or 0)
+    local scale = opts.scale or 1
+    visual.Transform:SetScale(scale, scale, scale)
+    visual.Transform:SetRotation(opts.rotation or 0)
+    local anim = visual.AnimState
+    if anim.Resume then anim:Resume() end
+    anim:SetDeltaTimeMultiplier(1)
+    anim:SetScale(1, 1)
+    anim:SetMultColour(1, 1, 1, 1)
+    anim:SetAddColour(0, 0, 0, 0)
+    anim:ClearBloomEffectHandle()
+    anim:SetLightOverride(.45)
+    anim:SetOrientation(opts.ground and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
+    anim:SetLayer(opts.ground and LAYER_BACKGROUND or LAYER_WORLD)
+    anim:SetSortOrder(opts.ground and 3 or 0)
+    anim:SetFinalOffset(opts.ground and 0 or 2)
+    anim:SetBank(bank)
+    anim:SetBuild(build)
+    if opts.bloom then bloom(anim, .65) end
+    anim:PlayAnimation(clip, opts.loop == true)
+    visual._pc_recycle_task = visual:DoTaskInTime(opts.lifetime or 6, recycle)
+    return visual
+end
+
+local function parentScale(inst, owner, scale)
+    local sx, sy, sz = 1, 1, 1
+    if owner and owner.Transform and owner.Transform.GetScale then sx, sy, sz = owner.Transform:GetScale() end
+    inst.Transform:SetScale(scale / math.max(.01, math.abs(sx)),
+        scale / math.max(.01, math.abs(sy)), scale / math.max(.01, math.abs(sz)))
+end
+
 local function ghostFacing(inst, facings)
     if facings == 6 and inst.Transform.SetSixFaced then inst.Transform:SetSixFaced()
     elseif facings == 4 then inst.Transform:SetFourFaced()
@@ -83,6 +166,8 @@ local function pulseLight(inst, duration, intensity, radius)
     local colour = colours[inst._pc_tint:value()] or { 1, .9, .65 }
     inst.Light:SetColour(unpack(colour))
     if inst._pc_light_started then return end
+    inst._pc_light_release = budget.Acquire("light", duration)
+    if not inst._pc_light_release then inst.Light:Enable(false) return end
     inst._pc_light_started = GetTime()
     local rise = 2 * (FRAMES or 1/30)
     local function update()
@@ -96,7 +181,11 @@ local function pulseLight(inst, duration, intensity, radius)
         inst.Light:SetIntensity(intensity * energy)
         inst.Light:SetRadius(radius * math.sqrt(energy))
         inst.Light:Enable(energy > 0)
-        if age >= duration then cancel(inst, "_pc_light_task") end
+        if age >= duration then
+            cancel(inst, "_pc_light_task")
+            inst._pc_light_release()
+            inst._pc_light_release = nil
+        end
     end
     update()
     inst._pc_light_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
@@ -108,8 +197,9 @@ end
 
 local function depthLight(inst)
     if not renders() then return end
+    if inst._pc_link and inst._pc_link:value() then inst.Light:Enable(false) return end
     if inst._pc_kind == "ritual" then pulseLight(inst, .55, .9, 4.2)
-    else inst.Light:SetColour(unpack(colours[inst._pc_tint:value()] or { 1, .9, .65 })) end
+    else pulseLight(inst, .4, .72, 2.2) end
 end
 
 local function tailFade(inst)
@@ -126,7 +216,7 @@ local function tailFade(inst)
             local t = math.max(0, math.min(1, (anim:GetCurrentAnimationTime()-duration+tail)/tail))
             alpha = 1 - t*t*(3-2*t)
         end
-        anim:SetMultColour(1, 1, 1, alpha)
+        anim:SetMultColour(1, 1, 1, alpha * (inst._pc_preview and inst._pc_preview:value() and .24 or 1))
     end
     update()
     inst._pc_alpha_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
@@ -159,10 +249,22 @@ end
 
 local function cleanup(inst)
     detach(inst)
-    if inst._pc_visual and inst._pc_visual:IsValid() then inst._pc_visual:Remove() end
+    if inst._pc_visual then recycle(inst._pc_visual) end
     inst._pc_visual = nil
+    for _, release in ipairs({ inst._pc_scatter_release or false, inst._pc_light_release or false,
+        inst._pc_connector_release or false }) do if release then release() end end
+    if inst._pc_target then
+        for _, event in ipairs(owner_events) do
+            inst:RemoveEventCallback(event, inst._pc_target_cleanup, inst._pc_target)
+        end
+    end
+    if inst._pc_status_target and inst._pc_status_target._pc_status_fx then
+        local active = inst._pc_status_target._pc_status_fx
+        if active[inst._pc_status_key] == inst then active[inst._pc_status_key] = nil end
+    end
     for _, key in ipairs({ "_pc_timeout", "_pc_autofinish", "_pc_pst_timeout", "_pc_light_task",
-        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task", "_pc_alpha_task", "_pc_visual_task" }) do cancel(inst, key) end
+        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task", "_pc_alpha_task", "_pc_visual_task",
+        "_pc_trail_task", "_pc_link_task", "_pc_status_task" }) do cancel(inst, key) end
 end
 
 local function placeFX(inst, opts)
@@ -182,8 +284,8 @@ local function placeFX(inst, opts)
         inst.Transform:SetPosition(x, inst._pc_kind == "ground" and 0 or y - (inst._pc_y_offset or 0) + offset, z)
         inst._pc_y_offset = offset
     end
-    local scale = bounded(opts.scale, 1, .1, 3)
-    inst.Transform:SetScale(scale, scale, scale)
+    local scale = bounded(opts.scale, 1, .1, opts.telegraph and 8 or 3)
+    parentScale(inst, opts.attach, scale)
     inst.Transform:SetRotation(bounded(opts.rotation, 0, -36000, 36000))
     if inst.AnimState then inst.AnimState:SetScale(opts.flip and -1 or 1, 1) end
     return true
@@ -231,6 +333,7 @@ local function configure(inst, bank, build, clip, opts, prefix)
     return true
 end
 
+local projectileDirty
 local function base(kind)
     local inst = CreateEntity()
     inst.entity:AddTransform()
@@ -242,6 +345,7 @@ local function base(kind)
     inst._pc_kind = kind
     local anim = inst.AnimState
     if kind == "ground" then
+        inst._pc_preview = net_bool(inst.GUID, "pc_fx_ground.preview")
         anim:SetOrientation(ANIM_ORIENTATION.OnGround)
         anim:SetLayer(LAYER_BACKGROUND)
         anim:SetSortOrder(3)
@@ -274,7 +378,7 @@ local function base(kind)
         inst.Light:SetIntensity(projectile and .72 or 0)
         inst.Light:SetFalloff(.65)
         inst.Light:SetColour(1, .9, .65)
-        inst.Light:Enable(projectile)
+        inst.Light:Enable(false)
         if inst.Light.EnableClientModulation then inst.Light:EnableClientModulation(true) end
         bloom(anim, projectile and .95 or 1)
         anim:SetFinalOffset(3)
@@ -283,6 +387,14 @@ local function base(kind)
         anim:SetBuild(bank)
         anim:PlayAnimation(projectile and "flight" or "burst", projectile)
         inst._pc_tint = net_tinybyte(inst.GUID, "pc_fx_depth.tint", "_pc_tint_dirty")
+        if projectile then
+            inst._pc_link = net_bool(inst.GUID, "pc_fx_proj.link", "_pc_projectile_dirty")
+            inst._pc_endx = net_float(inst.GUID, "pc_fx_proj.endx", "_pc_projectile_dirty")
+            inst._pc_endy = net_float(inst.GUID, "pc_fx_proj.endy", "_pc_projectile_dirty")
+            inst._pc_endz = net_float(inst.GUID, "pc_fx_proj.endz", "_pc_projectile_dirty")
+            inst:ListenForEvent("_pc_projectile_dirty", projectileDirty)
+            if renders() then inst._pc_trail_task = inst:DoPeriodicTask(FRAMES or 1/30, projectileDirty) end
+        end
         inst:ListenForEvent("_pc_tint_dirty", depthLight)
         if renders() then inst._pc_initial_task = inst:DoTaskInTime(0, depthLight) end
     else
@@ -318,6 +430,7 @@ local function groundFn()
     if not TheWorld.ismastersim then return inst end
     function inst:ConfigureFX(build, clip, opts)
         if not ground_builds[build] or not ground_clips[clip] then return false end
+        self._pc_preview:set(opts and opts.telegraph == true or false)
         return configure(self, "pc_fx_ground", build, clip, opts, "rune")
     end
     return inst
@@ -359,25 +472,15 @@ local function scatterDirty(proxy)
         if not scatter_builds[build] or not scatter_clips[clip] then return end
         local visual = proxy._pc_visual
         if not visual or not visual:IsValid() then
-            visual = CreateEntity()
-            visual.entity:AddTransform()
-            visual.entity:AddAnimState()
-            visual.entity:SetCanSleep(false)
-            visual:AddTag("FX")
-            visual:AddTag("NOCLICK")
-            visual.persists = false
-            visual.entity:SetParent(proxy.entity)
-            visual.Transform:SetPosition(0, 0, 0)
-            visual.Transform:SetTwoFaced()
-            visual.AnimState:SetBank("pc_fx_scatter")
-            visual.AnimState:SetFinalOffset(2)
-            visual:ListenForEvent("animover", function()
+            visual = localVisual("pc_fx_scatter", build, clip, { parent = proxy })
+            if not visual then return end
+            visual._pc_proxy = proxy
+            visual._pc_done = function()
                 if proxy:IsValid() and proxy._pc_looping:value()
                     and visual.AnimState:IsCurrentAnimation("orbit_pre") then
                     visual.AnimState:PlayAnimation("orbit_loop", true)
-                else visual:Remove() end
-            end)
-            visual:DoTaskInTime(6, visual.Remove)
+                else recycle(visual) end
+            end
             proxy._pc_visual = visual
         end
         local anim = visual.AnimState
@@ -388,6 +491,11 @@ local function scatterDirty(proxy)
             anim:ClearBloomEffectHandle()
             anim:SetLightOverride(.45)
         end
+        local style = proxy._pc_style:value()
+        anim:SetMultColour(style == 1 and .5 or style == 2 and .6 or 1,
+            style == 1 and .38 or style == 2 and .8 or 1, style == 1 and .25 or style == 2 and .35 or 1,
+            style == 1 and .4 or style == 2 and .6 or 1)
+        anim:SetAddColour(style == 3 and .08 or 0, style == 3 and .15 or 0, style == 3 and .2 or 0, 0)
         anim:PlayAnimation(clip, proxy._pc_looping:value() and clip == "orbit_loop")
     end)
 end
@@ -408,6 +516,7 @@ local function scatterFn()
     inst._pc_looping = net_bool(inst.GUID, "pc_fx_scatter.looping", dirty)
     inst._pc_flip = net_bool(inst.GUID, "pc_fx_scatter.flip", dirty)
     inst._pc_bloom = net_bool(inst.GUID, "pc_fx_scatter.bloom", dirty)
+    inst._pc_style = net_tinybyte(inst.GUID, "pc_fx_scatter.style", dirty)
     if renders() then
         inst:ListenForEvent(dirty, scatterDirty)
         scatterDirty(inst)
@@ -432,6 +541,10 @@ local function scatterFn()
         local looping = opts.loop == true
         if not scatter_builds[build] or not scatter_clips[clip]
             or (looping and clip ~= "orbit_pre" and clip ~= "orbit_loop") then return false end
+        if not self._pc_scatter_release then
+            self._pc_scatter_release = budget.Acquire("scatter", looping and 6 or scatter_lengths[clip] + .25)
+            if not self._pc_scatter_release then return false end
+        end
         if not placeFX(self, opts) then return false end
         for _, key in ipairs({ "_pc_timeout", "_pc_autofinish", "_pc_pst_timeout" }) do cancel(self, key) end
         self._pc_loop, self._pc_phase = looping, looping and "loop" or "one"
@@ -439,6 +552,7 @@ local function scatterFn()
         self._pc_looping:set(looping)
         self._pc_flip:set(opts.flip == true)
         self._pc_bloom:set(opts.bloom == true)
+        self._pc_style:set(opts.style == "soil" and 1 or opts.style == "leaf" and 2 or opts.style == "lunar" and 3 or 0)
         self._pc_clip:set(clip)
         scatterDirty(self)
         self._pc_timeout = self:DoTaskInTime(looping and 6 or scatter_lengths[clip] + .25, self.Remove)
@@ -459,13 +573,90 @@ local function validPosition(entity)
     return entity and entity.Transform and (not entity.IsValid or entity:IsValid())
 end
 
+local function awake(entity)
+    return validPosition(entity) and not (entity.IsAsleep and entity:IsAsleep())
+        and not (entity.IsInLimbo and entity:IsInLimbo())
+        and not (entity.components and entity.components.health and entity.components.health:IsDead())
+end
+
+projectileDirty = function(inst)
+    if not renders() then return end
+    if inst._pc_link:value() then
+        cancel(inst, "_pc_trail_task")
+        inst.Light:Enable(false)
+        if inst._pc_link_task or inst._pc_link_drawn then return end
+        inst._pc_link_task = inst:DoTaskInTime(0, function()
+            inst._pc_link_task = nil
+            inst._pc_link_drawn = true
+            local sx, sy, sz = inst.Transform:GetWorldPosition()
+            local tx, ty, tz = inst._pc_endx:value(), inst._pc_endy:value(), inst._pc_endz:value()
+            local dx, dz = tx-sx, tz-sz
+            local distance = math.sqrt(dx*dx + dz*dz)
+            local steps = math.max(2, math.min(10, math.ceil(distance/.6)))
+            local element = ({ [1] = "fire", [2] = "ice", [3] = "bolt", [4] = "shadow", [5] = "lunar" })[inst._pc_tint:value()] or "bolt"
+            local rotation = math.deg(math.atan2(-dz, dx))
+            local cursor = 0
+            inst._pc_link_task = inst:DoPeriodicTask(.02, function()
+                cursor = cursor + 1
+                local t = cursor/(steps+1)
+                local bend = element == "bolt" and (cursor % 2 == 0 and .12 or -.12) or 0
+                local x, z = sx+dx*t, sz+dz*t
+                if distance > .01 then x, z = x-dz/distance*bend, z+dx/distance*bend end
+                local visual = localVisual("pc_fx_" .. element, "pc_fx_" .. element, "burst", {
+                    x = x, y = sy+(ty-sy)*t, z = z, scale = .2,
+                    rotation = rotation, bloom = true, lifetime = .22 })
+                if visual then visual.AnimState:SetScale(math.min(3, distance/steps/.3), .45) end
+                if cursor >= steps then cancel(inst, "_pc_link_task") end
+            end, 0)
+        end)
+        return
+    end
+    local x, y, z = inst.Transform:GetWorldPosition()
+    local last = inst._pc_trail_last
+    inst._pc_trail_last = { x, y, z }
+    if not last then return end
+    local dx, dy, dz = x-last[1], y-last[2], z-last[3]
+    local distance = math.sqrt(dx*dx + dy*dy + dz*dz)
+    if distance < .04 or distance > 4 then return end
+    local particle = ({ [1] = "ember", [2] = "frost", [3] = "spark", [4] = "shadow_wisp", [5] = "frost" })[inst._pc_tint:value()] or "spark"
+    local steps = math.min(3, math.max(1, math.ceil(distance/.25)))
+    for i = 1, steps do
+        local t = i/steps
+        localVisual("pc_fx_scatter", "pc_fx_" .. particle, "fountain", {
+            x = last[1]+dx*t, y = last[2]+dy*t, z = last[3]+dz*t,
+            scale = .09, bloom = true, lifetime = .24, rotation = inst.Transform:GetRotation() })
+    end
+end
+
 local function projectileFn()
     local inst = base("projectile")
     if not TheWorld.ismastersim then return inst end
     cancel(inst, "_pc_timeout")
     inst._pc_timeout = inst:DoTaskInTime(.6, inst.Remove)
+    function inst:ConfigureConnector(source, target, element, owner)
+        if self._pc_launched or not validPosition(source) or not validPosition(target) then return false end
+        self._pc_connector_release = budget.Acquire("connector", .4)
+        if not self._pc_connector_release or not bindOwner(self, owner or source) then return false end
+        self._pc_launched = true
+        local x, y, z = source.Transform:GetWorldPosition()
+        local tx, ty, tz = target.Transform:GetWorldPosition()
+        self.Transform:SetPosition(x, y+.7, z)
+        self.AnimState:SetMultColour(1, 1, 1, 0)
+        self.Light:Enable(false)
+        cancel(self, "_pc_light_task")
+        if self._pc_light_release then self._pc_light_release() self._pc_light_release = nil end
+        self._pc_tint:set(tint_ids[element] or 3)
+        self._pc_endx:set(tx)
+        self._pc_endy:set(ty+.55)
+        self._pc_endz:set(tz)
+        self._pc_link:set(true)
+        projectileDirty(self)
+        cancel(self, "_pc_timeout")
+        self._pc_timeout = self:DoTaskInTime(.4, self.Remove)
+        return true
+    end
     function inst:Launch(attacker, target, opts)
-        if self._pc_launched or not validPosition(attacker) or not validPosition(target) then return false end
+        if self._pc_launched or not awake(attacker) or not awake(target) then return false end
         opts = opts or {}
         if not bindOwner(self, attacker) then return false end
         self._pc_launched = true
@@ -480,7 +671,11 @@ local function projectileFn()
         sy, ty = sy + 1, ty + .35
         local distance = math.sqrt((tx-sx)^2 + (tz-sz)^2)
         local duration = bounded(opts.duration, .18 + distance*.014, .18, .32)
-        local start, trails = GetTime(), 0
+        local start = GetTime()
+        self._pc_target, self._pc_target_cleanup = target, function()
+            if not self._pc_arrived then self:Remove() end
+        end
+        for _, event in ipairs(owner_events) do self:ListenForEvent(event, self._pc_target_cleanup, target) end
         self.Transform:SetPosition(sx, sy, sz)
         self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
         local function effect(prefab, build, clip, x, y, z, size)
@@ -499,6 +694,13 @@ local function projectileFn()
             self._pc_arrived = true
             cancel(self, "_pc_flight_task")
             cancel(self, "_pc_timeout")
+            if not awake(attacker) or not awake(target) then self:Remove() return end
+            -- The callback settles damage once, before any successful-hit FX.
+            if type(opts.on_arrive) == "function" and opts.on_arrive(self, target) == false then
+                self:Remove()
+                return
+            end
+            if not self:IsValid() then return end
             self.Transform:SetPosition(tx, ty, tz)
             local x, y, z = tx, ty, tz
             if validPosition(target) and type(opts.contact_position) == "function" then
@@ -510,10 +712,10 @@ local function projectileFn()
                 "burst", x, y, z, scale)
             effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
                 projectile_scatter[element] or "burst1", x, y, z, scale*.5)
-            if type(opts.on_arrive) == "function" then opts.on_arrive(self, target) end
             self:Remove()
         end
         local function advance()
+            if not awake(target) then self:Remove() return end
             local t = math.min(1, math.max(0, (GetTime()-start)/duration))
             if validPosition(target) then
                 tx, ty, tz = target.Transform:GetWorldPosition()
@@ -522,15 +724,10 @@ local function projectileFn()
             self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
             local x, y, z = sx+(tx-sx)*t, sy+(ty-sy)*t+.35*math.sin(math.pi*t), sz+(tz-sz)*t
             self.Transform:SetPosition(x, y, z)
-            if trails < 2 and t >= (trails+1)/3 then
-                trails = trails+1
-                effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
-                    "fountain", x, y, z, scale*.13)
-            end
             if t >= 1 then arrive() end
         end
         cancel(self, "_pc_timeout")
-        self._pc_timeout = self:DoTaskInTime(.6, arrive)
+        self._pc_timeout = self:DoTaskInTime(duration+.2, arrive)
         self._pc_flight_task = self:DoPeriodicTask(FRAMES or 1/30, advance)
         return true
     end
@@ -601,6 +798,86 @@ local function ghostFn()
     return inst
 end
 
+local status_ids = { slow = 1, shred = 2, armor_shred = 2, mark = 3, regen = 4, heal_hot = 4 }
+local status_keys = { "slow", "shred", "mark", "regen" }
+local function statusDirty(inst)
+    if not renders() then return end
+    local kind = inst._pc_status_kind:value()
+    if kind == 0 then return end
+    local visual = inst._pc_visual
+    if visual and inst._pc_visual_kind == kind then return end
+    if visual then recycle(visual) end
+    local ground = kind == 2 or kind == 3
+    local build = kind == 1 and "pc_fx_frost" or kind == 2 and "pc_fx_ground_shadow"
+        or kind == 3 and "pc_fx_ground_lunar" or "pc_fx_petal"
+    visual = localVisual(ground and "pc_fx_ground" or "pc_fx_scatter", build,
+        ground and "rune_loop" or kind == 1 and "orbit_loop" or "fountain", {
+            parent = inst, scale = ground and .65 or .35, ground = ground,
+            loop = true, bloom = true, lifetime = 3600 })
+    if not visual then return end
+    visual._pc_proxy = inst
+    inst._pc_visual, inst._pc_visual_kind = visual, kind
+    if kind == 2 then
+        visual.AnimState:SetMultColour(1, .65, .3, .48)
+        visual.AnimState:SetAddColour(.15, .08, 0, 0)
+    else visual.AnimState:SetMultColour(1, 1, 1, .5) end
+end
+
+local function statusFn()
+    local inst = CreateEntity()
+    inst.entity:AddTransform()
+    inst.entity:AddNetwork()
+    inst:AddTag("FX")
+    inst:AddTag("NOCLICK")
+    inst.persists = false
+    inst._pc_status_kind = net_tinybyte(inst.GUID, "pc_fx_status.kind", "_pc_status_dirty")
+    if renders() then
+        inst:ListenForEvent("_pc_status_dirty", statusDirty)
+        -- Also retries if the local visual allowance was full on arrival.
+        inst._pc_status_task = inst:DoPeriodicTask(.25, statusDirty)
+    end
+    inst:ListenForEvent("onremove", cleanup)
+    inst.entity:SetPristine()
+    if not TheWorld.ismastersim then return inst end
+    inst._pc_timeout = inst:DoTaskInTime(.5, inst.Remove)
+    function inst:Refresh(duration)
+        if not awake(self._pc_status_target) or type(duration) ~= "number" or duration <= 0 then return false end
+        cancel(self, "_pc_timeout")
+        self._pc_timeout = self:DoTaskInTime(duration, self.Remove)
+        parentScale(self, self._pc_status_target, 1)
+        return true
+    end
+    function inst:Attach(target, kind, duration)
+        local id = status_ids[kind]
+        if not id or not awake(target) or type(duration) ~= "number" or duration <= 0 then return false end
+        local key = status_keys[id]
+        if self._pc_status_target then
+            return self._pc_status_target == target and self._pc_status_key == key and self:Refresh(duration)
+        end
+        target._pc_status_fx = target._pc_status_fx or {}
+        local old = target._pc_status_fx[key]
+        if old and old:IsValid() and old ~= self then
+            old:Refresh(duration)
+            self:Remove()
+            return true
+        end
+        if not bindOwner(self, target) then return false end
+        self._pc_status_target, self._pc_status_key = target, key
+        target._pc_status_fx[key] = self
+        self.entity:SetParent(target.entity)
+        self.Transform:SetPosition(0, 0, 0)
+        self._pc_status_kind:set(id)
+        statusDirty(self)
+        if not self:Refresh(duration) then return false end
+        self._pc_scale_task = self:DoPeriodicTask(.25, function()
+            if awake(target) then parentScale(self, target, 1) else self:Remove() end
+        end)
+        return true
+    end
+    inst:ListenForEvent("onremove", function() cancel(inst, "_pc_scale_task") end)
+    return inst
+end
+
 return Prefab("pc_fx_ground_fx", groundFn, assets),
     Prefab("pc_fx_glow_fx", glowFn, assets),
     Prefab("pc_fx_slash_fx", slashFn, assets),
@@ -608,4 +885,5 @@ return Prefab("pc_fx_ground_fx", groundFn, assets),
     Prefab("pc_fx_afterimage", ghostFn, assets),
     Prefab("pc_fx_projectile", projectileFn, assets,
         { "pc_fx_ground_fx", "pc_fx_glow_fx", "pc_fx_scatter_fx" }),
-    Prefab("pc_fx_ritual", ritualFn, assets)
+    Prefab("pc_fx_ritual", ritualFn, assets),
+    Prefab("pc_fx_status", statusFn, assets)
