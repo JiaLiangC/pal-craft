@@ -1,4 +1,5 @@
 local scale = 1.45
+local camp = require("palcraft/camp_state")
 local function build()
     local inst = CreateEntity()
     inst.entity:AddTransform()
@@ -12,6 +13,7 @@ local function build()
     inst.AnimState:PlayAnimation("closed", true)
     inst:AddTag("structure")
     inst:AddTag("pc_pal_archive")
+    camp.Init(inst, "archive", scale)
     inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
 
@@ -25,6 +27,7 @@ local function build()
     inst:AddComponent("workable")
     inst.components.workable:SetWorkAction(ACTIONS.HAMMER)
     inst.components.workable:SetWorkLeft(3)
+    inst.components.workable:SetOnWorkCallback(camp.Hit)
     inst.components.workable:SetOnFinishCallback(function(item, doer)
         local box = item.components.pal_archive
         if not box:IsEmpty() or not box:CanUse(doer) then
@@ -33,11 +36,13 @@ local function build()
             return
         end
         SpawnPrefab("boards").Transform:SetPosition(item.Transform:GetWorldPosition())
+        camp.Collapse(item)
         item:Remove()
     end)
+    camp.Attach(inst)
     return inst
 end
 
 return Prefab("pc_pal_archive", build, { Asset("ANIM", "anim/pc_archive.zip") },
-    { "boards", "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere" }),
+    { "boards", "pc_pal_sphere", "pc_bait_sphere", "pc_night_sphere", "pc_heavy_sphere", "pc_void_sphere", "pc_lunar_sphere", "pc_camp_fx" }),
     MakePlacer("pc_pal_archive_placer", "pc_archive", "pc_archive", "closed", nil, nil, nil, scale)

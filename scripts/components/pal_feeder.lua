@@ -1,6 +1,7 @@
 local registry = require("palcraft/registry")
 local logistics = require("palcraft/logistics")
 local access = require("palcraft/access")
+local camp = require("palcraft/camp_state")
 local PalFeeder = Class(function(self, inst)
     self.inst, self.food_state = inst, "empty"
     self.task = inst:DoPeriodicTask(5, function()
@@ -42,6 +43,7 @@ function PalFeeder:RefreshState()
     end
     self.food_count, self.food_state = count, count == 0 and "empty" or count <= 4 and "low" or "stocked"
     if self.inst._pal_food_state then self.inst._pal_food_state:set(count == 0 and 0 or count <= 4 and 1 or 2) end
+    camp.Refresh(self.inst)
 end
 function PalFeeder:FeedNearby()
     local container = self.inst.components.container
@@ -62,6 +64,7 @@ function PalFeeder:FeedNearby()
             if item then
                 local prefab = item.prefab
                 if PalFeeder.Feed(pet, item) then
+                    camp.Transfer(self.inst, self.inst, pet, "meal")
                     local baseinst = access.BaseFor(self.inst, pet.components.pal_companion.owner)
                     logistics.Record(baseinst and baseinst.components.pal_base_terminal, "used", prefab, 1)
                     if baseinst then require("palcraft/camp_progress").Fed(baseinst.components.pal_base_terminal,prefab) end
@@ -69,6 +72,7 @@ function PalFeeder:FeedNearby()
             elseif pet.components.pal_worker then pet.components.pal_worker:SetStatus("blocked", "食槽缺少适口口粮", "feeder") end
         end
     end
+    self:RefreshState()
 end
 function PalFeeder:OnRemoveFromEntity() if self.task then self.task:Cancel() self.task = nil end end
 return PalFeeder

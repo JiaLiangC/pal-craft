@@ -1,6 +1,7 @@
 local logistics = require("palcraft/logistics")
 local access = require("palcraft/access")
 local items = require("palcraft/items")
+local camp = require("palcraft/camp_state")
 local function getSociety() return TheWorld.components.pal_society end
 local function choices(parent)
     local result = {}
@@ -98,6 +99,7 @@ function PalNursery:Refresh()
         inst._pal_inheritance:set((first or "") .. (second and " / " .. second or ""))
     end
     if inst._pal_misses then inst._pal_misses:set(a and self:Misses(self.recipient or a.owner) or 0) end
+    camp.Refresh(inst)
 end
 function PalNursery:Begin(player)
     if self.busy or self.offspring or not player or player:GetDistanceSqToInst(self.inst) > 6 ^ 2 then return false, "BUSY_OR_TOO_FAR" end
@@ -165,12 +167,14 @@ function PalNursery:Begin(player)
     if mutation then society:RecordMutation(recipient, species_id == "frostfirehound") end
     self.busy = nil
     local duration = advanced and require("palcraft/tuning").INCUBATION_ADVANCED_TIME or require("palcraft/tuning").INCUBATION_BASIC_TIME
+    self._camp_finish_silent = nil
     self:Schedule(duration, duration)
     self:Refresh()
     return true
 end
-function PalNursery:Schedule(remaining, duration)
+function PalNursery:Schedule(remaining, duration, silent)
     if self.task then self.task:Cancel() end
+    if silent ~= nil then self._camp_finish_silent = silent end
     self.duration, self.endtime = duration or self.duration or 480, GetTime() + remaining
     self.task = self.inst:DoTaskInTime(remaining, function() self:Finish() end)
     if not self.progress_task then self.progress_task = self.inst:DoPeriodicTask(5, function()
@@ -200,6 +204,10 @@ function PalNursery:Finish()
     container.canbeopened = true
     if self.inst._pal_progress then self.inst._pal_progress:set(100) end
     self:Refresh()
+    if not self._camp_finish_silent then camp.Pulse(self.inst, "hatch") end
+    self._camp_finish_silent = nil
+    if self.task then self.task:Cancel() self.task = nil end
+    if self.progress_task then self.progress_task:Cancel() self.progress_task = nil end
     return true
 end
 function PalNursery:OnSave()
@@ -213,7 +221,10 @@ function PalNursery:OnLoad(saved)
     self.selection, self.authorizations, self.recipient = saved.selection or {}, saved.authorizations or {}, saved.recipient
     self.parents_locked, self.inherited_skill = saved.parents_locked, saved.inherited_skill
     self.inst:DoTaskInTime(0, function()
-        if self.offspring then self.inst.components.container.canbeopened = false self:Schedule(math.max(0, tonumber(saved.remaining) or 480), saved.duration) end
+        if self.offspring then
+            local remaining = math.max(0, tonumber(saved.remaining) or 480)
+            self.inst.components.container.canbeopened = false self:Schedule(remaining, saved.duration, remaining <= 0)
+        end
         self:Refresh()
     end)
 end
@@ -238,7 +249,7 @@ function PalNursery:RecoverLocked(player, lockid)
     society.breeding_locks[lockid] = nil
     lock.orphaned = false society.breeding_locks[self.id] = lock
     self.inst.components.container.canbeopened = false
-    self:Schedule(lock.remaining or 480, lock.duration or 480)
+    self:Schedule(lock.remaining or 480, lock.duration or 480, (lock.remaining or 480) <= 0)
     self:Refresh()
     return true
 end

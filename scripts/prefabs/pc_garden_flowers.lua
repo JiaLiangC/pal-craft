@@ -12,6 +12,27 @@ local function make(flower)
         inst.AnimState:PlayAnimation("idle", true)
         inst:AddTag("pc_flower")
         if flower.tier <= 2 then inst:AddTag("flower") end
+        if flower.tier >= 3 then
+            inst.entity:AddLight()
+            inst.Light:SetFalloff(.8) inst.Light:SetIntensity(.35) inst.Light:SetRadius(flower.tier == 4 and .7 or .45)
+            inst.Light:SetColour(.7, .8, 1) inst.Light:Enable(false)
+            inst.AnimState:SetBloomEffectHandle("shaders/anim.ksh")
+            inst.AnimState:SetLightOverride(0)
+            inst._pc_flower_glow = net_bool(inst.GUID, bank .. ".glow", "pc_flower_glow_dirty")
+            local function appearance(plant)
+                local active = not TheNet:IsDedicated() and not plant:IsAsleep() and plant._pc_flower_glow:value()
+                plant.Light:Enable(active)
+                plant.AnimState:SetLightOverride(active and (flower.tier == 4 and .22 or .10) or 0)
+                plant.AnimState:SetAddColour(active and .07 or 0, active and .06 or 0, active and .08 or 0, 0)
+            end
+            inst:ListenForEvent("pc_flower_glow_dirty", appearance)
+            inst.OnEntitySleep = function(plant)
+                plant.Light:Enable(false) plant.AnimState:SetLightOverride(0) plant.AnimState:SetAddColour(0, 0, 0, 0)
+            end
+            inst.OnEntityWake = appearance
+            inst:ListenForEvent("onremove", function(plant) plant.Light:Enable(false) end)
+            inst:DoTaskInTime(0, appearance)
+        end
         inst.entity:SetPristine()
         if not TheWorld.ismastersim then return inst end
 
@@ -34,12 +55,11 @@ local function make(flower)
             local function refresh()
                 local state = TheWorld.state
                 local night = flower.tier == 4 or flower.season == "night"
-                local active = night and state.isnight or state.season == flower.season
-                inst.AnimState:SetLightOverride(active and (flower.tier == 4 and .22 or .10) or 0)
-                if active then inst.AnimState:SetAddColour(.07, .06, .08, 0)
-                else inst.AnimState:SetAddColour(0, 0, 0, 0) end
+                inst._pc_flower_glow:set(not inst:HasTag("burnt") and not state.isday and (night or state.season == flower.season))
             end
-            inst:WatchWorldState((flower.tier == 4 or flower.season == "night") and "isnight" or "season", refresh)
+            inst:WatchWorldState("isday", refresh)
+            if flower.season and flower.season ~= "night" then inst:WatchWorldState("season", refresh) end
+            inst:ListenForEvent("onburnt", function(plant) plant._pc_flower_glow:set(false) end)
             refresh()
         end
         return inst

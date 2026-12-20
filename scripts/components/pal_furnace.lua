@@ -1,5 +1,6 @@
 local logistics = require("palcraft/logistics")
 local items = require("palcraft/items")
+local camp = require("palcraft/camp_state")
 local recipes = {
     { id = "stone", cost = { rocks = 3, charcoal = 1 }, output = "cutstone", seconds = 12 },
     { id = "moon", cost = { moonglass = 3, charcoal = 1 }, output = "moonrocknugget", seconds = 24 },
@@ -34,12 +35,20 @@ function PalFurnace:Recipe()
     end
 end
 function PalFurnace:CanSmelt() return self:Recipe() ~= nil end
+function PalFurnace:HasOutput()
+    local container = self.inst.components.container
+    for _, recipe in ipairs(recipes) do
+        if container and items.Count(container, recipe.output) > 0 then return true end
+    end
+    return false
+end
 function PalFurnace:Work(dt, worker)
     local recipe = self:Recipe()
     if not recipe or type(dt) ~= "number" or dt < 0 or dt ~= dt or dt == math.huge then return false end
     if self.recipe ~= recipe.id then self.progress, self.recipe = 0, recipe.id end
     self.progress = self.progress + dt
     self.inst._pal_progress:set(math.min(99, math.floor(self.progress / recipe.seconds * 100)))
+    camp.Refresh(self.inst)
     if self.progress < recipe.seconds then return true end
     local output = SpawnPrefab(recipe.output)
     if not output then return false end
@@ -61,6 +70,8 @@ function PalFurnace:Work(dt, worker)
     end
     self.progress = 0 self.inst._pal_progress:set(0)
     self.inst:PushEvent("pal_smelted", { worker = worker, recipe = recipe.id })
+    camp.Refresh(self.inst)
+    if not (worker and worker.components.pal_worker and worker.components.pal_worker.virtual) then camp.Pulse(self.inst, "complete") end
     return true
 end
 function PalFurnace:OnSave() return { version = 4, recipe = self.recipe, progress = self.progress, selected_recipe = self.selected_recipe } end
@@ -71,5 +82,6 @@ function PalFurnace:OnLoad(saved)
         if saved.recipe == recipe.id then self.recipe = recipe.id end
         if saved.selected_recipe == recipe.id then self.selected_recipe = recipe.id end
     end
+    self.inst:DoTaskInTime(0, camp.Refresh)
 end
 return PalFurnace
