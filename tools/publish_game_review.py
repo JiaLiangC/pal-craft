@@ -369,6 +369,65 @@ def motion_gallery(source, dest):
     return wave2_feature(records) + Path(__file__).with_name("game_review_motion.html").read_text().replace("@@OVERLAY@@",link)
 
 
+def wave12_feature(dest):
+    folder = dest / 'motion'
+
+    def media_url(name):
+        digest = hashlib.sha256((folder / name).read_bytes()).hexdigest()[:12]
+        return f'motion/{name}?v={digest}'
+
+    videos = (
+        ('wave12-camp-live.mp4', 'wave12-camp-day.webp', '营地昼夜 · 建筑生产与交接'),
+        ('wave12-combat-live.mp4', 'wave12-hud-cooldowns.webp', '战斗演示 · 招牌动作与进化伙伴'),
+    )
+    images = (
+        ('wave12-camp-day.webp', '实机 · 白昼营地与工作伙伴'),
+        ('wave12-camp-night.webp', '实机 · 夜间建筑与花卉发光'),
+        ('wave12-hud-cooldowns.webp', '实机 · 三伙伴冷却、状态与生命条'),
+        ('wave12-ui-variants.webp', '实机 · 特殊变异管理界面'),
+        ('batch4-16cel-sheet.webp', 'Wave 8 · 第四批伙伴 16 格原画'),
+        ('batch5-16cel-sheet.webp', 'Wave 9 · 第五批伙伴 16 格原画'),
+        ('batch6-16cel-sheet.webp', 'Wave 10 · 第六批伙伴 16 格原画'),
+        ('wave11a-buildings-sheet.webp', 'Wave 11A · 营地建筑动画原画'),
+        ('wave11b-signatures-sheet.webp', 'Wave 11B · 40 FPS 招牌动作原画'),
+        ('wave11c-evolved-sheet.webp', 'Wave 11C · 进化旗舰 16 格原画'),
+    )
+    cards = []
+    for video, poster, title in videos:
+        if not (folder / video).is_file():
+            continue
+        poster_attr = f' poster="{media_url(poster)}"' if (folder / poster).is_file() else ''
+        cards.append(f'<article><video controls muted playsinline preload="metadata"{poster_attr} '
+                     f'aria-label="{title}" src="{media_url(video)}">'
+                     f'<a href="motion/{video}">播放 {title}</a></video>'
+                     f'<div class="info"><h3>{title}</h3><p>真实 DST 客户端与专服 · 30 FPS · 无音轨</p>'
+                     f'<a href="motion/{video}" download>下载静音 MP4</a></div></article>')
+    pictures = []
+    for name, title in images:
+        if not (folder / name).is_file():
+            continue
+        url = media_url(name)
+        pictures.append(f'<article><a class="shot" href="{url}" data-title="{title}">'
+                        f'<img src="{url}" alt="{title}" loading="lazy"></a>'
+                        f'<div class="info"><h3>{title}</h3>'
+                        f'<a href="motion/{name}" download>查看 / 下载 WebP 原图</a></div></article>')
+    if not cards and not pictures:
+        return ''
+    return ('<section id="wave12" class="wave-latest"><h2>Wave 8–12 最新实机演示与原画验收</h2>'
+            '<p>营地建筑、40 FPS 招牌动画、进化旗舰与实时冷却 HUD。视频以 30 FPS 静音采集；'
+            '下方可查看实机截图及六张原画联系表。本轮仍有特效缺动画警告与专服冷却复制限制，资源验收未通过。</p>'
+            '<details><summary>采集条件与已知限制</summary>'
+            '<p>使用独立 QA 存档；加速孵化完成并触发升级和交接展示。商队头牛以连击重压触发冲锋；'
+            '灶火大厨展示群猎扑击，炽焰连袭双段命中由灰烬分支演示，灶火分支当前拒绝装备该招式。</p>'
+            '<p>专服默认本地 IsPaused 标志会阻止冷却复制；本次仅在 QA 会话中清除此标志后拍摄 HUD，'
+            '不能据此认定默认专服环境已通过。早期旧防守场景曾触发 no valid web effect 断言，'
+            '战斗中还出现 pc_fx_bolt/orbit_pst、pc_fx_lunar/burst2、pc_fx_ground 等缺动画警告，'
+            '另有静音 FMOD 警告和原版世界生成重试。'
+            '<a href="motion/wave12-log-findings.txt">查看完整日志核对</a> · '
+            '<a href="motion/wave12-evidence.json">查看本轮实机证据</a></p></details><div class="grid">'
+            + ''.join(cards) + '</div><div class="grid wave-pictures">' + ''.join(pictures) + '</div></section>')
+
+
 def wave6_links(dest):
     links = (
         ('wave6a-fx-sheet.webp', 'Wave 6A · 仪式与投射物'),
@@ -449,11 +508,12 @@ def main():
 .showcase .shot img{aspect-ratio:auto}
 .showcase .info{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px 16px}
 .showcase h3{margin:0}.info a,footer a{color:#e8c97e;text-underline-offset:4px}
+.wave-latest video{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#080c0d}.wave-pictures{margin-top:22px}.wave-latest .shot img{aspect-ratio:auto}.wave-latest>p{color:var(--muted)}
 @media(max-width:850px){.showcase{grid-template-columns:1fr}}
 </style></head><body>''' + navigation('/game-review/') + '''<header>
 <h1>Pet Together 宠伴同行</h1>
-''' + ('<nav aria-label="画廊目录"><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#looks">形态对照</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
-</header>''' + wave6_links(args.dest) + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
+''' + ('<nav aria-label="画廊目录"><a href="#wave12">Wave 8–12 最新演示</a><a href="#motion">实机录像</a><a href="#casts">27 种伙伴动作</a><a href="#looks">形态对照</a><a href="#panels">交互界面</a><a href="#captures">全部截图</a><a href="#group-3">日常与战斗</a></nav>' if motion else '') + '''
+</header>''' + wave12_feature(args.dest) + wave6_links(args.dest) + motion + '<div id="captures"></div>' + hero + f'<h2>{len(report)} 张游戏实拍</h2>' + sections + '''
 <dialog id="lightbox" aria-label="截图全屏查看"><div class="dialogbar"><strong id="caption"></strong><button id="fullscreen">全屏</button><button id="close">关闭 ×</button></div><img id="large" alt=""></dialog>
 <footer><a href="manifest.json">查看实机截图的拍摄记录</a></footer>
 <script>const box=document.querySelector('#lightbox'),large=document.querySelector('#large');for(const link of document.querySelectorAll('.shot'))link.addEventListener('click',e=>{e.preventDefault();large.src=link.href;large.alt=link.dataset.title;document.querySelector('#caption').textContent=link.dataset.title;box.showModal()});document.querySelector('#close').onclick=()=>box.close();document.querySelector('#fullscreen').onclick=()=>{if(box.requestFullscreen)box.requestFullscreen().catch(()=>{})};box.addEventListener('click',e=>{if(e.target===box)box.close()});box.addEventListener('close',()=>{if(document.fullscreenElement)document.exitFullscreen()});</script></body></html>'''
