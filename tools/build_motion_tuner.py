@@ -27,7 +27,7 @@ def encode(data):
     return json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 
 
-def build(out, *, key=PILOT, label=None, directory=None, script=None, data_out=None):
+def build(out, *, key=PILOT, label=None, directory=None, script=None, data_out=None, overlay=False):
     if data_out and data_out.resolve() == out.resolve():
         raise ValueError("--out and --data-out must differ")
     if script and script.take:
@@ -42,6 +42,7 @@ def build(out, *, key=PILOT, label=None, directory=None, script=None, data_out=N
             clip["label"] = LABELS.get(action, action)
             clips.append(clip)
     data = data_for(draw, clips)
+    data["overlay"] = key == PILOT and (overlay or out.with_name("overlay.html").is_file())
     data["actor"]["label"] = label or ("猪人 · 林场领班" if key == PILOT else key)
     # Verify every clip before replacing a published page. The optional JSON
     # contains only rig inputs, never encoded images or a file-system path.

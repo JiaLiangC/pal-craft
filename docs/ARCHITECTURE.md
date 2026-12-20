@@ -119,6 +119,19 @@ python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --preset /tm
 
 两种构建都会输出最多 30 行摘要。`build_pets.py` 默认将 `motion_metrics.json` 与 `motion_metrics.csv` 放在输出目录的 `reports/`；`art_pipeline.py` 默认放在项目 `.tmp/pet-motion/`，可传 `--metrics-dir` 指向发布目录外。正式构建覆盖全部动作和朝向；`--check-only` 无显式报告路径时不留文件。用 `motion_report.py --species all --view all --action all --format json --out /tmp/all.json` 可单独复核。普通调参不重新录屏。
 
+### 叠加录像
+
+[猪人动作合集](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html)是一条原画与骨架同时显示的静音 MP4，不计入实机清单。行走和疾跑各走 5 轮，伐木连续 5 刀。全片按 30 FPS 逐帧取样，低帧率片段按原时长重复曝光，冻结和倒地末姿另作停留。15 个章节精确到视频帧，不以秒数取整跳转。
+
+可在同一暂存目录单独重录，不需要客户端。安装 Playwright Core，设置 `CHROME` 指向 Chrome，`FFMPEG` 指向带 libx264 的 FFmpeg（默认从 PATH 取 `ffmpeg`）。完整发布使用 `python3 tools/publish_game_review.py --overlay`，会同时生成调试台、录像和画廊入口。
+
+```sh
+python3 tools/build_motion_tuner.py --out /tmp/game-review/tuner.html
+node tools/record_pigman_overlay.cjs /tmp/game-review/tuner.html /tmp/game-review/motion
+```
+
+发布时先同步 `motion/pigman-overlay-<内容哈希>.mp4` 与 `motion/overlay.json`，再替换同级的 `overlay.html`。不覆盖实机 `motion/index.json`，不将录像打进模组。
+
 ### 可选视频轨迹
 
 仅处理有权使用与改编的素材。常规动作不走视频追踪。特殊轨迹限 `cast`、`guard`、`haul`；动作和侧面物种必须匹配。用固定镜头、尽量恒定帧率的短片，首帧选 4～5 个始终可见的真实分件，不得选装备槽、网格三角或遮挡的关节。仅当需要视频输入时在独立环境安装 PyAV、NumPy、PyTorch，以及所选版本的 [CoTracker3 源码](https://github.com/facebookresearch/co-tracker)依赖；[源码许可](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md)和[权重](https://huggingface.co/facebook/cotracker3)标注 CC BY-NC 4.0，不能默认用于商业用途。工具不下载依赖、不随模组分发模型，仅加载用户指定的可信本地源码和权重。

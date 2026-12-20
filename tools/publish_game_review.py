@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -260,6 +261,8 @@ def logger_page(dest, recording):
     subprocess.run([encoder(),"-loglevel","error","-y","-ss","0.62","-i",str(target),
                     "-frames:v","1","-quality","84",str(poster)],check=True)
     template = Path(__file__).with_name("game_review_logger.html").read_text()
+    link = '<a href="overlay.html#chop">看新版原画与骨架叠加录像</a> · ' if (dest/"overlay.html").is_file() else ''
+    template = template.replace("@@OVERLAY@@",link)
     page = (template.replace("@@CUT@@",target.name).replace("@@POSTER@@",poster.name)
             .replace("@@FULL@@",source.name).replace("@@ORIGINAL_POSTER@@",recording["poster"]))
     (dest/"pigman.html").write_text(page,encoding="utf8")
@@ -310,7 +313,14 @@ def motion_gallery(source, dest):
             index.write_text(json.dumps(records,ensure_ascii=False,indent=2))
     if not index.exists():
         return ""
-    return Path(__file__).with_name("game_review_motion.html").read_text()
+    link = ""
+    if (dest/"overlay.html").is_file() and (folder/"overlay.json").is_file():
+        reel = json.loads((folder/"overlay.json").read_text(encoding="utf8"))
+        duration = reel["total"] / reel["fps"]
+        link = ('<a href="overlay.html" class="logger-direct" style="background:#1b332c;'
+                'border-color:#658e75;color:#d5f0d8"><strong>猪人 · 原画与骨架叠加合集</strong>'
+                f'<b>播放 {duration:g} 秒视频</b></a>')
+    return Path(__file__).with_name("game_review_motion.html").read_text().replace("@@OVERLAY@@",link)
 
 
 def main():
@@ -318,7 +328,9 @@ def main():
     parser.add_argument('--source', type=Path, default=Path('/tmp/palcraft-final-shots-raw'))
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
     parser.add_argument('--tuner', action='store_true',
-                        help='also include the hidden standalone animation authoring page')
+                        help='also include the standalone animation authoring page')
+    parser.add_argument('--overlay', action='store_true',
+                        help='record the pigman overlay reel (requires Playwright Core and Chrome)')
     args = parser.parse_args()
     shots = SHOTS + EXTRAS + ACTIONS
     assert len(shots) == len({s[0] for s in shots})
@@ -334,11 +346,16 @@ def main():
     for name, _, _, _ in shots:
         checked[name] = statistics(args.source / (name + '.png'))
         validate_capture(name, audits[name])
+    if args.tuner or args.overlay:
+        from build_motion_tuner import build
+        build(args.dest / 'tuner.html',overlay=args.overlay)
+    if args.overlay:
+        from game_review_motion import encoder
+        subprocess.run(["node", Path(__file__).with_name("record_pigman_overlay.cjs"),
+                        args.dest / 'tuner.html', args.dest / 'motion'], check=True,
+                       env={**os.environ, "FFMPEG": encoder()})
     motion = motion_gallery(args.source,args.dest)
     form_gallery(args.source,args.dest)
-    if args.tuner:
-        from build_motion_tuner import build
-        build(args.dest / 'tuner.html')
     report, files, cards = [], {}, [[], [], [], []]
     args.dest.joinpath('img').mkdir(parents=True, exist_ok=True)
     hero = showcase(args.dest / 'img')

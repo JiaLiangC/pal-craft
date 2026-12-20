@@ -56,6 +56,7 @@ header { margin-bottom:20px; flex-wrap:wrap; gap:14px }
 .identity>svg { width:49px; height:52px; color:var(--gold); stroke-width:1.6 }
 #actor { color:var(--muted); margin-top:3px; font-size:13px }
 #actor strong { color:var(--gold); margin-right:10px; font-weight:600 }
+#watch-overlay { color:var(--mint); text-underline-offset:3px; white-space:nowrap; margin-left:10px }
 code,.numeral { font:13px var(--mono); font-variant-numeric:tabular-nums }
 code { color:var(--dim) }
 .actions { gap:8px; flex-wrap:wrap }
@@ -225,7 +226,7 @@ footer { margin-top:14px; display:flex; justify-content:space-between; flex-wrap
         <g fill="#1f342b" stroke-width="2"><circle cx="11" cy="35" r="3"/><circle cx="18" cy="22" r="3"/>
           <circle cx="27" cy="29" r="3"/><circle cx="38" cy="16" r="3"/></g>
       </svg>
-      <div><h1>动作调试台</h1><p id="actor"><strong id="actor-label">宠伴同行</strong><code id="actor-id"></code></p></div>
+      <div><h1>动作调试台</h1><p id="actor"><strong id="actor-label">宠伴同行</strong><code id="actor-id"></code><a id="watch-overlay" hidden href="overlay.html" target="_blank" rel="noopener">看叠加视频</a></p></div>
     </div>
     <div class="actions">
       <button id="points-open" hidden>标点</button>
@@ -734,7 +735,9 @@ function paint() {
   if (!ready || !frames.length) return;
   const n = current(), entries = frames[n];
   const travel = Math.abs(clip.travel||0)*tick;
-  const actorX = clip.travel ? 42-89*Math.tanh(travel/89) : 0;
+  // Cross the field over five strides, then let the camera follow the actor.
+  const margin = Math.min(238,Math.max(35,stage.width/(2*scale)-218));
+  const actorX = clip.travel ? margin*(1-2*clamp(tick/(5*frames.length-1),0,1)) : 0;
   ctx.setTransform(1,0,0,1,0,0);
   ctx.clearRect(0,0,stage.width,stage.height);
   ctx.lineCap = "round";
@@ -882,6 +885,7 @@ async function init() {
   check(presets);
   $("actor-label").textContent = data.actor.label;
   $("actor-id").textContent = data.actor.id+" / "+data.actor.family;
+  $("watch-overlay").hidden = !data.overlay || location.protocol==="file:";
   document.title = data.actor.label+" · 动作调试台 | 宠伴同行";
   for (const entry of data.clips) $("clip").add(new Option(entry.label,entry.id));
   actionClip = data.clips.find(c => c.id==="chop") ||

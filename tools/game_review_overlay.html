@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>猪人动作合集 · 原画与骨架叠加 | 宠伴同行</title>
+<style>
+:root{color-scheme:dark;--ink:#f7eace;--gold:#f2c57a;--mint:#9dd6b9;--rule:#44534a;--panel:#192a26}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:radial-gradient(ellipse at 15% 0%,#2a4439,transparent 65%),#101b19;
+ font:15px/1.5 "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh}
+main{max-width:1400px;margin:auto;padding:clamp(12px,3vw,38px)}
+header,nav,.row,.transport{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+h1,h2{font-family:"Noto Serif CJK SC",Songti SC,serif;margin:0}
+h1{font-size:clamp(22px,3vw,34px)}h2{font-size:18px}p{margin:4px 0 0;color:#bbcbbe;font-size:14px}
+a{color:var(--gold);text-underline-offset:5px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,27%);align-items:start;gap:18px;margin:20px 0}
+section,aside{min-width:0;background:var(--panel);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+video{display:block;width:100%;aspect-ratio:8/5;max-height:72vh;background:#162823}
+.transport{gap:7px;padding:12px}
+button{color:inherit;font:inherit;font-size:14px;background:#213932;border:1px solid var(--rule);
+ padding:7px 10px;border-radius:6px;cursor:pointer;min-height:37px}
+button:hover{border-color:var(--mint)}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#242416}
+button:focus-visible,a:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#now{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--mint)}
+aside{padding:14px}
+#chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:12px}
+#chapters button{display:flex;align-items:center;justify-content:space-between;gap:4px;background:none;border-color:transparent;
+ border-bottom-color:var(--rule);border-radius:3px;padding:10px 7px}
+#chapters button:hover{border-color:var(--mint)}
+#chapters button[aria-current=true]{color:#152720;background:var(--mint)}
+time{font:12px "Cascadia Mono",monospace;opacity:.8}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;padding:2px 14px 14px;font-size:13px;color:#cad0bf}
+.legend span:before{content:"";display:inline-block;vertical-align:middle;width:15px;height:6px;border:1px solid #f6e5bf;border-radius:4px;background:var(--mark);margin-right:5px}
+#error{color:var(--gold);padding:0 14px 12px}
+@media(max-width:930px){.layout{grid-template-columns:1fr;gap:10px;margin-top:14px}#chapters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:580px){#chapters{grid-template-columns:repeat(2,minmax(0,1fr))}.transport{padding:9px;gap:5px}button{font-size:13px;padding:6px 8px}
+#now{width:100%;margin-top:3px}.legend{gap:7px 12px;font-size:12px;padding:0 10px 12px}nav{font-size:14px}}
+</style>
+<main>
+<header>
+  <div><h1>猪人动作合集</h1><p>林场领班 · 原画与骨架叠加 · 调试台录制，非实机录像</p></div>
+  <nav><a href="tuner.html">实时调参</a><a href="pigman.html">旧版实机</a><a href="./#motion">返回画廊</a></nav>
+</header>
+<div class="layout">
+  <section aria-label="动作视频">
+    <video id="film" controls autoplay playsinline muted loop aria-label="猪人行走、伐木等动作叠加录像"></video>
+    <div class="transport">
+      <button data-speed="1" aria-pressed="true">原速</button>
+      <button data-speed=".5" aria-pressed="false">半速</button>
+      <button data-speed=".25" aria-pressed="false">¼ 速</button>
+      <button data-step="-1">上一帧</button><button data-step="1">下一帧</button>
+      <span id="now"></span>
+    </div>
+    <div class="legend">
+      <span style="--mark:#1e5b88">躯干</span><span style="--mark:#ac3b2e">头部</span>
+      <span style="--mark:#267557">前肢</span><span style="--mark:#724489">后肢</span>
+      <span style="--mark:#b46108">斧头</span>
+    </div>
+    <div id="error" role="status" hidden></div>
+  </section>
+  <aside>
+    <div class="row"><h2>跳到动作</h2><a id="download" download>下载 MP4</a></div>
+    <div id="chapters"></div>
+    <p>一条视频连续播放。冻结为定姿，入睡、熟睡和苏醒连续演示。</p>
+  </aside>
+</div>
+</main>
+<script>
+const {video,chapters,fps,total}=/*__REEL__*/null;
+const $=id=>document.getElementById(id);
+const player=$("film");
+const source="motion/"+video;
+$("download").href=source;
+const code=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
+const labels=chapters.map(c=>{
+  const b=document.createElement("button"),stamp=document.createElement("time");
+  stamp.textContent=code(c.start/fps);
+  b.append(c.name,stamp);
+  b.onclick=()=>{history.replaceState(null,"","#"+c.id);jump(c);};
+  $("chapters").append(b);
+  return b;
+});
+function update(){
+  const frame=Math.min(total-1,Math.floor(player.currentTime*fps+.001));
+  let i=0;
+  while (i+1<chapters.length && chapters[i+1].start<=frame) i++;
+  labels.forEach((b,j)=>b.setAttribute("aria-current",String(j===i)));
+  $("now").textContent=chapters[i].name+" · "+code(frame/fps)+" / "+code(total/fps)+" · 帧 "+frame;
+}
+let destination=chapters.find(c=>c.id===location.hash.slice(1))||chapters[0];
+function jump(c){
+  destination=c;
+  if (!player.readyState) return;
+  player.currentTime=(c.start+.1)/fps;
+  player.play().catch(()=>{});
+}
+for (const name of ["timeupdate","seeked","pause","play"]) player.addEventListener(name,update);
+player.onloadedmetadata=()=>jump(destination);
+window.addEventListener("hashchange",()=>jump(chapters.find(c=>c.id===location.hash.slice(1))||chapters[0]));
+for (const b of document.querySelectorAll("[data-step]")) b.onclick=()=>{
+  if (!player.readyState) return;
+  player.pause();
+  const frame=Math.floor(player.currentTime*fps+.001)+Number(b.dataset.step);
+  player.currentTime=(Math.max(0,Math.min(frame,total-1))+.1)/fps;
+};
+for (const b of document.querySelectorAll("[data-speed]")) b.onclick=()=>{
+  player.defaultPlaybackRate=player.playbackRate=Number(b.dataset.speed);
+  document.querySelectorAll("[data-speed]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
+};
+let retry=false;
+player.onerror=async()=>{
+  if (!retry) {
+    retry=true;
+    try {
+      const response=await fetch(source);
+      if (response.ok) {
+        player.src=URL.createObjectURL(new Blob([await response.arrayBuffer()],{type:"video/mp4"}));
+        return;
+      }
+    } catch {}
+  }
+  $("error").textContent="视频暂时无法播放，可尝试下载 MP4。";
+  $("error").hidden=false;
+};
+player.src=source;
+update();
+</script>
+</html>
