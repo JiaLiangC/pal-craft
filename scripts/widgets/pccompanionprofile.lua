@@ -31,7 +31,7 @@ function Profile:SetPal(pal, snapshot)
     local changed = not self.pal or self.pal.id ~= pal.id
     if self.drawer == "skills" and self.pal and (self.pal.preset ~= pal.preset or pal.defending or pal.edit_blocked) then self.drawer = nil end
     self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
-    if changed then self.drawer, self.drawer_page, self.compare_index, self.show_locks = nil, 1, 1, false end
+    if changed then self.drawer, self.drawer_page, self.compare_index, self.show_locks, self.preview_index = nil, 1, 1, false, 0 end
     self:Render()
 end
 function Profile:OpenDrawer(kind, slot)
@@ -57,8 +57,11 @@ function Profile:Header()
     local face = parent:AddChild(LivePet(pal, 185, 159))
     face:SetPosition(-205, 102)
     self.live_preview = face
-    local demo = self:Button("演示动作", -205, 102+face.demo_y, 132, 27, face:CanPreview() and function() face:PreviewSignature() end or nil,
-        face:CanPreview() and "在卷轴中演示招式" or "当前使用静态画像")
+    face.preview_index = self.preview_index or 0
+    local demo = self:Button("演示动作", -205, 102+face.demo_y, 132, 27, face:CanPreview() and function()
+        face:PreviewNext()
+        self.preview_index = face.preview_index
+    end or nil, face:CanPreview() and "依次演示招式、工作、行走与施法，结束后静止待机" or "当前使用静态画像")
     demo.pc_silent_click = true
     local gear_id = idof(pal.gear)
     if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 65, -18, 30) end
@@ -527,6 +530,7 @@ function Profile:Render()
     local focus, focused = TheFrontEnd:GetFocusWidget()
     for i, button in ipairs(self.focus_buttons or {}) do if button == focus then focused = i end end
     self.focus_buttons = {}
+    if self.live_preview then self.live_preview:StopPreview() self.live_preview = nil end
     self.content:KillAllChildren()
     if self.drawer and not self.pal.downed then self:Drawer() return end
     if self.pal.downed then self:Header() self:Revival() return end
@@ -534,5 +538,12 @@ function Profile:Render()
     for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, self.tab == 1 and -33 or 166, 195, 30, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab, "tab") end
     if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
     if focused and not self.drawer and self.focus_buttons[focused] then self.focus_buttons[focused]:SetFocus() end
+end
+function Profile:OnHide()
+    if self.live_preview then self.live_preview:StopPreview() end
+end
+function Profile:Kill()
+    if self.live_preview then self.live_preview:StopPreview() self.live_preview = nil end
+    Profile._base.Kill(self)
 end
 return Profile

@@ -1,6 +1,7 @@
 """Compile companion banks and the existing prop/gear presentation assets."""
 import argparse
 from pathlib import Path
+from shutil import copyfile
 
 from PIL import Image
 from build_world import ROOT, animation
@@ -27,6 +28,19 @@ WIDTH = dict(pigman=380, beefalo=625, hound=370, firehound=380, icehound=380, be
              spider_warrior=262, tallbird=415, leif=655, lavae=210, frostfirehound=402,
              bunnyman=396, mole=158, crow=175, butterfly=124, lightninggoat=380, catcoon=244,
              moonmoth=142, saladmander=310, shadow_monkey=280, cave_bat=190)
+HANDDRAWN_PACKS = {
+    "pc_buddy_" + kind: compiler
+    for compiler, kinds in {
+        "build_handdrawn_pet.py": "pigman pigman_forest_foreman",
+        "build_handdrawn_flagship.py": "hound firehound icehound beefalo",
+        "build_handdrawn_batch2.py": "bunnyman shadow_monkey bee lightninggoat",
+        "build_handdrawn_batch3.py": "frostfirehound spider_warrior leif moonmoth",
+        "build_handdrawn_batch4.py": "catcoon otter butterfly grassgekko rook",
+        "build_handdrawn_batch5.py": "rocky tallbird penguin rabbit mole",
+        "build_handdrawn_batch6.py": "crow lavae saladmander cave_bat",
+    }.items()
+    for kind in kinds.split()
+}
 
 
 def appearances(keys, kinds=KINDS):
@@ -64,6 +78,8 @@ def motion_arguments(parser, *, metrics_help=None):
     parser.add_argument("--preset", type=Path, help="motion preset JSON")
     parser.add_argument("--woodcut", type=Path, help="independent two-handed stroke JSON")
     parser.add_argument("--take", type=Path, help="recorded motion take")
+    parser.add_argument("--force-legacy", action="store_true",
+                        help="explicitly allow build_pets to replace protected hand-drawn packs with legacy rigs")
     if metrics_help:
         parser.add_argument("--metrics-dir", type=Path, help=metrics_help)
 
@@ -71,12 +87,14 @@ def motion_arguments(parser, *, metrics_help=None):
 def motion_options(args):
     """Use the compiler's cached defaults unless the caller selected a direction."""
     path = getattr(args, "script", None)
+    options = {"force_legacy": True} if getattr(args, "force_legacy", False) else {}
     overrides = {k: getattr(args, k) for k in ("preset", "take", "woodcut") if getattr(args, k, None)}
     if not path and not overrides:
-        return {}
+        return options
     from petanim.script import load_script
     script = load_script(path, **overrides) if path else load_script(**overrides)
-    return {"script": script}
+    options["script"] = script
+    return options
 
 
 def check_take(take, subjects, actions=None, views=None):
@@ -102,7 +120,22 @@ def production_metrics(output, requested=None):
     return folder
 
 
-def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=None):
+def preserve_handdrawn(name, output):
+    """Keep approved bytes, including when the art pipeline builds in a fresh stage."""
+    source = ROOT / "anim" / (name + ".zip")
+    destination = output / "anim" / source.name
+    compiler = HANDDRAWN_PACKS[name]
+    if not source.is_file():
+        raise ValueError(f"Protected hand-drawn pack missing: {source}; "
+                         f"build it with tools/{compiler}. Legacy fallback requires --force-legacy.")
+    if source.resolve() != destination.resolve():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copyfile(source, destination)
+    print(f"SKIP legacy {name}: preserved hand-drawn pack; rebuild with tools/{compiler}")
+    return {"handdrawn": True, "bytes": destination.stat().st_size}
+
+
+def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=None, force_legacy=False):
     folder = Path(metrics_dir) if metrics_dir is not None else output / "reports"
     kinds = tuple(kinds)
     if getattr(script, "take", None) is not None:
@@ -125,12 +158,8 @@ def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=No
     props = {k: fetch("prop_" + k) for k in PROPS}
     skins = {}
     for kind, key, name in appearances(keys, kinds):
-        if name in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman"):
-            from build_handdrawn_pet import compile_character, LEGACY
-            result, _ = compile_character("base" if name == "pc_buddy_pigman" else "foreman", output / "anim")
-            if key == PET_ASSETS[kind]:
-                skins[kind] = ("body", *LEGACY)
-            yield name, result
+        if name in HANDDRAWN_PACKS and not force_legacy:
+            yield name, preserve_handdrawn(name, output)
             continue
         bank = compile_tracks(kind, key, name, fetch(key), props, WIDTH[kind]/480, **options)
         if key == PET_ASSETS[kind]:
@@ -146,7 +175,7 @@ def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=No
     print(audit.summary())
 
 
-def build(images, pivots, output=ROOT, *, script=None, metrics_dir=None):
+def build(images, pivots, output=ROOT, *, script=None, metrics_dir=None, force_legacy=False):
     if set(catalog.FAMILY) != set(KINDS):
         raise ValueError("Every companion species needs a motion family")
     catalog.verify(catalog.directions())
@@ -157,7 +186,7 @@ def build(images, pivots, output=ROOT, *, script=None, metrics_dir=None):
 
     options = {"script": script} if script is not None else {}
     for _ in build_banks(images, fetch, output, metrics_dir=production_metrics(output, metrics_dir),
-                         **options):
+                         force_legacy=force_legacy, **options):
         pass
     animation("pc_skillbook", {"idle": images["book"]}, output / "anim/pc_skillbook.zip", (.5, .9), 62)
     for key, image in images.items():
