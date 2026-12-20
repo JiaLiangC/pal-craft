@@ -74,6 +74,18 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 标准伙伴走跑、工作与休息保持 **30 FPS** 和现有 Tier-1 几何 QA。招牌技能增量与所有独立世界 FX 使用 **40.0 FPS**。提高帧率只改变表现采样，不改变 SG 接触时刻、工效、伤害、资源或冷却；Wave 2A 只升级世界 FX，不重编伙伴基础动作。
 
+**三档 Myth 帧预算（80/20 正式标准）。** FPS 是原生播放时钟，独立原画数除以片长才是整段有效换格率；不得用 40 FPS 文件头掩盖 1-on-4 / 1-on-5 的低密度动作。80% 精修工时投向核心动作与反馈，20% 维护低频状态、兼容性与 QA。此帧预算与既有物种 Tier-1、模板 A/B/C 分别计量。
+
+| 档位 | 适用资产 | 固定规格 | 预算理由 |
+|---|---|---|---|
+| 红档：高密度整身手绘 | `sig_cleave/sig_pounce/sig_charge`；旗舰伙伴 `walk/run/chop`；旗舰 `fire/ice/bolt/shadow/lunar/heal` 爆发及冲刺残影 | 技能与 FX **40 FPS**，走跑/劳动 **30 FPS**；每核心动作 **12–16+ 张独立整身原画**，16 格采用 **4×4** 表；高速斩弧/冲刺按 **1s**（30–40 有效 FPS），蓄力/步幅按 **1s–2s**（15–20+ 有效 FPS）；主导爆发尺度 **192–224 px**；旗舰伙伴永久退出纸片切骨路线 | 玩家视线集中于步幅、砍击与爆发；核心运动低于 15 有效 FPS 会读成卡顿/PPT。冲击短停顿可明确保留，不以其替代高速动作 |
+| 黄档：少贴图、高曲线 | 碎屑、火星、花瓣、霜片、涡流、旋转地面符文/震环（`OnGround`） | **40 FPS** 时钟，**1–7 张手绘素材**；**14–18 个错峰粒子**，多元素非对称拖曳/重力/螺旋/喷泉曲线，**8 档原生 BILD Alpha** 淡出 | 以轨迹采样获得密集流动，节省图集；不要求每个粒子绘制 16 格 |
+| 绿档：极简低格数 | `idle/sleep_loop/guard/hit/frozen/death` 与调色/进化换皮 | **30 FPS**，每状态 **1–4 张独立原画**及轻微原生正弦呼吸缩放；兼容换皮采用轻量 **`build_only`**，符号、索引与尺寸须匹配共享 bank | 周边与慢状态不占 16 格预算，把美术和图集留给红档 |
+
+**原生 DST 客户端渲染铁律。** 所有视觉/渲染初始状态必须在客户端也执行的专用 prefab 构造器中，置于 `SetPristine()` 和 `if not TheWorld.ismastersim` 提前返回之前：`AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)`、`SetLayer(LAYER_BACKGROUND)`、`SetSortOrder`、`SetBloomEffectHandle("shaders/anim.ksh")`、`SetLightOverride`、`Transform:SetTwoFaced()`、`entity:AddLight()`。服务端专用初始化不会替远端客户端配置这些渲染状态；后续表现更新也须有明确的客户端执行路径。
+
+自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。镜像只用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，禁止负数 `SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 渐隐 `pc_fx_afterimage` 残影 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；中断须清理位移/残影，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
+
 | 木刻模板 | 动作与资源 | Wave 2A |
 |---|---|---|
 | A 独立爆发轮廓 | `build+anim`，16 编码帧 / 0.40 秒，缩入、爆发、停顿和缓出 | `pc_fx_slash`、`pc_fx_burst` 保留八张物理笔触；`pc_fx_fire/ice/bolt/shadow/lunar/heal` 各有独立 bank、符号和十二张原画，分别为火柱、冰簇、叉雷、墨涡、月玻璃和植物光柱。落雷先导闪固定在柱顶，火/治疗尾部光点继续上飘 |
@@ -88,7 +100,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。追加 FX 后通过 `sh tools/check.sh` / `build_fx.validate_assets` 验收完整 190 包。未知包、孤立 PNG 及伙伴 QA 继续严格阻断。
 
-`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产精力按 80/20 分配：80% 给高频世界 FX、劳动接触与增量招牌技能，20% 给既有伙伴 2D 稳定性与 QA。
+`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产分配遵守上表三档 80/20 标准。
 
 ## 实体动作管线
 
@@ -103,6 +115,10 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 5. **最终实机验收。** 区分数值验收与观感验收。实机还要正常速度、半速、逐帧对照空闲→接近→工作→继续工作→收工、目标移除、改令、受击、不同成长速度、进化、异色和前后朝向。帧号同时取自动作和目标回调。看到了动作还要核对物品、耗材和冷却；未录制的新动作不能用服务端日志或旧录像冒充。
 
 ### 猪人基准
+
+**当前 Wave 4A 整身手绘基准优先于下列旧骨骼诊断记录。** 基础猪人与森林领班各使用三张 `1024×1024 / 4×4 / 16-cel` 红档动作表（walk/chop/cleave），既有 `1024×512 / 4×2` 状态表与原始身份图逐字节保留。`tools/build_handdrawn_pet.py` 只处理整格原画、正比例注册和脚底基线，右向 `side=5`，原生双向镜像；不调用旧切骨模块。每包含 57 张本体图（原画 1 + 动作 48 + 状态 8），目标图集不超过 `2048×2048`，必要时上限 `4096×2048`，尺寸与压缩 ZIP 字节数以当前编译报告为准。
+
+16 格动作保持既有运行时长度：run 为 16 帧全 1s（30 有效 FPS）；walk 为 24 帧交替 2s/1s（20 有效 FPS）；haul/secondary 为 30 帧（16 有效 FPS）；chop/work 为 30 帧、F15–16 接触停顿，高速下挥 F12–14 全 1s；attack/cast 为 24 帧、F12 首次接触；sig_cleave 为 32 帧 / 40 FPS，F12–15 全 1s 下挥、F16–18 三帧冲击停顿，标记 F6/F16/F24。动作表 cel 10 对应三类精确接触，cel 11 起回收。idle 六段各四帧、最多四张原画与轻微正弦呼吸；sleep_loop 使用卧姿单格加连续轻呼吸，不新增状态表。双方基础包嵌入重劈，`pc_sig_pigman.zip` 同步相同基猪重劈与 body 索引。默认 `python3 -u tools/build_handdrawn_pet.py` 只编译这三个包，生成 `/tmp/pigman-16cel-sheet.webp` 及相邻构建报告；不会发布预览或隐式运行测试套件。
 
 旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失朝向连续性，且躯干和腰带共用刚性旋转。只查一个关键帧会漏检接触前后的跳变。
 
@@ -134,7 +150,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `biped_skin.py` 用真实鬃毛、肩口、纹身与衣料分件补齐被工具盖住的区域；沿骨轴法线收窄前后臂，不移动端点，股骨、胫骨与蹄部留出实际覆盖。支撑腿由 `dynamics.plant` 先分配髋位和屈膝，`biped_gait.reseat` 与共享 `solver.js` 在风格化和二阶跟随后分别合拢胫骨与脚踝。暗影猴支撑手只在走跑时参与足相。休息与倒地由 `biped_rest.py` 分段求解：屈膝、伸臂支撑、骨盆翻滚、头落到支撑面；睡前/睡中/醒来要连贯，死亡终姿与睡眠不能共用刚体旋转。
 
-后续复杂外观先交分层 2D 原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明 PNG 层，以原创 JSON 描述父子、枢轴、像素尺寸、层次与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。导入器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 仅用于核对自有 BILD/ANIM；目前未接入自动导入，也不是玩家依赖。
+既有非旗舰分件外观的维护可交分层 2D 原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明 PNG 层，以原创 JSON 描述父子、枢轴、像素尺寸、层次与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。此维护接口不适用于红档旗舰整身手绘升级，不得把猪人等已升级伙伴送回切骨路线。导入器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 仅用于核对自有 BILD/ANIM；目前未接入自动导入，也不是玩家依赖。
 
 ### 三级动作审计
 
@@ -292,7 +308,7 @@ sh tools/check.sh
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 
-Wave 3 猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，每项绑定原画参考，生成八张 `art_raw/pets_hd/` 帧表。`python3 tools/build_handdrawn_pet.py` 编译两个独立 BILD 6 / ANIM 4 / DXT5 包，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，站姿逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；帧表旁 JSON 记录原画哈希、帧序、接触与字节。仅限基础与森林领班，其他外观仍保留其既有包。
+Wave 4A 猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，每项绑定原画参考，默认只生成六张 `art_raw/pets_hd/` 红档 4×4 帧表，拒绝重画两张既有状态表；`--register-only` 只按真实透明间隙取出完整轮廓、整表统一缩放并注册到每格 y=224，保留至少 24 px 空边，不调用 API。`python3 -u tools/build_handdrawn_pet.py` 编译两个独立 BILD 6 / ANIM 4 / DXT5 本体包并同步 `pc_sig_pigman.zip`，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；`/tmp/pigman-16cel-sheet.json` 记录原画哈希、独立格数、帧序、接触、实际图集尺寸与 ZIP 字节。全 96 格预览只写相邻 WebP，不触碰共享发布目录；仅限基础与森林领班，其他外观仍保留其既有包。
 
 在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `logger chop combat pigman_fx cast1` 只刷新重点场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
 
