@@ -1,0 +1,521 @@
+{
+  "defaults": {
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "high",
+    "complexity": "high",
+    "style": "dst-woodcut",
+    "background": "transparent",
+    "output_format": "png",
+    "trim": false,
+    "square": false,
+    "meta_out": false
+  },
+  "identity_lock": "Keep the EXACT same character identity, proportions, palette, clothing, markings, weapon, charcoal line weight, and flat hand-inked woodcut texture in EVERY single cell. Do NOT add or remove accessories, do NOT change face shape, do NOT add soft glow, gradients, 3D shading, or background.",
+  "sheet_prompt": "Production whole-body hand-drawn Don't Starve Together animation. Each cel is a NEW COMPLETE HAND DRAWING, never paper-doll limbs, rotated cutouts, static clones or 3D. Reference ONE is original canonical identity; reference TWO when supplied is the approved walk locking identical adult anatomy, palette, charcoal outline weight, dry-brush hatch density and scale. EVERY cel faces RIGHT in profile, nose/beak RIGHT and rear LEFT, DST side=5. ZERO front-facing or left-facing cels. Preserve faithful proud natural species posture and original head/body ratio. No hunched crouch, clipped ears/wings/claws or compressed torso. Fixed equal 256x256 cells, FOUR columns, constant foot baseline y=216. FOURTEEN TO EIGHTEEN percent minimum empty transparent padding INSIDE EVERY cell on ALL FOUR sides including extremities. All complete silhouettes fit inside x=40..216 and y=40..216. No grid lines, frames, borders, labels, numbers, text, shadows, floor, scenery, targets, particles, glow, gradients or checkerboard. Real transparent RGBA. Constant adult anatomy in all cels. Sleep/death may naturally fold; penguin belly-slide poses may lie prone at the SAME adult anatomical size. Do not shrink head or torso. No procedural locomotion bounce: animate limbs, feet and appendages with torso at a steady level.",
+  "native_clips": {
+    "idle": {
+      "frames": 50,
+      "fps": 30
+    },
+    "walk": {
+      "frames": 24,
+      "fps": 30
+    },
+    "run": {
+      "frames": 18,
+      "fps": 30
+    },
+    "work": {
+      "frames": 30,
+      "fps": 30,
+      "impact": 15
+    },
+    "attack": {
+      "frames": 24,
+      "fps": 30,
+      "impact": 12
+    },
+    "sleep_pre": {
+      "frames": 12,
+      "fps": 20
+    },
+    "sleep_loop": {
+      "frames": 15,
+      "fps": 8
+    },
+    "sleep_pst": {
+      "frames": 12,
+      "fps": 20
+    },
+    "hit": {
+      "frames": 8,
+      "fps": 24
+    },
+    "death": {
+      "frames": 15,
+      "fps": 24
+    },
+    "frozen": {
+      "frames": 1,
+      "fps": 30
+    },
+    "cast": {
+      "frames": 24,
+      "fps": 30,
+      "impact": 12
+    },
+    "guard": {
+      "frames": 24,
+      "fps": 30,
+      "impact": 12
+    }
+  },
+  "characters": {
+    "rocky": {
+      "master": "pets/rocky_base.png",
+      "approved_walk_sha256": "b65cd8578f52792ace4d26328bb856fa7c73451ccb8a8f6852cd94968b5d69e6",
+      "master_sha256": "cca5dcf17b554e369d288f4f864937cdd159536b64bf0a8316799c7ddb365d0f",
+      "native_pack_sha256": "799f14ffa17e6044a39cea6f12d3084174339e615b18a5e657409f2f4feee364",
+      "world_height": 334.5,
+      "native_idle_bounds": [
+        0.0625,
+        -161.75,
+        241.125,
+        334.5
+      ],
+      "registration_height": 174,
+      "special_clips": {
+        "mine": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "native_clip_order": [
+        "idle",
+        "walk",
+        "run",
+        "work",
+        "attack",
+        "sleep_pre",
+        "sleep_loop",
+        "sleep_pst",
+        "hit",
+        "death",
+        "frozen",
+        "mine",
+        "cast",
+        "guard"
+      ],
+      "identity": "EXACT ROCK LOBSTER original: tall heavy irregular GREY STONE shell, tall pointed overlapping mineral plates on back LEFT, rounded armored head RIGHT, black circular eye, paired long pointed stone mouth feelers, HUGE broad angular rocky foreclaws, segmented stone abdomen and short spindly pointed walking legs. Rough charcoal cracks and angular stone engravings, never smooth red lobster. Original teal-and-ochre braided brow cord with gold and teal leaves; one teal crescent carved into upper side plate. Preserve exact large claw/body ratio, plate count and angular silhouette. Translate original three-quarter view into RIGHT profile without making a crab, humanoid, turtle or small squat rock. Keep high stone back and head at full proud original height, naturally armored species posture, all claw tips intact.",
+      "walk": "SIXTEEN separate heavy rock-lobster marching drawings. High stacked stone shell and proud head stay ROCK STEADY, claws articulate modestly, six small pointed legs alternate. Row 1 cels 0-3: near front leg plants, weight transfer, middle leg lifts, rear leg pushes. Row 2 cels 4-7: legs pass, far front leg reaches, claw joints ease, prepare opposite contact. Row 3 cels 8-11: far legs plant, weight transfer, near middle lifts, rear pushes. Row 4 cels 12-15: opposite passing legs, near front reaches, stone claws settle, loop cleanly to cel 0. No shell bob or shortened back.",
+      "skill": "SIXTEEN full-height drawings of powerful STONE CLAW MINING CRUNCH. Claws strike RIGHT while tall shell stays vertical and full height. Row 1 cels 0-3: ready, legs brace, near claw opens, claw raises. Row 2 cels 4-7: claw joint loads, far claw braces, near claw winds, start heavy strike. Row 3 cels 8-11: claw accelerates, claw approaches contact, CEL 10 is EXACT closed claw mining IMPACT, compact recoil. Row 4 cels 12-15: claw opens, joints recover, legs rebalance, ready. No pickaxe, mineral target, detached chips or shell bending. Entire strike remains compact inside original silhouette envelope."
+    },
+    "tallbird": {
+      "master": "pets/tallbird_base.png",
+      "approved_walk_sha256": "6bc6b2017d4394eea31889ca912f1758a1775116b2d9b6ebfe4bbaa6e38709b7",
+      "master_sha256": "06c02016ac54bc1dac43c6422d1b5651df95789bf87ac82d771d717c1f7261d8",
+      "native_pack_sha256": "04b2c3ed89d2f58aabb697c8cd7c956e7c7a0947d3725061099861e751c5c027",
+      "world_height": 299.375,
+      "native_idle_bounds": [
+        -1.8125,
+        -149.9375,
+        228.625,
+        299.375
+      ],
+      "registration_height": 174,
+      "special_clips": {
+        "pick": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "native_clip_order": [
+        "idle",
+        "walk",
+        "run",
+        "work",
+        "attack",
+        "sleep_pre",
+        "sleep_loop",
+        "sleep_pst",
+        "hit",
+        "death",
+        "frozen",
+        "pick",
+        "cast",
+        "guard"
+      ],
+      "identity": "EXACT TALLBIRD original: upright charcoal-black shaggy pear-shaped feather body, ONE ENORMOUS off-white central eye with black iris and tiny white highlights, short sharp hooked dark beak pointing RIGHT, spiky swept black crown and rear feathers LEFT. TWO LONG skinny grey scaly reverse-kneed legs and long three-toed feet. Green-and-ochre braided brow band with one gold and one teal leaf, teal crescent on side. Preserve original huge single eye, full long leg/body ratio, bristly feather hatching and proud vertical posture. Never two eyes, penguin, crow, short legs, duck or hunched low neck. Head high, crown high, all toes inside cell.",
+      "walk": "SIXTEEN separate proud LONG-LEGGED STRIDES. Full upright feather body and huge eye remain high at same height; articulate long legs with opposite knees. Row 1 cels 0-3: near foot contact, load, far knee lifts, far toes clear. Row 2 cels 4-7: passing long legs, far shin extends, near toes push, prepare opposite contact. Row 3 cels 8-11: far foot contact, load, near knee lifts, near toes clear. Row 4 cels 12-15: opposite passing legs, near shin extends, far toes push, loop to cel 0. Preserve long legs and full crown height throughout, no squat or body bob.",
+      "skill": "SIXTEEN separate powerful BEAK PECK / FORAGING PICK drawings. Keep proud upright long-legged silhouette and crown full height, compact head articulation and sharp beak snap RIGHT. Row 1 cels 0-3: ready, feet brace, huge eye narrows, beak draws back slightly. Row 2 cels 4-7: far foot anchors, neck joint loads without crouching, beak parts, sharp forward acceleration. Row 3 cels 8-11: beak thrust, near contact, CEL 10 EXACT strong peck IMPACT, recoil. Row 4 cels 12-15: close beak, ease eye, rebalance long legs, proud ready. No target, no tool, no downward hunched torso or shortened legs."
+    },
+    "penguin": {
+      "master": "pets/penguin_base.png",
+      "approved_walk_sha256": "5ff17bf86de8139b659b5b5dc0a3242754f863a453de1d9e6ca604f1e0b8bd2f",
+      "master_sha256": "596f7beea1e9227a3c5c0c8eb1ed9e056dc411cbcc53f4c29647f10998f30cd1",
+      "native_pack_sha256": "12a63428f897b127c4a7b343dd1e0a5d9292b04b80f443a0404f2570bcb89760",
+      "world_height": 203.375,
+      "native_idle_bounds": [
+        -0.5,
+        -101.9375,
+        165.25,
+        203.375
+      ],
+      "registration_height": 162,
+      "prone_registration_height": 94,
+      "special_clips": {
+        "slide_in": {
+          "frames": 7,
+          "fps": 30
+        },
+        "slide_out": {
+          "frames": 7,
+          "fps": 30
+        }
+      },
+      "native_clip_order": [
+        "idle",
+        "walk",
+        "run",
+        "work",
+        "attack",
+        "sleep_pre",
+        "sleep_loop",
+        "sleep_pst",
+        "hit",
+        "death",
+        "frozen",
+        "cast",
+        "guard",
+        "slide_in",
+        "slide_out"
+      ],
+      "identity": "EXACT PENGULL original: plump upright black penguin, long creamy-white pear-shaped breast, small circular white-rimmed black eye, distinctive VERY LONG curved golden ochre beak arching upward then hooked RIGHT, pointed black feather nape LEFT, black paddle flippers, tiny golden webbed feet. Green-and-ochre braided head cord with one teal and one gold leaf LEFT, small teal crescent on black flank. Preserve original beak/head/body/flipper ratios, breast boundary and charcoal hatch weight. NO orange short triangular beak, no duck, no extra eye, no round baby chick. Upright proud waddle in walk; full-size same penguin lies belly-down ONLY in skill and designated transition/rest states, never a rotated standing cutout.",
+      "walk": "SIXTEEN NEW upright WADDLE drawings, NEVER prone here. Same proud high head, long curved ochre beak and tall cream belly in ALL sixteen. Tiny webbed feet alternate under steady full-size body, flippers counter-swing subtly. Row 1 cels 0-3: near foot contact, transfer weight, far foot lifts, far webbed toes clear. Row 2 cels 4-7: feet pass, far foot extends, near heel rises, prepare far plant. Row 3 cels 8-11: far plant, transfer weight, near foot lifts, near toes clear. Row 4 cels 12-15: opposite pass, near foot extends, flippers settle, loop cel 0. No body bob, no hunched crouch, no clipped beak.",
+      "skill": "SPECIAL PENGUIN SHEET: SIXTEEN separate BELLY-SLIDE PROPULSION AND FLIPPER/BEAK STRIKE cels, ALL sixteen already PRONE with cream breast resting on same fixed belly baseline y=216, head still RIGHT, black back LEFT. Redraw natural belly-down adult anatomy, NOT rotate a standing penguin. Full adult head/beak/torso size matched to walk, compact folded feet trail LEFT; total width 170-176px and height approximately 94px. Steady same prone torso and high forward beak in ALL sixteen. This sequence serves both smooth run belly-glide and compact flipper/beak strike, so NO impact stars, effects, targets, floating, standing or getting up. Row 1 cels 0-3: prone glide, near flipper reaches, propulsion starts, far foot paddles. Row 2 cels 4-7: flipper sweeps, far flipper extends, beak draws back slightly, near flipper loads. Row 3 cels 8-11: forward propulsion, flipper extends RIGHT, CEL 10 EXACT forward flipper/beak strike apex, smooth glide recovery. Row 4 cels 12-15: flipper returns, far foot sweeps, near flipper resets, seamless prone glide loop cel 0. Every cel stays belly-down with same adult proportions, no lower pose midway.",
+      "states_prompt": "PENGUIN STATE OVERRIDE: exactly eight RIGHT-facing cels. Cel 0 canonical UPRIGHT idle matching approved walk. Cel 1 braced 25-degree forward lean with folded feet beginning dive; cel 2 55-degree forward lean halfway to belly-down glide. Draw ANATOMICALLY new transition poses, never rotate cutouts. Cel 3 full-height upright frozen/braced. Cel 4 full-height upright hit recoil. Cel 5 compact sleepy folded preparation, eye CLOSED; cel 6 curled folded peaceful sleep, eye CLOSED; cel 7 compact prone death, eye CLOSED. Keep full-size head, long curved beak, chest and flippers in lower states. Transition cel 1 height about 145px, cel 2 about 116px, upright cel 0/3/4 162px, belly skill height 94px. All baselines y=216. These two hand-drawn transition cels bridge upright walk and the all-prone skill/run sheet."
+    },
+    "rabbit": {
+      "master": "pets/rabbit_base.png",
+      "approved_walk_sha256": "5cd013158c8e4ce4bc4a5d15abd334996a58815f29fcc7af2114a6128af6a2d4",
+      "master_sha256": "4ffd383902656b14eb24169ea34a95ffa596cbf668cbc23b91e9f11cd7bccdde",
+      "native_pack_sha256": "7b29dc489618c5a8a10ef8ec3b6ab7021914f780bbe206a5ea6a500c3a6dc935",
+      "world_height": 120.0,
+      "native_idle_bounds": [
+        -0.625,
+        -59.625,
+        93.0,
+        120.0
+      ],
+      "registration_height": 174,
+      "special_clips": {
+        "pick": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "native_clip_order": [
+        "idle",
+        "walk",
+        "run",
+        "work",
+        "attack",
+        "sleep_pre",
+        "sleep_loop",
+        "sleep_pst",
+        "hit",
+        "death",
+        "frozen",
+        "pick",
+        "cast",
+        "guard"
+      ],
+      "identity": "EXACT RABBIT original: compact grey-brown shaggy rabbit, TWO extremely LONG upright black-tipped ears with pale grey interiors, angular cheek ruff and pointed nose RIGHT, enormous blank off-white round eye, long thin black whiskers, short forepaws, large bent haunches and hindfeet, small curled pale tail LEFT. Teal-and-ochre braided forehead cord with gold and teal leaves on left, tiny teal crescent on flank. Preserve crisp original long ear/head/body ratio and dry charcoal fur hatching. Never pink cartoon bunny, red eyes, drooping ears, rodent, kangaroo or extra clothes. Ears stay tall and uncut, natural alert rabbit posture at original height.",
+      "walk": "SIXTEEN NEW energetic rabbit HOP drawings. Full tall ears and adult torso height maintained, no crouch or rubbery compression; hand-drawn feet and haunch articulation carry the hop, body at a steady level. Row 1 cels 0-3: near hindfoot contact, hindleg load without torso compression, forepaws reach, push-off. Row 2 cels 4-7: hindlegs fold, forepaws sweep, toes extend, prepare landing. Row 3 cels 8-11: opposite hindfoot contact, far hindleg load, forepaws reach, opposite push-off. Row 4 cels 12-15: opposite hindlegs fold, paws sweep, toes extend, loop to cel 0. Both pointed ears retain full height, no bob, no clipped whiskers.",
+      "skill": "SIXTEEN quick FORAGING SCRATCH / DOUBLE-PAW strike drawings. Full tall ears, proud alert rabbit posture, unchanged head/body ratio throughout. Row 1 cels 0-3: ready, hindfeet brace, near forepaw lifts, far paw braces. Row 2 cels 4-7: near paw draws back, toes flex, far paw lifts, near paw accelerates RIGHT. Row 3 cels 8-11: rapid scratch extension, near contact, CEL 10 EXACT scratch IMPACT, recoil. Row 4 cels 12-15: far paw follows, paws settle, hindfeet rebalance, ready. No carrot/tool/target, no ear lowering, no crouching chest or oversized paws."
+    },
+    "mole": {
+      "master": "pets/mole_base.png",
+      "approved_walk_sha256": "ce3435b22d19d91430b79ce16e3d39f0ce5e6972e1c01a29fd774e2fe7052639",
+      "master_sha256": "68b1fd55c889aec69822796ad3b1de18d42935e9e4fa81ab741f452208dd75e6",
+      "native_pack_sha256": "49a713817ad2e59c1634a06b0d0a5e3485920cb06068ee54afe82512de068414",
+      "world_height": 46.875,
+      "native_idle_bounds": [
+        15.5,
+        -21.0625,
+        87.0,
+        46.875
+      ],
+      "registration_height": 78,
+      "special_clips": {
+        "mine": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "native_clip_order": [
+        "idle",
+        "walk",
+        "run",
+        "work",
+        "attack",
+        "sleep_pre",
+        "sleep_loop",
+        "sleep_pst",
+        "hit",
+        "death",
+        "frozen",
+        "mine",
+        "cast",
+        "guard"
+      ],
+      "identity": "EXACT MOLEWORM original: LOW elongated black charcoal bristly fur body, long tapered upturned BLACK snout RIGHT ending in distinctive small PINK STAR-SHAPED NOSE, tiny pale eye, stubby broad PINK digging foreclaws with black nails, short rear paws and tiny dark rear tail LEFT. Green-and-ochre brow cord with one teal and one gold leaf, teal crescent on flank. Preserve original low moleworm species anatomy, snout/body ratio, pink nose rays and engraved black fur. Do NOT stand this quadruped upright or turn into a rat/hedgehog/pig. No mound, dirt platform, ground debris, digging hole or floor from original illustration: all four paws exposed as a complete freely moving companion. Level proud natural low back, NEVER extra crouched or flattened.",
+      "walk": "SIXTEEN distinct SCURRYING MOLEWORM TROT drawings. Keep same long upturned nose RIGHT and natural low but full-height adult back in every cel. Broad pink foreclaws and stubby rear paws alternate; torso steady, snout never drops. Row 1 cels 0-3: near foreclaw contact, transfer load, far rear foot pushes, far claw lifts. Row 2 cels 4-7: claws pass, far foreclaw reaches, near rear foot pushes, prepare far plant. Row 3 cels 8-11: far claw contact, load, near rear pushes, near claw lifts. Row 4 cels 12-15: opposite paws pass, near claw reaches, far rear pushes, loop cel 0. No mound, no floating soil, all claws attached and visible.",
+      "skill": "SIXTEEN distinct vigorous DIGGING / MINING SCOOP / CLAW strike drawings. Same full natural low back and raised star-nose, never shrink body. Row 1 cels 0-3: ready, rear feet brace, near pink claw lifts, far claw braces. Row 2 cels 4-7: claws spread, near elbow draws back, nose twitches, near claw accelerates RIGHT. Row 3 cels 8-11: digging reach, near contact, CEL 10 EXACT powerful digging claw IMPACT, scoop recoil. Row 4 cels 12-15: far claw scoops, near paw retracts, feet rebalance, ready. No pickaxe, dirt platform, hole, target or detached soil. Keep width compact by flexing claws under snout."
+    }
+  },
+  "actions": {
+    "walk": "EXACTLY FOUR columns FOUR rows, 1024x1024, SIXTEEN equal 256x256 cels, zero-based 0-15 row-major. Cel 15 loops into cel 0. Full original upright/natural standing silhouette in ALL cels.",
+    "skill": "EXACTLY FOUR columns FOUR rows, 1024x1024, SIXTEEN equal 256x256 cels. Frame 11 = zero-based CEL 10 = row 3 column 3 EXACT IMPACT. Same anatomical scale throughout. Penguin ONLY uses full-size prone belly-glide anatomy for all sixteen.",
+    "states": "EXACTLY FOUR columns TWO rows, 1024x512, EIGHT equal 256x256 cels, zero-based 0-7. Row 1: cel 0 canonical calm upright idle, cel 1 gentle blink/braced, cel 2 alert ready, cel 3 upright frozen/defensive guard. Row 2: cel 4 upright hit recoil, cel 5 low sleepy folded preparation with eye SHUT, cel 6 curled folded peaceful sleep with eye SHUT, cel 7 compact collapsed death with eye SHUT. ALL face RIGHT. Cels 0-4 retain full height; ONLY 5-7 naturally fold adult body without shrinking its parts. Tallbird folds long legs under feathers, rocky tucks legs and claws, rabbit curls with ears relaxed but intact, mole curls stubby claws under snout. Penguin-specific transition override supersedes cels 1-2. No ice blocks, ZZZ, skull, props or shadow."
+  },
+  "compilation": {
+    "rocky": {
+      "bytes": 1771698,
+      "sha256": "3fbbde77590553985c7b85185236b5ca64b5bfc41c8641f58d1451acd165876c",
+      "native_height": 334.5,
+      "clip_count": 14,
+      "special_clips": {
+        "mine": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "walk_cel_fps": 20.0,
+      "run_cel_fps": 26.666666666666668,
+      "registration": {
+        "walk": {
+          "sha256": "b65cd8578f52792ace4d26328bb856fa7c73451ccb8a8f6852cd94968b5d69e6",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "skill": {
+          "sha256": "58f87b24e11de4daa7dbc113161ac9b54458ba47152f1b12593ef20033daafaf",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "states": {
+          "sha256": "f6c0873f548dac3c30a59dacfce02083360ddca0096f7b49b0c045f20ca77e4c",
+          "unique_cels": 8,
+          "min_margin": 40
+        }
+      },
+      "verification": {
+        "atlas": [
+          2048,
+          2048
+        ],
+        "side": 5,
+        "facings": 2,
+        "clips": 14,
+        "idle_sx": 1,
+        "idle_sy": 1,
+        "locomotion_bounce": 0,
+        "max_sleep_breathing": 0.006
+      },
+      "byte_identical": true
+    },
+    "tallbird": {
+      "bytes": 1378800,
+      "sha256": "41bebf724b95c564e29105a3c6e302dfd6588d5d94a13a9502008e827e142b3e",
+      "native_height": 299.375,
+      "clip_count": 14,
+      "special_clips": {
+        "pick": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "walk_cel_fps": 20.0,
+      "run_cel_fps": 26.666666666666668,
+      "registration": {
+        "walk": {
+          "sha256": "6bc6b2017d4394eea31889ca912f1758a1775116b2d9b6ebfe4bbaa6e38709b7",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "skill": {
+          "sha256": "704286906a875892755c4c3b305ecdf1c173dc20eb6e7a43d7c07c4d7c91bca5",
+          "unique_cels": 16,
+          "min_margin": 37
+        },
+        "states": {
+          "sha256": "dcf10ced334c01514d96a8bc0ba02715a3d96c4f7f0bc31e4cf006c03fd59e04",
+          "unique_cels": 8,
+          "min_margin": 40
+        }
+      },
+      "verification": {
+        "atlas": [
+          2048,
+          2048
+        ],
+        "side": 5,
+        "facings": 2,
+        "clips": 14,
+        "idle_sx": 1,
+        "idle_sy": 1,
+        "locomotion_bounce": 0,
+        "max_sleep_breathing": 0.006
+      },
+      "byte_identical": true
+    },
+    "penguin": {
+      "bytes": 1365344,
+      "sha256": "e8e7398a2672169e009f3e27af7fba28c330acb6c29155fd46286032c40522f6",
+      "native_height": 203.375,
+      "clip_count": 15,
+      "special_clips": {
+        "slide_in": {
+          "frames": 7,
+          "fps": 30
+        },
+        "slide_out": {
+          "frames": 7,
+          "fps": 30
+        }
+      },
+      "walk_cel_fps": 20.0,
+      "run_cel_fps": 26.666666666666668,
+      "registration": {
+        "walk": {
+          "sha256": "5ff17bf86de8139b659b5b5dc0a3242754f863a453de1d9e6ca604f1e0b8bd2f",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "skill": {
+          "sha256": "ed08f883b3edcb809b91b82087fbaaa7b003c825bf318e9cd5594503a1211280",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "states": {
+          "sha256": "8065251836fc36b02547a767b7df6b72e25e04d8870151abe2df427acf64a602",
+          "unique_cels": 8,
+          "min_margin": 38
+        }
+      },
+      "verification": {
+        "atlas": [
+          2048,
+          2048
+        ],
+        "side": 5,
+        "facings": 2,
+        "clips": 15,
+        "idle_sx": 1,
+        "idle_sy": 1,
+        "locomotion_bounce": 0,
+        "max_sleep_breathing": 0.006
+      },
+      "byte_identical": true
+    },
+    "rabbit": {
+      "bytes": 1606154,
+      "sha256": "7c772558e92703e65428311aafb72374678492c6bae2557f3e5d4a469b36a9fa",
+      "native_height": 120.0,
+      "clip_count": 14,
+      "special_clips": {
+        "pick": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "walk_cel_fps": 20.0,
+      "run_cel_fps": 26.666666666666668,
+      "registration": {
+        "walk": {
+          "sha256": "5cd013158c8e4ce4bc4a5d15abd334996a58815f29fcc7af2114a6128af6a2d4",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "skill": {
+          "sha256": "574e24da7140ae647c661e1ed55e1331e42a27af1e8e17f0136d966b2fd3df5c",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "states": {
+          "sha256": "ba005ecc4863650b6afd63f05a1088d83100af9db083372de073e4d86f943ed2",
+          "unique_cels": 8,
+          "min_margin": 40
+        }
+      },
+      "verification": {
+        "atlas": [
+          2048,
+          2048
+        ],
+        "side": 5,
+        "facings": 2,
+        "clips": 14,
+        "idle_sx": 1,
+        "idle_sy": 1,
+        "locomotion_bounce": 0,
+        "max_sleep_breathing": 0.006
+      },
+      "byte_identical": true
+    },
+    "mole": {
+      "bytes": 1732110,
+      "sha256": "33e411194fc7be393a0897589d384a5950eecc671cae99e5771d6409a7b76368",
+      "native_height": 46.875,
+      "clip_count": 14,
+      "special_clips": {
+        "mine": {
+          "frames": 30,
+          "fps": 30,
+          "impact": 15
+        }
+      },
+      "walk_cel_fps": 20.0,
+      "run_cel_fps": 26.666666666666668,
+      "registration": {
+        "walk": {
+          "sha256": "ce3435b22d19d91430b79ce16e3d39f0ce5e6972e1c01a29fd774e2fe7052639",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "skill": {
+          "sha256": "ae52b4c874cd0ba23913cb0137e1471fd4fd7c894a9df6f4db729548b41ecc09",
+          "unique_cels": 16,
+          "min_margin": 40
+        },
+        "states": {
+          "sha256": "b596a3c2989052d7a22731b5502a826a4f082ce86bbeb5ed2b204777368c4b12",
+          "unique_cels": 8,
+          "min_margin": 40
+        }
+      },
+      "verification": {
+        "atlas": [
+          2048,
+          2048
+        ],
+        "side": 5,
+        "facings": 2,
+        "clips": 14,
+        "idle_sx": 1,
+        "idle_sy": 1,
+        "locomotion_bounce": 0,
+        "max_sleep_breathing": 0.006
+      },
+      "byte_identical": true
+    }
+  }
+}
