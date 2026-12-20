@@ -374,13 +374,14 @@ def wave6_links(dest):
         ('wave6a-fx-sheet.webp', 'Wave 6A · 仪式与投射物'),
         ('wave6b-ui-crests.webp', 'Wave 6B · 手绘元素蜡封'),
         ('batch2-16cel-sheet.webp', 'Wave 6C · 四伙伴 16 格原画'),
-        ('wave6d-ui-base.webp', '实机 · 营地管理'),
-        ('wave6d-ui-profile.webp', '实机 · 动态伙伴详情'),
-        ('wave6d-ui-hud.webp', '实机 · 三伙伴 HUD'),
+        ('batch3-16cel-sheet.webp', 'Wave 7B · 四伙伴 16 格原画'),
+        ('wave7d-ui-base.webp', '实机 · 营地管理'),
+        ('wave7d-ui-profile.webp', '实机 · 动态伙伴详情'),
+        ('wave7d-ui-hud.webp', '实机 · 三伙伴 HUD'),
     )
     items = ''.join(f'<a href="motion/{name}">{title}</a>' for name, title in links
                     if (dest / 'motion' / name).is_file())
-    return '<nav aria-label="Wave 6 画廊">' + items + '</nav>' if items else ''
+    return '<nav aria-label="Wave 6–7 画廊">' + items + '</nav>' if items else ''
 
 
 def main():
