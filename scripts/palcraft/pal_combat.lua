@@ -185,11 +185,24 @@ function M.DealDamage(inst, target, parts)
     end
     return result ~= false, math.max(0, before - c.health.currenthealth)
 end
+function M.StatusFX(target, kind, duration)
+    if not alive(target) or not target.entity or not SpawnPrefab
+        or not TheWorld or not TheWorld.ismastersim or duration <= 0
+        or target.IsAsleep and target:IsAsleep() then return end
+    local key = kind == "armor_shred" and "shred" or kind == "heal_hot" and "regen" or kind
+    local active = target._pc_status_fx and target._pc_status_fx[key]
+    if active and active:IsValid() then active:Refresh(duration) return active end
+    local fx = SpawnPrefab("pc_fx_status")
+    if fx and (not fx.Attach or not fx:Attach(target, key, duration)) then fx:Remove() return end
+    return fx
+end
 function M.Buff(inst, id, effect, duration)
     inst._pal_combat_buffs = inst._pal_combat_buffs or {}
     local b = { until_time = now() + (duration or 4) }
     for key, value in pairs(effect) do b[key] = value end
     inst._pal_combat_buffs[id] = b
+    if effect.slow and effect.slow < 1 then M.StatusFX(inst, "slow", duration or 4) end
+    if effect.vulnerability and effect.vulnerability > 0 then M.StatusFX(inst, "shred", duration or 4) end
     if inst.PushEvent then inst:PushEvent("pal_combat_buff", { id = id, duration = duration, effect = effect }) end
 end
 local function position(inst) return inst.Transform:GetWorldPosition() end
@@ -256,6 +269,9 @@ function M.Cleanse(ally, all)
     local c = ally.components or {}
     if c.locomotor then c.locomotor:RemoveExternalSpeedMultiplier(ally, "pal_slow") end
     if ally._pal_combat_buffs then ally._pal_combat_buffs.pal_slow = nil end
+    ally._pal_slow_until = nil
+    local fx = ally._pc_status_fx and ally._pc_status_fx.slow
+    if fx and fx:IsValid() then fx:Remove() end
     if all then
         for _, id in ipairs({ "shadow_poison", "fear", "acidrain", "shadow_fear", "acid_burn" }) do
             if c.debuffable then c.debuffable:RemoveDebuff(id) end
@@ -279,18 +295,28 @@ function M.Support(inst, d, allies)
             local health = ally.components.health
             if d.cleanse or d.cleanse_slow then M.Cleanse(ally, d.cleanse) end
             if d.heal then
+                local function heal(amount, tick)
+                    if not alive(ally) then return end
+                    local before = health.currenthealth
+                    health:DoDelta(amount, true, "pal_healing")
+                    if health.currenthealth > before and alive(inst) and inst.PushEvent then
+                        inst:PushEvent("pal_skill_hit", { skill = d.id, target = ally, healing = true, hit = tick or 1 })
+                    end
+                end
                 if d.hot and ally.DoTaskInTime then
                     -- A second caster may serve a different patient, never add
                     -- another copy of a running effect to the same patient.
                     ally._pal_hot_until = ally._pal_hot_until or {}
                     ally._pal_hot_until[d.id] = now() + d.duration
+                    M.StatusFX(ally, "regen", d.duration)
                     recipients[ally] = true
                     for tick = 1, d.duration do
-                        ally:DoTaskInTime(tick, function()
-                            if alive(ally) then health:DoDelta(health.maxhealth * d.heal * healing / d.duration, true, "pal_healing") end
+                        local beat = tick
+                        ally:DoTaskInTime(beat, function()
+                            heal(health.maxhealth * d.heal * healing / d.duration, beat)
                         end)
                     end
-                else health:DoDelta(health.maxhealth * d.heal * healing, true, "pal_healing") end
+                else heal(health.maxhealth * d.heal * healing) end
             end
             if d.planar_defense or d.heavy_block then
                 M.Buff(ally, d.id, { planar_defense = d.planar_defense and d.planar_defense * effect,
@@ -328,7 +354,10 @@ function M.SkillEffects(inst, target, d)
     local c = target.components
     local effect = M.EffectScale(inst)
     if effect <= 0 then return end
-    if d.mark then target._pal_mark = now() + d.mark * effect end
+    if d.mark then
+        target._pal_mark = now() + d.mark * effect
+        M.StatusFX(target, "mark", d.mark * effect)
+    end
     if d.vulnerability then M.Buff(target, "vulnerability", { vulnerability = d.vulnerability * effect }, d.duration) end
     if d.melt and c.freezable and c.freezable:IsFrozen() then c.freezable:Unfreeze() end
     if d.slow and c.locomotor then

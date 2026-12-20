@@ -11,6 +11,35 @@ local ranged = {
     firestorm = true, crystal_burst = true,
 }
 
+function M.IsProjectile(id)
+    local d = skills.Skills[id]
+    return ranged[id] == true and d and d.power ~= nil and not (d.radius or d.chain or d.beam or d.cone)
+end
+
+function M.Continuation(inst)
+    local c = inst.components or {}
+    local worker, companion, genes = c.pal_worker, c.pal_companion, c.pal_genetics
+    return { preset = skills.ActivePreset(inst), owner = companion and companion.owner,
+        base = worker and worker.base, followonly = worker and worker.followonly,
+        duty = inst._pal_defense, order = inst.pal_combat_order, gear = genes and genes.gear }
+end
+
+function M.CanContinue(inst, id, target, snapshot)
+    if not inst or inst.IsValid and not inst:IsValid() or inst.IsAsleep and inst:IsAsleep()
+        or inst.IsInLimbo and inst:IsInLimbo() then return false end
+    local c = inst.components or {}
+    local worker, companion, genes = c.pal_worker, c.pal_companion, c.pal_genetics
+    if c.health and c.health:IsDead() or c.freezable and c.freezable:IsFrozen()
+        or c.sleeper and c.sleeper:IsAsleep() or c.pal_sanity and not c.pal_sanity:CanAct()
+        or worker and (worker.virtual or worker.in_routine or worker.returning) then return false end
+    if skills.ActivePreset(inst) ~= snapshot.preset or not skills.IsEquipped(inst, id)
+        or (companion and companion.owner) ~= snapshot.owner or (genes and genes.gear) ~= snapshot.gear
+        or (worker and worker.base) ~= snapshot.base or (worker and worker.followonly) ~= snapshot.followonly
+        or inst._pal_defense ~= snapshot.duty or inst.pal_combat_order ~= snapshot.order then return false end
+    return combat.CanTarget(inst, target) and not (target.IsAsleep and target:IsAsleep())
+        and (not companion or not companion.GetOwnerPlayer or rules.CanFight(inst, target))
+end
+
 local function inRange(inst, target, id)
     if ranged[id] then return inst:GetDistanceSqToInst(target) <= 6 * 6 end
     local combatant = inst.components.combat
@@ -52,7 +81,8 @@ local function valid(inst, cast)
 end
 
 local function settle(inst, cast)
-    local ok, result = skills.TriggerSkill(inst, cast.skill, cast.target, cast.manual)
+    local ok, result, projectile = skills.TriggerSkill(inst, cast.skill, cast.target, cast.manual)
+    cast.projectile = projectile == true
     if ok and cast.synergy then inst._pal_synergy_after = GetTime() + 8 end
     return ok, result
 end

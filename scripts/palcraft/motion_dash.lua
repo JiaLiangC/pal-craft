@@ -62,6 +62,7 @@ function M.Stop(inst)
         for _, task in ipairs(active.tasks) do task:Cancel() end
         for _, event in ipairs(stop_events) do inst:RemoveEventCallback(event, active.stop) end
         inst:RemoveEventCallback("pal_motion_cue", active.cue)
+        if active.launched and available(inst) then require("palcraft/motion_effects").Dust(inst, .18) end
     end
     local physics = inst.Physics
     if physics then
@@ -77,6 +78,8 @@ end
 
 function M.Begin(inst, clip, target, opts)
     if not inst then return false end
+    opts = opts or {}
+    if not opts.windup then return false end
     if inst._pc_motion_dash then M.Stop(inst) end
     local profile = profiles[clip]
     if not profile or not TheWorld or not TheWorld.ismastersim or not available(inst)
@@ -85,7 +88,6 @@ function M.Begin(inst, clip, target, opts)
     if inst.AnimState and inst.AnimState.IsCurrentAnimation and not inst.AnimState:IsCurrentAnimation(clip) then
         return false
     end
-    opts = opts or {}
     local x, y, z = inst.Transform:GetWorldPosition()
     local tx, _, tz = target.Transform:GetWorldPosition()
     local dx, dz = tx - x, tz - z
@@ -95,6 +97,7 @@ function M.Begin(inst, clip, target, opts)
     if distance <= stopdistance then return false end
     dx, dz = dx/distance, dz/distance
     local duration = bounded(opts.duration, profile.duration, .08, profile.duration)
+    local anticipation = bounded(opts.anticipation, .05, TICK, .08)
     -- Reserve one simulation tick of travel for timer quantisation.
     local travel = math.min(distance - stopdistance, bounded(opts.max_distance, 2.3, .1, 2.3))
     local speed = math.min(bounded(opts.speed, profile.speed, .1, profile.speed), travel / (duration + TICK))
@@ -105,7 +108,7 @@ function M.Begin(inst, clip, target, opts)
     if locomotor and locomotor.StopMoving then locomotor:StopMoving() end
     inst.Transform:SetRotation(rotation)
 
-    local active = { tasks = {}, started = GetTime(), statemem = inst.sg and inst.sg.statemem }
+    local active = { tasks = {}, started = GetTime()+anticipation, statemem = inst.sg and inst.sg.statemem }
     active.stop = function(_, data)
         -- DST emits the entering state's newstate after its onenter callback.
         if data and data.statename and inst.sg and inst.sg.statemem == active.statemem then return end
@@ -117,22 +120,32 @@ function M.Begin(inst, clip, target, opts)
     inst._pc_motion_dash = active
     for _, event in ipairs(stop_events) do inst:ListenForEvent(event, active.stop) end
     inst:ListenForEvent("pal_motion_cue", active.cue)
-    inst.Physics:SetMotorVel(speed, 0, 0)
+    inst.Physics:SetMotorVel(0, 0, 0)
 
-    active.tasks[#active.tasks + 1] = inst:DoTaskInTime(duration, active.stop)
+    active.tasks[#active.tasks + 1] = inst:DoTaskInTime(anticipation+duration, active.stop)
     active.tasks[#active.tasks + 1] = inst:DoPeriodicTask(TICK, function()
         if inst._pc_motion_dash ~= active then return end
         if not available(inst) or not available(target) then M.Stop(inst) return end
+        local age = GetTime() - active.started
+        if age < 0 then return end
         local px, py, pz = inst.Transform:GetWorldPosition()
         local qx, _, qz = target.Transform:GetWorldPosition()
         local moved = math.sqrt((px-x)^2 + (pz-z)^2)
         local remaining = travel - moved
         local turn = (inst.Transform:GetRotation() - rotation + 180) % 360 - 180
-        if GetTime() - active.started >= duration or remaining <= .03 or math.abs(turn) > 10
+        if age >= duration or remaining <= .03 or math.abs(turn) > 10
             or (qx-px)^2 + (qz-pz)^2 <= stopdistance^2
             or not clearPath(px, py, pz, dx, dz, math.min(remaining, speed * TICK + .12), bodyradius + .08) then
             M.Stop(inst)
+            return
         end
+        if not active.launched then
+            active.launched = true
+            require("palcraft/motion_effects").Dust(inst, .14)
+        end
+        local t = age/duration
+        local ease = math.min(1, t/.2) * math.min(1, (1-t)/.45)
+        inst.Physics:SetMotorVel(speed * ease * ease * (3-2*ease), 0, 0)
     end)
     return true
 end

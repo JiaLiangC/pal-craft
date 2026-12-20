@@ -2,6 +2,31 @@ local animations = require("palcraft/animations")
 local M = {}
 local FRAME = 1 / 30
 local schedules = {}
+local beat_events = { "newstate", "death", "entitysleep", "onremove", "attacked", "freeze", "gotosleep" }
+
+-- Follow-up damage is a separate beat, owned by the current action. An
+-- interruption cancels its task and listeners, without refunding cooldowns.
+function M.QueueHit(inst, delay, callback)
+    if not inst.DoTaskInTime then callback() return end
+    local mem = inst.sg and inst.sg.statemem
+    local task, done, interrupt
+    local function clear()
+        if done then return end
+        done = true
+        if task then task:Cancel() end
+        for _, event in ipairs(beat_events) do inst:RemoveEventCallback(event, interrupt) end
+    end
+    interrupt = function(_, data)
+        if data and data.statename and inst.sg and inst.sg.statemem == mem then return end
+        clear()
+    end
+    for _, event in ipairs(beat_events) do inst:ListenForEvent(event, interrupt) end
+    task = inst:DoTaskInTime(math.max(FRAME, delay), function()
+        if done then return end
+        clear()
+        if (not inst.IsValid or inst:IsValid()) and (not inst.sg or inst.sg.statemem == mem) then callback() end
+    end)
+end
 
 -- Compile the catalog once per clip, never per actor. Impact precedes any
 -- same-frame feedback and is unique even when both representations exist.
@@ -51,6 +76,14 @@ local function due(mem, row)
     return math.max(1, math.min(mem.ticks - 1, math.floor(row.frame * mem.ticks / mem.frames + .5)))
 end
 
+function M.TimeToImpact(inst)
+    local mem = inst.sg and inst.sg.statemem
+    for _, row in ipairs(mem and mem.schedule or {}) do
+        if row.id == "impact" then return math.max(0, mem.started + due(mem, row)*FRAME - GetTime()) end
+    end
+    return 0
+end
+
 local function active(inst, mem)
     return inst:IsValid() and inst.sg and inst.sg.statemem == mem and mem.schedule ~= nil
 end
@@ -80,7 +113,8 @@ function M.Advance(inst)
             end
         end
         inst:PushEvent("pal_motion_cue", { clip = mem.clip, id = row.id, frame = row.frame,
-            target = mem.target, skill = mem.skill })
+            target = mem.target, skill = mem.skill, projectile = mem.cast and mem.cast.projectile,
+            material = mem.material, native_chop = mem.native_chop, native_pick = mem.native_pick })
         if not active(inst, mem) then return end
         row = mem.schedule[mem.cursor]
     end

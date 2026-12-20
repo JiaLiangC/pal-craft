@@ -43,7 +43,7 @@ add("instinct_strike", "本能反击", "combat", "active", { "all_combat" }, 6, 
 add("echo_strike", "回声震慑", "combat", "active", { "control" }, 8, "回声造成 80% 暗伤并打断普通怪", { element = "dark", power = 0.8, interrupt = true, no_book = true, source = "growth" })
 add("pack_pounce", "群猎扑击", "combat", "active", { "attack" }, 6, "扑击威胁主人的目标并标记", { element = "dark", power = 1, mark = 6 })
 add("shadow_fang", "影牙破甲", "combat", "active", { "attack" }, 8, "高防或标记目标受 135% 破甲伤害", { element = "dark", power = 1, conditional_power = 1.35, armor_pierce = 0.25, source = "ancient", level_alternative = 12 })
-add("flame_combo", "炽焰连袭", "combat", "active", { "attack" }, 7, "两次火焰咬击，烧网不烧家", { element = "fire", power = 1.4, hits = 2, melt = true, burn_web = true })
+add("flame_combo", "炽焰连袭", "combat", "active", { "attack" }, 7, "两次火焰咬击，烧网不烧家", { element = "fire", power = 1.4, hits = 2, hit_interval = .18, melt = true, burn_web = true })
 add("firestorm", "烈焰风暴", "combat", "active", { "attack" }, 14, "范围高热爆发并融冻", { element = "fire", power = 1.8, radius = 3, melt = true, burn_web = true, tier = 3, bosses_all = { "dragonfly" } })
 add("cold_breath", "寒流吐息", "combat", "active", { "control" }, 8, "扇形减速 30%，潮湿普通怪冻结", { element = "ice", power = 1, cone = true, radius = 3, slow = 0.7, duration = 4, freeze_wet = true })
 add("ice_shatter", "碎冰重击", "combat", "active", { "attack", "control" }, 9, "对减速冻结目标 150% 重击", { element = "ice", power = 1, conditional_power = 1.5, tier = 2, bosses_all = { "deerclops" } })
@@ -498,30 +498,64 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     if d.friendly and not allies then return false, "NO_INJURY" end
     local committed, why = M.CommitCooldown(inst, skill_id)
     if not committed then return false, why end
+    local casting = require("palcraft/skill_cast")
+    local continuation = casting.Continuation(inst)
     local cast = require("palcraft/battle_supply").CastContext(inst, d)
     local recipients = d.friendly and combat.Support(inst, d, allies)
     if not d.friendly and d.reduction then combat.Buff(inst, skill_id, { reduction = d.reduction * combat.EffectScale(inst), shell = skill_id == "rock_shell", knockback_resist = d.knockback_resist }, d.duration) end
     if skill_id == "agile_escape" then combat.Escape(inst) end
     if d.shield_allies then combat.ProtectAllies(inst, d) end
     if d.projectile_dodge then combat.Buff(inst, skill_id, { projectile_dodge = true }, 1) end
-    local dealt = 0
+    local dealt, projectile = 0, false
+    local settled = {}
+    local function hitEnemy(enemy, hit, deferred, source)
+        if (deferred or hit > 1) and not casting.CanContinue(inst, skill_id, enemy, continuation) then return false end
+        if not combat.CanTarget(inst, enemy) then return false end
+        local hits = settled[enemy] or {}
+        settled[enemy] = hits
+        if hits[hit] then return false end
+        hits[hit] = true
+        local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage / (d.hits or 1), skill_id)
+        local hit_ok, actual = combat.DealDamage(inst, enemy, parts)
+        if not hit_ok then return false end
+        dealt = dealt + actual
+        combat.SkillEffects(inst, enemy, d)
+        if d.lifesteal and actual > 0 and inst:IsValid() and not inst.components.health:IsDead() then
+            inst.components.health:DoDelta(actual * d.lifesteal, true, "pal_lifesteal")
+        end
+        if inst.PushEvent then inst:PushEvent("pal_skill_hit", { skill = skill_id, target = enemy, hit = hit,
+            primary = enemy == target and hit == 1 and not deferred, projectile = deferred, source = source }) end
+        return true
+    end
+    local function enhance()
+        require("palcraft/battle_supply").Enhance(inst, d, target, dealt, manual, recipients, cast)
+    end
     if d.power then
-        for _, enemy in ipairs(combat.SkillTargets(inst, target, d)) do
-            for hit = 1, d.hits or 1 do
-                local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage / (d.hits or 1), skill_id)
-                local hit_ok, actual = combat.DealDamage(inst, enemy, parts)
-                if hit_ok then
-                    dealt = dealt + actual
-                    combat.SkillEffects(inst, enemy, d)
-                    if inst.PushEvent then inst:PushEvent("pal_skill_hit", { skill = skill_id, target = enemy, hit = hit }) end
+        if casting.IsProjectile(skill_id) then
+            projectile = require("palcraft/motion_effects").LaunchProjectile(inst, target, skill_id, function()
+                local landed = hitEnemy(target, 1, true, inst)
+                if landed then enhance() end
+                return landed
+            end) == true
+        end
+        if not projectile then
+            local targets = combat.SkillTargets(inst, target, d)
+            local function beat(hit)
+                local previous = inst
+                for _, enemy in ipairs(targets) do
+                    if hitEnemy(enemy, hit, false, previous) then previous = enemy end
                 end
+            end
+            beat(1)
+            for hit = 2, d.hits or 1 do
+                local index = hit
+                require("palcraft/motion_timeline").QueueHit(inst, (hit-1)*(d.hit_interval or .18), function() beat(index) end)
             end
         end
     end
-    if d.lifesteal and dealt > 0 then inst.components.health:DoDelta(dealt * d.lifesteal, true, "pal_lifesteal") end
     if d.taunt then combat.Taunt(inst, d.taunt, d.duration or 4) end
-    require("palcraft/battle_supply").Enhance(inst, d, target, dealt, manual, recipients, cast)
+    if not projectile then enhance() end
     if inst.PushEvent then inst:PushEvent("pal_skill_used", { skill = skill_id, target = target }) end
-    return true, dealt
+    return true, dealt, projectile
 end
 return M
