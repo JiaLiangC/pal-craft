@@ -45,6 +45,13 @@ PACKS.update({"pc_fx_" + s: ("build_only", "pc_fx_scatter")
               for s in ("chips", "shards", "petal", "ember", "frost", "splash")})
 
 
+def pack_size(name):
+    bank = PACKS[name][1]
+    if bank == "pc_fx_ground" or bank in {"pc_fx_" + s for s in ELEMENTS}:
+        return 224
+    return 128 if bank == "pc_fx_scatter" else 192
+
+
 def manifest():
     return json.loads(MANIFEST.read_text(encoding="utf8"))
 
@@ -127,6 +134,7 @@ def source_images(raw):
             expected = (cols * 256, rows * 256)
             if source.size != expected:
                 raise ValueError(f"Expected fixed {expected} sheet: {item['out']}")
+            size = pack_size("pc_" + item["id"])
             frames = []
             for y in range(rows):
                 for x in range(cols):
@@ -137,7 +145,7 @@ def source_images(raw):
                     if metrics["margin"] < 4:
                         raise ValueError(f"Clipped FX cell or grid border: {item['id']} {x,y}: {metrics}")
                     # Fixed canvas registration is shared across every build_only skin.
-                    frames.append(im.resize((128, 128), Image.Resampling.LANCZOS))
+                    frames.append(im.resize((size, size), Image.Resampling.LANCZOS))
             if item["symbol"] == "fx_ground":
                 originals, frames = frames, []
                 for opacity in GROUND_ALPHA:
@@ -165,7 +173,7 @@ def particle_specs():
     rng = Random(204040)
     return [dict(phase=2*pi*(i+rng.uniform(-.38,.38))/16,
                  t0=0 if i < 4 else rng.uniform(.015,.15), speed=rng.uniform(68,145),
-                 size=rng.uniform(.24,.58), spin=rng.choice((-1,1))*rng.uniform(2.4,7.5),
+                 size=rng.uniform(.32,.68), spin=rng.choice((-1,1))*rng.uniform(2.4,7.5),
                  depth=rng.uniform(.42,.88), sway=rng.uniform(7,21)) for i in range(16)]
 
 
@@ -266,7 +274,8 @@ def compile_packs(raw, output):
     sources = source_images(raw)
     with TemporaryDirectory() as directory:
         for name, (package, bank) in PACKS.items():
-            images = ({"fx_particle": [(128, 128)]*3} if package == "anim_only" else sources[name])
+            size = pack_size(name)
+            images = ({"fx_particle": [(size, size)]*3} if package == "anim_only" else sources[name])
             path = Path(directory, name + ".zip")
             stats = encode(name, images, [] if package == "build_only" else tracks(bank), path,
                            package=package, bank=bank)
@@ -274,7 +283,7 @@ def compile_packs(raw, output):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, destination)
             print(f"{name}: {package}, bank={bank}, {FPS:g} FPS, {destination.stat().st_size} bytes, "
-                  f"{stats['frames']} encoded frames")
+                  f"{stats['frames']} encoded frames, {size}x{size} cells")
     validate_fx(output)
 
 
@@ -302,6 +311,7 @@ class Reader:
 
 def read_build(data, name):
     r = Reader(data)
+    expected_size = (pack_size(name),) * 2
     magic, version, symbols, total = r.take("4sIII")
     if (magic, version, r.string(), r.take("I")[0], r.string()) != (b"BILD", 6, name, 1, "atlas-0.tex"):
         raise ValueError("Invalid FX BILD v6 header")
@@ -313,8 +323,8 @@ def read_build(data, name):
         result[key] = []
         for i in range(length):
             index, duration, x, y, w, h, offset, count = r.take("II4fII")
-            if (index, duration, x, y, offset) != (i, 1, 0, 0, vertices) or not count or count%6 or (w,h) != (128,128):
-                raise ValueError("Invalid FX BILD frame")
+            if (index, duration, x, y, offset) != (i, 1, 0, 0, vertices) or not count or count%6 or (w,h) != expected_size:
+                raise ValueError(f"Invalid FX BILD frame: {name}, expected {expected_size}, got {(w,h)}")
             result[key].append((w, h))
             meshes.append((w,h,count))
             vertices += count
@@ -388,7 +398,11 @@ def validate_fx(root):
                 if bank == "pc_fx_scatter" and any(len(frame)!=16 for frames in animations[bank].values() for frame in frames):
                     raise ValueError("Expected sixteen asymmetric scatter elements")
     for name,build in builds.items():
-        for frames in animations[PACKS[name][1]].values():
+        bank = PACKS[name][1]
+        peers = [other for other in builds if PACKS[other][1] == bank]
+        if any(build != builds[other] for other in peers):
+            raise ValueError(f"FX bank/build canvas or frame mismatch: {name}")
+        for frames in animations[bank].values():
             for frame in frames:
                 for key,index,*_ in frame:
                     if key not in build or index>=len(build[key]):
