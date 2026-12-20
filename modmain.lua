@@ -6,7 +6,12 @@ local network = G.require("palcraft/network")
 local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx" }
+for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "burst_fire",
+    "burst_ice", "burst_bolt", "burst_shadow", "burst_lunar", "burst_heal", "scatter_anim",
+    "chips", "shards", "petal", "ember", "frost", "splash" }) do
+    Assets[#Assets + 1] = G.Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
+end
 tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
 tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS

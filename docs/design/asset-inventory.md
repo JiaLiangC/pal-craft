@@ -6,10 +6,12 @@
 
 ## 0. 资源全景与工作量分层总览
 
-**定稿 179 张：Tier-C 及此前 161 张 + 花艺 18 张**。27 张基础伙伴、44 张全分支二阶进化、27 张手绘闪光异色、12 张建筑（含 Lv.5 监工台）、6 张精灵球、15 张装备与贡箱、7 张补给、4 张挂件道具、16 张 Boss 卡、3 张 UI 原画，另有 18 张专属花卉。其中补给包含地脉精华、四季核心、伙伴口粮与精灵球袋。贡箱和营地补给箱共享木刻源图。
+**既有定稿 179 张：Tier-C 及此前 161 张 + 花艺 18 张**。27 张基础伙伴、44 张全分支二阶进化、27 张手绘闪光异色、12 张建筑（含 Lv.5 监工台）、6 张精灵球、15 张装备与贡箱、7 张补给、4 张挂件道具、16 张 Boss 卡、3 张 UI 原画，另有 18 张专属花卉。其中补给包含地脉精华、四季核心、伙伴口粮与精灵球袋。贡箱和营地补给箱共享木刻源图。
+
+上述 179 张全部保留。Wave 1 在 `art_raw/fx/` 追加 16 张原创透明 FX 帧表，当前共 **195 张**清单内定稿；生成 17 个新 FX ZIP，与旧 166 包合计 183 包。[§4](#4-40-fps-原创木刻-fx三种解耦模板)定义新增清单及三类包契约。
 
 为了避免独立 Mod 陷入“画几百套动画画不完”的陷阱，全部资源按工程实现成本分为三类：
-- **A 类 · 原生复用（0 重画）**：直接复用饥荒原版 `bank` 动画、原版粒子 FX 或原版制作栏图标框架；
+- **A 类 · 原生机制复用（0 重画）**：复用饥荒原生播放器、计时和制作栏图标框架；新增世界 FX 只使用原创 `pc_fx_*` 美术；
 - **B 类 · 部件换皮 / 脚本批量生成（低成本）**：通过 `OverrideSymbol`、`SetSymbolMultColour`、原生挂点或 `tools/build_*.py` 脚本模板批量合成；
 - **C 类 · 核心定制手绘 / 精修（主要美术工时）**：必须单独绘制或精修的高辨识度视觉资产（如核心立绘、建筑、装备纸娃娃、UI 羊皮纸皮肤、全部 27 种异色 Build）。
 
@@ -18,7 +20,7 @@
 | 1. 宠物实体外形、进化与异色 | 27 物种 + 进化/升华 + 异色 | 原版体态参考 | 动作轨道、缩放、基础态异色调色与微光 | 27 基础 + 44 进化 + 27 异色，生成 98 套动画与头像 | 4 物种（猪/牛/犬/蜂）形态、异色与立绘 |
 | 2. 宠物生命周期动作 | 22 类设计场景 | 原生播放器、受力与掉落 | 分件骨架、动作约束、事件与特效 | 8 个身体结构模块、98 套原生动作包 | 核心劳作/战斗/休息动作 |
 | 3. 精灵球与装备纸娃娃 | 6 精灵球 + 14 携带装备 + 货舱 | 飞行抛物线/掉落逻辑复用 | 空载、半载、满载独立层 | 6 球图标与实体 + 14 装备图标与纸娃娃挂件 | 4 常规球 + 6 基础装备 + 货舱 3 档 |
-| 4. 技能特效与战斗反馈 | 46 技能 + 属性/阵营/主宠反馈 | 原生符号替换与计时 | 按 10 类视觉语义复用 | 14 组手绘笔触共用 1 张动画图集 | 战斗与劳动共用接触事件 |
+| 4. 技能特效与战斗反馈 | 46 技能 + 属性/阵营/主宠反馈 | 原生符号替换与计时 | A/B/C 三种 40 FPS 解耦模板 | 保留身体笔触；新增 16 张 FX 帧表、17 包 | 战斗与劳动共用接触事件 |
 | 5. 营地建筑与大世界反馈 | 9 类自建建筑 + 地面连线 + 冒泡 | 原版木箱/锅/农田等零重画 | 地面绿/金/红线与工作圈用代码绘制 | 9 类建筑贴图（监工台含 Lv.1～5 阶梯）+ 冒泡底框 | 监工台 Lv.1～3、窝、食槽、木牌、地面连线 |
 | 6. UI 皮肤、图标、Boss 卡与勋章 | 10 屏 UI + 图标/勋章/Boss 卡 | 原版制作栏/背包框复用 | 技能卡/特性卡/勋章用统一底框+符号拼装 | 暖木羊皮纸套件 + 环形/战斗轮盘 + 16 Boss 头像卡 | 10 屏统一 UI 皮肤 + 四季 4 Boss 卡 + 基础图标 |
 
@@ -96,24 +98,34 @@
 
 ---
 
-## 4. 46 个技能特效与战斗反馈模板（高度复用：仅需 10 套模板）
+## 4. 40 FPS 原创木刻 FX：三种解耦模板
 
-46 个技能不逐招复制骨架。下表按视觉意图分为 **10 类模板**，并非 10 个独占资源，也不是每个效果都已落地。当前 `pc_motion_fx` 由 `tools/petanim/effects.py` 生成 14 组、每组 6 帧，共用 1 张 BC3 图集：爪痕、火、冰、雷、暗影、月辉、盾、治疗、音波、香雾、嫩芽、木屑、矿屑、水花。施法的预告与实际接触分层；伤害、材料与技能冷却不由粒子或客户端触发。
+46 个技能与劳作反馈共用三种生产模板，沿用 `pal_motion_cue` 的预告/成功接触边界。保留 `pc_motion_fx` 身体挂点的 14 组六帧笔触，新增世界 FX 独立于伙伴 30 FPS 基础动作。Myth Words 仅作结构思路参考；所有代码、图像与二进制原创，零第三方模组复制。纯原生 BILD/ANIM + KTEX/DXT5，永久弃用 3D / Image-to-3D / Blender、网格烘焙和自定义 `.ksh`。详见[架构契约](../ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
 
-| 模板编号 | 覆盖技能数 | 视觉表现 | 实现方式 |
-|---|---:|---|---|
-| FX-01 生活鼓舞光环 | 4 招（干劲号子、连斧破木等） | 暖金小音波圈 + 工具微光 | B 类轻量贴图 + 缩放淡出 |
-| FX-02 吸拢与顺手补种 | 5 招（顺手归拢、顺手补种、样品整理等） | 物品虚线吸拢拖尾 + 嫩芽闪光 | B 类代码轨迹 + 原版粒子 |
-| FX-03 炊烟/灭火/蜜香 | 5 招（灶火掌勺、冰霜灭火、蜜香照料等） | 暖香烟雾 / 冰雾 / 花瓣粒子 | A 类复用原版 `smoke`/`ice`/`petal` |
-| FX-04 火焰爆发模板 | 2 招（炽焰连袭、烈焰风暴） | 焰爪弧光 / 环形火浪（不引燃地面） | A 类复用原版 `fire` FX 调参 |
-| FX-05 寒冰冻结模板 | 2 招（寒流吐息、碎冰重击） | 扇形寒雾 / 冰晶碎裂 | A 类复用原版 `ice_splash` / `deerclops` FX |
-| FX-06 雷电连锁模板 | 2 招（雷鸣打断、苍雷降临） | 电弧连线 / 小型落雷 | A 类复用原版 `lightning` / `electrichitsparks` |
-| FX-07 重甲震地与护盾 | 4 招（铁角截击、岩盾缩壳、反震荆棘、连击重压） | 土石裂纹环 + 半透明岩盾罩 | A+B 类复用原版 `groundpound` + 盾圈 |
-| FX-08 治疗与蜂鸣辅助 | 3 招（蜂蜜急救、生命绽放、灵动脱身） | 金色蜂蜜光滴 + 翠绿回血波纹 | B 类简单贴图 + 粒子 |
-| FX-09 暗影位面终局模板 ☾ | 5 招（群猎/影牙/暗影幕布/绝望重锤/虚空突袭/深渊吞噬） | 暗紫裂痕爪影 + 虚空残影膜 | A 类复用原版暗影裂隙/墨荒 FX 调色 |
-| FX-10 月亮位面终局模板 ☽ | 4 招（启迪光束/晶霜爆裂/月震重踏/月华庇护） | 冰蓝月辉射线 + 晶化冲击环 + 月光护幕 | A 类复用原版天体英雄/亮茄 FX 调色 |
+| 模板 | 手绘和帧率预算 | 包组合与作用 |
+|---|---|---|
+| A 高密度爆发 | 1～5 符号 × 6～12 手绘帧，40 FPS | `build+anim` 定义独立斩弧、冲击星/地面震环；`build_only` 元素/阵营换皮，不重复动画 |
+| B 少贴图多曲线 | 1～3 张清晰木刻元素，40 FPS 共享运动 | `anim_only` 提供 `burst1`、`burst2`、`fall`、`orbit_pre`、`orbit_loop`、`orbit_pst`；小型 `build_only` 提供木屑、矿屑、花瓣/芽、火星、霜晶、水花 |
+| C 元素/阵营换皮 | 相同 bank、符号 hash、帧索引与尺寸 | Fire / Ice / Lightning / Shadow / Lunar / Nature / Heal；只切换外观，Nature 用花瓣/嫩芽，柔和爆发共用治疗皮肤 |
 
-- **附加通用战斗提示（代码渲染，极轻量）**：`克制 ↑`（绿）/ `抵抗 ↓`（红）小飘字、主宠配合 0.4 秒连携弧光、Boss AoE 预警红圈（复用原版/简单贴地圆环）。
+### Wave 1 清单与 `art_raw/fx/` 登记
+
+唯一新增 manifest 为 `tools/art/fx-40fps.json`，包含全部 16 张 PNG 的 ID、路径、网格、符号、生成模型和提示。八帧帧表为 1024×512（4×2），粒子条为 768×256（3×1）；保留每格中心注册，编译时统一至 128×128。原画由 `sub2api-image` 使用 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成；换皮引用本项目基础帧表。每格都需有可见墨线及透明背景，压缩 WebP 总览人工检查，不接收格框、文字、塑料高光或体积渲染。
+
+| Manifest ID / `art_raw/` 路径 | ZIP（`anim/`） | 类型 / bank / clip |
+|---|---|---|
+| `fx_slash` / `fx/slash.png` | `pc_fx_slash.zip` | `build+anim` / `pc_fx_slash` / `burst`，八帧，0.20 秒 |
+| `fx_slash_shadow`、`fx_slash_lunar` / `fx/slash_{shadow,lunar}.png` | `pc_fx_slash_{shadow,lunar}.zip` | `build_only` / 共用 `pc_fx_slash` |
+| `fx_burst` / `fx/burst.png` | `pc_fx_burst.zip` | `build+anim` / `pc_fx_burst` / `burst`，八帧，0.20 秒 |
+| `fx_burst_{fire,ice,bolt,shadow,lunar,heal}` / `fx/burst_{fire,ice,bolt,shadow,lunar,heal}.png` | `pc_fx_burst_{fire,ice,bolt,shadow,lunar,heal}.zip` | 六个 `build_only` / 共用 `pc_fx_burst` |
+| 无新增贴图 | `pc_fx_scatter_anim.zip` | `anim_only` / `pc_fx_scatter` / 六 clip；散射/下落各 24 帧，环绕前后各 8 帧，环绕循环 40 帧 |
+| `fx_{chips,shards,petal,ember,frost,splash}` / `fx/{chips,shards,petal,ember,frost,splash}.png` | `pc_fx_{chips,shards,petal,ember,frost,splash}.zip` | 六个 `build_only` / `pc_fx_scatter`，每套三纹理 |
+
+共 **2 `build+anim` + 1 `anim_only` + 14 `build_only` = 17 包**；所有动画头均为 40.0 FPS，外观包本身不含帧率和 `anim.bin`。所有换皮使用同一符号尺寸，避免运动/外观错配。新增文件全部纳入 `tests/assets.lua` 的全 PNG 覆盖检查，总数 195；原有 166 个完整包及伙伴 QA 保持严格。
+
+运行时 `pc_skill_fx` 有 `FX` / `NOCLICK`，不持久化，`animover` 或 2 秒超时回收；只显示，不触发伤害、掉落、资源或冷却。`motion_effects` 在服务端映射 chop/mine/tend/dig/pick/fish/attack 与技能元素/阵营；保留 `trees.Impact`。原型编号与操作流程不变。80/20 精力优先高频世界 FX、劳动反馈和招牌动作增量，维护既有 2D 伙伴稳定性。
+
+[40 FPS 离线视频与总览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)从实际编译包解码，不替代双客户端、洞穴或长期平衡验收。
 
 ---
 
@@ -182,7 +194,7 @@
   - 全部建筑与地面实体底端自带约 25% 透明的手绘椭圆地影，锚点统一对齐脚底/地基中心（`pivot ≈ (0.50, 0.88)`），杜绝场景飘浮或穿模。
 - **AI 生图统一风格锚点（全量资产共用同一画风锁定）**：
   - **正向风格锚点**：`Don't Starve Together official art style, gothic storybook hand-drawn woodcut illustration, uneven dark charcoal ink outlines (#1D1B18), warm aged parchment and muted earthy watercolor palette, subtle cross-hatching shadows, matte paper texture, isolated on clean solid neutral background, centered game asset, no text`
-  - **负向约束锚点**：`3D render, glossy plastic, anime cel-shading, neon colors, photorealistic, modern flat vector, blurry edges, drop shadow box, text, watermark, cluttered background`
+  - **负向约束锚点**：`volumetric render, glossy plastic, anime cel-shading, neon colors, photorealistic, modern flat vector, blurry edges, drop shadow box, text, watermark, cluttered background`
 
 ### 7.2 核心资产自动化管线：AI 底图 → Python 6 步处理 → DST 打包
 - **项目级版本化提示词与生图清单（已落仓，方便迭代复用）**：
@@ -193,7 +205,7 @@
 - **目录与职责隔离**：
   - `art_raw/{pets,gear,spheres,buildings,supplies,props,bosses,ui,flowers}/`：存放原始 AI 底图与人工微修 PNG（仅开发期保留，**不打进 `tools/package.sh` 工坊包**）；
   - `art_raw/art_manifest.json`（可选）：覆盖每项资产的目标分辨率、挂点锚点 `(pivot_x, pivot_y)`、描边像素与归属打包组；
-  - `tools/art_pipeline.py` 调用 `build_pets.py`、`build_world.py`、`build_flowers.py` 和 `build_sphere_icons.py`，生成 166 个动画包和四对 XML/TEX 图集。界面使用 `images/pc_forge`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像和 Boss 卡使用 `images/ui/pc_portraits` 与 `images/ui/pc_bosses`。加上 `--webp-dir mock/art` 可同步导出网页预览。
+  - `tools/art_pipeline.py --output /tmp/pc-stage` 调用 `build_pets.py`、`build_world.py`、`build_flowers.py` 和 `build_sphere_icons.py`，在隔离暂存目录生成旧 166 个完整动画包和四对 XML/TEX 图集；再用 `tools/build_fx.py --output /tmp/pc-stage` 追加 17 个解耦包。旧生成器仍严格验证 166 包，不能指向已含 FX 的目录。界面使用 `images/pc_forge`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像和 Boss 卡使用 `images/ui/pc_portraits` 与 `images/ui/pc_bosses`。加上 `--webp-dir mock/art` 可同步导出旧网页预览。
 - **Python 6 步标准化流水线**：
   1. **去背与边缘净化**：Alpha 通道抠图 + 1px 边缘收缩消除白边/灰边毛刺 + 清除 `<16px` 孤立噪点；
   2. **画布归位与锚点标定**：按 `art_manifest.json` 等比缩放到标准尺寸（图标 `64×64`、装备纸娃娃 `128×128`、立绘/Boss 卡 `256×256`、建筑 `512×512`）并严格对齐 `pivot`，保证 挂件与骨架按同一原点对齐；
@@ -233,7 +245,7 @@
 1. **昼夜融入度**：在 DST 白天、黄昏、夜晚实机截图中，4 宠进化件、5 建筑与木刻 UI 与原版角色/场景无明显色差、无白边毛刺、无塑料感；
 2. **挂点零穿模**：4 宠执行砍树、采矿、搬运、攻击、泡温泉、窝睡动作时，`slot_gear`、`slot_cargo` 与进化头/背部件零偏移、零错位；
 3. **UI 锐利清晰**：10 屏 UI 在 `1920×1080` 与 `1280×720` 分辨率下九宫格无拉伸糊边，4 象限菜单与 V 键轮盘在战斗中不遮挡主角脚下视野；
-4. **一键可复现**。执行 `python3 tools/art_pipeline.py --webp-dir mock/art` 可从 `art_raw/` 一键重建全部 `.tex`/`.xml`、`anim/*.zip` 与 `mock/art/*.webp`。
+4. **离线可复现**。完整重建先执行 `python3 tools/art_pipeline.py --output /tmp/pc-stage --webp-dir /tmp/pc-stage-webp`，再执行 `python3 tools/build_fx.py --output /tmp/pc-stage`。仓库仅更新 FX 时运行 `python3 tools/build_fx.py`，不会触碰伙伴原画或动画包。
 
 ### 7.5 后续两批增量美术包
 - **第二批 · 0.9 强敌扩展美术包（阶段 4）**：补齐火猎犬、冰猎犬 2 套 Tier-1 精修（完成主力 6 宠）+ 剩余 4 类建筑（孵化巢 / 收藏箱 / 伙伴熔炉 / 远古再生矿脉）+ 三阶强敌装（龙鳞护甲项圈 / 蜂王蜜冠 / 发条精工齿轮）+ 荒野强敌 Boss 头像卡（龙蝇 / 蜂王 / 克劳斯 / 拾荒疯猪等）。

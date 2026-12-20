@@ -4,6 +4,18 @@
 - 玩法总纲：[实施蓝图](BLUEPRINT.md) · 专项明细目录：[docs/design/](design/README.md) · 阶段验收拆解：[分阶段实施细则](design/roadmap-phases.md)
 - 交互原型：[ASCII 原型索引](ui-ascii/README.md)（10 核心视图） · 代码边界：[架构](ARCHITECTURE.md) · 已发布版本：[发布信息](RELEASE.md)
 
+## 原生 2D 解耦与 40 FPS FX 路线
+
+正式采用 Myth Words 风格的结构解耦模式，所有素材与实现原创；禁止复制第三方模组内容。永久弃用 3D / Image-to-3D / Blender、网格烘焙与自定义 `.ksh`，保留全部既有 2D 手绘木刻资产。伙伴标准动作保持 30 FPS / Tier-1 QA，招牌技能增量与独立世界 FX 采用 40 FPS。定义与接口以[架构](ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)、[视觉规范](design/visual-and-ui.md#v1)及[FX 清单](design/asset-inventory.md#4-40-fps-原创木刻-fx三种解耦模板)为准。
+
+| 波次 | 设计 / 原型 | 代码与资源 | 验收边界 |
+|---|---|---|---|
+| Wave 1：世界 FX | A 爆发、B 少贴图多曲线、C 元素/阵营换皮；既有交互与 ASCII 编号不变 | 新增 16 张 `art_raw/fx/` 帧表、17 包；编码器支持 `build_only` / `anim_only` / `build+anim`；`pc_skill_fx` 与 cue 映射接通，保留身体提示和树反馈 | `tools/check.sh` 包含新 Python、Lua 与资产检查；195 张 PNG 全登记，40 FPS 二进制、换皮符号、DXT5、确定性及旧伙伴回归；离线视频和 WebP 供审阅，结果见工作树 `result.md` |
+| 后续：招牌技能增量 | 按 80/20 优先高频反馈和少量招牌动作，维护既有伙伴稳定性 | 使用 `anim_only` 向伙伴 bank 增量注入，禁止覆盖基础移动 clip/facing | 专门验证动作时钟、目标失效、取消与换皮；不将 Wave 1 世界 FX 冒充伙伴技能动作已升级 |
+| 后续：联机负载 | 原生实机镜头、独立静音测试存档 | 双客户端、洞穴分片与密集 FX 场景 | 验证复制、回收与实际观感；长期平衡仍待完成，未经授权不上工坊 |
+
+Wave 1 为工作树待独立审计内容，不代表已发布。当前任务禁止提交、推送；完成检查后交给 Gemini 审阅差异。80% 新美术精力投入高频世界 FX、劳作接触与增量招牌技能，20% 保护现有伙伴与 QA。
+
 <a id="career-rollout"></a>
 
 <a id="伙伴专精与兼职设计待实现"></a>

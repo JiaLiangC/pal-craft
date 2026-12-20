@@ -17,12 +17,13 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path("tools").resolve()))
-from dxt5 import decode_ktex, validate_assets, validate_ktex
+from dxt5 import decode_ktex, validate_ktex
+from build_fx import PACKS, validate_assets, validate_fx
 
 atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
 ids, paths = set(), set()
-for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc", "flowers"):
+for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc", "flowers", "fx-40fps"):
     for item in json.loads(Path("tools/art", name + ".json").read_text(encoding="utf8"))["items"]:
         key, out = item["id"], Path(item["out"])
         path = (root / out).resolve()
@@ -32,7 +33,7 @@ for name in ("mvp-0.8", "pack-0.9", "pack-0.10", "pack-tierc", "flowers"):
         ids.add(key)
         paths.add(path)
         print("source", key, out)
-assert len(ids) == len(paths) == 179
+assert len(ids) == len(paths) == 195
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -57,8 +58,14 @@ for xml in atlases:
     for element in tree.findall("./Elements/Element"):
         print("texture", path, element.attrib["name"])
 
+fx_builds, fx_animations = validate_fx(Path("."))
 for path in bundles:
     assert not path.match("pc_buddy_*_evolved.zip"), path
+    if path.stem in PACKS:
+        kind, bank = PACKS[path.stem]
+        for name in (fx_animations[bank] if kind != "build_only" else ["build_only"]):
+            print("bundle", path.stem, name)
+        continue
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None, path
         for member in ("anim.bin", "build.bin", "atlas-0.tex"):
@@ -168,8 +175,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 179 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 179)
+H.test("Assets: 195 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 195)
     local anim = registered()
     for level = 1, 5 do H.equal(anim["pc_dark_terminal_lv" .. level], true) end
     H.equal(sources.bldg_terminal_lv5, "buildings/terminal_lv5.png")
@@ -311,11 +318,18 @@ local function checkArchives(anim)
     for _, flower in ipairs(require("palcraft/flowers").Pool) do own(flower.prefab) end
     own("pc_skillbook")
     own("pc_motion_fx")
+    own("pc_fx_slash", "burst")
+    own("pc_fx_burst", "burst")
+    own("pc_fx_scatter_anim", "burst1 burst2 fall orbit_pre orbit_loop orbit_pst")
+    for _, name in ipairs({ "slash_shadow", "slash_lunar", "burst_fire", "burst_ice", "burst_bolt",
+        "burst_shadow", "burst_lunar", "burst_heal", "chips", "shards", "petal", "ember", "frost", "splash" }) do
+        own("pc_fx_" .. name, "build_only")
+    end
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 166)
+    H.equal(count(owned), 183)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -329,7 +343,8 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
         H.equal(icons[key .. ".tex"], true)
     end
     local files = { pc_garden_flowers = true, pc_supplies = true, pc_sphere_bag = true, pc_structures = true, pc_pal_sphere = true,
-        pc_pal_gear = true, pc_pal_vein = true, pc_pal_archive = true, pc_pals = true, pc_grassgekko = true }
+        pc_pal_gear = true, pc_pal_vein = true, pc_pal_archive = true, pc_pals = true, pc_grassgekko = true,
+        pc_skill_fx = true }
     local prefabs, placers = {}, {}
     for _, file in ipairs(env.PrefabFiles) do
         assert(files[file], "Unexpected or duplicate PrefabFile " .. file)
@@ -338,7 +353,7 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
             local inst = def.fn and def.fn() or def
             local name = def.name:gsub("_placer$", "")
             bundle(inst.bank)
-            H.equal(inst.bank, expected(name))
+            H.equal(inst.bank, file == "pc_skill_fx" and "pc_fx_burst" or expected(name))
             H.equal(inst.build, inst.bank)
             if def.fn then
                 assert(not prefabs[name], name)
@@ -352,7 +367,7 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 elseif file=="pc_garden_flowers" then
                     H.equal(inst.animation,"idle")
                     texture(inventory, name .. ".tex")
-                elseif not buildings[name] then
+                elseif not buildings[name] and file ~= "pc_skill_fx" then
                     local skill = name:match("^pc_skillbook_(.+)")
                     itemIcon(inst, skill and "pc_skillbook_" .. Strings.SkillArt[skill] or inst.bank)
                     if file == "pc_supplies" or file == "pc_sphere_bag" then

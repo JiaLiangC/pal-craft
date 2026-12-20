@@ -50,15 +50,45 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 ## 美术物料强绑定契约 (Asset Binding Contract)
 
-`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 共同索引 `art_raw/` 的 179 张定稿。运行 `python3 tools/art_pipeline.py` 生成动画包与图集。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
+`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 追加 `art_raw/fx/` 的 16 张原创 FX 帧表，共 195 张。所有既有 2D 原画及 98 套伙伴动画原样保留。完整重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage` 生成原有动画包与图集，再运行 `python3 tools/build_fx.py --output /tmp/pc-stage` 追加 17 个 FX 包。仅更新仓库 FX 时运行 `python3 tools/build_fx.py`，不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
 
 `species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种异色。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种异色，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按异色调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
 
-图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集和 166 个动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。压缩并去重后，`anim/` 与 `images/` 合计约 49 MiB，实际大小以本次构建为准。
+图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集与所有带外观动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。原有 166 包加 17 个解耦 FX 包，共 183 包；`anim_only` 不携带纹理。实际大小以本次构建为准。
 
 `tools/dxt5.py` 用 GCC 按需编译 C99 编码器，按源码 SHA-256 在系统临时目录缓存动态库。无 GCC 时自动使用 Python 实现。`python3 tools/art_pipeline.py --check-only` 在临时目录核对图集集合、KTEX 标志、逐级尺寸、行跨度和字节数。
 
 CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 与 Pillow 核对清单、ZIP 内容、图集元素、终端层级、全部 KTEX 结构及合成图编码的保真度与确定性。重复、缺失、原版占位或着色回归均阻断检查。
+
+## 原生 2D 解耦与 40 FPS 世界 FX
+
+正式模板采用 Myth Words 等成熟 DST 工坊作品的结构思路：外观、动作和世界 FX 分离。全部代码、原画、符号表和二进制由本项目原创生成，禁止复制第三方模组代码、贴图或 `.bin`。仅使用原生 BILD v6 / ANIM v4 / KTEX DXT5；自定义 `.ksh` 为零。3D、Image-to-3D、Blender、网格烘焙和相关导出路线永久弃用，不进入主动工作流。既有手绘木刻 `art_raw/` 与全部伙伴、世界、UI 的 2D `pc_*` 资源必须保留。
+
+| 包类型 | ZIP 精确成员 | 适用边界 |
+|---|---|---|
+| `build_only` | `build.bin`、`atlas-0.tex`，无 `anim.bin` | 元素、阵营、外观换皮；与共享 bank 的符号 hash、索引及尺寸完全匹配，不重复动画 |
+| `anim_only` | 仅 `anim.bin` | 向已有 bank 注入增量技能或共享散射/环绕/下落动作，不重写基础移动 |
+| `build+anim` | `anim.bin`、`build.bin`、`atlas-0.tex` | 完整伙伴基础包、旗舰爆发 FX |
+
+`encoder.encode(..., package="build+anim", bank=None)` 保持旧调用与二进制输出兼容。`build_only` 的 clips 必须为空；`anim_only` 的 images 可仅声明符号的 `(width,height)` 列表，不创建贴图。`bank` 指定动画根 hash，与输出包名解耦；例如 `pc_fx_scatter_anim.zip` 注册 `pc_fx_scatter` bank。增量包的 clip/facing 不得与已加载动作重名覆盖。
+
+标准伙伴走跑、工作与休息保持 **30 FPS** 和现有 Tier-1 几何 QA。招牌技能增量与所有独立世界 FX 使用 **40.0 FPS**。提高帧率只改变表现采样，不改变 SG 接触时刻、工效、伤害、资源或冷却；Wave 1 只新增世界 FX，不重编伙伴基础动作。
+
+| 木刻模板 | 动作与资源 | Wave 1 |
+|---|---|---|
+| A 高密度爆发 | 1～5 个符号 × 6～12 张手绘帧，40 FPS `build+anim` + `build_only` 换皮 | `pc_fx_slash`、`pc_fx_burst` 各 1 符号 × 8 帧，`burst` 长 0.20 秒；斩击暗影/月亮，冲击火/冰/雷/暗影/月亮/治疗换皮 |
+| B 少贴图、多曲线 | 1～3 张原创纹理 + 40 FPS 共享 `anim_only` | `pc_fx_scatter_anim` 含 `burst1`、`burst2`、`fall`、`orbit_pre`、`orbit_loop`、`orbit_pst`；木屑、矿屑、花瓣/嫩芽、余烬、霜晶、水花各一个 `build_only` |
+| C 元素/阵营换皮 | 原样复用相同 40 FPS bank，只换 `build_only` | Fire / Ice / Lightning / Shadow / Lunar / Heal 使用上述换皮；Nature 使用花瓣/嫩芽，柔和爆发共用治疗外观 |
+
+**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，服务端另生成至多两只 `pc_skill_fx`：蓄力在伙伴前方 0.65 单位，成功接触在有效目标位置；失效目标回退伙伴偏移。身体 30 FPS 与世界 FX 40 FPS 各自播放，事件不重复结算。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
+
+`pc_skill_fx:SetFX(bank,build,clip)` 只接受白名单组合。实体含 `Transform`、`AnimState`、`Network`、`FX`/`NOCLICK`，不持久化、无物理和玩法组件；由服务端 `SetBank` / `SetBuild` / `PlayAnimation` 复制显示。`animover` 自动回收，2 秒安全超时；包括 `orbit_loop` 在内全部有限单次播放，不用 Lua 逐帧更新，不产生伤害、资源、冷却或循环玩法任务。专服只传原生表现状态，不读取画面或音频设备。
+
+**构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare` / `sunburst`、`dst-woodcut`、透明背景生成和编辑原创帧表，凭据仅从技能环境读取。`tests/assets.lua` 调用 FX 验证适配层，在临时符号链接视图中原样执行旧 166 包检查，再对明确列出的 17 包检查成员、BILD/ANIM 版本、40 FPS、完整 DXT5 mip 链、符号表及所有跨包引用。未知包和清单外 PNG 继续失败，伙伴检查不放宽。
+
+旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。追加 FX 后通过 `sh tools/check.sh` / `build_fx.validate_assets` 验收完整 183 包。此分界避免为了新增 FX 放宽任何已有伙伴/世界/UI 校验。
+
+`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码视频与 WebP 总览；预览依赖 ffmpeg/libx264（或可选 `imageio-ffmpeg`），无音轨。小于 120 KB 的原画总览用于风格与透明度人工 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴与长期负载验收仍待完成。生产精力按 80/20 分配：80% 给高频世界 FX、劳动接触与增量招牌技能，20% 给既有伙伴 2D 稳定性与 QA。
 
 ## 实体动作管线
 
@@ -74,12 +104,12 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 ### 猪人基准
 
-旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失深度，且躯干和腰带共用刚性旋转。第一次改三维后，跳变从起手移到接触前；只查一个关键帧仍然漏检。
+旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失朝向连续性，且躯干和腰带共用刚性旋转。只查一个关键帧会漏检接触前后的跳变。
 
 - `tools/petanim/woodcut.py` 与 `tools/petanim/scripts/woodcut.json` 用 30 帧循环：0～3 低位预备，髋先向后蓄力，8～11 斧头抬至高点，12～14 加速，15 接触，16～17 整体停顿。18～20 躯干继续制动，斧柄绕锁住的刃口回弹，随后拔斧回到低位。近侧手沿柄滑动，髋与肩的拐点错开。伐木挥动的 30% 分给躯干与头。伐木有阻力，战斗挥斧有跟进，不能复用触树停顿。走路起伏增益 2.5、疾跑 1.25，摆幅 ±8°，前进速度不变。疾跑不照搬重步增益，否则悬空时会把双腿拉成直杆。
-- `haft.py` 在三维动作投影后处理镜头里的握柄、指关节与肩胛。侧面避开脸和冠冕，正背面解开透视重叠，握点反推手腕、肘和肩。持柄整体旋转，不能把两只手和工具各做一条互不相关的轨道。背视工具允许固定镜像，跨帧翻面则单独报错。标记锁定后还要核实同一个实际刃口像素，不能靠修改标记点修正画面。
+- `haft.py` 在原画分件投影后处理镜头里的握柄、指关节与肩胛。侧面避开脸和冠冕，正背面解开透视重叠，握点反推手腕、肘和肩。持柄整体旋转，不能把两只手和工具各做一条互不相关的轨道。背视工具允许固定镜像，跨帧翻面则单独报错。标记锁定后还要核实同一个实际刃口像素，不能靠修改标记点修正画面。
 - `mechanics.py` 提供非等距、保形三次 Hermite 控制曲线；手、肩固定后，肘部在上臂与前臂两球的交圆上选解。`continuity.py` 在每帧候选肘位间找代价最低的闭合路径，同时考虑头部净空、三个相机角度下的投影长度、相邻角速度与末首拼接，不能为一个视角牺牲另一个。生成时每条轨迹求一次，不在客户端搜索。
-- `tools/stroke_review.py` 既能输出小尺寸的三视图，也能写带时间标记、关节和三个正交相机的 Blender 工程。时间轴首帧是 1，游戏首帧是 0；游戏第 15 帧对应 Blender 第 16 帧。Blender 只用于开发复核，不是玩家或批量构建依赖。工程核对的是关节端点，不是肌肉或刚体动力学仿真。
+- `tools/stroke_review.py` 仅用 Pillow 输出小尺寸多视角关节点复核图，帧号从 0 起算；不再包含外部建模工程导出。没有测试导入该复核脚本，保留 `--out` 图板入口。
 - 回归用 `tools/test_pet_motion.py`：检查所有视角与循环接缝，上臂、前臂、柄的单帧转角须小于 49°，重点查蓄力第 4→5 帧；双手落在斧柄上、双蹄站稳，四套原画的刃口在停驻期偏移不超过 3 制作单位。这里的阈值只约束这一条表演，不是昆虫和其他动物的生理参数。
 
 ### 接口边界
@@ -94,7 +124,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 | `motion_catalog / motion_skin` | 自动生成的时长、速度、接触标记、方向数和基础外观可染色部件；后者从 BILD 符号表复核，排除所有 `slot_*` | 手改配表、改变存档 |
 | `motion_timeline / SGpc_grassgekko` | SG 只唤醒到下个稀疏事件；同一接触先判定再发 `pal_motion_cue`，打断、失效或过期不追补，退出复原倍率；走跑换挡保留相位 | 每帧轮询、在客户端结算 |
 | `pal_worker / gardening / skill_cast` | 服务端在接触时重验目标、权限、距离、物资和模式。伐木采矿按工效调周期，一次性工种长准备只播一次接触。战斗请求先检查、到第 12 帧重验后再提交。普通攻击最多衔接一个可用技能 | 装备显示、特效和贴图 |
-| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定，不借装备。共享 `pc_motion_fx` 的 14 组 6 帧笔触，蓄力与成功反馈独立，换状态清除 | 修改技能效果、生成跟随实体 |
+| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定。保留 `pc_motion_fx` 身体提示，另以 `{bank,build,clip}` 生成有限 40 FPS 世界 FX | 修改技能效果、重复结算、无限跟随实体 |
 
 **推广原则**：共享时钟与约束，不共享所有动作曲线。四足看肩胯错拍、承重和背部弹性；飞行动物看翼根驱动、翼端延迟和滑翔；鸟看支撑腿、颈部反向稳定与啄击；软体看局部体积传递。两向使用左右镜像，四向及六向增加独立前后姿势，不能把单张侧面算作多个视角。持续烹饪、制冷等站点按生产进度，离屏 A-Life 按账本，不为补演动画重做生产。
 
@@ -104,7 +134,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 `biped_skin.py` 用真实鬃毛、肩口、纹身与衣料分件补齐被工具盖住的区域；沿骨轴法线收窄前后臂，不移动端点，股骨、胫骨与蹄部留出实际覆盖。支撑腿由 `dynamics.plant` 先分配髋位和屈膝，`biped_gait.reseat` 与共享 `solver.js` 在风格化和二阶跟随后分别合拢胫骨与脚踝。暗影猴支撑手只在走跑时参与足相。休息与倒地由 `biped_rest.py` 分段求解：屈膝、伸臂支撑、骨盆翻滚、头落到支撑面；睡前/睡中/醒来要连贯，死亡终姿与睡眠不能共用刚体旋转。
 
-后续复杂外观先交分层原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明层。可由 Blender 2D Cutout 或 `.scml` 导出图层、父子、枢轴、像素尺寸、层次、相机与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。导出器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 用于核对自有 BILD/ANIM 的方向、符号索引、时钟和轮廓保真；目前未接入自动导入，也不是玩家依赖。
+后续复杂外观先交分层 2D 原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明 PNG 层，以原创 JSON 描述父子、枢轴、像素尺寸、层次与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。导入器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 仅用于核对自有 BILD/ANIM；目前未接入自动导入，也不是玩家依赖。
 
 ### 三级动作审计
 
@@ -114,7 +144,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 2. **诊断板。** `motion_sheet.py` 为 Top-K 或指定动作选至多 8 个关键帧。橙色刃口轨迹和头、手、双脚的近 5 帧洋葱线与红色交叠、黄色锚点、青色重心及支撑区间分层显示。A/B 共用帧号和取景框。展示的告警数是整段计数，不是图中可见帧数。加 `--context` 以整个同外观同视角为参照，才能比较相近的两段动作；前后两侧必须使用相同审计规则与上下文。新增的画外问题帧也会显式列出。
 3. **视觉判读。** 使用 `tools/petanim/scripts/visual_review.schema.json`，对解剖、握持与穿插、语义、重心节奏各打 1～5 分，附前后侧、帧号、部件与依据。任一项下降、修后低于 3 分、对照缺失、重复或证据不落在展示帧均不能通过。评分是观察者判断，不能从几何损失自动换算。默认使用本地图板；`--batch` 只写出兼容 Vision 的离线请求 JSONL，不访问网络、不携带凭据。`--responses` 读取已有批量结果。
 
-其中 `qa_ink.py` 从绑定图透明度二阶中心矩求主轴与长宽，按 AΣAᵀ 投影，核对骨轴夹角、质心偏移、薄腿、厚臂与可见补块。`qa_rom.py` 覆盖八体型，以父骨局部轴和有向折角分辨反折；二维透视不确定值作为警告。`qa_support.py` 用真正承重脚的鞋底窄带估计支撑区间，按视角、速度与足相预留动态重心余量；不能把飞行或摆动算作站立。`qa_semantic.py` 比较躯干坐标中的相对折叠、站姿对照高度、重心离地高度及 48×48 位图剪影差，拦截站睡、刚体倒地、静止动作和跨动作雷同。二维投影不能证明三维实体完全无穿插。
+其中 `qa_ink.py` 从绑定图透明度二阶中心矩求主轴与长宽，按 AΣAᵀ 投影，核对骨轴夹角、质心偏移、薄腿、厚臂与可见补块。`qa_rom.py` 覆盖八体型，以父骨局部轴和有向折角分辨反折；二维透视不确定值作为警告。`qa_support.py` 用真正承重脚的鞋底窄带估计支撑区间，按视角、速度与足相预留动态重心余量；不能把飞行或摆动算作站立。`qa_semantic.py` 比较躯干坐标中的相对折叠、站姿对照高度、重心离地高度及 48×48 位图剪影差，拦截站睡、刚体倒地、静止动作和跨动作雷同。数值 QA 仍需多视角原画人工复核。
 
 常用命令（先按下节生成 `/tmp/pet-refs`；输出放在模组外）：
 
@@ -136,9 +166,9 @@ python3 tools/publish_game_review.py --overlay --qa-boards /tmp/pilot-b/boards
 
 ### 参数与复核
 
-制作环境：Python 3.10+、Pillow、Node.js 18+。只要制作普通动作，完全不需要 PyTorch、Blender、客户端或外部视频。玩家只装生成好的模组。
+制作环境：Python 3.10+、Pillow、Node.js 18+。普通动作不需要 PyTorch、客户端或外部视频。玩家只装生成好的模组。
 
-- `tools/petanim/scripts/presets.json` 是全局预设。八体型各有 `f`（自然频率 Hz）、`z`（阻尼比）、`r`（阶跃响应）、`squash_factor`、`anticipation_frames`、`head_lag`、`tail_lag`、`root_weight`、`overshoot_damping`。另外两组是待机和附属跟随。体型名与 `catalog.FAMILIES` 一致。调试页完整导入导出这份 JSON，不覆盖 `motion.json` 的物种特写与 `woodcut.json` 的三维姿势。
+- `tools/petanim/scripts/presets.json` 是全局预设。八体型各有 `f`（自然频率 Hz）、`z`（阻尼比）、`r`（阶跃响应）、`squash_factor`、`anticipation_frames`、`head_lag`、`tail_lag`、`root_weight`、`overshoot_damping`。另外两组是待机和附属跟随。体型名与 `catalog.FAMILIES` 一致。调试页完整导入导出这份 JSON，不覆盖 `motion.json` 的物种特写与 `woodcut.json` 的原画姿势。
 - 发力默认以 30 帧中 12 帧为蓄力，按总长缩放并四舍五入边界，命中固定在中点。20/24/30 帧分别为 8+2+10、10+2+12、12+3+15。脚步与睡眠不套发力时间扭曲。根部权重 0.60 指新增表现的混合权重，不是把位移放大 60%。纵向形变量限制在 0.8～1.25，横向按纵向的平方根倒数补偿。头滞后 2 帧，耳尾和整组武器跟随滞后 4 帧；不能推迟握点或命中。
 - `second_order.js` 与 `second_order.py` 使用分段常值输入的解析响应，循环直接解周期稳态，非循环从首帧静止开始；旋转走最短弧。双足默认 `(3.5,0.45,-0.8)`，附属跟随 `(2,0.5,0.5)`。负响应不保证在低采样率下单独形成可见预备帧，仍保留明确的蓄力姿势。待机从中性姿势取一轮 50 帧、30 FPS 的单正弦，`(1.2,1,0)` 是滤波参数，不是每秒呼吸次数。滤波后归一，纵向不超 0.96～1.04，脚锁定，不混入随机抖动。
 - `metrics.py` 在挂点完成后、反射和量化前记录每帧末端速度、躯干纵向尺度、重心、最大转角、接触与停顿。末端优先用动作标记，无标记时按墨线上的固定点估算，重心是按透明度面积加权的代理值。待机闭环角速度变号忽略不超过 0.05° 的噪声，每周期超过 4 次报警；单帧转角超过 49° 也报警。侧视步态的漂移按连续承重帧的足底位移减去前进补偿计算；只统计同一支撑期，无足相或采样不足记为不可测，不能当作零。解包后再检查足部逐帧完全一致、待机角速度和尺度，尺度允许编码器的半步量化误差。
@@ -190,10 +220,10 @@ python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --take /tmp/
 
 ```sh
 python3 tools/stroke_review.py --out /tmp/woodcut.webp
-blender -b --factory-startup -noaudio --python-exit-code 5 -P tools/stroke_review.py -- --blend /tmp/woodcut.blend
 python3 tools/pose_preview.py pet_pigman_foreman --action chop --frames 10 --cols 5 --zoom .68 --out /tmp/chop.webp
 python3 tools/petanim/catalog.py --write
 python3 tools/art_pipeline.py --output /tmp/pc-stage
+python3 tools/build_fx.py --output /tmp/pc-stage
 python3 tools/check_pet_banks.py --root /tmp/pc-stage
 sh tools/check.sh
 ```

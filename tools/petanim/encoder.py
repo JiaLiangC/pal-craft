@@ -247,21 +247,58 @@ def _animation(name, images, clips, *, snap_bounds=False):
     return header + data + symbols(_names(refs)), nframes, nelements, peak
 
 
-def encode(name, images, clips, output, *, texture_scale=1.0, atlas_pixels=None, snap_bounds=False):
+def encode(name, images, clips, output, *, texture_scale=1.0, atlas_pixels=None, snap_bounds=False,
+           package="build+anim", bank=None):
     """Write a new bank. Texture resolution never changes sprite or motion coordinates.
 
     images maps symbols to cropped RGBA images. Each (name, facing, fps, frames)
     clip contains front-to-back (symbol, index, layer, (a,b,c,d,tx,ty)) elements:
     (x',y') = (a*x+c*y+tx, b*x+d*y+ty), with (0,0) at the crop centre.
+    package selects build+anim (default), build_only, or anim_only. For anim_only,
+    images may contain RGBA images or positive (width, height) tuples: only their
+    dimensions are used, so incremental clips need no texture encoding. bank can
+    inject clips into an existing bank without changing the package filename.
     """
     _key(name)
-    build, sheet, stats = _build(name, images, texture_scale, atlas_pixels)
-    anim, frames, elements, peak = _animation(name, images, clips, snap_bounds=snap_bounds)
-    texture = encode_ktex(sheet)
+    if package not in ("build+anim", "build_only", "anim_only"):
+        raise ValueError(f"Unknown package kind: {package!r}")
+    if package == "build_only" and clips:
+        raise ValueError("build_only must not silently discard animation clips")
+    payload, stats = [], {}
+    frames = elements = peak = 0
+    if package != "anim_only":
+        build, sheet, stats = _build(name, images, texture_scale, atlas_pixels)
+        payload.extend((("build.bin", build), ("atlas-0.tex", encode_ktex(sheet))))
+    else:
+        if not isinstance(images, dict) or not images:
+            raise ValueError("anim_only needs symbol dimensions")
+        _names(images)
+        dimensions = {}
+        for symbol, sprites in images.items():
+            if not _sequence(sprites) or not sprites:
+                raise ValueError(f"No dimensions for {symbol!r}")
+            dimensions[symbol] = []
+            for sprite in sprites:
+                size = sprite.size if isinstance(sprite, Image.Image) else sprite
+                if (not _sequence(size) or len(size) != 2
+                        or not all(type(n) is int and 0 < n <= MAX_SIDE for n in size)):
+                    raise ValueError(f"Invalid sprite dimensions for {symbol!r}: {size!r}")
+                # _animation only reads width/height; no pixel buffer is allocated.
+                dimensions[symbol].append(_Dimensions(*size))
+        images = dimensions
+    if package != "build_only":
+        anim, frames, elements, peak = _animation(bank or name, images, clips, snap_bounds=snap_bounds)
+        payload.insert(0, ("anim.bin", anim))
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(output, "x") as archive:
-        for filename, data in (("anim.bin", anim), ("build.bin", build), ("atlas-0.tex", texture)):
+        for filename, data in payload:
             archive.writestr(ZipInfo(filename), data, compress_type=ZIP_DEFLATED, compresslevel=9)
-    return {**stats, "symbols": len(images), "clips": len(clips), "frames": frames,
+    return {**stats, "symbols": len(images), "clips": len(clips or ()), "frames": frames,
             "elements": elements, "max_elements": peak}
+
+
+class _Dimensions:
+    def __init__(self, width, height):
+        self.size = width, height
+        self.width, self.height = width, height
