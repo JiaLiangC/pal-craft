@@ -38,6 +38,10 @@ HANDDRAWN_PACKS = {
         "build_handdrawn_batch4.py": "catcoon otter butterfly grassgekko rook",
         "build_handdrawn_batch5.py": "rocky tallbird penguin rabbit mole",
         "build_handdrawn_batch6.py": "crow lavae saladmander cave_bat",
+        "build_handdrawn_evolved_flagships.py": (
+            "hound_pack_leader firehound_hearth_chef icehound_frost_inspector "
+            "beefalo_caravan_leader bee_holy_honey_healer"
+        ),
     }.items()
     for kind in kinds.split()
 }
@@ -79,7 +83,7 @@ def motion_arguments(parser, *, metrics_help=None):
     parser.add_argument("--woodcut", type=Path, help="independent two-handed stroke JSON")
     parser.add_argument("--take", type=Path, help="recorded motion take")
     parser.add_argument("--force-legacy", action="store_true",
-                        help="explicitly allow build_pets to replace protected hand-drawn packs with legacy rigs")
+                        help="explicitly allow legacy rebuilds of protected hand-drawn companion and building packs")
     if metrics_help:
         parser.add_argument("--metrics-dir", type=Path, help=metrics_help)
 
