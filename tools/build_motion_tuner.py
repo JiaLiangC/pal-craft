@@ -43,6 +43,7 @@ def build(out, *, key=PILOT, label=None, directory=None, script=None, data_out=N
             clips.append(clip)
     data = data_for(draw, clips)
     data["overlay"] = key == PILOT and (overlay or out.with_name("overlay.html").is_file())
+    data["comparisons"] = key == PILOT and out.with_name("motion-qa.html").is_file()
     data["actor"]["label"] = label or ("猪人 · 林场领班" if key == PILOT else key)
     # Verify every clip before replacing a published page. The optional JSON
     # contains only rig inputs, never encoded images or a file-system path.
@@ -77,12 +78,13 @@ def main():
     cli.add_argument("--inputs", type=Path, help="cached authoring PNGs")
     cli.add_argument("--script", type=Path)
     cli.add_argument("--preset", type=Path)
+    cli.add_argument("--woodcut", type=Path)
     cli.add_argument("--take", type=Path)
     cli.add_argument("--data-out", type=Path, help="optional motion-only JSON")
     cli.add_argument("--out", type=Path, required=True)
     a = cli.parse_args()
     try:
-        script = load_script(a.script, preset=a.preset, take=a.take)
+        script = load_script(a.script, preset=a.preset, take=a.take, woodcut=a.woodcut)
         clips, parts = build(a.out, key=a.key, label=a.label, directory=a.inputs,
                              script=script, data_out=a.data_out)
     except (ValueError, OSError) as error:

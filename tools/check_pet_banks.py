@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter
 import json
-from math import atan2, degrees, hypot, inf, isfinite
+from math import hypot, inf, isfinite
 from pathlib import Path
 from struct import Struct, error as StructError
 import sys
@@ -196,9 +196,12 @@ class Motion:
     def turns(self, current):
         if self.angles:
             prev = self.angles[-1]
-            for name,angle in current.items():
+            for name,(angle,det) in current.items():
                 if name in prev:
-                    change = abs((angle-prev[name]+180)%360-180)
+                    before,sign = prev[name]
+                    if sign*det<0:
+                        raise ValueError(f"{self.clip}: {name} changes parity at sample {len(self.angles)}")
+                    change = abs((angle-before+180)%360-180)
                     if change >= 65:
                         raise ValueError(f"{self.clip}: {name} jumps {change:.1f} degrees "
                                          f"at sample {len(self.angles)}")
@@ -226,7 +229,9 @@ def read_frame(reader, symbols, slots, bindings, motion, required):
         # Rotation of the polar factor, not a single basis vector skewed by a
         # flexible spine. Rotating decals and projected trails are not limbs.
         if key not in slots or key == TOOL:
-            angles[key] = degrees(atan2(b-c,a+d))
+            # A fixed reflection is valid for a back view; a change of parity
+            # in the middle of the same piece's motion is not.
+            angles[key] = polar((a,b,c,d,tx,ty))
         # Alternate tool symbols may share a layer; a given symbol cannot
         # switch layers halfway through a clip or between facing masks.
         if bindings.setdefault(key, layer) != layer:

@@ -56,12 +56,50 @@ def plant(f, name, hip, root, sole, roll, hidden=44):
     axle = f.rig.parts[foot].pivot
     theta = radians(roll)
     x,y = sole[0]+14*sin(theta),sole[1]-14*cos(theta)
-    carry = .24 if hidden and f.action in ("walk","run") else 0
-    top = root[0]+carry*(x-root[0]),min(root[1]-hidden,y-54)
-    u,v = x-top[0],y-top[1]
-    tuck = max(0,1-hypot(u,v)/128)
-    out = -20 if f.rig.view=="side" else (7 if name=="near" else -7)
-    knee = top[0]+u*.51+out*tuck,top[1]+v*.46
+    if f.rig.species == "pigman":
+        # The hip landmark is the bottom of the garment, not the socket.
+        # Slide under the belt during the pass without dragging the planted hoof.
+        side = f.rig.view == "side"
+        run = f.action == "run"
+        moving = run or f.action == "walk"
+        carry = (.35 if run else .29) if moving else .17
+        belt = f.rig.parts["belt"]
+        radius = .34*belt.image.width
+        socket = hip[0] + carry*(x-root[0])
+        socket = max(belt.center[0]-radius, min(belt.center[0]+radius, socket))
+        # The base axial skirt has a transparent gap above its lower fringe.
+        low_hem = not side and f.rig.key == "pet_pigman_base"
+        tx,ty = f.point("belt", (socket, hip[1]-(.25 if low_hem else .68)*hidden))
+        # A raised hoof or a low guard foreshortens both segments end-on.
+        # Let the socket stay in the woven band rather than lifting it out.
+        reach = 43 if low_hem else 57
+        if low_hem and (f.action == "guard" or (run and f.rig.view == "front")):
+            reach = 31
+        top = tx, min(ty, y-reach)
+        u,v = x-top[0],y-top[1]
+        # Flex under load, extend into push-off, then tuck during the recovery.
+        # A perpendicular component preserves the knee's side even on a long
+        # diagonal. Start flexing before the hoof reaches the top of its arc.
+        if moving:
+            phase = (2*f.phase + (.5 if name == "far" else 0)) % 1
+            duty = .335 if run else .57
+            load = pulse(phase, 0, .42*duty, duty)
+            swing = pulse(phase, duty, duty+.33*(1-duty), 1)
+            bend = 11 + 7*load + (13 if run else 7)*swing
+        else:
+            bend = 14 + (7*pulse(f.phase,.36,.55,.78) if f.action == "chop" else 0)
+        if side:
+            bow = bend/hypot(u,v)
+            knee = tx + .49*u - v*bow, top[1] + .49*v + .52*u*bow
+        else:
+            knee = tx + .5*u + (.44 if name=="near" else -.44)*bend, top[1] + .49*v
+    else:
+        carry = .24 if hidden and f.action in ("walk","run") else 0
+        top = root[0]+carry*(x-root[0]),min(root[1]-hidden,y-54)
+        u,v = x-top[0],y-top[1]
+        tuck = max(0,1-hypot(u,v)/128)
+        out = -20 if f.rig.view=="side" else (7 if name=="near" else -7)
+        knee = top[0]+u*.51+out*tuck,top[1]+v*.46
     start = f.rig.parts[name+"_leg"].pivot
     pivot = start if start != hip else axle
     f.fit(name+"_leg",start,axle,knee,(x,y))

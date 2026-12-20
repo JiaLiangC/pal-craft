@@ -264,14 +264,14 @@ LINKS = {
 }
 
 
-def _carry(f):
+def _carry(f, stroke):
     """Keep the low two-handed grip between swings, including during travel."""
     from .core import pulse
     from .dynamics import gait
     t = f.phase
     moving = f.action in ("walk","run")
     running = f.action == "run"
-    p = solve(0)
+    p = stroke.solve(0)
     if moving:
         cycle = gait(f,2,.335 if running else .57,37 if running else 24)
         w = cycle.phase*tau
@@ -287,8 +287,8 @@ def _carry(f):
         rock = getattr(f,"direction",{}).get("sway_degrees",0)*sin(w)
         for name,phase,sign in (("near",0,1),("far",.5,-1)):
             x,y,roll = cycle.step(phase)
-            _, ground, depth = FEET[name]
-            p[name+"_foot"] = (200+_DEFAULT.model.travel_half_stance*sign+x,ground+y,depth)
+            _, ground, depth = stroke.model.feet[name]
+            p[name+"_foot"] = (200+stroke.model.travel_half_stance*sign+x,ground+y,depth)
             p[name+"_roll"] = roll
     elif f.action == "hit":
         w = 0.
@@ -315,7 +315,7 @@ def _carry(f):
         shoulder = add(p[name+"_shoulder"],(dx+lean*1.65+turn*sign,dy,0))
         p[name+"_shoulder"] = shoulder
         hand = p[name+"_hand"]
-        guide = elbow(shoulder,hand,p[name+"_elbow"],*_DEFAULT.model.arm_lengths)
+        guide = elbow(shoulder,hand,p[name+"_elbow"],*stroke.model.arm_lengths)
         if name=="far" and moving:
             # Without this outward bias the projected forearm shrinks to 3
             # texels during the pass, even though the 3-D arm is still bent.
@@ -343,20 +343,20 @@ def _swing_time(t, attack):
     return t + .2*pulse(t,3,4.8,6.1) + .46*pulse(t,8,12,CONTACT)
 
 
-def _strike(t, attack):
+def _strike(t, attack, stroke):
     sweep = _swing_time(t, attack)
     if sweep == t:
-        return solve(t)
+        return stroke.solve(t)
     # Preserve the planted stance, spine and their acceleration. Both hands
     # follow a single rigid haft; the elbows bridge back to the live shoulders.
-    pose = _DEFAULT.blocking(t)
-    tool = solve(sweep)
+    pose = stroke.blocking(t)
+    tool = stroke.solve(sweep)
     for key in ("knob", "eye", "grip", "shaft", "blade", "near_hand", "far_hand"):
         pose[key] = tool[key]
     for side in ("near", "far"):
         key = side+"_elbow"
         pose[key] = elbow(pose[side+"_shoulder"], pose[side+"_hand"], tool[key],
-                          *_DEFAULT.model.arm_lengths)
+                          *stroke.model.arm_lengths)
     return pose
 
 
@@ -364,16 +364,18 @@ def draw(f, a):
     """Skin the power stroke; all views are projections of the same performance."""
     from .core import joint, pulse
     from .dynamics import plant, ring, trail
+    from .haft import stage, shoulder_chain
     direction = f.rig.view
     t = f.phase*PERIOD
     striking = f.action in ("chop","attack")
-    p = _strike(t, f.action == "attack") if striking else _carry(f)
+    stroke = getattr(f,"stroke",None) or _DEFAULT
+    p = _strike(t, f.action == "attack", stroke) if striking else _carry(f, stroke)
     cfg = getattr(f,"direction",{})
     if f.action=="chop" and cfg.get("body_share"):
         # Split the *existing* world-space swing between the wrist and the
         # upper body. Adding the full angle a second time would miss the tree.
-        handle = _DEFAULT.paths["handle"]
-        chest = _DEFAULT.paths["chest"]
+        handle = stroke.paths["handle"]
+        chest = stroke.paths["chest"]
         raised = max(handle.times[:-1],key=lambda k: handle(k)[3])
         wind = handle(raised)[3]
         arc = wind-handle(CONTACT)[3]
@@ -389,6 +391,7 @@ def draw(f, a):
     yaw = sin(radians(p["yaw"]))
     side = direction == "side"
     points = {k:view(xyz,direction) for k,xyz in p.items() if isinstance(xyz,tuple)}
+    reach = stage(points,_swing_time(t, f.action == "attack") if striking else 0,direction,stroke)
     advance = 0
     if f.action == "attack":
         # Fighting carries through the target; a cut into wood arrests the bit.
@@ -413,8 +416,22 @@ def draw(f, a):
     else:
         hx += (-1 if a.back else 1)*15*yaw
         hy += 23
+    head_width,head_height = f.rig.parts["head"].image.size
+    head_turn = side and head_width > 200
+    if f.action not in ("walk","run"):
+        if side:
+            extra = max(0,head_width-157)
+            hx += 26+41*reach+.23*extra
+            if striking:
+                hx += 15*pulse(t,3,6,9)+12*pulse(t,11,13.5,15)
+            hy -= 11+5*reach+max(0,head_height-149)*.6+.15*extra
+        else:
+            hx += (1 if a.back else -1)*46*reach
+            hy -= 17
+    angle = pitch+p["gaze"]-5*tremor if side else pitch*.48
+    skull_width = .90-.11*reach if head_turn else 1-(.08*reach if not side else 0)
     f.place("head",joint(neck,hx-neck[0]-6*tremor,hy-neck[1]+7*tremor,
-                         pitch+p["gaze"]-5*tremor if side else pitch*.48,1,.99-.078*hit))
+                         angle*(.78 if head_turn else 1),skull_width,.99-.078*hit))
     if side:
         flick = 23*ring(t,15.65,.99,.27) if striking else 5*sin(tau*f.phase-1.2)
         f.set("ear",angle=flick-pitch*.51 + (9*pulse(t,6,10,14) if striking else 0))
@@ -431,18 +448,8 @@ def draw(f, a):
         joint_pos = f.point("belt",hip)
         plant(f,name,hip,joint_pos,foot,p.get(name+"_roll",0) if side else 0)
         upper,lower,tip = a.arms[name]
-        shoulder,e,hand = (points[name+"_"+label] for label in ("shoulder","elbow","hand"))
-        if side:
-            # The drawing includes the deltoid and tattoo. Follow the scapula,
-            # not the full swivel of a foreshortened humerus.
-            inclination = degrees(atan2(e[1]-shoulder[1], e[0]-shoulder[0])) % 360
-            anchor = f.rig.parts[name+"_arm"].center
-            x,y = (s*.61+b*.39 for s,b in zip(shoulder,e))
-            scale = (1 if near else .84)*cfg.get("arm_width",1)
-            f.place(name+"_arm",joint(anchor,x-anchor[0],y-anchor[1],
-                                       .47*(inclination-103),scale,scale))
-        else:
-            f.fit(name+"_arm",upper,lower,shoulder,e,(1 if near else .87)*cfg.get("arm_width",1))
+        shoulder,e,hand = shoulder_chain(f,a,points,name,reach)
+        f.fit(name+"_arm",upper,lower,shoulder,e,(1 if near else .87)*cfg.get("arm_width",1))
         f.fit(name+"_wrist",lower,tip,e,hand,(.95 if near else .84)*cfg.get("forearm_width",1))
         if a.back:
             f.z[name+"_arm"] = 4 if near else -4
@@ -454,12 +461,15 @@ def draw(f, a):
     handle = a.grip
     length = tool.image.height*.744
     along = handle[0]-.356*length,handle[1]-.935*length
-    f.fit("slot_tool",handle,along,points["grip"],points["eye"],.79 if side else .77)
+    f.fit("slot_tool",handle,along,points["grip"],points["eye"],.79 if side else -.77 if a.back else .77)
     f.show("slot_tool")
     f.z["slot_tool"] = -1 if a.back else 9.5
     f.markers["impact"] = points["blade"]
     if striking and 12 < t <= CONTACT:
-        previous = view(_DEFAULT.blocking(_swing_time(t-1.17, f.action == "attack"))["blade"],direction)
+        before = _swing_time(t-1.17, f.action == "attack")
+        prior = {k:view(v,direction) for k,v in stroke.blocking(before).items() if isinstance(v,tuple)}
+        stage(prior,before,direction,stroke)
+        previous = prior["blade"]
         if advance:
             previous = previous[0]-(39 if side else 5)*advance,previous[1]
         trail(f,previous,points["blade"],-2 if a.back else 7.5)

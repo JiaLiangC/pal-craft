@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<title>动作 A/B 对照 | 宠伴同行</title>
+<style>
+:root{color-scheme:dark;--ink:#f7eace;--gold:#f2c57a;--mint:#9dd6b9;--rule:#44534a;
+  --panel:#192a26;--well:#101e1b;--muted:#bbcbbe;--peach:#ffba8c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);min-height:100vh;
+  font:15px/1.55 "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;
+  background:radial-gradient(ellipse at 15% 0%,#2a4439,transparent 65%),#101b19}
+main{max-width:1500px;margin:auto;padding:clamp(12px,2.8vw,38px)}
+h1,h2,h3{font-family:"Noto Serif CJK SC","Songti SC",serif;line-height:1.35;margin:0}
+h1{font-size:clamp(22px,3vw,34px)}h2{font-size:19px}h3{font-size:17px}
+p{margin:5px 0 0;color:var(--muted);font-size:14px}
+a{color:var(--gold);text-underline-offset:5px}
+button,select{font:inherit;font-size:14px;color:inherit;cursor:pointer;
+  border:1px solid var(--rule);background:#213932;border-radius:6px;padding:7px 11px;min-height:38px}
+button:hover,select:hover{border-color:var(--mint)}
+button:disabled{opacity:.48;cursor:default}
+button[aria-pressed=true]{background:var(--gold);color:#242416;border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+header,nav,.bar,.group,.stats,.pager,.legend,.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar,.heading,.pager{justify-content:space-between}
+nav{gap:16px;font-size:14px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,24%);gap:18px;
+  align-items:start;margin-top:20px}
+section,aside{min-width:0;background:var(--panel);border:1px solid var(--rule);border-radius:12px}
+section{overflow:hidden}
+.bar{padding:13px 15px}
+.bar .group{gap:6px}
+#subject{overflow-wrap:anywhere}
+.stats{border-block:1px solid var(--rule);background:var(--well);gap:0;align-items:stretch}
+.stats button{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:4px 18px;background:none;border:0;border-radius:0;min-width:0;padding:10px}
+.stats button:hover{background:#ffffff09}
+.stats button:focus-visible{outline-offset:-3px}
+#after{border-left:1px solid var(--rule)}
+.stats strong{font-family:"Noto Serif CJK SC","Songti SC",serif;font-size:17px;color:var(--peach)}
+#after strong{color:var(--mint)}
+.stats span{color:var(--muted);font-size:13px;white-space:nowrap}
+.stats b{font-variant-numeric:tabular-nums;color:var(--ink);font-size:16px;margin-left:5px}
+#viewer{overflow:auto;max-height:74vh;background:#10201d;overscroll-behavior-inline:contain;
+  scrollbar-color:#6c907e #101b19;outline-offset:-3px}
+#sheet{display:block;width:100%;max-width:none;height:auto;min-height:85px;color:var(--muted)}
+#message{color:var(--gold);padding:10px 14px}
+.tools{border-top:1px solid var(--rule);padding-block:10px}
+.tools a,.tools span,.tools output{font-size:13px}
+.tools button{min-height:34px;padding:5px 10px}
+#quality{color:var(--mint)}
+#scale{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+#hd{color:var(--gold)}
+.detail{padding:0 15px 14px}
+.detail p{font-size:13px}
+#frames{font-variant-numeric:tabular-nums;color:#dcd5ba;word-spacing:4px}
+.legend{gap:5px 16px;font-size:13px;color:#d1ddcb;margin-top:9px}
+.legend span:before{content:"";display:inline-block;vertical-align:middle;width:14px;
+  height:5px;border:1px solid #f6e5bf;border-radius:4px;background:var(--mark);margin-right:6px}
+aside{padding:15px}
+label,.caption{display:block;color:var(--muted);font-size:13px;margin:0 0 6px}
+#appearance{width:100%;max-width:100%;background:var(--well);color:var(--ink)}
+#views{gap:6px;margin:10px 0 19px}
+#views button{flex:1;min-width:58px}
+.heading{border-top:1px solid var(--rule);padding-top:14px}
+#position{font:13px "Cascadia Mono",monospace;color:var(--mint)}
+#actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:10px}
+#actions button{display:flex;align-items:center;gap:8px;padding:9px 7px;overflow-wrap:anywhere;
+  border-color:transparent;border-bottom-color:var(--rule);border-radius:3px;background:none;text-align:left}
+#actions button:hover{border-color:var(--mint)}
+#actions button[aria-current=true]{background:var(--mint);color:#152720}
+#actions small{font:12px "Cascadia Mono",monospace;opacity:.8}
+.pager{margin-top:14px}
+.pager button{flex:1;padding-inline:6px}
+aside p{font-size:12px;margin-top:12px}
+footer{font-size:13px;color:var(--muted);margin:14px 2px}
+footer b{color:var(--gold);font-weight:500}
+@media(max-width:1050px){
+  .layout{grid-template-columns:1fr;gap:12px;margin-top:14px}
+  aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+  #views{margin:0}aside .heading,#actions,.pager,aside p{grid-column:1/-1;margin:0}
+  #actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  .bar,aside{padding:10px}
+  header,nav{gap:9px 13px}
+  nav{font-size:13px}
+  h2{font-size:17px}
+  button,select{font-size:13px;padding:6px 9px}
+  .stats button{gap:2px 10px;padding:8px 2px}
+  .stats strong{width:100%;font-size:15px}
+  .stats b{margin-left:3px;font-size:14px}
+  .stats span{font-size:12px}
+  .tools{gap:6px}
+  .detail{padding:0 10px 11px}
+  .detail p,.legend{font-size:12px}
+  aside{grid-template-columns:minmax(0,1fr)}
+  #actions{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:380px){
+  #actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stats button{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>动作 A/B 对照</h1>
+      <p>同一外观、同一视角、同一组关键帧。离线几何诊断，非实机录像。</p>
+    </div>
+    <nav aria-label="复核工具">
+      <a href="./#motion">返回画廊</a><a href="overlay.html">骨架叠加</a><a href="tuner.html">实时调参</a>
+    </nav>
+  </header>
+  <div class="layout">
+    <section aria-labelledby="subject">
+      <div class="bar">
+        <h2 id="subject" aria-live="polite"></h2>
+        <div class="group" role="group" aria-label="图板模式">
+          <button id="clean" aria-pressed="false">无标记</button>
+          <button id="heat" aria-pressed="true">热力层</button>
+        </div>
+      </div>
+      <div class="stats" aria-label="整段动作的几何计数">
+        <button id="before" title="放大并定位到左侧修前图板">
+          <strong>A · 左侧修前</strong>
+          <span>硬性告警<b id="a-errors"></b></span><span>损失<b id="a-score"></b></span>
+        </button>
+        <button id="after" title="放大并定位到右侧修后图板">
+          <strong id="after-label">B · 右侧修后</strong>
+          <span>硬性告警<b id="b-errors"></b></span><span>损失<b id="b-score"></b></span>
+        </button>
+      </div>
+      <div id="viewer" role="region" aria-label="可滚动的关键帧对照图" tabindex="0">
+        <img id="sheet" alt="" decoding="async">
+      </div>
+      <p id="message" role="status" hidden>图板加载失败，请重试或打开原图。</p>
+      <div class="bar tools">
+        <div class="group" role="group" aria-label="图板缩放">
+          <button id="minus" aria-label="缩小">−</button><output id="scale" aria-label="缩放比例"></output>
+          <button id="plus" aria-label="放大">＋</button><button id="fit">适宽</button>
+        </div>
+        <div class="group">
+          <span id="quality"></span><button id="hd">加载高清</button>
+          <a id="original" target="_blank" rel="noopener">打开原图</a>
+        </div>
+      </div>
+      <div class="detail">
+        <p>抽样帧号　<span id="frames"></span></p>
+        <div class="legend" id="legend">
+          <span style="--mark:#f01928">头部重叠</span>
+          <span style="--mark:#ffdf30">关节异常</span>
+          <span style="--mark:#17e3f4">重心与支撑区间</span>
+          <span style="--mark:linear-gradient(90deg,#ff9877,#b3cf88,#768aff)">近 5 帧轨迹</span>
+        </div>
+        <p id="hint">点击修前或修后定位该侧，放大后可横向滑动。</p>
+      </div>
+    </section>
+    <aside aria-label="查找动作图板">
+      <div><label for="appearance">伙伴外观</label><select id="appearance"></select></div>
+      <div id="views" class="group" role="group" aria-label="视角"></div>
+      <div class="heading"><h3>切换动作</h3><span id="position"></span></div>
+      <div id="actions"></div>
+      <div class="pager"><button id="prev">上一动作</button><button id="next">下一动作</button></div>
+      <p>动作列表只显示当前外观、视角已有的对照图板。</p>
+    </aside>
+  </div>
+  <footer><b>如何读数：</b>硬性告警按整段动作计数，不是问题帧数。损失值越低，表示几何约束偏差越小。两项都不代表实机表现或动作观感评分。</footer>
+</main>
+<script>
+"use strict";
+const boards=/*__BOARDS__*/null;
+const $=id=>document.getElementById(id);
+const names={
+  chop:"伐木",walk:"行走",run:"疾跑",idle:"待机",attack:"普攻",work:"工作",guard:"防护",
+  cast:"战技",haul:"搬运",hit:"受击",sleep_pre:"入睡",sleep_loop:"熟睡",sleep_pst:"苏醒",
+  death:"倒地",frozen:"冻结",pick:"采集",dig:"挖掘",mine:"采矿",tend:"照料",
+  fish:"钓鱼",fish_wait:"候鱼",slide_in:"滑行起步",slide_out:"滑行停步"
+};
+const angles={side:"侧面",front:"正面",back:"背面"};
+const label=(dict,id)=>Object.hasOwn(dict,id)?dict[id]:id;
+const first=boards.find(row=>row.key==="pet_pigman_foreman" && row.view==="side" && row.action==="chop")
+  || boards.find(row=>row.action==="chop") || boards[0];
+const viewer=$("viewer"),image=$("sheet");
+let active,choices,layer="heat",high=false,zoom=matchMedia("(max-width:620px)").matches?2:1;
+for(const [key,title] of new Map(boards.map(row=>[row.key,row.label]))) {
+  $("appearance").add(new Option(title,key));
+}
+function match(rows,action,view) {
+  return rows.find(r=>r.action===action && r.view===view) || rows.find(r=>r.action===action)
+    || rows.find(r=>r.view===view) || rows[0];
+}
+function load() {
+  // motion_sheet derives the small preview from the heat layer, never the clean layer.
+  const preview=layer==="heat" && !high;
+  const src=preview?active.thumb:active[layer];
+  $("quality").textContent=preview?"缩略图":"高清图";
+  $("hd").hidden=!preview;
+  $("original").href=active[layer];
+  $("legend").hidden=layer!=="heat";
+  for (const id of ["clean","heat"]) $(id).setAttribute("aria-pressed",String(layer===id));
+  image.alt=$("subject").textContent+" · "+$(layer).textContent+
+    ($("before").hidden?"":" · 左修前，右修后");
+  if (image.getAttribute("src")!==src) {
+    $("message").hidden=true;
+    image.src=src;
+  }
+}
+function setZoom(value,upgrade=true) {
+  const centre=(viewer.scrollLeft+viewer.clientWidth/2)/(viewer.scrollWidth||1);
+  zoom=Math.max(1,Math.min(3,value));
+  image.style.width=zoom*100+"%";
+  $("scale").textContent=zoom*100+"%";
+  $("minus").disabled=zoom===1;
+  $("plus").disabled=zoom===3;
+  if (upgrade && zoom>1) { high=true; load(); }
+  viewer.scrollLeft=viewer.scrollWidth*centre-viewer.clientWidth/2;
+}
+function saveLocation() {
+  const {key,view,action}=active;
+  const hash=key===first.key && view===first.view && layer==="heat"
+    ? action : new URLSearchParams({key,view,action,layer}).toString();
+  history.replaceState(null,"","#"+hash);
+}
+function populate() {
+  const same=boards.filter(row=>row.key===active.key);
+  const views=new Set(same.map(row=>row.view));
+  $("views").replaceChildren();
+  for (const view of new Set([...Object.keys(angles),...views])) {
+    if (!views.has(view)) continue;
+    const b=document.createElement("button");
+    b.dataset.view=view;
+    b.textContent=label(angles,view);
+    b.setAttribute("aria-pressed",String(view===active.view));
+    b.onclick=()=>show(match(same.filter(row=>row.view===view),active.action,view));
+    $("views").append(b);
+  }
+  choices=same.filter(row=>row.view===active.view);
+  $("actions").replaceChildren();
+  choices.forEach((row,i)=>{
+    const b=document.createElement("button"),number=document.createElement("small");
+    number.textContent=String(i+1).padStart(2,"0");
+    b.dataset.action=row.action;
+    b.append(number,label(names,row.action));
+    b.onclick=()=>show(row);
+    $("actions").append(b);
+  });
+  $("prev").disabled=$("next").disabled=choices.length<2;
+}
+function show(row,save=true) {
+  const rebuild=row.key!==active?.key || row.view!==active?.view;
+  active=row;
+  if (rebuild) populate();
+  $("appearance").value=row.key;
+  const index=choices.indexOf(row);
+  Array.from($("actions").children).forEach((b,i)=>b.setAttribute("aria-current",String(i===index)));
+  $("position").textContent=(index+1)+" / "+choices.length;
+  $("subject").textContent=[row.label,label(angles,row.view),label(names,row.action)].join(" · ");
+  const pair=row.previous_errors!==undefined;
+  $("before").hidden=!pair;
+  $("after-label").textContent=pair?"B · 右侧修后":"当前版本";
+  $("after").title=pair?"放大并定位到右侧修后图板":"放大当前图板";
+  $("a-errors").textContent=pair?row.previous_errors:"";
+  $("a-score").textContent=pair?row.previous_score.toFixed(3):"";
+  $("b-errors").textContent=row.errors;
+  $("b-score").textContent=row.score.toFixed(3);
+  $("hint").textContent=pair?"点击修前或修后定位该侧，放大后可横向滑动。":"没有修前基线，仅展示本次抽样。";
+  if (row.new_unshown_hard?.length) {
+    $("hint").textContent="修后另有未采入图板的新增硬性告警："+row.new_unshown_hard.map(i=>"F"+i).join("、");
+  }
+  $("frames").textContent=row.frames.map(n=>"F"+String(n).padStart(2,"0")).join(" ");
+  high=false;
+  load();
+  setZoom(zoom,false);
+  viewer.scrollTo(0,0);
+  if (save) saveLocation();
+}
+function fromLocation() {
+  const hash=location.hash.slice(1);
+  const q=new URLSearchParams(hash.includes("=")?hash:"action="+hash);
+  const key=q.get("key") || first.key;
+  const action=q.get("action") || first.action;
+  const same=boards.filter(row=>row.key===key);
+  const pool=same.length && (q.has("key") || same.some(row=>row.action===action)) ? same : boards;
+  layer=q.get("layer")==="clean"?"clean":"heat";
+  show(match(pool,action,q.get("view") || first.view),false);
+}
+function move(step) {
+  show(choices[(choices.indexOf(active)+step+choices.length)%choices.length]);
+}
+$("appearance").onchange=event=>{
+  show(match(boards.filter(row=>row.key===event.target.value),active.action,active.view));
+};
+for(const id of ["clean","heat"]) $(id).onclick=()=>{
+  layer=id;
+  load();
+  saveLocation();
+};
+$("hd").onclick=()=>{high=true; load();};
+$("plus").onclick=()=>setZoom(zoom+.5);
+$("minus").onclick=()=>setZoom(zoom-.5);
+$("fit").onclick=()=>setZoom(1);
+$("before").onclick=()=>{setZoom(Math.max(2,zoom));viewer.scrollLeft=0;};
+$("after").onclick=()=>{setZoom(Math.max(2,zoom));viewer.scrollLeft=$("before").hidden?0:viewer.scrollWidth;};
+$("prev").onclick=()=>move(-1);
+$("next").onclick=()=>move(1);
+image.onerror=()=>{$("message").hidden=false;};
+image.onload=()=>{$("message").hidden=true;};
+window.addEventListener("hashchange",fromLocation);
+fromLocation();
+</script>
+</body>
+</html>

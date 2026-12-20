@@ -43,7 +43,7 @@ time{font:12px "Cascadia Mono",monospace;opacity:.8}
 <main>
 <header>
   <div><h1>猪人动作合集</h1><p>林场领班 · 原画与骨架叠加 · 调试台录制，非实机录像</p></div>
-  <nav><a href="tuner.html">实时调参</a><a href="pigman.html">旧版实机</a><a href="./#motion">返回画廊</a></nav>
+  <nav><a id="compare" href="motion-qa.html" hidden>看 A/B 对比</a><a href="tuner.html">实时调参</a><a href="pigman.html">旧版实机</a><a href="./#motion">返回画廊</a></nav>
 </header>
 <div class="layout">
   <section aria-label="动作视频">
@@ -70,11 +70,12 @@ time{font:12px "Cascadia Mono",monospace;opacity:.8}
 </div>
 </main>
 <script>
-const {video,chapters,fps,total}=/*__REEL__*/null;
+const {video,chapters,fps,total,comparisons}=/*__REEL__*/null;
 const $=id=>document.getElementById(id);
 const player=$("film");
 const source="motion/"+video;
 $("download").href=source;
+$("compare").hidden=!comparisons;
 const code=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0");
 const labels=chapters.map(c=>{
   const b=document.createElement("button"),stamp=document.createElement("time");
@@ -88,6 +89,7 @@ function update(){
   const frame=Math.min(total-1,Math.floor(player.currentTime*fps+.001));
   let i=0;
   while (i+1<chapters.length && chapters[i+1].start<=frame) i++;
+  $("compare").href="motion-qa.html#"+chapters[i].id;
   labels.forEach((b,j)=>b.setAttribute("aria-current",String(j===i)));
   $("now").textContent=chapters[i].name+" · "+code(frame/fps)+" / "+code(total/fps)+" · 帧 "+frame;
 }

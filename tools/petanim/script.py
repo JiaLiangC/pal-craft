@@ -49,7 +49,7 @@ def _unique(pairs):
 
 
 class Script:
-    def __init__(self, data, *, preset=None, take=None):
+    def __init__(self, data, *, preset=None, take=None, woodcut=None):
         keys = {"version","enabled","defaults","poses","actions","families","species"}
         _dict(data,"$",keys|{"note"},keys)
         if type(data["version"]) is not int or data["version"] != 1:
@@ -61,6 +61,10 @@ class Script:
             raise ValueError("$.enabled: duplicate species")
         self.enabled = frozenset(enabled)
         self.preset = _read(preset or PRESETS)
+        self.stroke = None
+        if woodcut is not None:
+            from .woodcut import load_script as load_stroke
+            self.stroke = load_stroke(woodcut)
         if preset is not None:
             from .playback import solve
             solve({"presets": self.preset, "clips": []})
@@ -143,8 +147,8 @@ def _read(path):
         raise ValueError(f"{path}: {exc}") from exc
 
 
-def load_script(path=None, *, preset=None, take=None):
-    return Script(_read(path or DEFAULT),preset=preset,take=take)
+def load_script(path=None, *, preset=None, take=None, woodcut=None):
+    return Script(_read(path or DEFAULT),preset=preset,take=take,woodcut=woodcut)
 
 
 @cache

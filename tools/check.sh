@@ -15,5 +15,25 @@ python3 tools/test_support.py
 python3 tools/test_track_motion.py
 python3 tools/test_playback.py
 python3 tools/test_motion_report.py
+python3 tools/test_qa_geometry.py
+python3 tools/test_qa_ink.py
+python3 tools/test_qa_rom.py
+python3 tools/test_qa_support.py
+python3 tools/test_qa_semantic.py
+python3 tools/test_motion_review.py
+python3 tools/test_optimize_motion.py
+python3 tools/test_biped_binding.py
+python3 tools/test_biped_gait.py
+python3 tools/test_biped_rest.py
+python3 tools/test_haft.py
+python3 tools/test_rabbit_bind.py
 python3 tools/check_pet_banks.py
 "$lua_bin" tests/run.lua
+
+# Check the full roster, while enforcing the migrated family independently
+# of legacy findings. A supplied A/B reference also blocks other regressions.
+set -- --strict-family biped --jobs "${PALCRAFT_QA_JOBS:-3}" --details \
+    --out "${PALCRAFT_QA_REPORTS:-$root/.tmp/pet-motion}"
+if [ -n "${PALCRAFT_QA_INPUTS:-}" ]; then set -- "$@" --inputs "$PALCRAFT_QA_INPUTS"; fi
+if [ -n "${PALCRAFT_QA_BASELINE:-}" ]; then set -- "$@" --baseline "$PALCRAFT_QA_BASELINE"; fi
+python3 tools/motion_qa.py "$@"

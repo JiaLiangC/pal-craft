@@ -206,8 +206,9 @@ def _rabbit(r):
     cotton.alpha_composite(cut(im, puff))
     r.part("tail", ink(cotton, 1), (289, 311), "body_strip1_1", -2)
     haunch = ink(cut(im, rear), 1)
-    shank = ink(cut(im, [(236, 279), (265, 278), (287, 314), (280, 359),
-                         (257, 355), (240, 332)]), 1)
+    # Keep the donor's ankle overlap beneath the paw as it rolls during flight.
+    shank = ink(cut(im, [(236, 279), (265, 278), (287, 314), (280, 369),
+                         (254, 365), (240, 332)]), 1)
     heel = ink(cut(im, toes), 1)
     paw = ink(cut(im, front), 1)
     tip = ink(cut(im, [(164, 355), (176, 345), (201, 342), (194, 370),
@@ -228,7 +229,7 @@ def _rabbit(r):
             r.part(name, _behind(limb) if i else limb, hip, parent, z, x=dx)
             if part == "thigh":
                 r.part(prefix+"hock", _behind(shank) if i else shank,
-                       (hip[0]+6,hip[1]+11), name, z-.25)
+                       (hip[0]+6,hip[1]+11), name, z-.25, x=dx)
             r.part(last, _behind(pad) if i else pad, ankle, name, z+.1, x=dx)
             legs.append((name, last, hip, ankle, toe))
     _lid(r, (136, 185) if plain else (132, 194), 21, im.getpixel((167, 204)))

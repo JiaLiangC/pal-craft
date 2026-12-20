@@ -77,7 +77,7 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 ## 开发导航
 
-动作复核：[猪人原画与骨架叠加合集](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html)是一条 39 秒的调试台录像，开头行走，[第 4 秒开始伐木](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html#chop)。[实时调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)可切换骨架、半速与逐帧，调整后导出预设。两者均非实机录屏。此前的实机记录：[伐木、运输与战斗](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [98 套形态同帧对照](https://pal-craft-2f692e95.sslip.io/game-review/#looks)。玩家端无需安装 Node、Blender、Python 或追踪模型。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
+动作复核：[猪人原画与骨架叠加合集](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html)是一条 39 秒的调试台录像，开头行走，[第 4 秒开始伐木](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html#chop)。[A/B 对照](https://pal-craft-2f692e95.sslip.io/game-review/motion-qa.html#chop)可看修前、修后同帧的原画和热力图。[实时调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)可切换骨架、半速与逐帧，调整后导出预设。这些是离线动作演示。此前的实机记录：[伐木、运输与战斗](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [98 套形态同帧对照](https://pal-craft-2f692e95.sslip.io/game-review/#looks)。玩家端无需安装 Node、Blender、Python 或追踪模型。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
 
 另见[交互界面实拍](https://pal-craft-2f692e95.sslip.io/game-review/#panels)。近拍页可点伙伴名字单独放大。近拍只展示动作，不代表每种伙伴都能执行该工作或学习该战技。
 

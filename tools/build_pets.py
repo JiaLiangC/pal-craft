@@ -62,6 +62,7 @@ def resolution(kind):
 def motion_arguments(parser, *, metrics_help=None):
     parser.add_argument("--script", type=Path, help="motion direction JSON")
     parser.add_argument("--preset", type=Path, help="motion preset JSON")
+    parser.add_argument("--woodcut", type=Path, help="independent two-handed stroke JSON")
     parser.add_argument("--take", type=Path, help="recorded motion take")
     if metrics_help:
         parser.add_argument("--metrics-dir", type=Path, help=metrics_help)
@@ -70,7 +71,7 @@ def motion_arguments(parser, *, metrics_help=None):
 def motion_options(args):
     """Use the compiler's cached defaults unless the caller selected a direction."""
     path = getattr(args, "script", None)
-    overrides = {k: getattr(args, k) for k in ("preset", "take") if getattr(args, k, None)}
+    overrides = {k: getattr(args, k) for k in ("preset", "take", "woodcut") if getattr(args, k, None)}
     if not path and not overrides:
         return {}
     from petanim.script import load_script

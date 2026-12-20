@@ -76,6 +76,11 @@ class Sampler:
         self._action, self._frames, self._display = None, None, None
         self.director = Director(rig,pose,self.clips,script or default_script())
 
+    def invalidate(self):
+        """Discard pose-dependent caches when evaluating an isolated trial."""
+        self._action, self._frames, self._display = None, None, None
+        self.director.heights.clear()
+
     def add_hulls(self):
         if "hull" not in self.parts[0]:
             for meta,p in zip(self.parts,self.rig.parts.values(),strict=True):

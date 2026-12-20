@@ -76,7 +76,8 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失深度，且躯干和腰带共用刚性旋转。第一次改三维后，跳变从起手移到接触前；只查一个关键帧仍然漏检。
 
-- `tools/petanim/woodcut.py` 与 `scripts/woodcut.json` 用 30 帧循环：0～3 低位预备，髋先向后蓄力，8～11 斧头抬至高点，12～14 加速，15 接触，16～17 整体停顿。18～20 躯干继续制动，斧柄绕锁住的刃口回弹，随后拔斧回到低位。近侧手沿柄滑动，髋与肩的拐点错开。伐木挥动的 30% 分给躯干与头。伐木有阻力，战斗挥斧有跟进，不能复用触树停顿。走跑的起伏增益为 2.5，摆幅为 ±8°，不改前进速度。
+- `tools/petanim/woodcut.py` 与 `tools/petanim/scripts/woodcut.json` 用 30 帧循环：0～3 低位预备，髋先向后蓄力，8～11 斧头抬至高点，12～14 加速，15 接触，16～17 整体停顿。18～20 躯干继续制动，斧柄绕锁住的刃口回弹，随后拔斧回到低位。近侧手沿柄滑动，髋与肩的拐点错开。伐木挥动的 30% 分给躯干与头。伐木有阻力，战斗挥斧有跟进，不能复用触树停顿。走路起伏增益 2.5、疾跑 1.25，摆幅 ±8°，前进速度不变。疾跑不照搬重步增益，否则悬空时会把双腿拉成直杆。
+- `haft.py` 在三维动作投影后处理镜头里的握柄、指关节与肩胛。侧面避开脸和冠冕，正背面解开透视重叠，握点反推手腕、肘和肩。持柄整体旋转，不能把两只手和工具各做一条互不相关的轨道。背视工具允许固定镜像，跨帧翻面则单独报错。标记锁定后还要核实同一个实际刃口像素，不能靠修改标记点修正画面。
 - `mechanics.py` 提供非等距、保形三次 Hermite 控制曲线；手、肩固定后，肘部在上臂与前臂两球的交圆上选解。`continuity.py` 在每帧候选肘位间找代价最低的闭合路径，同时考虑头部净空、三个相机角度下的投影长度、相邻角速度与末首拼接，不能为一个视角牺牲另一个。生成时每条轨迹求一次，不在客户端搜索。
 - `tools/stroke_review.py` 既能输出小尺寸的三视图，也能写带时间标记、关节和三个正交相机的 Blender 工程。时间轴首帧是 1，游戏首帧是 0；游戏第 15 帧对应 Blender 第 16 帧。Blender 只用于开发复核，不是玩家或批量构建依赖。工程核对的是关节端点，不是肌肉或刚体动力学仿真。
 - 回归用 `tools/test_pet_motion.py`：检查所有视角与循环接缝，上臂、前臂、柄的单帧转角须小于 49°，重点查蓄力第 4→5 帧；双手落在斧柄上、双蹄站稳，四套原画的刃口在停驻期偏移不超过 3 制作单位。这里的阈值只约束这一条表演，不是昆虫和其他动物的生理参数。
@@ -96,6 +97,42 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 | `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定，不借装备。共享 `pc_motion_fx` 的 14 组 6 帧笔触，蓄力与成功反馈独立，换状态清除 | 修改技能效果、生成跟随实体 |
 
 **推广原则**：共享时钟与约束，不共享所有动作曲线。四足看肩胯错拍、承重和背部弹性；飞行动物看翼根驱动、翼端延迟和滑翔；鸟看支撑腿、颈部反向稳定与啄击；软体看局部体积传递。两向使用左右镜像，四向及六向增加独立前后姿势，不能把单张侧面算作多个视角。持续烹饪、制冷等站点按生产进度，离屏 A-Life 按账本，不为补演动画重做生产。
+
+### 双足绑定
+
+`tools/petanim/scripts/biped.json` 把根、颈、肩、肘、手、髋、足锚点与轮廓分开。以 400 像素制作画布为标尺，`biped_rig.Binding` 归一到骨盆坐标，按端点推导肢段长度；继承顺序为物种默认、外观覆盖、朝向覆盖。共用骨链、Z 层与 ROM（活动度）按角色命名，镜像肩和正面下沉必须同时作用于墨线和锚点。服装上的裙边不是解剖髋点。此接口先覆盖猪人、兔人和暗影猴，不代表其他七类体型已迁完。
+
+`biped_skin.py` 用真实鬃毛、肩口、纹身与衣料分件补齐被工具盖住的区域；沿骨轴法线收窄前后臂，不移动端点，股骨、胫骨与蹄部留出实际覆盖。支撑腿由 `dynamics.plant` 先分配髋位和屈膝，`biped_gait.reseat` 与共享 `solver.js` 在风格化和二阶跟随后分别合拢胫骨与脚踝。暗影猴支撑手只在走跑时参与足相。休息与倒地由 `biped_rest.py` 分段求解：屈膝、伸臂支撑、骨盆翻滚、头落到支撑面；睡前/睡中/醒来要连贯，死亡终姿与睡眠不能共用刚体旋转。
+
+后续复杂外观先交分层原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明层。可由 Blender 2D Cutout 或 `.scml` 导出图层、父子、枢轴、像素尺寸、层次、相机与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。导出器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 用于核对自有 BILD/ANIM 的方向、符号索引、时钟和轮廓保真；目前未接入自动导入，也不是玩家依赖。
+
+### 三级动作审计
+
+旧的转角、滑步、待机变号和矩阵完好性检查不能看见切件穿插。新审计用 Python 标准库和 Pillow 处理最终姿势；姿势仍来自同一套 Node 解算器。审核不启动游戏。
+
+1. **几何门禁。** `qa_geometry.Snapshot` 使用居中矩阵、全局有符号坐标和 64/255 的透明度边界。用遮罩交集除以两者较小面积，并额外检查可识别的眼区；可被头部正常挡住的后层不当成前景遮脸。关节在半径 6～14 像素的圆域内测共有墨线，低于 8% 复核，整片交集不到 4 像素时判脱节。物理连接不一定等同 FK 父子，例如树皮到脚根、跗骨到脚掌。缺少必需部件或持斧轨迹不是零错误。
+2. **诊断板。** `motion_sheet.py` 为 Top-K 或指定动作选至多 8 个关键帧。橙色刃口轨迹和头、手、双脚的近 5 帧洋葱线与红色交叠、黄色锚点、青色重心及支撑区间分层显示。A/B 共用帧号和取景框。展示的告警数是整段计数，不是图中可见帧数。加 `--context` 以整个同外观同视角为参照，才能比较相近的两段动作；前后两侧必须使用相同审计规则与上下文。新增的画外问题帧也会显式列出。
+3. **视觉判读。** 使用 `tools/petanim/scripts/visual_review.schema.json`，对解剖、握持与穿插、语义、重心节奏各打 1～5 分，附前后侧、帧号、部件与依据。任一项下降、修后低于 3 分、对照缺失、重复或证据不落在展示帧均不能通过。评分是观察者判断，不能从几何损失自动换算。默认使用本地图板；`--batch` 只写出兼容 Vision 的离线请求 JSONL，不访问网络、不携带凭据。`--responses` 读取已有批量结果。
+
+其中 `qa_ink.py` 从绑定图透明度二阶中心矩求主轴与长宽，按 AΣAᵀ 投影，核对骨轴夹角、质心偏移、薄腿、厚臂与可见补块。`qa_rom.py` 覆盖八体型，以父骨局部轴和有向折角分辨反折；二维透视不确定值作为警告。`qa_support.py` 用真正承重脚的鞋底窄带估计支撑区间，按视角、速度与足相预留动态重心余量；不能把飞行或摆动算作站立。`qa_semantic.py` 比较躯干坐标中的相对折叠、站姿对照高度、重心离地高度及 48×48 位图剪影差，拦截站睡、刚体倒地、静止动作和跨动作雷同。二维投影不能证明三维实体完全无穿插。
+
+常用命令（先按下节生成 `/tmp/pet-refs`；输出放在模组外）：
+
+```sh
+python3 tools/motion_qa.py --inputs /tmp/pet-refs --jobs 3 --details --out /tmp/motion-a
+python3 tools/motion_sheet.py --inputs /tmp/pet-refs --context --report /tmp/motion-a/defect_leaderboard.json --top 8 --out /tmp/boards-a
+python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --context --action chop,walk,run,sleep_loop,death --out /tmp/pilot-a
+python3 tools/optimize_motion.py pet_pigman_foreman --inputs /tmp/pet-refs --actions chop --budget 48 --out /tmp/motion-search
+python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --context --action chop,walk,run,sleep_loop,death --before /tmp/pilot-a --out /tmp/pilot-b
+python3 tools/review_motion.py /tmp/pilot-b/boards --reviews /tmp/grades.json
+python3 tools/publish_game_review.py --overlay --qa-boards /tmp/pilot-b/boards
+```
+
+先生成 A，变更绑定或参数并选定候选后再生成 B。若需历史回放，取 Git 中的旧作者模块和旧配置，使用**当前相同**的 `motion_qa.py`、`motion_sheet.py`、`petanim/qa_*.py`、指标模块和同一原画输入测量；不是拿旧版缺少检测项的分数比较。全量排行输出 `defect_leaderboard.json`；`--details` 另写逐帧 `defects.jsonl.gz`。按同体型、同规则、同部件对，涉及至少两种物种记为 `archetype`，只观测到一种记为 `species_only`，这是定位线索而非已证实的制作根因。榜单保留每个签名的最坏帧、受影响帧、出现次数及证据。
+
+`qa_audit.py` 将逐帧违约量的均值与峰值等权混合，叠加弧线反折和发力节奏偏差。硬错误先于分数，警告权重为 1/4。寻优器在副本中做有界坐标搜索，保留多目标非支配候选，拒绝改变命中/停帧、恶化时钟、显著缩小动作幅度等试验。输出 `report.json`、`winner/` 和 `frontier/`。通过 `--woodcut DIR/woodcut.json --preset DIR/presets.json` 在调试台、复核器或烘焙器试用；不能只凭工头一段的低损失覆盖整个家族。此次保留头/尾 2/4 帧和原二阶预设，只采纳通过对照的五处挥斧关键点。
+
+迭代时按外观、`--action`、`--view` 局部检查。最后一次 `sh tools/check.sh` 生成全量排行榜并强制双足无硬错误；可用 `PALCRAFT_QA_INPUTS`、`PALCRAFT_QA_JOBS`、`PALCRAFT_QA_REPORTS` 指定输入、进程数和输出。设置 `PALCRAFT_QA_BASELINE` 指向旧姿势在相同规则下的榜单时，还会拦截覆盖缺失、时钟变化、新增或加重的逐帧硬错误、超出 0.05 或旧分 5% 较大者的片段损失增长。单独运行 `motion_qa.py --strict` 会对所有家族执行零硬错要求；并非所有家族已完成迁移。
 
 ### 参数与复核
 

@@ -52,6 +52,7 @@ class Director:
         source = remap(number,count,self.peaks[cfg["pose"]],cfg) if cfg else number
         f = Frame(self.rig,action,source,count)
         f.direction = cfg
+        f.stroke = self.script.stroke
         gesture(f,self.pose,self.clips)
         f.source_frame = source
         # Event and exposure numbers are authoritative, even after retiming.
@@ -151,6 +152,9 @@ class Director:
             f.markers["impact"] = transform(matrix if held else warp,f.markers["impact"])
         for name,m in pinned.items():
             f.place(name,m)
+        if self.rig.species=="pigman":
+            from .biped_gait import reseat
+            reseat(f)
         for name,weight in self.family["follow"].items():
             if name in parts:
                 delayed = (i-cfg["overlap_delay_frames"]*abs(weight))*cfg["cycles"]/f.count

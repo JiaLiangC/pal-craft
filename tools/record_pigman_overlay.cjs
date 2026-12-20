@@ -16,6 +16,7 @@ const cuts = [
 const fps = 30;
 function publish(dest,record) {
   const template=fs.readFileSync(path.join(__dirname,"game_review_overlay.html"),"utf8");
+  record.comparisons=fs.existsSync(path.join(dest,"..","motion-qa.html"));
   const data=JSON.stringify(record).replace(/</g,"\\u003c");
   fs.writeFileSync(path.join(dest,"overlay.json"),JSON.stringify(record,null,2)+"\n");
   fs.writeFileSync(path.join(dest,"..","overlay.html"),template.replace("/*__REEL__*/null",data));

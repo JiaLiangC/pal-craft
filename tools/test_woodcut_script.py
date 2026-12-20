@@ -42,14 +42,28 @@ class WoodcutScript(unittest.TestCase):
                 return [round(v, 8) for v in value]
             return round(value, 8)
 
-        def fingerprint(times):
-            rows = [{k: rounded(v) for k, v in woodcut.solve(t).items()} for t in times]
+        def fingerprint(times, solve=woodcut.solve):
+            rows = [{k: rounded(v) for k, v in solve(t).items()} for t in times]
             return sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
 
-        self.assertEqual(fingerprint(range(30)),
+        # Replay the pre-search author controls as a separate calibration take.
+        # Only the five approved keys may differ from the original extraction.
+        data = deepcopy(self.original)
+        keys = data["tracks"]
+        keys["pelvis"]["keys"][3][1] = 222
+        keys["chest"]["keys"][3][1] = 11
+        keys["handle"]["keys"][6][1:3] = [152,84]
+        keys["handle"]["keys"][8][1] = 192
+        keys["handle"]["keys"][10][1] = 106
+        original = woodcut.Stroke(data)
+        self.assertEqual(fingerprint(range(30), original.solve),
                          "7979215de9598e4b581fa41aa97b950d2a27efa9a1a04513ac443bfbdaff24cf")
-        self.assertEqual(fingerprint(i / 8 for i in range(-15, 256)),
+        self.assertEqual(fingerprint((i / 8 for i in range(-15, 256)), original.solve),
                          "0b8ab337f99436826c22325a83f122c1d8a146c6f6989724165532f501f7ca8b")
+        self.assertEqual(fingerprint(range(30)),
+                         "70836ec59b2f399fff30e325cbe64dfb6de2a5504c25c2c54798cb41b809f57a")
+        self.assertEqual(fingerprint(i / 8 for i in range(-15, 256)),
+                         "6d57168f6f2aca38ddab247afabfa4c91fc841f674fdf644d87be2d3aee8a044")
         self.assertEqual(woodcut.solve(0), woodcut.solve(30))
         self.assertEqual(woodcut.CONTACT, 15)
 
@@ -130,7 +144,7 @@ class WoodcutScript(unittest.TestCase):
 
     def test_reach_including_subframes_and_bad_poles(self):
         # All authored knots fit two 74-unit arm bones. The actual reach peaks
-        # at ~148.70 in the interval between frames 7 and 8.
+        # between frames 7 and 8.
         data = deepcopy(self.original)
         data["model"]["arm_lengths"] = [74, 74]
         self.reject(data, "$.model.arm_lengths", "near arm at frame 7.", "$.tracks.handle")

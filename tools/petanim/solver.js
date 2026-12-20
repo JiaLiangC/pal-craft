@@ -100,6 +100,8 @@
     if (clip.id==="idle") return breathe(parts,clip,presets,cfg);
     const frames=clip.frames, count=frames.length, fps=clip.fps;
     const source=frames.map(f=>f.bones);
+    // A knuckle-walking hand is a support only on the gait clock.
+    const pinned=parts.map(p=>p.foot && (clip.travel || !p.id.endsWith("_fingers")));
     if (count===1 || clip.bridge) return source;
     const force=Number.isInteger(clip.impact), hit=clip.impact, hold=clip.hold||0;
     const weight=cfg.root_weight, local=1-weight;
@@ -119,7 +121,7 @@
     const start=passes?.anticipation;
     const step=force?response(raw.map((_,i)=>i>=start&&i<=hit?1:0),fps,cfg,loop):null;
     const drivers=parts.map((part,k)=>{
-      if (part.foot || part.locked || raw.some(row=>!row[k])) return null;
+      if (pinned[k] || part.locked || raw.some(row=>!row[k])) return null;
       const late=part.role==="follow", neck=part.role==="head";
       const lag=late?cfg.tail_lag:neck?cfg.head_lag:0;
       const params=late?presets.follow:cfg;
@@ -181,7 +183,7 @@
         const part=parts[k];
         const parent=part.owner;
         const inherited=parent>=0?field[parent]:base;
-        let delta=part.foot?id:part.locked?base:inherited;
+        let delta=pinned[k]?id:part.locked?base:inherited;
         if (part.grip && armed) {
           delta=grip;
         } else if (part.proxy>=0 && part.proxy<k) {
@@ -199,10 +201,29 @@
     }
     return solved;
   }
+  function closeShanks(parts,list) {
+    // Rebuild the tibia from its final knee and independently locked hoof.
+    const index=new Map(list.map(row=>[parts[row[0]].id,row]));
+    for (const side of ["near","far"]) {
+      const shin=index.get(side+"_leg"), hoof=index.get(side+"_foot");
+      if (!shin || !hoof || !index.has(side+"_thigh")) continue;
+      const a=parts[shin[0]], b=parts[hoof[0]];
+      const [x,y]=pivot(a,shin.slice(1)), [u,v]=pivot(b,hoof.slice(1));
+      const reach=Math.hypot(u-x,v-y), length=b.pivot[1]-a.pivot[1];
+      if (length<=0 || reach<1 || a.pivot[0]!==b.pivot[0]) continue;
+      const ratio=Math.hypot(shin[1],shin[2])/reach;
+      const dx=a.center[0]-a.pivot[0],dy=a.center[1]-a.pivot[1];
+      const m=(v-y)*ratio,n=(x-u)*ratio,k=(u-x)/length,l=(v-y)/length;
+      shin.splice(1,6,m,n,k,l,x+m*dx+k*dy,y+n*dx+l*dy);
+    }
+  }
   function solve(data,clip,presets) {
     validate(presets);
     return solveMotion(data,clip,presets).map((list,i)=>{
       const weight=clip.frames[i].settle;
+      if (data.actor.id==="pigman" && weight==null && !clip.id.startsWith("sleep")) {
+        closeShanks(data.parts,list);
+      }
       if (weight==null) return list;
       // Grounding uses the same convex ink hull before and after export.
       let bottom=-Infinity;
