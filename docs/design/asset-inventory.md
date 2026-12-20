@@ -15,6 +15,16 @@
 - **B 类 · 部件换皮 / 脚本批量生成（低成本）**：通过 `OverrideSymbol`、`SetSymbolMultColour`、原生挂点或 `tools/build_*.py` 脚本模板批量合成；
 - **C 类 · 核心定制手绘 / 精修（主要美术工时）**：必须单独绘制或精修的高辨识度视觉资产（如核心立绘、建筑、装备纸娃娃、UI 羊皮纸皮肤、全部 27 种异色 Build）。
 
+**三档 Myth 帧预算覆盖上述成本分类。** 80% 精修预算投核心动作/反馈，20% 投慢状态、稳定性与 QA；独立原画数与编码时钟分开登记，不能以重复帧冒充手绘数量。完整[架构契约](../ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)与[视觉节奏](visual-and-ui.md#v3)为实现基准。
+
+| 帧预算档位 | 资产与数量标准 | 原生编译边界 |
+|---|---|---|
+| 红档：核心高密度 | 招牌 cleave/pounce/charge、旗舰 walk/run/chop、六元素爆发与残影；每核心动作 12–16+ 张整身原画，16 格 4×4，主导 FX 192–224 px | 技能/FX 40 FPS、移动/工作 30 FPS；高速 1s（30–40 有效 FPS）、蓄力/步幅 1s–2s（15–20+）；旗舰永久弃用纸片切骨，避免低于 15 有效 FPS 的核心运动 |
+| 黄档：少图曲线 | 碎屑/火星/花瓣/霜片/涡流/OnGround 符文震环，1–7 张手绘素材、14–18 个错峰元素 | 40 FPS 非对称拖曳/重力/螺旋/喷泉，8 档原生 BILD Alpha；以轨迹密度节省图集 |
+| 绿档：低格经济 | idle/sleep_loop/guard/hit/frozen/death 每状态 1–4 张，兼容调色/进化换皮 | 30 FPS，轻微原生正弦呼吸，兼容换皮 `build_only`；将预算留给红档 |
+
+所有档位只用原生 BILD/ANIM/KTEX，Bloom 仅用原版 `shaders/anim.ksh`。OnGround、层级、排序、Bloom、LightOverride、TwoFaced、Light 在客户端专用构造器中先于 `SetPristine()`/非主模拟返回设置；零负缩放镜像、零 3D/Blender/升级伙伴旧切骨。重型招牌的有界 MotorVel、渐隐残影、三段前进发光地震环与受保护相机震动按架构契约验收。
+
 | 资源大类 | 总需求量 | A 类原生复用 | B 类换皮/脚本批量 | C 类核心定制 | 阶段 3（0.8 四宠切片）首批必需量 |
 |---|---:|---:|---:|---:|---|
 | 1. 宠物实体外形、进化与异色 | 27 物种 + 进化/升华 + 异色 | 原版体态参考 | 动作轨道、缩放、基础态异色调色与微光 | 27 基础 + 44 进化 + 27 异色，生成 98 套动画与头像 | 4 物种（猪/牛/犬/蜂）形态、异色与立绘 |
@@ -52,6 +62,12 @@
 ## 2. 宠物全生命周期动作与外界交互资源（22 类）
 
 下表是 22 类表现需求，不等于每种动物已有 22 条同名剪辑。运行时由**自有分件动作包、原生符号替换、世界目标原生回调**协作。实际轨道以 `tools/petanim/catalog.py` 为准，制作与复核见[实体动作管线](../ARCHITECTURE.md#实体动作管线)。未接入的演出是目标，不能作为本次验收结果。
+
+**Wave 4A 猪人整身手绘清单优先：** `tools/art/pigman-handdrawn.json` 登记每外观三张 16 格动作表及一张既有 8 格状态表。六张 `art_raw/pets_hd/pigman_{base,foreman}_{walk,chop,cleave}.png` 为 `1024×1024 / 4×4 / 256×256`，共 **96 张独立动作原画**；两张 `*_states.png` 保留 **16 张状态原画**，不重新生成。合计八张表、112 格；再加各自原始身份图，每个 body 含 57 张图。它们是上述 202 张基线以外的八张手绘表，合计 210 张源图；替换既有猪人包，不增加包总数。
+
+`tools/art/generate_pigman.py --jobs 4` 默认只生成六张红档表，使用 `sub2api-image` / `gpt-image-2.6-flare` / high / dst-woodcut / transparent / resize 1024×1024，并强制各自原画参考；状态表禁止此入口重画。`python3 -u tools/build_handdrawn_pet.py` 输出 `pc_buddy_pigman.zip`、`pc_buddy_pigman_forest_foreman.zip` 及同步的 `pc_sig_pigman.zip`。双方本体包各嵌入 16 格、32 帧 / 40 FPS `sig_cleave`；签名包仅含相同基猪 bank 的动画。目标图集 `2048×2048` 内（必要上限 `4096×2048`），压缩包目标约 1.2–2.2 MB，以当前报告的精确字节数与实际尺寸为准，不能用填充凑大小。
+
+run/walk/haul 的整段有效原画率分别为 30/20/16 FPS；chop/work 为 16 FPS、下挥 30 FPS、F15 接触；attack/cast 为 20 FPS、F12 接触；重劈为 20 FPS、下挥 40 FPS、F16 接触。cel 10 绘制冲击，之后回收。idle 四张、sleep_loop 单张加连续呼吸；其余状态各 1–4 张。原画与旧状态表逐字节保留；生成、编译和审图均不改 `motion_catalog.lua`。预览 `/tmp/pigman-16cel-sheet.webp` 展示全部 96 格和两个原始角色；本轮不写共享 `/srv/`、不运行测试套件。
 
 | 分类 | 具体动作场景 | 宠物侧复用动画 | 挂件 / 粒子配合 | 外界目标同步演出 |
 |---|---|---|---|---|
