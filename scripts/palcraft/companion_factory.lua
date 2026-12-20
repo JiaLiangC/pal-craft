@@ -92,6 +92,7 @@ function M.Make(data)
         end
         if not TheWorld.ismastersim then return inst end
         require("palcraft/motion_effects").Bind(inst)
+        require("palcraft/motion_expressions").Bind(inst)
 
         inst:AddComponent("inspectable")
         inst.components.inspectable.descriptionfn = function(item)

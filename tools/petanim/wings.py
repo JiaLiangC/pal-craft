@@ -462,6 +462,9 @@ def _bee(r, im):
                  (400, 400), (0, 400)]
     abdomen = cut(pads, abdominal)
     chest = erase(pads, [(x, y+19) for x, y in abdominal])
+    # A rounded thorax socket remains under the tiny dorsal wing at every
+    # feathering angle, including the medic's unusually high folded wing.
+    ImageDraw.Draw(chest).ellipse((hinge[0]-15, hinge[1]-14, hinge[0]+15, hinge[1]+14), "#493323")
     r.part("body", chest, hinge, z=2)
     r.part("abdomen", abdomen, (211, 178), "body", 1.5)
     r.part("head", ink(head, 1), neck, "body", 4)
@@ -480,6 +483,7 @@ def _bee(r, im):
         # Carry the occluded base of each wing all the way to its hinge.
         root = canvas()
         ImageDraw.Draw(root).polygon([hinge, path[0], path[-1]], "#493420")
+        ImageDraw.Draw(root).ellipse((hinge[0]-10, hinge[1]-10, hinge[0]+10, hinge[1]+10), "#493420")
         root.alpha_composite(wing)
         if not i:
             root = _shade(root, .83)
@@ -856,6 +860,10 @@ def _crow(r, im):
             # Independent world-space ankle targets keep both feet planted
             # through the breast's pitch, including a deep peck.
             hx, hy = f.point("body", hip)
+            if contact:
+                # The ankle stays planted during a peck. The small buried
+                # hip slides up the breast instead of sinking below the sole.
+                hy = min(hy, ankle[1]-18)
             tx, ty = ankle
             tx = _mix(tx + step, hx + 19 + i*3 - 47*extend, air)
             ty = _mix(ty + toe_y, hy + 15 + 7*extend, air)

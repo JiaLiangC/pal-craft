@@ -2,6 +2,22 @@ require("stategraphs/commonstates")
 local rules = require("palcraft/rules")
 local animations = require("palcraft/animations")
 local timeline = require("palcraft/motion_timeline")
+local expressions = require("palcraft/motion_expressions")
+
+local function castClip(inst, data)
+    local signature = animations.Clip(inst, "signature")
+    local anim, appearance = inst.AnimState, inst._pc_appearance
+    if signature and signature.skills[data.skill] and (not data.clip or data.clip == "cast" or data.clip == signature.clip)
+        and appearance and appearance.build == signature.bank
+        and (not anim.GetBuild or anim:GetBuild() == signature.bank)
+        and anim.HasAnimation and anim:HasAnimation(signature.clip) then
+        return signature.clip
+    end
+    -- A signature asset may be absent before integration, or the current
+    -- evolved/shiny build may have its own bank. Never ask it for a missing clip.
+    if data.clip and data.clip:sub(1, 4) == "sig_" then return "cast" end
+    return data.clip or "cast"
+end
 
 local function loop(inst, state, phase)
     local anim = inst.AnimState
@@ -192,6 +208,7 @@ local states = {
         tags = { "attack", "busy" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
+            if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
             inst.sg.statemem.target = inst.components.combat.target
             inst.components.combat:StartAttack()
             if inst.sg.statemem.target ~= nil then
@@ -200,7 +217,7 @@ local states = {
             if not timeline.Play(inst, "attack", attackImpact) then inst.sg:GoToState("idle") end
         end,
         ontimeout = finishAction,
-        onexit = timeline.Exit,
+        onexit = function(inst) timeline.Exit(inst) expressions.Reset(inst) end,
     },
     State {
         name = "pal_cast",
@@ -211,12 +228,13 @@ local states = {
             local mem = inst.sg.statemem
             mem.cast, mem.target, mem.skill = data, data.target, data.skill
             if data.target then inst:ForceFacePoint(data.target:GetPosition()) end
-            if not timeline.Play(inst, data.clip or "cast", castImpact, nil, data.rate) then
+            if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
+            if not timeline.Play(inst, castClip(inst, data), castImpact, nil, data.rate) then
                 inst.sg:GoToState("idle")
             end
         end,
         ontimeout = finishAction,
-        onexit = timeline.Exit,
+        onexit = function(inst) timeline.Exit(inst) expressions.Reset(inst) end,
     },
 }
 
