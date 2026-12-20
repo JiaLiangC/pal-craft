@@ -271,7 +271,7 @@ function pages.facilities(self, data)
         end
         self:Label("pairHint", nursery.locked and "孵化中 · "..(nursery.progress or 0).."%" or result, 17, 0, -60, 257, C.ink)
         if nursery.locked then self:Meter("nest",0,-86,214,(nursery.progress or 0)/100,C.green)
-        else self:Label("shiny", a and b and ("异色概率 "..(a.shiny and b.shiny and "10%" or (a.shiny or b.shiny) and "5%" or "0.5%")) or "等待双亲",15,0,-86,255,C.teal) end
+        else self:Label("shiny", a and b and ("特殊变异概率 "..(a.shiny and b.shiny and "10%" or (a.shiny or b.shiny) and "5%" or "0.5%")) or "等待双亲",15,0,-86,255,C.teal) end
         local cost = nursery.cost or (advanced and "蜂王浆x1" or "蜂蜜x3")
         self:Card("recipe", -117, -135, 600, 47, "inset")
         self:Label("recipe", (advanced and "高级" or "普通").." · "..cost.."    "..(shared and "双人联姻 · 幼崽归左槽主人" or "单人孵化"), 16, -117, -135, 579)
@@ -406,7 +406,7 @@ local function dexDetail(self, id, entry)
     for _,f in ipairs(def.forms) do
         forms[#forms+1]={id=f.id,name=f.name,role=f.role,element=f.element,unlocked=(entry.forms or {})[f.id]}
     end
-    forms[#forms+1]={name="异色",shiny=true,unlocked=entry.shiny}
+    forms[#forms+1]={name="特殊变异",shiny=true,unlocked=entry.shiny}
     local function drawForm(key, form, x, y, size)
         if form ~= forms[1] and not form.unlocked then
             local seal = self:Keep("unknown"..key,function()
@@ -423,7 +423,10 @@ local function dexDetail(self, id, entry)
     local selected = forms[index] or forms[1]
     self:Image("habitat","journal_"..habitat,70,22,193,68)
     drawForm("specimen",selected,70,55,143)
-    self:Label("speciesName",S.Species[id].." · "..selected.name,20,288,100,247,C.ink)
+    local specimen_name = S.Species[id].." · "..selected.name
+    local name_units = 0
+    for glyph in specimen_name:gmatch("[^\128-\191][\128-\191]*") do name_units = name_units + (#glyph > 1 and 1 or .56) end
+    self:Label("speciesName",specimen_name,math.min(20,math.max(16,math.floor(241/name_units))),288,100,247,C.ink)
     self:Label("specialty",(S.Attributes[selected.element or def.element] or "普通").." · "..(roles[selected.role or def.primary] or "工作")..
         " · "..(selected.unlocked and "已获得" or index==1 and "已见闻" or "未解锁"),16,288,69,242,C.green)
     for i,stat in ipairs({{"生命",def.health,550,C.red},{"攻击",def.damage,60,C.gold}}) do
@@ -443,7 +446,7 @@ local function dexDetail(self, id, entry)
             self.dex_form=i self:Render()
         end,i==index,nil,f.name.." · "..(f.unlocked and "已获得" or i==1 and "已见闻" or "获得后解锁立绘"),"card")
         drawForm("thumb"..i,f,x,-136,49)
-        self:Label("formLabel"..i,i==1 and "基础" or f.shiny and "异色" or "进化 "..(i-1),14,x,-171,stride-8,C.ink)
+        self:Label("formLabel"..i,i==1 and "基础" or f.shiny and (stride-8 >= 70 and "特殊变异" or "变异") or "进化 "..(i-1),14,x,-171,stride-8,C.ink)
         if f.unlocked then self:Image("earned"..i,"journal_seal",x+stride/2-14,-119,19) end
     end
 end
@@ -471,7 +474,7 @@ function pages.encyclopedia(self, data)
     self:Image("dexBook","journal_book",-286,201,41)
     self:Label("dexCount","见闻 "..total.." / "..#S.SpeciesOrder,18,-182,201,155)
     self:Meter("dexProgress",0,201,184,total/#S.SpeciesOrder,C.gold)
-    self:Label("collected","收服 "..owned.."  ·  异色 "..variant,17,266,201,290,C.ink)
+    self:Label("collected","收服 "..owned.."  ·  特殊变异 "..variant,17,266,201,290,C.ink)
     self:Card("indexPage",-233,-34,378,331,"inset")
     self:Card("fieldPage",190,-34,458,331,"parchment")
     for i,label in ipairs({"全部","生产","守卫","运输"}) do

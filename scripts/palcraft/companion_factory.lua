@@ -4,6 +4,7 @@ local rules = require("palcraft/rules")
 local traits = require("palcraft/pal_traits")
 local slots = require("palcraft/motion_slots")
 local gear = require("palcraft/pal_gear")
+local combat_replication = require("palcraft/combat_replication")
 local M = {}
 
 function M.Make(data)
@@ -67,6 +68,7 @@ function M.Make(data)
         inst._pc_health = net_byte(inst.GUID, data.prefab .. ".health", "pal_dirty")
         inst._pc_bubble = net_string(inst.GUID, data.prefab .. ".bubble", "pal_dirty")
         inst._pal_level = net_byte(inst.GUID, data.prefab .. ".level", "pc_gear_dirty")
+        combat_replication.Declare(inst, data.prefab)
         inst.displaynamefn = function(item)
             local name = item._pal_nickname:value()
             local prefix = item._pal_shiny:value() and "★ " or ""
@@ -142,6 +144,7 @@ function M.Make(data)
         inst:AddComponent("pal_companion")
         inst:AddComponent("pal_career")
         inst:AddComponent("pal_bond")
+        combat_replication.Bind(inst)
         inst:AddComponent("talker")
         inst.components.talker.font = BODYTEXTFONT
         inst.components.talker.fontsize = 18
