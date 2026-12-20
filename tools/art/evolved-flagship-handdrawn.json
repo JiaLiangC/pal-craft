@@ -1,0 +1,6620 @@
+{
+  "defaults": {
+    "model": "gpt-image-2.6-sunburst",
+    "quality": "high",
+    "complexity": "high",
+    "background": "transparent",
+    "output_format": "png",
+    "style": "dst-woodcut",
+    "size": "1024x1024",
+    "trim": false,
+    "square": false
+  },
+  "identity_lock": "Keep the EXACT same character identity, proportions, palette, clothing, markings, weapon, charcoal line weight, and flat hand-inked woodcut texture in EVERY single cell. Do NOT add or remove accessories, do NOT change face shape, do NOT add soft glow, gradients, 3D shading, or background.",
+  "sheet_prompt": "Production pure whole-body hand-drawn Don't Starve Together creature animation: SIXTEEN individually redrawn complete characters, never cutout limbs or rotated static clones. EXACTLY FOUR columns and FOUR rows, row-major 0-15, on transparent RGBA. ALL cells face RIGHT, canonical side=5, including sleep, death, recoil and attack; snout RIGHT, tail LEFT. Proud upright posture and original head/body ratio. The first reference is the EXACT evolved career identity, NOT its base species. The second reference when supplied is the approved walk: inherit its precise proportions, anatomical scale, facing, charcoal ink weight, muted color palette, and dry-brush hatching. Preserve ALL headgear, badge, straps, cargo, vial, horns and wings in EVERY cel, even prone. No redesign, no new accessories, no background, floor, cast shadow, glow, checkerboard, grid lines, panels, text or numbers. Each complete silhouette including wings, horns, tail, hat, packs and speed smears MUST fit inside its own 256x256 cell with 14-18 percent clear transparent margin on ALL sides. Match scale across ALL rows. Planted feet or hovering lower tip share a consistent baseline. Never enlarge a crouched or sleeping pose to fill its cell.",
+  "characters": {
+    "hound_pack_leader": {
+      "base": "hound",
+      "master": "pets/hound_alpha.png",
+      "signature": "sig_pounce",
+      "identity": "EXACT master pack-leader hound: proud stocky FOUR-legged shaggy charcoal/brown hound, huge blunt dusty-pink boar snout, pale narrow eye, enormous dark open fanged jaw, black swept spiky mane with tan cheeks and chest, teal/gold sun-shaped flank badge, dark short paws, tufted curled tail. Exact woven green/ochre leafy crown with central golden medallion; preserve leaf count, crown placement, markings, heavy face and original dark fur. Do not replace with a plain base hound or long-snouted wolf.",
+      "native_pack_sha256": "54efe58a318fdc0a56b116538623e36bdced4aca8b64a0e0189d9242cf62b33b",
+      "base_pack_sha256": "5b56cadaeb11fce62e32d4b77da1d33c110504182dafa4a514e71e79ad6476e8",
+      "master_sha256": "2f8ff50ae999e3f20db02c7a3b74610d56982cadbc333176244267f813b73fee",
+      "native_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            11.6875,
+            -120.5625,
+            293.375,
+            242.375
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -122.6875,
+            248.75,
+            242.375
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 8,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -123.0,
+            231.5,
+            243.0
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 2,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "base_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -140.75,
+            270.25,
+            281.5
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "sig_pounce",
+          "facing": 5,
+          "fps": 40.0,
+          "frames": 28
+        }
+      ],
+      "native_idle_bounds": [
+        11.6875,
+        -120.5625,
+        293.375,
+        242.375
+      ],
+      "world_height": 242.375,
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sig_pounce": {
+          "frames": 28,
+          "fps": 40.0,
+          "facing": 5,
+          "impact": 13
+        }
+      },
+      "signature_exposures": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        10,
+        10,
+        11,
+        11,
+        12,
+        12,
+        13,
+        13,
+        13,
+        14,
+        14,
+        15,
+        15,
+        15
+      ],
+      "signature_markers": [
+        [
+          5,
+          "windup"
+        ],
+        [
+          13,
+          "impact"
+        ],
+        [
+          21,
+          "recover"
+        ]
+      ],
+      "approved_walk_sha256": "e294eef304f6fb79eca325eb6ec72fbb62d2274cf37dc5f4185c9864206e161e",
+      "build_report": {
+        "bytes": 2448765,
+        "sha256": "9f96c3dcf6afa4ab43dfa7f88053fddbf9487101742395cb958b5ed575177301",
+        "native_height": 242.375,
+        "clips": 14,
+        "timing": {
+          "idle": {
+            "frames": 50,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.6
+          },
+          "walk": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              3,
+              4,
+              5,
+              5,
+              6,
+              7,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              11,
+              12,
+              13,
+              13,
+              14,
+              15,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "run": {
+            "frames": 18,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 26.666666666666668
+          },
+          "work": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "attack": {
+            "frames": 20,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 10,
+            "cel_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 24.0
+          },
+          "sleep_pre": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "sleep_loop": {
+            "frames": 15,
+            "fps": 8.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.5333333333333333
+          },
+          "sleep_pst": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "hit": {
+            "frames": 8,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 3.0
+          },
+          "death": {
+            "frames": 15,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              38,
+              38,
+              38,
+              38,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 4.8
+          },
+          "frozen": {
+            "frames": 1,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              35
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 30.0
+          },
+          "cast": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "guard": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 1.25
+          },
+          "sig_pounce": {
+            "frames": 28,
+            "fps": 40.0,
+            "facing": 5,
+            "impact": 13,
+            "cel_indices": [
+              49,
+              49,
+              50,
+              50,
+              51,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              59,
+              59,
+              60,
+              60,
+              61,
+              61,
+              62,
+              62,
+              62,
+              63,
+              63,
+              64,
+              64,
+              64
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 22.857142857142858
+          }
+        },
+        "registration": {
+          "walk": {
+            "source": "art_raw/pets_hd/evo_hound_pack_leader_walk.png",
+            "sha256": "e294eef304f6fb79eca325eb6ec72fbb62d2274cf37dc5f4185c9864206e161e",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/hound_alpha.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                43,
+                61,
+                212,
+                216
+              ],
+              [
+                42,
+                64,
+                213,
+                216
+              ],
+              [
+                42,
+                72,
+                213,
+                216
+              ],
+              [
+                42,
+                67,
+                213,
+                216
+              ],
+              [
+                41,
+                64,
+                215,
+                216
+              ],
+              [
+                42,
+                66,
+                214,
+                216
+              ],
+              [
+                41,
+                69,
+                215,
+                216
+              ],
+              [
+                41,
+                65,
+                215,
+                216
+              ],
+              [
+                42,
+                62,
+                213,
+                216
+              ],
+              [
+                42,
+                62,
+                214,
+                216
+              ],
+              [
+                41,
+                73,
+                214,
+                216
+              ],
+              [
+                41,
+                68,
+                215,
+                216
+              ],
+              [
+                41,
+                63,
+                215,
+                216
+              ],
+              [
+                40,
+                65,
+                215,
+                216
+              ],
+              [
+                40,
+                65,
+                216,
+                216
+              ],
+              [
+                41,
+                62,
+                214,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "skill": {
+            "source": "art_raw/pets_hd/evo_hound_pack_leader_skill.png",
+            "sha256": "ba4d0624e02700c70ea17b9c206e42df8c07165134676b065c45ac7399f3f12d",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/hound_alpha.png",
+              "pets_hd/evo_hound_pack_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                57,
+                89,
+                199,
+                216
+              ],
+              [
+                55,
+                99,
+                201,
+                216
+              ],
+              [
+                49,
+                106,
+                207,
+                216
+              ],
+              [
+                50,
+                105,
+                205,
+                216
+              ],
+              [
+                52,
+                109,
+                204,
+                216
+              ],
+              [
+                51,
+                106,
+                204,
+                216
+              ],
+              [
+                45,
+                103,
+                210,
+                216
+              ],
+              [
+                40,
+                102,
+                216,
+                216
+              ],
+              [
+                54,
+                92,
+                202,
+                216
+              ],
+              [
+                45,
+                97,
+                210,
+                216
+              ],
+              [
+                42,
+                102,
+                214,
+                216
+              ],
+              [
+                47,
+                93,
+                209,
+                216
+              ],
+              [
+                55,
+                94,
+                201,
+                216
+              ],
+              [
+                53,
+                89,
+                203,
+                216
+              ],
+              [
+                53,
+                89,
+                202,
+                216
+              ],
+              [
+                54,
+                83,
+                202,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "states": {
+            "source": "art_raw/pets_hd/evo_hound_pack_leader_states.png",
+            "sha256": "61f2bf4d9956804484905b2b795eb9bd99d636806c2eafeb99703db3e4d4dec6",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/hound_alpha.png",
+              "pets_hd/evo_hound_pack_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                58,
+                84,
+                197,
+                216
+              ],
+              [
+                59,
+                89,
+                197,
+                216
+              ],
+              [
+                54,
+                98,
+                202,
+                216
+              ],
+              [
+                51,
+                100,
+                204,
+                216
+              ],
+              [
+                57,
+                78,
+                198,
+                216
+              ],
+              [
+                52,
+                111,
+                204,
+                216
+              ],
+              [
+                51,
+                122,
+                204,
+                216
+              ],
+              [
+                40,
+                139,
+                216,
+                216
+              ],
+              [
+                58,
+                71,
+                197,
+                216
+              ],
+              [
+                52,
+                90,
+                203,
+                216
+              ],
+              [
+                54,
+                92,
+                202,
+                216
+              ],
+              [
+                52,
+                86,
+                203,
+                216
+              ],
+              [
+                59,
+                90,
+                197,
+                216
+              ],
+              [
+                54,
+                112,
+                202,
+                216
+              ],
+              [
+                47,
+                128,
+                208,
+                216
+              ],
+              [
+                44,
+                136,
+                211,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "sig_pounce": {
+            "source": "art_raw/pets_hd/evo_hound_pack_leader_sig_pounce.png",
+            "sha256": "732bdd9832c9acc6a4802b6faef8c5490827a8c93f2652fc6cd1dcd5faf9e9d6",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/hound_alpha.png",
+              "pets_hd/evo_hound_pack_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                65,
+                102,
+                191,
+                216
+              ],
+              [
+                63,
+                110,
+                192,
+                216
+              ],
+              [
+                62,
+                123,
+                193,
+                216
+              ],
+              [
+                60,
+                127,
+                195,
+                216
+              ],
+              [
+                60,
+                124,
+                195,
+                216
+              ],
+              [
+                49,
+                88,
+                206,
+                216
+              ],
+              [
+                40,
+                88,
+                215,
+                216
+              ],
+              [
+                41,
+                91,
+                215,
+                216
+              ],
+              [
+                53,
+                102,
+                202,
+                216
+              ],
+              [
+                50,
+                108,
+                205,
+                216
+              ],
+              [
+                41,
+                118,
+                215,
+                216
+              ],
+              [
+                54,
+                106,
+                201,
+                216
+              ],
+              [
+                58,
+                117,
+                197,
+                216
+              ],
+              [
+                60,
+                104,
+                195,
+                216
+              ],
+              [
+                61,
+                102,
+                195,
+                216
+              ],
+              [
+                63,
+                98,
+                193,
+                216
+              ]
+            ],
+            "min_margin": 40
+          }
+        },
+        "verification": {
+          "atlas": [
+            2048,
+            2048
+          ],
+          "side": 5,
+          "facings": 2,
+          "idle_cel": 33,
+          "idle_sx": 1.0,
+          "idle_sy": 1.0,
+          "locomotion_bounce": 0.0,
+          "max_sleep_breathing": 0.006
+        },
+        "byte_identical": true,
+        "second_compile_sha256": "9f96c3dcf6afa4ab43dfa7f88053fddbf9487101742395cb958b5ed575177301"
+      }
+    },
+    "firehound_hearth_chef": {
+      "base": "firehound",
+      "master": "pets/firehound_chef.png",
+      "signature": "sig_pounce",
+      "identity": "EXACT master hearth-chef firehound: proud stocky FOUR-legged crimson/russet shaggy hound, enormous pale dusty-pink blunt snout, heavy dark jaw with pale triangular fangs, pale narrow eye, swept red flame-shaped mane, dark short paws, curled flaming tail. Preserve exact green/ochre leaf chef headgear and forehead medallion as drawn, ALL flame-apron leather straps and the dark brown lidded brass hearth/oven pack on the back with brass fittings, sun/flame emblem, chimney steam wisp and warm tiny orange fire accents; teal/gold crescent flank marking. Never invent a white human toque or remove the chef's hearth equipment. Keep the master's cap, clothing, pack and flame details intact in every pose.",
+      "native_pack_sha256": "83db5830f74d5c7654a2e0ab5b587345e047a2b0efb9ed3355b9bcf1625a06ae",
+      "base_pack_sha256": "891398398dba35e03c6ce0d87a087676c24ff1f7fce4d118799031e6ee5a896e",
+      "master_sha256": "4826d1c436f98354ffbeb9e2b0f6e0c658397757d286178eae0712da4863fa82",
+      "native_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            7.6875,
+            -128.875,
+            301.125,
+            261.0
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.8125,
+            -130.125,
+            233.375,
+            257.25
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 8,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -129.9375,
+            193.25,
+            256.875
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 2,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "base_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -144.125,
+            290.25,
+            288.25
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "sig_pounce",
+          "facing": 5,
+          "fps": 40.0,
+          "frames": 28
+        }
+      ],
+      "native_idle_bounds": [
+        7.6875,
+        -128.875,
+        301.125,
+        261.0
+      ],
+      "world_height": 261.0,
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sig_pounce": {
+          "frames": 28,
+          "fps": 40.0,
+          "facing": 5,
+          "impact": 13
+        }
+      },
+      "signature_exposures": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        10,
+        10,
+        11,
+        11,
+        12,
+        12,
+        13,
+        13,
+        13,
+        14,
+        14,
+        15,
+        15,
+        15
+      ],
+      "signature_markers": [
+        [
+          5,
+          "windup"
+        ],
+        [
+          13,
+          "impact"
+        ],
+        [
+          21,
+          "recover"
+        ]
+      ],
+      "approved_walk_sha256": "98eeda161f2dc3a97e9ede34a1b39b20c55b2b115ac7b35016515e0c9cb8277a",
+      "build_report": {
+        "bytes": 2446458,
+        "sha256": "a62a60a5e7fbd3c6b602da0872e2688240d44fc8dc1422f7adf5dfb1f2eaf34f",
+        "native_height": 261.0,
+        "clips": 14,
+        "timing": {
+          "idle": {
+            "frames": 50,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.6
+          },
+          "walk": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              3,
+              4,
+              5,
+              5,
+              6,
+              7,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              11,
+              12,
+              13,
+              13,
+              14,
+              15,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "run": {
+            "frames": 18,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 26.666666666666668
+          },
+          "work": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "attack": {
+            "frames": 20,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 10,
+            "cel_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 24.0
+          },
+          "sleep_pre": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "sleep_loop": {
+            "frames": 15,
+            "fps": 8.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.5333333333333333
+          },
+          "sleep_pst": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "hit": {
+            "frames": 8,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 3.0
+          },
+          "death": {
+            "frames": 15,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              38,
+              38,
+              38,
+              38,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 4.8
+          },
+          "frozen": {
+            "frames": 1,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              35
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 30.0
+          },
+          "cast": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "guard": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 1.25
+          },
+          "sig_pounce": {
+            "frames": 28,
+            "fps": 40.0,
+            "facing": 5,
+            "impact": 13,
+            "cel_indices": [
+              49,
+              49,
+              50,
+              50,
+              51,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              59,
+              59,
+              60,
+              60,
+              61,
+              61,
+              62,
+              62,
+              62,
+              63,
+              63,
+              64,
+              64,
+              64
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 22.857142857142858
+          }
+        },
+        "registration": {
+          "walk": {
+            "source": "art_raw/pets_hd/evo_firehound_hearth_chef_walk.png",
+            "sha256": "98eeda161f2dc3a97e9ede34a1b39b20c55b2b115ac7b35016515e0c9cb8277a",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/firehound_chef.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                42,
+                65,
+                213,
+                216
+              ],
+              [
+                42,
+                65,
+                214,
+                216
+              ],
+              [
+                41,
+                68,
+                214,
+                216
+              ],
+              [
+                41,
+                68,
+                215,
+                216
+              ],
+              [
+                41,
+                64,
+                214,
+                216
+              ],
+              [
+                40,
+                63,
+                215,
+                216
+              ],
+              [
+                40,
+                63,
+                215,
+                216
+              ],
+              [
+                42,
+                61,
+                214,
+                216
+              ],
+              [
+                42,
+                65,
+                214,
+                216
+              ],
+              [
+                42,
+                65,
+                214,
+                216
+              ],
+              [
+                40,
+                64,
+                215,
+                216
+              ],
+              [
+                40,
+                68,
+                215,
+                216
+              ],
+              [
+                41,
+                62,
+                215,
+                216
+              ],
+              [
+                40,
+                66,
+                216,
+                216
+              ],
+              [
+                41,
+                63,
+                214,
+                216
+              ],
+              [
+                41,
+                60,
+                214,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "skill": {
+            "source": "art_raw/pets_hd/evo_firehound_hearth_chef_skill.png",
+            "sha256": "3de56f6bb296ad434d91bccd3d68cdf44091e74ad991fbbffe4c61deb55d13d6",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/firehound_chef.png",
+              "pets_hd/evo_firehound_hearth_chef_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                46,
+                60,
+                209,
+                216
+              ],
+              [
+                45,
+                71,
+                211,
+                216
+              ],
+              [
+                42,
+                73,
+                213,
+                216
+              ],
+              [
+                42,
+                82,
+                214,
+                216
+              ],
+              [
+                43,
+                76,
+                213,
+                216
+              ],
+              [
+                42,
+                72,
+                213,
+                216
+              ],
+              [
+                41,
+                67,
+                215,
+                216
+              ],
+              [
+                42,
+                65,
+                214,
+                216
+              ],
+              [
+                43,
+                70,
+                213,
+                216
+              ],
+              [
+                40,
+                70,
+                216,
+                216
+              ],
+              [
+                43,
+                76,
+                212,
+                216
+              ],
+              [
+                43,
+                75,
+                213,
+                216
+              ],
+              [
+                46,
+                68,
+                210,
+                216
+              ],
+              [
+                46,
+                70,
+                209,
+                216
+              ],
+              [
+                46,
+                63,
+                210,
+                216
+              ],
+              [
+                46,
+                56,
+                210,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "states": {
+            "source": "art_raw/pets_hd/evo_firehound_hearth_chef_states.png",
+            "sha256": "ce8fef4c6ea2e841cdd6db7a00bc6347bd5ca900df4f9e34c7d8c4258f3b95d0",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/firehound_chef.png",
+              "pets_hd/evo_firehound_hearth_chef_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                54,
+                88,
+                202,
+                216
+              ],
+              [
+                54,
+                86,
+                201,
+                216
+              ],
+              [
+                52,
+                87,
+                203,
+                216
+              ],
+              [
+                53,
+                93,
+                203,
+                216
+              ],
+              [
+                52,
+                87,
+                204,
+                216
+              ],
+              [
+                54,
+                99,
+                201,
+                216
+              ],
+              [
+                54,
+                105,
+                201,
+                216
+              ],
+              [
+                40,
+                112,
+                216,
+                216
+              ],
+              [
+                54,
+                80,
+                201,
+                216
+              ],
+              [
+                54,
+                87,
+                202,
+                216
+              ],
+              [
+                52,
+                83,
+                203,
+                216
+              ],
+              [
+                52,
+                85,
+                203,
+                216
+              ],
+              [
+                56,
+                96,
+                199,
+                216
+              ],
+              [
+                54,
+                101,
+                201,
+                216
+              ],
+              [
+                44,
+                101,
+                212,
+                216
+              ],
+              [
+                49,
+                108,
+                206,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "sig_pounce": {
+            "source": "art_raw/pets_hd/evo_firehound_hearth_chef_sig_pounce.png",
+            "sha256": "c6fb630d8f991cd1cedc30a7ac9dec9c357e62f1da822fc07fd848c7b7c013aa",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/firehound_chef.png",
+              "pets_hd/evo_firehound_hearth_chef_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                64,
+                100,
+                192,
+                216
+              ],
+              [
+                61,
+                106,
+                195,
+                216
+              ],
+              [
+                61,
+                110,
+                194,
+                216
+              ],
+              [
+                62,
+                116,
+                194,
+                216
+              ],
+              [
+                61,
+                109,
+                194,
+                216
+              ],
+              [
+                45,
+                100,
+                211,
+                216
+              ],
+              [
+                41,
+                102,
+                214,
+                216
+              ],
+              [
+                40,
+                102,
+                215,
+                216
+              ],
+              [
+                50,
+                100,
+                206,
+                216
+              ],
+              [
+                43,
+                96,
+                212,
+                216
+              ],
+              [
+                43,
+                97,
+                213,
+                216
+              ],
+              [
+                58,
+                107,
+                197,
+                216
+              ],
+              [
+                59,
+                105,
+                197,
+                216
+              ],
+              [
+                60,
+                101,
+                195,
+                216
+              ],
+              [
+                59,
+                99,
+                196,
+                216
+              ],
+              [
+                61,
+                95,
+                194,
+                216
+              ]
+            ],
+            "min_margin": 40
+          }
+        },
+        "verification": {
+          "atlas": [
+            2048,
+            2048
+          ],
+          "side": 5,
+          "facings": 2,
+          "idle_cel": 33,
+          "idle_sx": 1.0,
+          "idle_sy": 1.0,
+          "locomotion_bounce": 0.0,
+          "max_sleep_breathing": 0.006
+        },
+        "byte_identical": true,
+        "second_compile_sha256": "a62a60a5e7fbd3c6b602da0872e2688240d44fc8dc1422f7adf5dfb1f2eaf34f"
+      }
+    },
+    "icehound_frost_inspector": {
+      "base": "icehound",
+      "master": "pets/icehound_warden.png",
+      "signature": "sig_pounce",
+      "identity": "EXACT master frost-inspector icehound: proud stocky FOUR-legged silver-white/slate-blue shaggy hound, enormous blunt slate-gray snout, pale narrow eye, dark jaw with sharp pale fangs, pointed icy blue ears, silver fluffy tail. Preserve layered frost cloak/mane, icy crystal crest behind head, braided green/ochre inspector visor/circlet with diamond central badge, teal/gold sun-shaped flank insignia and chest inspector badge/bell on its dark strap. All cloak, visor, badge and ice crest remain unchanged in every cel. No red or brown fur, no long wolf snout, no new armor.",
+      "native_pack_sha256": "ebe9547cb20d5695dddab077f7f12f318f1928083aa6ce2124f44d404e06f538",
+      "base_pack_sha256": "22353b240b2af9ea0eafa6509bdd9de8611b613921f26d25d177a5e8c01abb86",
+      "master_sha256": "9ec1415c4e2544d9c54723bd00083bcf123ccfe5b5b6e4c100b2b6889b5d86da",
+      "native_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            5.5,
+            -120.3125,
+            294.75,
+            242.375
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -121.0625,
+            250.5,
+            239.125
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 8,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 8,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 8,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 8,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -121.25,
+            201.25,
+            239.5
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 2,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 2,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 2,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 2,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "base_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -138.5625,
+            291.0,
+            277.125
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "sig_pounce",
+          "facing": 5,
+          "fps": 40.0,
+          "frames": 28
+        }
+      ],
+      "native_idle_bounds": [
+        5.5,
+        -120.3125,
+        294.75,
+        242.375
+      ],
+      "world_height": 242.375,
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sig_pounce": {
+          "frames": 28,
+          "fps": 40.0,
+          "facing": 5,
+          "impact": 13
+        }
+      },
+      "signature_exposures": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        10,
+        10,
+        11,
+        11,
+        12,
+        12,
+        13,
+        13,
+        13,
+        14,
+        14,
+        15,
+        15,
+        15
+      ],
+      "signature_markers": [
+        [
+          5,
+          "windup"
+        ],
+        [
+          13,
+          "impact"
+        ],
+        [
+          21,
+          "recover"
+        ]
+      ],
+      "approved_walk_sha256": "2943b004bb5e334c3be6237dff896f9df94e8b464a6bbe7fa9f2b77f19c9f39f",
+      "build_report": {
+        "bytes": 2130637,
+        "sha256": "635920c2950a84c1d47c8d6a3edc246eab3f8087dd766dbd8f5edce769449f7d",
+        "native_height": 242.375,
+        "clips": 14,
+        "timing": {
+          "idle": {
+            "frames": 50,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.6
+          },
+          "walk": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              3,
+              4,
+              5,
+              5,
+              6,
+              7,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              11,
+              12,
+              13,
+              13,
+              14,
+              15,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "run": {
+            "frames": 18,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 26.666666666666668
+          },
+          "work": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "attack": {
+            "frames": 20,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 10,
+            "cel_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 24.0
+          },
+          "sleep_pre": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "sleep_loop": {
+            "frames": 15,
+            "fps": 8.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.5333333333333333
+          },
+          "sleep_pst": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "hit": {
+            "frames": 8,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 3.0
+          },
+          "death": {
+            "frames": 15,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              38,
+              38,
+              38,
+              38,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 4.8
+          },
+          "frozen": {
+            "frames": 1,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              35
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 30.0
+          },
+          "cast": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "guard": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 1.25
+          },
+          "sig_pounce": {
+            "frames": 28,
+            "fps": 40.0,
+            "facing": 5,
+            "impact": 13,
+            "cel_indices": [
+              49,
+              49,
+              50,
+              50,
+              51,
+              51,
+              52,
+              53,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              59,
+              59,
+              60,
+              60,
+              61,
+              61,
+              62,
+              62,
+              62,
+              63,
+              63,
+              64,
+              64,
+              64
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 22.857142857142858
+          }
+        },
+        "registration": {
+          "walk": {
+            "source": "art_raw/pets_hd/evo_icehound_frost_inspector_walk.png",
+            "sha256": "2943b004bb5e334c3be6237dff896f9df94e8b464a6bbe7fa9f2b77f19c9f39f",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/icehound_warden.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                40,
+                66,
+                215,
+                216
+              ],
+              [
+                40,
+                70,
+                215,
+                216
+              ],
+              [
+                41,
+                76,
+                215,
+                216
+              ],
+              [
+                40,
+                77,
+                215,
+                216
+              ],
+              [
+                40,
+                76,
+                215,
+                216
+              ],
+              [
+                40,
+                73,
+                215,
+                216
+              ],
+              [
+                41,
+                71,
+                215,
+                216
+              ],
+              [
+                40,
+                70,
+                215,
+                216
+              ],
+              [
+                40,
+                67,
+                215,
+                216
+              ],
+              [
+                40,
+                72,
+                215,
+                216
+              ],
+              [
+                40,
+                78,
+                215,
+                216
+              ],
+              [
+                40,
+                80,
+                215,
+                216
+              ],
+              [
+                40,
+                75,
+                215,
+                216
+              ],
+              [
+                40,
+                71,
+                216,
+                216
+              ],
+              [
+                40,
+                72,
+                215,
+                216
+              ],
+              [
+                40,
+                70,
+                215,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "skill": {
+            "source": "art_raw/pets_hd/evo_icehound_frost_inspector_skill.png",
+            "sha256": "b492944cf9c5f9823082713c7a2637b27ff925df07e3c286dbc622434a5b7035",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/icehound_warden.png",
+              "pets_hd/evo_icehound_frost_inspector_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                52,
+                83,
+                203,
+                216
+              ],
+              [
+                50,
+                91,
+                205,
+                216
+              ],
+              [
+                49,
+                100,
+                206,
+                216
+              ],
+              [
+                45,
+                108,
+                210,
+                216
+              ],
+              [
+                46,
+                108,
+                209,
+                216
+              ],
+              [
+                44,
+                96,
+                212,
+                216
+              ],
+              [
+                43,
+                99,
+                212,
+                216
+              ],
+              [
+                40,
+                96,
+                215,
+                216
+              ],
+              [
+                46,
+                95,
+                210,
+                216
+              ],
+              [
+                40,
+                94,
+                216,
+                216
+              ],
+              [
+                41,
+                94,
+                214,
+                216
+              ],
+              [
+                43,
+                94,
+                213,
+                216
+              ],
+              [
+                48,
+                98,
+                207,
+                216
+              ],
+              [
+                51,
+                88,
+                205,
+                216
+              ],
+              [
+                51,
+                85,
+                205,
+                216
+              ],
+              [
+                51,
+                81,
+                205,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "states": {
+            "source": "art_raw/pets_hd/evo_icehound_frost_inspector_states.png",
+            "sha256": "80cf47fefd026e639296bbb9818b7875823436375a9ab3fb89d190c06a66954f",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/icehound_warden.png",
+              "pets_hd/evo_icehound_frost_inspector_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                55,
+                95,
+                201,
+                216
+              ],
+              [
+                55,
+                95,
+                201,
+                216
+              ],
+              [
+                55,
+                99,
+                200,
+                216
+              ],
+              [
+                52,
+                106,
+                204,
+                216
+              ],
+              [
+                56,
+                89,
+                199,
+                216
+              ],
+              [
+                54,
+                103,
+                201,
+                216
+              ],
+              [
+                54,
+                117,
+                201,
+                216
+              ],
+              [
+                40,
+                127,
+                216,
+                216
+              ],
+              [
+                56,
+                77,
+                200,
+                216
+              ],
+              [
+                53,
+                93,
+                203,
+                216
+              ],
+              [
+                54,
+                96,
+                201,
+                216
+              ],
+              [
+                52,
+                97,
+                203,
+                216
+              ],
+              [
+                57,
+                91,
+                199,
+                216
+              ],
+              [
+                54,
+                112,
+                202,
+                216
+              ],
+              [
+                49,
+                122,
+                206,
+                216
+              ],
+              [
+                43,
+                136,
+                212,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "sig_pounce": {
+            "source": "art_raw/pets_hd/evo_icehound_frost_inspector_sig_pounce.png",
+            "sha256": "6441501eab1bec82d538e99c0363d8022ff82e29d87fdc7b5ac062ced398f282",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/icehound_warden.png",
+              "pets_hd/evo_icehound_frost_inspector_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                65,
+                108,
+                190,
+                216
+              ],
+              [
+                63,
+                118,
+                192,
+                216
+              ],
+              [
+                60,
+                124,
+                195,
+                216
+              ],
+              [
+                58,
+                130,
+                198,
+                216
+              ],
+              [
+                59,
+                134,
+                197,
+                216
+              ],
+              [
+                53,
+                105,
+                203,
+                216
+              ],
+              [
+                45,
+                105,
+                210,
+                216
+              ],
+              [
+                41,
+                98,
+                215,
+                216
+              ],
+              [
+                49,
+                108,
+                207,
+                216
+              ],
+              [
+                48,
+                121,
+                208,
+                216
+              ],
+              [
+                59,
+                127,
+                196,
+                216
+              ],
+              [
+                59,
+                122,
+                197,
+                216
+              ],
+              [
+                61,
+                118,
+                194,
+                216
+              ],
+              [
+                62,
+                103,
+                194,
+                216
+              ],
+              [
+                60,
+                113,
+                195,
+                216
+              ],
+              [
+                62,
+                107,
+                193,
+                216
+              ]
+            ],
+            "min_margin": 40
+          }
+        },
+        "verification": {
+          "atlas": [
+            2048,
+            2048
+          ],
+          "side": 5,
+          "facings": 2,
+          "idle_cel": 33,
+          "idle_sx": 1.0,
+          "idle_sy": 1.0,
+          "locomotion_bounce": 0.0,
+          "max_sleep_breathing": 0.006
+        },
+        "byte_identical": true,
+        "second_compile_sha256": "635920c2950a84c1d47c8d6a3edc246eab3f8087dd766dbd8f5edce769449f7d"
+      }
+    },
+    "beefalo_caravan_leader": {
+      "base": "beefalo",
+      "master": "pets/beefalo_caravan.png",
+      "signature": "sig_charge",
+      "identity": "EXACT master merchant caravan beefalo: massive proud stocky FOUR-legged shaggy tan/cream beast with rounded hump, dark blunt muzzle, pale small eyes, cream forehead tuft, TWO long ivory upward/outward sweeping horns with dark tips, short dark cloven hooves and tufted tail. Preserve woven leafy brow crown, neck medallion/bell and decorated chest harness. Preserve ALL merchant cargo: bulky brown leather saddlebags on BOTH sides, rolled canvas bedroll tied on top, bronze buckles, green cloth, small dangling golden lantern, original teal/gold sun markings on saddlebags. Adapt frontal master to RIGHT-facing side three-quarter silhouette, nose clearly RIGHT; exact same proud head/body ratio, horn geometry and cargo. Never a bare base beefalo, never a long realistic cow.",
+      "native_pack_sha256": "486289bf1cf5c069ebb80404fb60171e632c5b950f545ad95fb07481aa835a34",
+      "base_pack_sha256": "6a22bcc1ea4d28d5736bbd170694ddd6d0dd775560fafb5cc24ebf692b2eddec",
+      "master_sha256": "878ad6575543a0760ff7d98045b11da3a626f03fffef4c527467c479f2feb283",
+      "native_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            8.4375,
+            -243.9375,
+            488.375,
+            489.375
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 36
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "haul",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            -2.9375,
+            -237.625,
+            476.125,
+            476.75
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 36
+        },
+        {
+          "name": "run",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 192,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 192,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 192,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 192,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 192,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "haul",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "cast",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 192,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "idle",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            -11.0625,
+            -237.625,
+            498.875,
+            476.75
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 36
+        },
+        {
+          "name": "run",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 48,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 48,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 48,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 48,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 48,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "haul",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "cast",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 48,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "base_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            0.0,
+            -258.0625,
+            547.25,
+            516.125
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 36
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "sig_charge",
+          "facing": 5,
+          "fps": 40.0,
+          "frames": 32
+        },
+        {
+          "name": "haul",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        }
+      ],
+      "native_idle_bounds": [
+        8.4375,
+        -243.9375,
+        488.375,
+        489.375
+      ],
+      "world_height": 489.375,
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 36,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "haul": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "sig_charge": {
+          "frames": 32,
+          "fps": 40.0,
+          "facing": 5,
+          "impact": 16
+        }
+      },
+      "signature_exposures": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        3,
+        4,
+        4,
+        5,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        10,
+        10,
+        11,
+        11,
+        11,
+        12,
+        12,
+        12,
+        13,
+        13,
+        13,
+        14,
+        14,
+        15,
+        15
+      ],
+      "signature_markers": [
+        [
+          6,
+          "windup"
+        ],
+        [
+          16,
+          "impact"
+        ],
+        [
+          24,
+          "recover"
+        ]
+      ],
+      "approved_walk_sha256": "0d1f1c160719899301cbe520b0949b3b265ba5bb4c5a1a2dda867eadb4196b5b",
+      "build_report": {
+        "bytes": 2453226,
+        "sha256": "eeff28b52ac1073605c99bd1ebbe32b94842ba9aa0a3e368b9d43724f2ece1c2",
+        "native_height": 489.375,
+        "clips": 15,
+        "timing": {
+          "idle": {
+            "frames": 50,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.6
+          },
+          "walk": {
+            "frames": 36,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              3,
+              5,
+              6,
+              6,
+              7,
+              9,
+              9,
+              10,
+              11,
+              11,
+              13,
+              14,
+              14,
+              15,
+              2,
+              2,
+              3,
+              4,
+              4,
+              6,
+              7,
+              7,
+              8,
+              10,
+              10,
+              11,
+              12,
+              12,
+              14,
+              15,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "run": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              2,
+              3,
+              5,
+              6,
+              7,
+              9,
+              10,
+              11,
+              13,
+              14,
+              15,
+              2,
+              3,
+              4,
+              6,
+              7,
+              8,
+              10,
+              11,
+              12,
+              14,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 30.0
+          },
+          "work": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "attack": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "sleep_pre": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "sleep_loop": {
+            "frames": 15,
+            "fps": 8.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.5333333333333333
+          },
+          "sleep_pst": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "hit": {
+            "frames": 8,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 3.0
+          },
+          "death": {
+            "frames": 15,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              38,
+              38,
+              38,
+              38,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 4.8
+          },
+          "frozen": {
+            "frames": 1,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              35
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 30.0
+          },
+          "haul": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "cast": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "guard": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36,
+              36
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 1.25
+          },
+          "sig_charge": {
+            "frames": 32,
+            "fps": 40.0,
+            "facing": 5,
+            "impact": 16,
+            "cel_indices": [
+              49,
+              49,
+              50,
+              50,
+              51,
+              51,
+              52,
+              52,
+              53,
+              53,
+              54,
+              54,
+              55,
+              56,
+              57,
+              58,
+              59,
+              59,
+              59,
+              60,
+              60,
+              60,
+              61,
+              61,
+              61,
+              62,
+              62,
+              62,
+              63,
+              63,
+              64,
+              64
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          }
+        },
+        "registration": {
+          "walk": {
+            "source": "art_raw/pets_hd/evo_beefalo_caravan_leader_walk.png",
+            "sha256": "0d1f1c160719899301cbe520b0949b3b265ba5bb4c5a1a2dda867eadb4196b5b",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/beefalo_caravan.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                42,
+                67,
+                213,
+                216
+              ],
+              [
+                41,
+                69,
+                214,
+                216
+              ],
+              [
+                41,
+                74,
+                215,
+                216
+              ],
+              [
+                41,
+                69,
+                214,
+                216
+              ],
+              [
+                43,
+                68,
+                213,
+                216
+              ],
+              [
+                43,
+                72,
+                212,
+                216
+              ],
+              [
+                42,
+                74,
+                213,
+                216
+              ],
+              [
+                43,
+                73,
+                212,
+                216
+              ],
+              [
+                44,
+                72,
+                211,
+                216
+              ],
+              [
+                43,
+                75,
+                213,
+                216
+              ],
+              [
+                40,
+                74,
+                215,
+                216
+              ],
+              [
+                40,
+                77,
+                215,
+                216
+              ],
+              [
+                40,
+                75,
+                215,
+                216
+              ],
+              [
+                40,
+                75,
+                215,
+                216
+              ],
+              [
+                40,
+                73,
+                216,
+                216
+              ],
+              [
+                40,
+                72,
+                215,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "skill": {
+            "source": "art_raw/pets_hd/evo_beefalo_caravan_leader_skill.png",
+            "sha256": "835ccfb4c2a41d26ceb5fe499a684e58264d51f8b1de85b029c60d2b3e1cf0b2",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/beefalo_caravan.png",
+              "pets_hd/evo_beefalo_caravan_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                55,
+                94,
+                201,
+                216
+              ],
+              [
+                54,
+                95,
+                202,
+                216
+              ],
+              [
+                50,
+                105,
+                206,
+                216
+              ],
+              [
+                48,
+                109,
+                208,
+                216
+              ],
+              [
+                48,
+                112,
+                208,
+                216
+              ],
+              [
+                48,
+                103,
+                208,
+                216
+              ],
+              [
+                44,
+                105,
+                211,
+                216
+              ],
+              [
+                44,
+                105,
+                211,
+                216
+              ],
+              [
+                44,
+                104,
+                212,
+                216
+              ],
+              [
+                42,
+                106,
+                213,
+                216
+              ],
+              [
+                40,
+                102,
+                216,
+                216
+              ],
+              [
+                46,
+                109,
+                209,
+                216
+              ],
+              [
+                50,
+                104,
+                205,
+                216
+              ],
+              [
+                51,
+                99,
+                204,
+                216
+              ],
+              [
+                52,
+                95,
+                203,
+                216
+              ],
+              [
+                53,
+                93,
+                203,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "states": {
+            "source": "art_raw/pets_hd/evo_beefalo_caravan_leader_states.png",
+            "sha256": "4b022fdad980234f0e8f6f3264e031d50bd11dd0defddefd133d7a65261fedc6",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/beefalo_caravan.png",
+              "pets_hd/evo_beefalo_caravan_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                57,
+                94,
+                199,
+                216
+              ],
+              [
+                56,
+                92,
+                199,
+                216
+              ],
+              [
+                55,
+                88,
+                201,
+                216
+              ],
+              [
+                51,
+                104,
+                205,
+                216
+              ],
+              [
+                55,
+                77,
+                201,
+                216
+              ],
+              [
+                54,
+                98,
+                201,
+                216
+              ],
+              [
+                50,
+                115,
+                205,
+                216
+              ],
+              [
+                40,
+                131,
+                216,
+                216
+              ],
+              [
+                55,
+                75,
+                200,
+                216
+              ],
+              [
+                52,
+                91,
+                204,
+                216
+              ],
+              [
+                54,
+                90,
+                202,
+                216
+              ],
+              [
+                53,
+                91,
+                203,
+                216
+              ],
+              [
+                53,
+                86,
+                203,
+                216
+              ],
+              [
+                52,
+                106,
+                203,
+                216
+              ],
+              [
+                42,
+                112,
+                214,
+                216
+              ],
+              [
+                42,
+                121,
+                213,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "sig_charge": {
+            "source": "art_raw/pets_hd/evo_beefalo_caravan_leader_sig_charge.png",
+            "sha256": "99a85cbc97cbd013b5333fa181a8478d622c4d8a6698689d8cc0ccc6425965ef",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/beefalo_caravan.png",
+              "pets_hd/evo_beefalo_caravan_leader_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                60,
+                100,
+                196,
+                216
+              ],
+              [
+                57,
+                104,
+                198,
+                216
+              ],
+              [
+                56,
+                111,
+                199,
+                216
+              ],
+              [
+                52,
+                115,
+                203,
+                216
+              ],
+              [
+                52,
+                110,
+                203,
+                216
+              ],
+              [
+                52,
+                118,
+                204,
+                216
+              ],
+              [
+                42,
+                118,
+                213,
+                216
+              ],
+              [
+                40,
+                121,
+                216,
+                216
+              ],
+              [
+                40,
+                124,
+                215,
+                216
+              ],
+              [
+                46,
+                121,
+                210,
+                216
+              ],
+              [
+                50,
+                124,
+                205,
+                216
+              ],
+              [
+                52,
+                118,
+                203,
+                216
+              ],
+              [
+                54,
+                114,
+                201,
+                216
+              ],
+              [
+                54,
+                111,
+                201,
+                216
+              ],
+              [
+                55,
+                107,
+                200,
+                216
+              ],
+              [
+                57,
+                102,
+                198,
+                216
+              ]
+            ],
+            "min_margin": 40
+          }
+        },
+        "verification": {
+          "atlas": [
+            2048,
+            2048
+          ],
+          "side": 5,
+          "facings": 2,
+          "idle_cel": 33,
+          "idle_sx": 1.0,
+          "idle_sy": 1.0,
+          "locomotion_bounce": 0.0,
+          "max_sleep_breathing": 0.006
+        },
+        "byte_identical": true,
+        "second_compile_sha256": "eeff28b52ac1073605c99bd1ebbe32b94842ba9aa0a3e368b9d43724f2ece1c2"
+      }
+    },
+    "bee_holy_honey_healer": {
+      "base": "bee",
+      "master": "pets/bee_medic.png",
+      "identity": "EXACT master holy-honey medic bee: tall upright hovering gold/black fuzzy striped bee, long tapered abdomen and pointed lower tip, dark charcoal round mask-like face with pale shining oval eyes, TWO long curled antennae, SIX small dark insect legs. Preserve green/ochre leafy medic cap/circlet with tiny gold medical cross, teal/gold sun-like thorax marking, golden honey-vial/lantern clutched in front on its harness, brass lid and dangling gold/teal seal. Preserve FOUR crisp tall translucent ivory wings with angular dark vein lines, upper wing pair tall above head, lower wing pair smaller, clearly attached at thorax and fully visible. Keep original tall body ratio and delicate translucent wings in all cels. Never turn it into a round baby bee, humanoid nurse, wasp or butterfly; no new red-cross nurse hat.",
+      "native_pack_sha256": "ee0d55e1a71d6c7ff5f33207a4cb58d1b544fe31535ca09b3c7498a5e08735ad",
+      "base_pack_sha256": "72d3fa5b87709c74c9c0739bb58339c5be0fb1b24756545a0af2b46505492a74",
+      "master_sha256": "1b873306bd95d6e0ae946d8b8fdf999e3831fffcc4abcbb94ac6e04066052979",
+      "native_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            -2.75,
+            -78.25,
+            80.0,
+            112.0
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "base_records": [
+        {
+          "name": "idle",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 50,
+          "bounds": [
+            1.125,
+            -76.625,
+            63.75,
+            108.25
+          ]
+        },
+        {
+          "name": "walk",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "run",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 18
+        },
+        {
+          "name": "work",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 30
+        },
+        {
+          "name": "attack",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "cast",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "guard",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        },
+        {
+          "name": "hit",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 8
+        },
+        {
+          "name": "frozen",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 1
+        },
+        {
+          "name": "sleep_pre",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "sleep_loop",
+          "facing": 5,
+          "fps": 8.0,
+          "frames": 15
+        },
+        {
+          "name": "sleep_pst",
+          "facing": 5,
+          "fps": 20.0,
+          "frames": 12
+        },
+        {
+          "name": "death",
+          "facing": 5,
+          "fps": 24.0,
+          "frames": 15
+        },
+        {
+          "name": "primary",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 20
+        },
+        {
+          "name": "secondary",
+          "facing": 5,
+          "fps": 30.0,
+          "frames": 24
+        }
+      ],
+      "native_idle_bounds": [
+        -2.75,
+        -78.25,
+        80.0,
+        112.0
+      ],
+      "world_height": 112.0,
+      "native_clips": {
+        "idle": {
+          "frames": 50,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "walk": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "run": {
+          "frames": 18,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "work": {
+          "frames": 30,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 15
+        },
+        "attack": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "sleep_pre": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "sleep_loop": {
+          "frames": 15,
+          "fps": 8.0,
+          "facing": 5
+        },
+        "sleep_pst": {
+          "frames": 12,
+          "fps": 20.0,
+          "facing": 5
+        },
+        "hit": {
+          "frames": 8,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "death": {
+          "frames": 15,
+          "fps": 24.0,
+          "facing": 5
+        },
+        "frozen": {
+          "frames": 1,
+          "fps": 30.0,
+          "facing": 5
+        },
+        "cast": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "guard": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        },
+        "primary": {
+          "frames": 20,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 10
+        },
+        "secondary": {
+          "frames": 24,
+          "fps": 30.0,
+          "facing": 5,
+          "impact": 12
+        }
+      },
+      "approved_walk_sha256": "1491755d30778d27ad652590188c6f88e9709bc87192fd4496a898125a7cca0b",
+      "build_report": {
+        "bytes": 1288504,
+        "sha256": "a11f3f10ad03fdd8d0d53b47cf6199b55cc74a8c025b2169e23036c13f1c4ea9",
+        "native_height": 112.0,
+        "clips": 15,
+        "timing": {
+          "idle": {
+            "frames": 50,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.6
+          },
+          "walk": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              3,
+              4,
+              5,
+              5,
+              6,
+              7,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              11,
+              12,
+              13,
+              13,
+              14,
+              15,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "run": {
+            "frames": 18,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              1,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 26.666666666666668
+          },
+          "work": {
+            "frames": 30,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 15,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              19,
+              20,
+              20,
+              21,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 16.0
+          },
+          "attack": {
+            "frames": 20,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 10,
+            "cel_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 24.0
+          },
+          "sleep_pre": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              33,
+              33,
+              33,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "sleep_loop": {
+            "frames": 15,
+            "fps": 8.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39,
+              39
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 0.5333333333333333
+          },
+          "sleep_pst": {
+            "frames": 12,
+            "fps": 20.0,
+            "facing": 5,
+            "cel_indices": [
+              39,
+              39,
+              39,
+              38,
+              38,
+              38,
+              38,
+              38,
+              38,
+              33,
+              33,
+              33
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 5.0
+          },
+          "hit": {
+            "frames": 8,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37,
+              37
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 3.0
+          },
+          "death": {
+            "frames": 15,
+            "fps": 24.0,
+            "facing": 5,
+            "cel_indices": [
+              37,
+              37,
+              37,
+              38,
+              38,
+              38,
+              38,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40,
+              40
+            ],
+            "unique_cels": 3,
+            "effective_cel_fps": 4.8
+          },
+          "frozen": {
+            "frames": 1,
+            "fps": 30.0,
+            "facing": 5,
+            "cel_indices": [
+              35
+            ],
+            "unique_cels": 1,
+            "effective_cel_fps": 30.0
+          },
+          "cast": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "guard": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          },
+          "primary": {
+            "frames": 20,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 10,
+            "cel_indices": [
+              17,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 24.0
+          },
+          "secondary": {
+            "frames": 24,
+            "fps": 30.0,
+            "facing": 5,
+            "impact": 12,
+            "cel_indices": [
+              17,
+              17,
+              18,
+              18,
+              19,
+              20,
+              21,
+              22,
+              23,
+              24,
+              25,
+              26,
+              27,
+              27,
+              28,
+              28,
+              29,
+              29,
+              30,
+              30,
+              31,
+              31,
+              32,
+              32
+            ],
+            "unique_cels": 16,
+            "effective_cel_fps": 20.0
+          }
+        },
+        "registration": {
+          "walk": {
+            "source": "art_raw/pets_hd/evo_bee_holy_honey_healer_walk.png",
+            "sha256": "1491755d30778d27ad652590188c6f88e9709bc87192fd4496a898125a7cca0b",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/bee_medic.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                63,
+                40,
+                192,
+                216
+              ],
+              [
+                60,
+                46,
+                195,
+                216
+              ],
+              [
+                52,
+                46,
+                204,
+                216
+              ],
+              [
+                51,
+                46,
+                204,
+                216
+              ],
+              [
+                51,
+                47,
+                205,
+                216
+              ],
+              [
+                52,
+                46,
+                203,
+                216
+              ],
+              [
+                53,
+                47,
+                203,
+                216
+              ],
+              [
+                56,
+                46,
+                200,
+                216
+              ],
+              [
+                52,
+                46,
+                203,
+                216
+              ],
+              [
+                54,
+                47,
+                202,
+                216
+              ],
+              [
+                55,
+                46,
+                201,
+                216
+              ],
+              [
+                60,
+                41,
+                196,
+                216
+              ],
+              [
+                63,
+                42,
+                192,
+                216
+              ],
+              [
+                60,
+                44,
+                195,
+                216
+              ],
+              [
+                55,
+                47,
+                201,
+                216
+              ],
+              [
+                50,
+                46,
+                206,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "skill": {
+            "source": "art_raw/pets_hd/evo_bee_holy_honey_healer_skill.png",
+            "sha256": "dcc4327650775e850625030504251d641ca5ad7428f72036b4e7c274d59923f0",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/bee_medic.png",
+              "pets_hd/evo_bee_holy_honey_healer_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                71,
+                55,
+                184,
+                216
+              ],
+              [
+                65,
+                70,
+                190,
+                216
+              ],
+              [
+                55,
+                84,
+                201,
+                216
+              ],
+              [
+                54,
+                88,
+                202,
+                216
+              ],
+              [
+                50,
+                98,
+                205,
+                216
+              ],
+              [
+                56,
+                74,
+                200,
+                216
+              ],
+              [
+                46,
+                71,
+                209,
+                216
+              ],
+              [
+                50,
+                65,
+                205,
+                216
+              ],
+              [
+                48,
+                66,
+                208,
+                216
+              ],
+              [
+                46,
+                60,
+                209,
+                216
+              ],
+              [
+                40,
+                44,
+                216,
+                216
+              ],
+              [
+                61,
+                61,
+                195,
+                216
+              ],
+              [
+                61,
+                71,
+                195,
+                216
+              ],
+              [
+                65,
+                62,
+                190,
+                216
+              ],
+              [
+                62,
+                59,
+                194,
+                216
+              ],
+              [
+                63,
+                60,
+                193,
+                216
+              ]
+            ],
+            "min_margin": 40
+          },
+          "states": {
+            "source": "art_raw/pets_hd/evo_bee_holy_honey_healer_states.png",
+            "sha256": "4a741cbf7c6b2b13cf86b42e89713c3ddc18a006f12ad986d670e02a97a184d9",
+            "model": "gpt-image-2.6-sunburst",
+            "unique_cels": 16,
+            "refs": [
+              "pets/bee_medic.png",
+              "pets_hd/evo_bee_holy_honey_healer_walk.png"
+            ],
+            "cell_alpha_bounds": [
+              [
+                70,
+                53,
+                186,
+                216
+              ],
+              [
+                71,
+                54,
+                185,
+                216
+              ],
+              [
+                62,
+                54,
+                194,
+                216
+              ],
+              [
+                53,
+                71,
+                202,
+                216
+              ],
+              [
+                56,
+                55,
+                200,
+                216
+              ],
+              [
+                62,
+                67,
+                194,
+                216
+              ],
+              [
+                59,
+                82,
+                196,
+                216
+              ],
+              [
+                40,
+                120,
+                216,
+                216
+              ],
+              [
+                62,
+                52,
+                194,
+                216
+              ],
+              [
+                62,
+                57,
+                194,
+                216
+              ],
+              [
+                63,
+                60,
+                193,
+                216
+              ],
+              [
+                65,
+                55,
+                190,
+                216
+              ],
+              [
+                68,
+                69,
+                187,
+                216
+              ],
+              [
+                62,
+                71,
+                193,
+                216
+              ],
+              [
+                54,
+                101,
+                201,
+                216
+              ],
+              [
+                42,
+                120,
+                214,
+                216
+              ]
+            ],
+            "min_margin": 40
+          }
+        },
+        "verification": {
+          "atlas": [
+            2048,
+            2048
+          ],
+          "side": 5,
+          "facings": 2,
+          "idle_cel": 33,
+          "idle_sx": 1.0,
+          "idle_sy": 1.0,
+          "locomotion_bounce": 0.0,
+          "max_sleep_breathing": 0.006
+        },
+        "byte_identical": true,
+        "second_compile_sha256": "a11f3f10ad03fdd8d0d53b47cf6199b55cc74a8c025b2169e23036c13f1c4ea9"
+      }
+    }
+  },
+  "actions": {
+    "walk": "16-cel seamless locomotion. Row 1 cels 0-3: near forefoot contact, load, compress slightly, hindfoot push. Row 2 cels 4-7: gather, passing feet, extend, prepare opposite contact. Row 3 cels 8-11: opposite forefoot contact, load, compress, opposite push. Row 4 cels 12-15: gather, passing feet, extend, clean return to cel 0. All FOUR mammal legs move in coherent near/far pairs; keep proud head, hats and cargo stable. For medic BEE ONLY, replace ground gait with sixteen progressive wingbeat drawings, wing-root-driven tall wings open/forward/down/back in a full cycle; upright thorax and vial remain stable, legs tucked, no altitude bob or wing clipping. Every cel is a distinct whole-body drawing, never static duplicates.",
+    "skill": "16-cel career skill AND combat sequence, right-facing throughout. Row 1 cels 0-3: alert ready, focus, brace, deepen anticipation. Row 2 cels 4-7: strongest coil, initiate career action, accelerate, extend. Row 3 cels 8-11: rapid approach, last pre-contact, cel 10 EXACT strongest contact/skill release with full-body braced pose, cel 11 recoil. Row 4 cels 12-15: absorb, recover, lift head, settle proud ready. Hound bites and commands pack; chef prepares and releases a small dry-ink flame from existing hearth; frost inspector braces and releases tiny frost strokes from crest; merchant beefalo loads weight then performs a horn-led heavy haul/shove, ALL saddlebags attached; medic bee readies golden vial, presents vial, extends forelegs, cel 10 focused honey-heal delivery/defensive sting with tall wings fully spread, then retracts vial safely. Never add pots, tools, targets, ground or detached particle clouds. Sixteen genuinely different complete characters, not generic idle poses.",
+    "states": "16-cel secondary state sheet, exactly FOUR rows of FOUR, NOT eight cels. Keep original identity, accessories and right facing. Row 1: cel 0 canonical calm proud upright right-facing idle, cel 1 same stance soft blink, cel 2 frozen attentive brace, cel 3 defensive guard. Row 2: cel 4 recoil hit flinch, cel 5 beginning natural low curled sleep, cel 6 fully curled peaceful sleep eyes SHUT, cel 7 horizontal defeated flop eyes SHUT. Row 3: cel 8 alert perk, cel 9 second guard brace, cel 10 guarded release, cel 11 slight stagger recovery. Row 4: cel 12 relaxed sitting/resting, cel 13 drowsy low pose, cel 14 prone sleeping exhale, cel 15 final resting defeat. All are genuine redrawn states, not rotated upright cutouts. Preserve body mass and all cargo/headgear/wings even in sleep. For bee, gently fold all four wings while resting but preserve their tall crisp translucent shape and exact vein texture, hug honey vial; all prone poses point face RIGHT. No ZZZ, floor, pillow, shadows, detached props or new accessories. Cel 0 becomes the ONE canonical immutable right-facing idle cel.",
+    "sig_pounce": "16-cel explosive RIGHT-facing full-body pounce, separate from ordinary career skill. Row 1 cels 0-3: ready, bend forelegs, lower body, coil rear legs. Row 2 cels 4-7: deepest coil, cel 5 explosive takeoff, cel 6 stretched accelerating flight, cel 7 airborne jaws forward with dry charcoal smear trailing LEFT. Row 3 cels 8-11: cel 8 fast descending lunge, cel 9 near-contact bite with sharp ink smear, cel 10 EXACT strongest bite/slam impact crunch with jaws shut and forepaws braced, cel 11 landing recoil. Row 4 cels 12-15: absorb landing, raise snarling head, retract limbs, ready. Cels 5-9 MUST be five separate high-impact 40 FPS one-on-one smear drawings, never repeated. Keep exact career headgear, cloak, badge and hearth pack attached and readable even through flight. The compiled contact is zero-based F13 in a 28-frame 40 FPS clip. No enemy, ground, glow, dust clouds or clipping.",
+    "sig_charge": "16-cel massive RIGHT-facing horn-led merchant-beefalo charge, separate from ordinary haul skill. Row 1 cels 0-3: proud ready, shoulder tense, scrape near hoof, scrape far hoof. Row 2 cels 4-7: lower horned head, deepest heavy coil, cel 6 explosive hind-hoof drive, cel 7 fully stretched thunderous charge with horns RIGHT and dry ink smear LEFT. Row 3 cels 8-11: cel 8 fastest forward thrust, cel 9 final lowered-horn drive, cel 10 EXACT strongest horn-gore slam and planted forehooves, cel 11 heavy recoil. Row 4 cels 12-15: absorb weight, recovering stomp, lift head, settle. Cels 6-9 MUST be four distinct 40 FPS one-on-one charcoal smear drawings. Keep BOTH horns, ALL four hooves, bedroll, saddlebags, lantern and tail intact and within margins. Cargo reacts to weight without detaching or changing shape. Compiled contact zero-based F16 in 32 frames at 40 FPS. No ground, enemy, dust cloud, glow or clipping."
+  }
+}
