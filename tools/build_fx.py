@@ -34,6 +34,7 @@ SCATTER = tuple(SCATTER_LENGTHS)
 SYMBOLS = {"pc_fx_slash": "fx_slash", "pc_fx_burst": "fx_burst",
            "pc_fx_ground": "fx_ground", "pc_fx_scatter": "fx_particle"}
 SYMBOLS.update({"pc_fx_"+s: "fx_"+s for s in ELEMENTS})
+SYMBOLS.update(pc_fx_proj="fx_proj", pc_fx_ritual="fx_ritual")
 PACKS = {"pc_fx_slash": ("build+anim", "pc_fx_slash"),
          "pc_fx_burst": ("build+anim", "pc_fx_burst"),
          "pc_fx_ground": ("build+anim", "pc_fx_ground"),
@@ -42,11 +43,17 @@ PACKS.update({"pc_fx_slash_" + s: ("build_only", "pc_fx_slash") for s in ("shado
 PACKS.update({"pc_fx_" + s: ("build+anim", "pc_fx_"+s) for s in ELEMENTS})
 PACKS.update({"pc_fx_ground_" + s: ("build_only", "pc_fx_ground") for s in ELEMENTS})
 PACKS.update({"pc_fx_" + s: ("build_only", "pc_fx_scatter")
-              for s in ("chips", "shards", "petal", "ember", "frost", "splash")})
+              for s in ("chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark")})
+PACKS.update({"pc_fx_proj": ("build+anim", "pc_fx_proj"),
+              "pc_fx_ritual": ("build+anim", "pc_fx_ritual")})
+PACKS.update({"pc_fx_proj_"+s: ("build_only", "pc_fx_proj") for s in ELEMENTS if s != "heal"})
+PACKS.update({"pc_fx_ritual_"+s: ("build_only", "pc_fx_ritual") for s in ("shadow", "lunar")})
 
 
 def pack_size(name):
     bank = PACKS[name][1]
+    if bank == "pc_fx_proj": return 160
+    if bank == "pc_fx_ritual": return 224
     if bank == "pc_fx_ground" or bank in {"pc_fx_" + s for s in ELEMENTS}:
         return 224
     return 128 if bank == "pc_fx_scatter" else 192
@@ -62,11 +69,12 @@ def generate(jobs):
         subprocess.run([sys.executable, str(cli), "batch", "--manifest", str(MANIFEST),
                         "--out-dir", str(ROOT / "art_raw"), "--only", item["id"],
                         "--skip-existing"], check=True)
-    items = manifest()["items"]
+    items = [it for it in manifest()["items"] if not (ROOT/"art_raw"/it["out"]).exists()]
     # References must exist before the edit requests begin.
     for has_refs in (False, True):
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             list(pool.map(run, [it for it in items if bool(it.get("refs")) == has_refs]))
+        register_sources(ROOT/"art_raw", {it["id"] for it in items if bool(it.get("refs")) == has_refs})
 
 
 def cell_metrics(im):
@@ -94,10 +102,11 @@ def grid_cuts(image, axis, cells):
     return cuts+[image.width if axis == 0 else image.height]
 
 
-def register_sources(raw):
+def register_sources(raw, only=None):
     """Re-register generated art only; preserves hand-drawn shapes and temporal sizes."""
     for item in manifest()["items"]:
-        if item["symbol"] not in {"fx_ground",*("fx_"+s for s in ELEMENTS)}: continue
+        if only is not None and item["id"] not in only: continue
+        if item["symbol"] not in {"fx_ground", "fx_proj", "fx_ritual", "fx_particle",*("fx_"+s for s in ELEMENTS)}: continue
         path = raw/item["out"]
         with Image.open(path) as source:
             image = source.convert("RGBA")
@@ -113,12 +122,14 @@ def register_sources(raw):
                 if min(box[0],box[1],cell.width-box[2],cell.height-box[3]) == 0:
                     raise ValueError(f"Ink crosses source gutter or outer edge: {path} {x,y}")
                 sprites.append(cell.crop(box))
-        ratio = min(1,208/max(max(im.size) for im in sprites))
+        margin = item.get("margin", 24)
+        ratio = min(1,(256-2*margin)/max(max(im.size) for im in sprites))
         sheet = Image.new("RGBA",(cols*256,rows*256))
         for n,im in enumerate(sprites):
             if ratio < 1: im = im.resize(tuple(max(1,round(s*ratio)) for s in im.size),Image.Resampling.LANCZOS)
             x = n%cols*256+(256-im.width)//2
-            y = n//cols*256+(256-im.height)//2 if item["symbol"] == "fx_ground" else n//cols*256+224-im.height
+            centered = item["symbol"] in {"fx_ground", "fx_proj", "fx_particle"}
+            y = n//cols*256+((256-im.height)//2 if centered else 224-im.height)
             sheet.paste(im,(x,y))
         sheet.save(path)
         print(f"Registered {path.name}: {cols}x{rows}, uniform scale {ratio:.4f}, transparent gutters")
@@ -249,6 +260,18 @@ def ground_tracks():
 def tracks(bank):
     if bank == "pc_fx_scatter": return scatter_tracks()
     if bank == "pc_fx_ground": return ground_tracks()
+    if bank == "pc_fx_proj":
+        return [("flight",255,FPS,[[element("fx_proj",n,0,0,1)] for n in range(4)])]
+    if bank == "pc_fx_ritual":
+        # Twelve cels over .6 seconds, with native rise/expansion on every 40 FPS tick.
+        frames = []
+        for n in range(24):
+            t = n/23
+            rise = smooth(t/.3)
+            sx,sy = 1.5+.15*rise,1.7+.15*rise
+            anchor = -84*sy-24*smooth((t-.6)/.4)
+            frames.append([element("fx_ritual",n//2,0,anchor,sx,sy)])
+        return [("burst",255,FPS,frames)]
     if bank not in SYMBOLS: raise ValueError(f"Unknown FX bank: {bank}")
     neutral = bank in ("pc_fx_slash", "pc_fx_burst")
     indices = ([0,0,1,2,2,3,3,4,4,5,5,6,6,7,7,7] if neutral
@@ -392,7 +415,8 @@ def validate_fx(root):
             if package!="build_only":
                 animations[bank] = read_anim(z.read("anim.bin"),bank)
                 lengths = (SCATTER_LENGTHS if bank=="pc_fx_scatter" else GROUND_LENGTHS
-                           if bank=="pc_fx_ground" else {"burst":16})
+                           if bank=="pc_fx_ground" else {"flight":4} if bank=="pc_fx_proj"
+                           else {"burst":24} if bank=="pc_fx_ritual" else {"burst":16})
                 if {clip:len(frames) for clip,frames in animations[bank].items()} != lengths:
                     raise ValueError(f"Missing FX clips: {name}")
                 if bank == "pc_fx_scatter" and any(len(frame)!=16 for frames in animations[bank].values() for frame in frames):
@@ -411,7 +435,7 @@ def validate_fx(root):
 
 
 def validate_assets(root):
-    """Keep the unmodified 166-pack validator strict, then validate all 24 FX packs.
+    """Keep the legacy validator strict, then validate the complete FX registry.
 
     A temporary symlink view excludes only explicitly named FX files. Unexpected
     files, nested files and legacy ZIP contents remain subject to the old checks.
@@ -477,6 +501,36 @@ def render_frame(images, frame, size=(220,180), ground=False, flip=False, scale=
     return canvas
 
 
+def sheet(root, raw, output):
+    """Compact source/DXT5 comparison; no video, game client or test runner."""
+    items = [item for item in manifest()["items"] if item["id"] in {
+        "fx_shadow_wisp", "fx_spark", "fx_proj", "fx_ritual",
+        *("fx_proj_"+s for s in ELEMENTS if s != "heal"),
+        "fx_ritual_shadow", "fx_ritual_lunar"}]
+    board = Image.new("RGB", (1024, ((len(items)+1)//2)*222), "#d9cfb7")
+    pen = ImageDraw.Draw(board)
+    for i,item in enumerate(items):
+        ox,oy = i%2*512,i//2*222
+        name = "pc_"+item["id"]
+        pen.text((ox+8,oy+4), name, fill="#211e1a")
+        pen.text((ox+8,oy+22), "SOURCE RGBA", fill="#211e1a")
+        pen.text((ox+264,oy+22), "DECODED DXT5 / BILD", fill="#211e1a")
+        with Image.open(raw/item["out"]) as image:
+            cols,rows = item["grid"]
+            originals = [image.crop((x*256,y*256,(x+1)*256,(y+1)*256)).convert("RGBA")
+                         for y in range(rows) for x in range(cols)]
+        sprites = list(decoded_images(root,name).values())
+        for side,frames in enumerate((originals,sprites)):
+            for n,frame in enumerate(frames):
+                x,y = ox+8+side*256+(n%4)*61,oy+40+(n//4)*59
+                pen.rectangle((x,y,x+57,y+57), fill="#253039")
+                thumb = frame.resize((58,58),Image.Resampling.LANCZOS)
+                board.paste(thumb,(x,y),thumb)
+    output.parent.mkdir(parents=True,exist_ok=True)
+    board.save(output,quality=70,method=6)
+    print(f"Source/DXT5 sheet: {output} ({output.stat().st_size} bytes)")
+
+
 def preview(root, output, raw=None):
     _,animations = validate_fx(root)
     motion = output/"motion"
@@ -500,7 +554,7 @@ def preview(root, output, raw=None):
     scenes = []
     for night in (False,True):
         for s in ELEMENTS:
-            particle = dict(fire="ember",ice="frost",bolt="shards",shadow="ember",lunar="frost",heal="petal")[s]
+            particle = dict(fire="ember",ice="frost",bolt="spark",shadow="shadow_wisp",lunar="frost",heal="petal")[s]
             clip = "fountain" if s in ("heal","fire") else "vortex" if s in ("shadow","lunar") else "burst1"
             scenes.append((s+" / 3 layers / "+("night" if night else "day"), night, False,
                 [("pc_fx_ground_"+s,"pc_fx_ground","shock"),("pc_fx_"+s,"pc_fx_"+s,"burst"),
@@ -582,12 +636,15 @@ def main():
     p.add_argument("--register-sources",action="store_true",help="Re-register newly generated elemental/ground sheets")
     p.add_argument("--jobs",type=int,choices=range(1,5),default=4)
     p.add_argument("--preview",type=Path)
+    p.add_argument("--sheet",type=Path,help="Write a compact Wave 6A source/DXT5 contact sheet")
     args = p.parse_args()
     if args.generate:
         generate(args.jobs)
     if args.register_sources:
         register_sources(args.art_raw)
     compile_packs(args.art_raw,args.output)
+    if args.sheet:
+        sheet(args.output,args.art_raw,args.sheet)
     if args.preview:
         preview(args.output,args.preview,args.art_raw)
 

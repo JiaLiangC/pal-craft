@@ -5,7 +5,7 @@ local layer = { windup = "slot_charge", impact = "slot_impact" }
 local work = { chop = "chips", mine = "shards", tend = "mist", dig = "leaf", pick = "leaf",
     haul = "aura", fish = "splash" }
 local elements = { fire = "ember", ice = "frost", lightning = "bolt", thunder = "bolt",
-    electric = "bolt", rock = "shards", dark = "shadow" }
+    electric = "bolt", bolt = "bolt", rock = "shards", dark = "shadow", shadow = "shadow" }
 local signatures = { sig_cleave = "slash", sig_pounce = "slash", sig_charge = "shards" }
 
 function M.Symbol(cue)
@@ -27,12 +27,12 @@ function M.Symbol(cue)
 end
 
 local particles = { chop = "chips", mine = "shards", tend = "petal", dig = "petal", pick = "petal",
-    fish = "splash", fire = "ember", ice = "frost", lightning = "shards", thunder = "shards",
-    electric = "shards", bolt = "shards", shadow = "ember", dark = "ember", lunar = "frost",
+    fish = "splash", fire = "ember", ice = "frost", lightning = "spark", thunder = "spark",
+    electric = "spark", bolt = "spark", shadow = "shadow_wisp", dark = "shadow_wisp", lunar = "frost",
     nature = "petal", grass = "petal", heal = "petal", rock = "shards", splash = "splash" }
 local skin = { ember = "fire", frost = "ice", bolt = "bolt", shadow = "shadow", lunar = "lunar",
     heal = "heal", mist = "heal", leaf = "heal", grass = "heal", nature = "heal" }
-local elemental = { fire = "fire", ice = "ice", lightning = "bolt", thunder = "bolt", electric = "bolt",
+local elemental = { fire = "fire", ice = "ice", bolt = "bolt", lightning = "bolt", thunder = "bolt", electric = "bolt",
     dark = "shadow", shadow = "shadow", lunar = "lunar", heal = "heal", nature = "heal", grass = "heal" }
 
 -- Public tuple interface shared by runtime tests and asset-contract validation.
@@ -96,13 +96,57 @@ function M.Finish(inst, include_guards)
     inst._pc_motion_auras = #keep > 0 and keep or nil
 end
 
-local function feedback(inst, target, cue)
-    if cue.id ~= "impact" then return end
-    if inst.SoundEmitter and inst.SoundEmitter.PlaySound then
-        local symbol = M.Symbol(cue)
-        local sound = symbol == "ember" and "dontstarve/common/fireAddFuel" or "dontstarve/wilson/hit"
-        inst.SoundEmitter:PlaySound(sound)
+-- Literal native events verified against the installed DST scripts.zip.
+M.Sounds = {
+    fire = { windup = "dontstarve_DLC001/creatures/dragonfly/swipe", impact = "dontstarve/common/fireAddFuel" },
+    ice = { windup = "dontstarve/common/gem_shatter", impact = "dontstarve/common/break_iceblock" },
+    bolt = { windup = "dontstarve_DLC001/creatures/lightninggoat/shocked_electric",
+        impact = "dontstarve/rain/thunder_close" },
+    shadow = { windup = "dontstarve/sanity/creature1/taunt", impact = "dontstarve/sanity/creature1/attack" },
+    lunar = { windup = "dontstarve/common/together/moonbase/moonstaff_place",
+        impact = "turnoftides/common/together/moon_glass/mine" },
+    heal = { windup = "dontstarve/common/together/moonbase/repair", impact = "wanda2/characters/wanda/watch/heal" },
+    heavy = { windup = "dontstarve_DLC001/creatures/bearger/swhoosh",
+        impact = "dontstarve_DLC001/creatures/bearger/groundpound" },
+    chop = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/use_axe_tree" },
+    mine = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/use_pick_rock" },
+    fish = { windup = "dontstarve/common/fishingpole_cast", impact = "dontstarve/common/fishingpole_fishcaught" },
+    tend = { windup = "dontstarve/wilson/pickup_plants", impact = "dontstarve/wilson/plant_seeds" },
+    attack = { windup = "dontstarve/wilson/attack_weapon", impact = "dontstarve/wilson/hit" },
+}
+
+local function soundKind(cue)
+    if work[cue.clip] then
+        return M.Sounds[cue.clip] and cue.clip or "tend"
     end
+    if cue.clip == "sig_cleave" or cue.clip == "sig_charge" then return "heavy" end
+    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
+    local kind = skill and ((skill.heal and "heal") or skill.faction or skill.element) or cue.clip
+    return elemental[kind] or (kind == "rock" and "heavy") or "attack"
+end
+
+function M.Sound(cue)
+    if type(cue) ~= "table" or not layer[cue.id] then return end
+    local kind = soundKind(cue)
+    return M.Sounds[kind][cue.id], kind
+end
+
+local function playSound(inst, sound, volume)
+    if sound and inst and (not inst.IsValid or inst:IsValid())
+        and inst.SoundEmitter and inst.SoundEmitter.PlaySound then
+        inst.SoundEmitter:PlaySound(sound, nil, volume)
+    end
+end
+
+local function cueSound(inst, cue)
+    local sound, kind = M.Sound(cue)
+    local volume = cue.id == "windup" and .38 or kind == "bolt" and .28 or kind == "heavy" and .45 or .65
+    playSound(inst, sound, volume)
+end
+
+local function feedback(inst, target, cue)
+    cueSound(inst, cue)
+    if cue.id ~= "impact" then return end
     if work[cue.clip] or not target or not target.AnimState or not target.AnimState.SetAddColour
         or not target.DoTaskInTime then return end
     local old = target._pc_hit_flash
@@ -238,6 +282,23 @@ local function worldFX(inst, cue)
     -- DST GetAngleToPoint uses atan2(z1 - z, x - x1): +X=0, -Z=90.
     local rotation = math.deg(math.atan2(-dz, dx))
     local scale, offset = M.Size(inst)
+    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
+    local element = skill and elemental[skill.faction or skill.element]
+    local ranged = skill and not skill.heal and not skill.friendly and (skill.beam or skill.ranged
+        or (tonumber(skill.range) or 0) >= 3.5 or skill.cone or skill.chain
+        or (cue.clip == "cast" and element and (tonumber(skill.power) or 0) > 0))
+    if cue.id == "impact" and ranged and target and length >= 1.8 then
+        local projectile = Prefabs and Prefabs.pc_fx_projectile and SpawnPrefab("pc_fx_projectile")
+        if projectile then
+            if projectile.Launch and projectile:Launch(inst, target, { element = element, scale = scale*.8,
+                on_arrive = function(_, victim)
+                    local hit = valid(victim) and victim or nil
+                    -- A persistent emitter lets the one-shot finish after the bolt is removed.
+                    feedback(hit and hit.SoundEmitter and hit or inst, hit, cue)
+                end }) then return end
+            projectile:Remove()
+        end
+    end
     local anchor = cue.id == "impact" and not guard and target or inst
     if not anchor or not anchor.Transform or (anchor.IsValid and not anchor:IsValid()) then anchor = inst end
     local x, y, z = anchor.Transform:GetWorldPosition()
@@ -257,6 +318,52 @@ local function worldFX(inst, cue)
         end
     end
     feedback(inst, target, cue)
+end
+
+local rituals = {
+    capture = { element = "heal", motes = "petal", clip = "vortex", scale = .85,
+        sound = "dontstarve/common/staff_dissassemble" },
+    release = { element = "heal", motes = "petal", clip = "fountain", scale = 1,
+        sound = "dontstarve/common/staffteleport" },
+    evolve = { element = "heal", motes = "spark", clip = "fountain", scale = 1.25, shake = true,
+        sound = "dontstarve/common/together/moonbase/moonstaff_place" },
+    rift_shadow = { element = "shadow", motes = "shadow_wisp", clip = "vortex", scale = 1.35, shake = true,
+        sound = "dontstarve/sanity/shadow_heart" },
+    rift_lunar = { element = "lunar", motes = "frost", clip = "fountain", scale = 1.35, shake = true,
+        sound = "dontstarve/common/together/moonbase/moonstaff_place" },
+}
+
+function M.PlayRitual(inst, kind)
+    local ritual = rituals[kind]
+    if not ritual or not valid(inst) or not inst.Transform or not SpawnPrefab
+        or not TheWorld or not TheWorld.ismastersim then return false end
+    local pillar = SpawnPrefab("pc_fx_ritual")
+    if not pillar then return false end
+    local x, y, z = inst.Transform:GetWorldPosition()
+    local size = M.Size(inst) * ritual.scale
+    pillar.Transform:SetPosition(x, y, z)
+    if not pillar.ConfigureFX or not pillar:ConfigureFX(ritual.element, { scale = size }) then
+        pillar:Remove()
+        return false
+    end
+    -- Independent lifetime lets capture complete even when its source is removed.
+    local ground = SpawnPrefab("pc_fx_ground_fx")
+    if ground then
+        ground.Transform:SetPosition(x, y, z)
+        if not ground.ConfigureFX or not ground:ConfigureFX("pc_fx_ground_" .. ritual.element, "rune_pre",
+            { scale = size*1.15, loop = true, duration = .55, element = ritual.element }) then ground:Remove() end
+    end
+    local motes = SpawnPrefab("pc_fx_scatter_fx")
+    if motes then
+        motes.Transform:SetPosition(x, y+.12, z)
+        if not motes.ConfigureFX or not motes:ConfigureFX("pc_fx_" .. ritual.motes, ritual.clip,
+            { scale = size*.8, element = ritual.element }) then motes:Remove() end
+    end
+    playSound(pillar, ritual.sound, .6)
+    if ritual.shake and ShakeAllCameras and CAMERASHAKE then
+        ShakeAllCameras(CAMERASHAKE.VERTICAL, .28, .015, .14, pillar, 18)
+    end
+    return pillar
 end
 
 local function reset(inst)

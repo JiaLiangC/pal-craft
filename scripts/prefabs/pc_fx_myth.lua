@@ -1,18 +1,15 @@
 -- Native replicated presentation. Render setup belongs before SetPristine.
 local assets = {}
-for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire", "ice", "bolt",
-    "shadow", "lunar", "heal", "ground", "ground_fire", "ground_ice", "ground_bolt",
-    "ground_shadow", "ground_lunar", "ground_heal", "scatter_anim",
-    "chips", "shards", "petal", "ember", "frost", "splash" }) do
-    assets[#assets + 1] = Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
+for _, path in ipairs(require("palcraft/fx_assets")) do
+    assets[#assets + 1] = Asset("ANIM", path)
 end
 
 local colours = {
     { 1.0, .55, .18 }, { .45, .82, 1.0 }, { 1.0, .90, .35 },
     { .62, .32, .85 }, { .70, .92, 1.0 }, { .55, .95, .55 },
 }
-local tint_ids = { fire = 1, ember = 1, ice = 2, frost = 2, bolt = 3, lightning = 3,
-    thunder = 3, electric = 3, shadow = 4, dark = 4, lunar = 5, heal = 6, nature = 6, grass = 6 }
+local tint_ids = { fire = 1, ember = 1, ice = 2, frost = 2, bolt = 3, lightning = 3, spark = 3,
+    thunder = 3, electric = 3, shadow = 4, dark = 4, shadow_wisp = 4, lunar = 5, heal = 6, nature = 6, grass = 6 }
 local ground_builds, glow_builds = { pc_fx_ground = true }, { pc_fx_burst = true }
 for _, name in ipairs({ "fire", "ice", "bolt", "shadow", "lunar", "heal" }) do
     ground_builds["pc_fx_ground_" .. name] = true
@@ -20,7 +17,7 @@ for _, name in ipairs({ "fire", "ice", "bolt", "shadow", "lunar", "heal" }) do
 end
 local slash_builds = { pc_fx_slash = true, pc_fx_slash_shadow = true, pc_fx_slash_lunar = true }
 local scatter_builds = {}
-for _, name in ipairs({ "chips", "shards", "petal", "ember", "frost", "splash" }) do
+for _, name in ipairs({ "chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
     scatter_builds["pc_fx_" .. name] = true
 end
 local ground_clips = { shock = true, rune_pre = true, rune_loop = true, rune_pst = true }
@@ -94,6 +91,22 @@ local function fadeLight(inst)
     inst._pc_light_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
 end
 
+local function depthLight(inst)
+    if not renders() then return end
+    inst.Light:SetColour(unpack(colours[inst._pc_tint:value()] or { 1, .9, .65 }))
+    if inst._pc_kind ~= "ritual" or inst._pc_light_started then return end
+    inst._pc_light_started = GetTime()
+    local function update()
+        local remaining = math.max(0, 1 - (GetTime() - inst._pc_light_started) / .55)
+        inst.Light:SetIntensity(.88 * remaining)
+        inst.Light:SetRadius(4.2 * remaining)
+        inst.Light:Enable(remaining > 0)
+        if remaining == 0 then cancel(inst, "_pc_light_task") end
+    end
+    update()
+    inst._pc_light_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
+end
+
 local function ghostDirty(inst)
     if not renders() or inst._pc_ghost_frame:value() == 0 then return end
     local clip = inst._pc_ghost_clip:value()
@@ -122,7 +135,7 @@ end
 local function cleanup(inst)
     detach(inst)
     for _, key in ipairs({ "_pc_timeout", "_pc_autofinish", "_pc_pst_timeout", "_pc_light_task",
-        "_pc_ghost_task", "_pc_initial_task" }) do cancel(inst, key) end
+        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task" }) do cancel(inst, key) end
 end
 
 local function serverLifecycle(inst)
@@ -213,6 +226,27 @@ local function base(kind)
         anim:SetBank("pc_fx_scatter")
         anim:SetBuild("pc_fx_chips")
         anim:PlayAnimation("burst1", false)
+    elseif kind == "projectile" or kind == "ritual" then
+        inst._pc_kind = kind
+        local projectile = kind == "projectile"
+        inst.Transform:SetTwoFaced()
+        inst.entity:AddSoundEmitter()
+        inst.entity:AddLight()
+        inst.Light:SetRadius(projectile and 2.2 or 4.2)
+        inst.Light:SetIntensity(projectile and .72 or .88)
+        inst.Light:SetFalloff(.65)
+        inst.Light:SetColour(1, .9, .65)
+        inst.Light:Enable(true)
+        if inst.Light.EnableClientModulation then inst.Light:EnableClientModulation(true) end
+        bloom(anim, projectile and .95 or 1)
+        anim:SetFinalOffset(3)
+        local bank = projectile and "pc_fx_proj" or "pc_fx_ritual"
+        anim:SetBank(bank)
+        anim:SetBuild(bank)
+        anim:PlayAnimation(projectile and "flight" or "burst", projectile)
+        inst._pc_tint = net_tinybyte(inst.GUID, "pc_fx_depth.tint", "_pc_tint_dirty")
+        inst:ListenForEvent("_pc_tint_dirty", depthLight)
+        inst._pc_initial_task = inst:DoTaskInTime(0, depthLight)
     else
         inst.Transform:SetTwoFaced()
         bloom(anim, kind == "ghost" and .60 or .75)
@@ -284,6 +318,103 @@ local function scatterFn()
     return inst
 end
 
+local projectile_elements = { fire = true, ice = true, bolt = true, shadow = true, lunar = true }
+local projectile_particles = { fire = "ember", ice = "frost", bolt = "spark",
+    shadow = "shadow_wisp", lunar = "frost" }
+local function validPosition(entity)
+    return entity and entity.Transform and (not entity.IsValid or entity:IsValid())
+end
+
+local function projectileFn()
+    local inst = base("projectile")
+    if not TheWorld.ismastersim then return inst end
+    cancel(inst, "_pc_timeout")
+    inst._pc_timeout = inst:DoTaskInTime(.6, inst.Remove)
+    function inst:Launch(attacker, target, opts)
+        if self._pc_launched or not validPosition(attacker) or not validPosition(target) then return false end
+        opts = opts or {}
+        if not bindOwner(self, attacker) then return false end
+        self._pc_launched = true
+        local element = projectile_elements[opts.element] and opts.element or nil
+        local scale = bounded(opts.scale, .8, .2, 2)
+        self._pc_tint:set(tint_ids[element] or 0)
+        self.AnimState:SetBuild("pc_fx_proj" .. (element and "_" .. element or ""))
+        self.Transform:SetScale(scale, scale, scale)
+        depthLight(self)
+        local sx, sy, sz = attacker.Transform:GetWorldPosition()
+        local tx, ty, tz = target.Transform:GetWorldPosition()
+        sy, ty = sy + 1, ty + .35
+        local distance = math.sqrt((tx-sx)^2 + (tz-sz)^2)
+        local duration = bounded(opts.duration, .18 + distance*.014, .18, .32)
+        local start, trails = GetTime(), 0
+        self.Transform:SetPosition(sx, sy, sz)
+        self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
+        local function effect(prefab, build, clip, x, y, z, size)
+            local fx = SpawnPrefab(prefab)
+            if not fx then return end
+            fx.Transform:SetPosition(x, y, z)
+            local config = { scale = size, element = element }
+            local ok
+            if prefab == "pc_fx_glow_fx" then ok = fx:ConfigureFX(build, build, clip, config)
+            else ok = fx:ConfigureFX(build, clip, config) end
+            if not ok then fx:Remove() end
+        end
+        local function arrive()
+            if self._pc_arrived then return end
+            self._pc_arrived = true
+            cancel(self, "_pc_flight_task")
+            cancel(self, "_pc_timeout")
+            self.Transform:SetPosition(tx, ty, tz)
+            effect("pc_fx_ground_fx", "pc_fx_ground" .. (element and "_" .. element or ""),
+                "shock", tx, ty-.35, tz, scale*.8)
+            effect("pc_fx_glow_fx", element and "pc_fx_" .. element or "pc_fx_burst",
+                "burst", tx, ty, tz, scale)
+            effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
+                "burst1", tx, ty, tz, scale*.42)
+            if type(opts.on_arrive) == "function" then opts.on_arrive(self, target) end
+            self:Remove()
+        end
+        local function advance()
+            local t = math.min(1, math.max(0, (GetTime()-start)/duration))
+            if validPosition(target) then
+                tx, ty, tz = target.Transform:GetWorldPosition()
+                ty = ty+.35
+            end
+            self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
+            local x, y, z = sx+(tx-sx)*t, sy+(ty-sy)*t+.35*math.sin(math.pi*t), sz+(tz-sz)*t
+            self.Transform:SetPosition(x, y, z)
+            if trails < 2 and t >= (trails+1)/3 then
+                trails = trails+1
+                effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
+                    "fountain", x, y, z, scale*.13)
+            end
+            if t >= 1 then arrive() end
+        end
+        cancel(self, "_pc_timeout")
+        self._pc_timeout = self:DoTaskInTime(.6, arrive)
+        self._pc_flight_task = self:DoPeriodicTask(FRAMES or 1/30, advance)
+        return true
+    end
+    return inst
+end
+
+local function ritualFn()
+    local inst = base("ritual")
+    if not TheWorld.ismastersim then return inst end
+    function inst:ConfigureFX(element, opts)
+        opts = opts or {}
+        local reskin = element == "shadow" or element == "lunar"
+        if not configure(self, "pc_fx_ritual", "pc_fx_ritual" .. (reskin and "_" .. element or ""),
+            "burst", opts) then return false end
+        self._pc_tint:set(tint_ids[element] or 0)
+        depthLight(self)
+        cancel(self, "_pc_timeout")
+        self._pc_timeout = self:DoTaskInTime(.65, self.Remove)
+        return true
+    end
+    return inst
+end
+
 local function ghostFn()
     local inst = base("ghost")
     if not TheWorld.ismastersim then return inst end
@@ -335,4 +466,7 @@ return Prefab("pc_fx_ground_fx", groundFn, assets),
     Prefab("pc_fx_glow_fx", glowFn, assets),
     Prefab("pc_fx_slash_fx", slashFn, assets),
     Prefab("pc_fx_scatter_fx", scatterFn, assets),
-    Prefab("pc_fx_afterimage", ghostFn, assets)
+    Prefab("pc_fx_afterimage", ghostFn, assets),
+    Prefab("pc_fx_projectile", projectileFn, assets,
+        { "pc_fx_ground_fx", "pc_fx_glow_fx", "pc_fx_scatter_fx" }),
+    Prefab("pc_fx_ritual", ritualFn, assets)
