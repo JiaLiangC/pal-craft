@@ -4,6 +4,9 @@ local animations = require("palcraft/animations")
 local timeline = require("palcraft/motion_timeline")
 local expressions = require("palcraft/motion_expressions")
 local effects = require("palcraft/motion_effects")
+local audio = require("palcraft/audio")
+local music = require("palcraft/music")
+local skills = require("palcraft/pal_skills")
 
 local function castClip(inst, data)
     local signature = animations.Clip(inst, "signature")
@@ -139,6 +142,7 @@ local function releaseRecovery(inst, cue)
     if type(cue) ~= "table" or cue.id ~= "recover" or cue.clip ~= mem.clip or cue.skill ~= mem.skill
         or not mem.hit or not mem.impact_landed or mem.recovering or not clip
         or type(cue.frame) ~= "number" or cue.frame <= (clip.impact or 0)
+        or timeline.HasPendingHits(inst)
         or inst._pc_motion_dash or inst:IsAsleep() or inst.components.health:IsDead()
         or (inst.components.freezable and inst.components.freezable:IsFrozen())
         or (inst.components.sleeper and inst.components.sleeper:IsAsleep()) then return end
@@ -162,6 +166,41 @@ local function castCue(inst, cue)
         end
     end
     releaseRecovery(inst, cue)
+end
+
+local function actionBeat(inst, cue)
+    local mem = inst.sg.statemem
+    if not cue or cue.clip ~= mem.clip or cue.skill ~= mem.skill or cue.target ~= mem.target then return end
+    if cue.beat == "lockon" or cue.beat == "anticipation" then
+        local target = mem.target
+        if target and target:IsValid() and not target:IsInLimbo() then
+            inst:ForceFacePoint(target:GetPosition())
+        end
+    end
+end
+
+local signature_audio = { sig_cleave = "cleave", sig_slam = "slam", sig_charge = "charge", sig_pounce = "pounce" }
+local element_audio = { fire = "fire", ice = "ice", thunder = "bolt", dark = "shadow", rock = "slam", grass = "heal" }
+
+local function skillHit(inst, data)
+    if type(data) ~= "table" then return end
+    if data.interrupted == true then
+        audio.PlayLayered(inst, "interrupt", { target = data.target })
+        inst:PushEvent("pal_skill_interrupt", { skill = data.skill, target = data.target, hit = data.hit,
+            actual = data.actual, intensity = data.intensity, interrupted = true })
+    end
+    if type(data.actual) ~= "number" or data.actual <= 0 then return end
+    local skill = skills.Skills[data.skill]
+    if not skill then return end
+    local mem, profile = inst.sg.statemem, nil
+    if data.skill == "flame_combo" then
+        profile = data.intensity == "heavy" and "combo_heavy" or "combo_light"
+    elseif data.healing then profile = "heal"
+    elseif mem.skill == data.skill then profile = signature_audio[mem.clip] end
+    profile = profile or (skill.faction == "lunar" and "lunar" or skill.faction == "shadow" and "shadow")
+        or element_audio[skill.element] or "cleave"
+    audio.PlayLayered(inst, profile, { target = data.target })
+    if not data.healing and data.intensity == "heavy" then music.NotifyBossCombat(inst, data.target) end
 end
 
 local function runStride(inst)
@@ -344,11 +383,12 @@ local states = {
             inst.components.locomotor:StopMoving()
             if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
             inst.sg.statemem.target = inst.components.combat.target
+            music.NotifyBossCombat(inst, inst.sg.statemem.target)
             inst.components.combat:StartAttack()
             if inst.sg.statemem.target ~= nil then
                 inst:ForceFacePoint(inst.sg.statemem.target:GetPosition())
             end
-            if not timeline.Play(inst, "attack", attackImpact) then inst.sg:GoToState("idle")
+            if not timeline.Play(inst, "attack", attackImpact, nil, nil, true) then inst.sg:GoToState("idle")
             else attackRecovery(inst) end
         end,
         ontimeout = finishAction,
@@ -363,9 +403,10 @@ local states = {
             inst.components.locomotor:StopMoving()
             local mem = inst.sg.statemem
             mem.cast, mem.target, mem.skill = data, data.target, data.skill
+            music.NotifyBossCombat(inst, mem.target)
             if data.target then inst:ForceFacePoint(data.target:GetPosition()) end
             if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
-            if not timeline.Play(inst, castClip(inst, data), castImpact, nil, data.rate) then
+            if not timeline.Play(inst, castClip(inst, data), castImpact, nil, data.rate, true) then
                 inst.sg:GoToState("idle")
                 return
             end
@@ -435,6 +476,8 @@ return StateGraph("pc_grassgekko", states, {
     EventHandler("petted", onJoy),
     EventHandler("celebrate", onJoy),
     EventHandler("celebration", onJoy),
+    EventHandler("pal_action_beat", actionBeat),
+    EventHandler("pal_skill_hit", skillHit),
     EventHandler("doattack", function(inst)
         if not inst.components.health:IsDead() and not inst.sg:HasStateTag("busy")
             and rules.CanFight(inst, inst.components.combat.target) then
