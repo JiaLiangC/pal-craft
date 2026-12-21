@@ -43,7 +43,9 @@ add("instinct_strike", "本能反击", "combat", "active", { "all_combat" }, 6, 
 add("echo_strike", "回声震慑", "combat", "active", { "control" }, 8, "回声造成 80% 暗伤并打断普通怪", { element = "dark", power = 0.8, interrupt = true, no_book = true, source = "growth" })
 add("pack_pounce", "群猎扑击", "combat", "active", { "attack" }, 6, "扑击威胁主人的目标并标记", { element = "dark", power = 1, mark = 6 })
 add("shadow_fang", "影牙破甲", "combat", "active", { "attack" }, 8, "高防或标记目标受 135% 破甲伤害", { element = "dark", power = 1, conditional_power = 1.35, armor_pierce = 0.25, source = "ancient", level_alternative = 12 })
-add("flame_combo", "炽焰连袭", "combat", "active", { "attack" }, 7, "两次火焰咬击，烧网不烧家", { element = "fire", power = 1.4, hits = 2, hit_interval = .18, melt = true, burn_web = true })
+add("flame_combo", "炽焰连袭", "combat", "active", { "attack" }, 7, "两次火焰咬击，烧网不烧家", { element = "fire", power = 1.4, hits = 2, hit_interval = .18,
+    hit_beats = { { delay = 0, weight = .42, intensity = "light" }, { delay = .20, weight = .58, intensity = "heavy" } },
+    melt = true, burn_web = true })
 add("firestorm", "烈焰风暴", "combat", "active", { "attack" }, 14, "范围高热爆发并融冻", { element = "fire", power = 1.8, radius = 3, melt = true, burn_web = true, tier = 3, bosses_all = { "dragonfly" } })
 add("cold_breath", "寒流吐息", "combat", "active", { "control" }, 8, "扇形减速 30%，潮湿普通怪冻结", { element = "ice", power = 1, cone = true, radius = 3, slow = 0.7, duration = 4, freeze_wet = true })
 add("ice_shatter", "碎冰重击", "combat", "active", { "attack", "control" }, 9, "对减速冻结目标 150% 重击", { element = "ice", power = 1, conditional_power = 1.5, tier = 2, bosses_all = { "deerclops" } })
@@ -507,6 +509,8 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     if d.shield_allies then combat.ProtectAllies(inst, d) end
     if d.projectile_dodge then combat.Buff(inst, skill_id, { projectile_dodge = true }, 1) end
     local dealt, projectile = 0, false
+    local timeline = require("palcraft/motion_timeline")
+    local beats, origin = timeline.HitBeats(d), timeline.HitOrigin(inst)
     local settled = {}
     local function hitEnemy(enemy, hit, deferred, source)
         if (deferred or hit > 1) and not casting.CanContinue(inst, skill_id, enemy, continuation) then return false end
@@ -515,16 +519,18 @@ function M.TriggerSkill(inst, skill_id, target, manual)
         settled[enemy] = hits
         if hits[hit] then return false end
         hits[hit] = true
-        local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage / (d.hits or 1), skill_id)
+        local beat = beats[hit]
+        local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage, skill_id, nil, beat.weight)
         local hit_ok, actual = combat.DealDamage(inst, enemy, parts)
         if not hit_ok then return false end
         dealt = dealt + actual
-        combat.SkillEffects(inst, enemy, d)
+        local interrupted = combat.SkillEffects(inst, enemy, d) == true
         if d.lifesteal and actual > 0 and inst:IsValid() and not inst.components.health:IsDead() then
             inst.components.health:DoDelta(actual * d.lifesteal, true, "pal_lifesteal")
         end
         if inst.PushEvent then inst:PushEvent("pal_skill_hit", { skill = skill_id, target = enemy, hit = hit,
-            primary = enemy == target and hit == 1 and not deferred, projectile = deferred, source = source }) end
+            primary = enemy == target and hit == 1 and not deferred, projectile = deferred, source = source,
+            actual = actual, intensity = beat.intensity, interrupted = interrupted }) end
         return true
     end
     local function enhance()
@@ -546,11 +552,13 @@ function M.TriggerSkill(inst, skill_id, target, manual)
                     if hitEnemy(enemy, hit, false, previous) then previous = enemy end
                 end
             end
-            beat(1)
-            for hit = 2, d.hits or 1 do
+            -- Arm before contact: retaliation during the first hit must also
+            -- cancel every pending follow-up in the original action.
+            for hit = 2, #beats do
                 local index = hit
-                require("palcraft/motion_timeline").QueueHit(inst, (hit-1)*(d.hit_interval or .18), function() beat(index) end)
+                timeline.QueueHit(inst, beats[hit].delay, function() beat(index) end, origin)
             end
+            beat(1)
         end
     end
     if d.taunt then combat.Taunt(inst, d.taunt, d.duration or 4) end

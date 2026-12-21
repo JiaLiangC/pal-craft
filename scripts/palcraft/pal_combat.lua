@@ -94,14 +94,16 @@ function M.EffectScale(inst)
     local stats = growth.GetStats(inst)
     return stats and math.min(1, stats.combat_scale) or 1
 end
-function M.ComputeDamage(attacker, target, base_dmg, skill_id, native_multiplier)
+function M.ComputeDamage(attacker, target, base_dmg, skill_id, native_multiplier, hit_weight)
     if type(base_dmg) ~= "number" or base_dmg ~= base_dmg or base_dmg <= 0 or base_dmg == math.huge then return noDamage() end
     local d, stats = skills.Skills[skill_id], growth.GetStats(attacker)
     if stats and stats.combat_scale == 0 then return noDamage() end
     if skill_id and (not d or not d.power or stats and not skills.Compatible(attacker, skill_id)) then return noDamage() end
     local naked = stats and stats.base_damage or base_dmg
     local def = attacker.pal_species or require("palcraft/species").Get(state(attacker).species)
-    local share = stats and math.min(base_dmg / def.damage, 1 / (d and d.hits or 1)) or 1
+    if hit_weight ~= nil and (type(hit_weight) ~= "number" or hit_weight ~= hit_weight
+        or hit_weight <= 0 or hit_weight > 1) then return noDamage() end
+    local share = hit_weight or (stats and math.min(base_dmg / def.damage, 1 / (d and d.hits or 1)) or 1)
     -- A direct skill supplies its own power and planar payload. A basic hit
     -- in that swing still lands, but cannot stack another enhanced hit on it.
     local charged = stats and not d and not skills.RecentAttack(attacker, tuning.COMPANION_ATTACK_PERIOD)
@@ -300,7 +302,8 @@ function M.Support(inst, d, allies)
                     local before = health.currenthealth
                     health:DoDelta(amount, true, "pal_healing")
                     if health.currenthealth > before and alive(inst) and inst.PushEvent then
-                        inst:PushEvent("pal_skill_hit", { skill = d.id, target = ally, healing = true, hit = tick or 1 })
+                        inst:PushEvent("pal_skill_hit", { skill = d.id, target = ally, healing = true, hit = tick or 1,
+                            actual = health.currenthealth - before, intensity = "medium", interrupted = false })
                     end
                 end
                 if d.hot and ally.DoTaskInTime then
@@ -353,7 +356,8 @@ end
 function M.SkillEffects(inst, target, d)
     local c = target.components
     local effect = M.EffectScale(inst)
-    if effect <= 0 then return end
+    if effect <= 0 or not alive(target) then return false end
+    local interrupted = false
     if d.mark then
         target._pal_mark = now() + d.mark * effect
         M.StatusFX(target, "mark", d.mark * effect)
@@ -372,9 +376,16 @@ function M.SkillEffects(inst, target, d)
     end
     local boss = tag(target, "epic") or tag(target, "boss")
     if not boss and (d.freeze_wet and M.IsWet(target) or d.interrupt) and (target._pal_control_after or 0) <= now() then
-        target._pal_control_after = now() + 4
-        if d.freeze_wet and c.freezable then c.freezable:Freeze()
-        elseif target.sg and target.sg.sg.states.hit then target.sg:GoToState("hit") end
+        if d.freeze_wet and c.freezable then
+            local frozen = c.freezable:IsFrozen()
+            c.freezable:Freeze()
+            interrupted = not frozen and c.freezable:IsFrozen()
+        elseif target.sg and target.sg.sg.states.hit then
+            local previous = target.sg.statemem
+            target.sg:GoToState("hit")
+            interrupted = target.sg.currentstate.name == "hit" and target.sg.statemem ~= previous
+        end
+        if interrupted then target._pal_control_after = now() + 4 end
     end
     if d.burn_web and TheSim then
         local x, y, z = position(target)
@@ -383,6 +394,7 @@ function M.SkillEffects(inst, target, d)
         end
     end
     if d.light then M.Buff(inst, "lunar_light", { light = true }, 6) end
+    return interrupted
 end
 local function party(userid)
     local result = {}
