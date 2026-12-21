@@ -1,5 +1,6 @@
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
+local Motion = require("palcraft/ui_motion")
 local S = require("palcraft/strings")
 local Portrait = require("widgets/pcportrait")
 local LivePet = require("widgets/pc_live_pet")
@@ -7,32 +8,89 @@ local C = UI.colors
 local roles = require("palcraft/career_data").RoleNames
 local tabs = { "技能与装备", "进化与特性", "对比与带徒" }
 local function idof(value) return type(value) == "table" and value.id or value end
+local seen_growth, seen_world = {}, nil
+local stage_rank = { cub = 0, stage1 = 1, morphed = 2, evolved = 3, ascended = 4 }
+local function growthState(pal)
+    local ids, count = {}, 0
+    for _, entry in ipairs(pal.learned_skills or pal.skill_choices or pal.skills or {}) do
+        -- Inventory books are choices, not skills this companion has learned.
+        local id = idof(entry)
+        if id and not (type(entry) == "table" and entry.book_guid) and not ids[id] then
+            ids[id], count = true, count+1
+        end
+    end
+    for _, entry in ipairs(pal.skills or {}) do
+        local id = idof(entry)
+        if id and not ids[id] then ids[id], count = true, count+1 end
+    end
+    return { level = tonumber(pal.level) or 1, stage = pal.stage or "stage1", form = pal.form or "", skill_count = count,
+        skills_known = pal.learned_skills ~= nil or pal.active ~= false and (pal.skill_choices ~= nil or pal.skills ~= nil) }
+end
 local Profile = Class(Widget, function(self, pal, submit)
     Widget._ctor(self, "PalCompanionProfile")
     self.submit = submit or function(action, args)
         local teacher = args and args.teacher_id
         if args then args.teacher_id = nil end
-        require("palcraft/network").Request(action, { pal_id = teacher or self.pal.id }, args)
+        return require("palcraft/network").Request(action, { pal_id = teacher or self.pal.id }, args)
     end
     self.tab, self.drawer_page = 1, 1
     self.content = self:AddChild(Widget("ProfileCard"))
+    self.focus_forward = function() return self.preferred_focus end
     self:SetPal(pal)
 end)
 function Profile:Send(action, args)
-    self.submit(action, args or {})
+    local ok = self.submit(action, args or {})
+    if ok == false then UI.PlayUI("deny") end
     self.drawer = nil
+    return ok
 end
 function Profile:Button(caption, x, y, w, h, action, tip, selected, style)
-    local button = UI.Button(self.content, caption, x, y, w, h, action, selected, tip, style)
+    return self:ChildButton(self.content, caption, x, y, w, h, action, selected, tip, style)
+end
+function Profile:ChildButton(parent, caption, x, y, w, h, action, selected, tip, style)
+    local button = UI.Button(parent, caption, x, y, w, h, action, selected, tip, style)
+    button:SetOnGainFocus(function() self.preferred_focus = button end)
     self.focus_buttons[#self.focus_buttons + 1] = button
     return button
 end
 function Profile:SetPal(pal, snapshot)
     local changed = not self.pal or self.pal.id ~= pal.id
+    if seen_world ~= TheWorld then seen_growth, seen_world = {}, TheWorld end
+    local state = growthState(pal)
+    local previous = pal.id and pal.id ~= "" and seen_growth[pal.id]
+    local celebration
+    if previous then
+        local rank, oldrank = stage_rank[state.stage] or 1, stage_rank[previous.stage] or 1
+        local evolved = rank > oldrank or rank >= oldrank and state.level >= previous.level
+            and rank >= 3 and state.form ~= "" and state.form ~= previous.form
+        if not changed and self:IsVisible() and not pal.downed then
+            if evolved or state.level > previous.level then celebration = "evolve"
+            elseif state.skills_known and previous.skills_known and state.skill_count > previous.skill_count then celebration = "unlock" end
+        end
+        -- Keep high-water marks so a stale/partial snapshot cannot replay growth.
+        state.level = math.max(state.level, previous.level)
+        state.skill_count = math.max(state.skill_count, previous.skill_count)
+        state.skills_known = state.skills_known or previous.skills_known
+        if rank < oldrank or rank == oldrank and ((tonumber(pal.level) or 1) < previous.level or state.form == "") then
+            state.stage, state.form = previous.stage, previous.form
+        end
+    end
+    if pal.id and pal.id ~= "" then seen_growth[pal.id] = state end
     if self.drawer == "skills" and self.pal and (self.pal.preset ~= pal.preset or pal.defending or pal.edit_blocked) then self.drawer = nil end
     self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
     if changed then self.drawer, self.drawer_page, self.compare_index, self.show_locks, self.preview_index = nil, 1, 1, false, 0 end
     self:Render()
+    if celebration then
+        local face = self.live_preview
+        if not face then
+            face = self.content:AddChild(LivePet(pal, 140, 126))
+            face:SetPosition(220, 60)
+            self.celebration_preview = face
+        end
+        face:Celebrate(celebration, self.celebration_preview and function()
+            if self.celebration_preview == face then self.celebration_preview = nil face:Kill() end
+        end or nil)
+    end
 end
 function Profile:OpenDrawer(kind, slot)
     local focus = TheFrontEnd:GetFocusWidget()
@@ -45,7 +103,7 @@ function Profile:Back()
         self.drawer = nil
         self:Render()
         local button = self.focus_buttons[self.return_focus or 1]
-        if button then button:SetFocus() end
+        if button then self.preferred_focus = button button:SetFocus() end
         return true
     end
     return false
@@ -300,7 +358,7 @@ function Profile:Branches(root, choices, evolution)
         if choice.reason then
             UI.Label(tile,choice.reason,15,shift,-88,246,40,C.red)
         else
-            UI.Button(tile,"确认变身",shift,-88,171,35,function()
+            self:ChildButton(tile,"确认变身",shift,-88,171,35,function()
                 self:Send(evolution and "evolve" or "ascend",evolution and {branch=choice.id,catalyst_guid=choice.catalyst_guid}
                     or {faction=choice.id,catalyst_guid=choice.catalyst_guid})
                 self:Render()
@@ -309,9 +367,9 @@ function Profile:Branches(root, choices, evolution)
     end
     if pages>1 then
         for _,d in ipairs({-1,1}) do
-            UI.Button(root,d==-1 and "上一页" or "下一页",d*219,-157,99,30,function()
+            self:ChildButton(root,d==-1 and "上一页" or "下一页",d*219,-157,99,30,function()
                 self.drawer_page=(self.drawer_page-1+d)%pages+1 self:Render()
-            end)
+            end,false,nil,"tab")
         end
     end
     UI.Label(root,"完成变身后解锁对应立绘",15,0,-158,314,23,C.muted)
@@ -321,10 +379,10 @@ local function folioPage(profile, root, count, perPage)
     profile.drawer_page = math.max(1, math.min(profile.drawer_page, pages))
     if pages > 1 then
         for _, direction in ipairs({-1, 1}) do
-            UI.Button(root, direction == -1 and "<" or ">", direction*222, -152, 61, 30, function()
+            profile:ChildButton(root, direction == -1 and "<" or ">", direction*222, -152, 61, 30, function()
                 profile.drawer_page = (profile.drawer_page - 1 + direction) % pages + 1
                 profile:Render()
-            end)
+            end, false, nil, "tab")
         end
     end
     return (profile.drawer_page - 1) * perPage, pages > 1 and "   "..profile.drawer_page.."/"..pages or ""
@@ -362,7 +420,7 @@ function Profile:SkillDrawer(root)
             self:Send("skill_replace", { slot=slot, skill_id=row.id, preset=pal.preset, book_guid=row.book })
             self:Render()
         end or nil
-        local button = UI.Button(root,"",102,54-(i-1)*74,353,68,action,false,row.reason or skill.effect,"card")
+        local button = self:ChildButton(root,"",102,54-(i-1)*74,353,68,action,false,row.reason or skill.effect,"card")
         UI.Image(button,"skill_"..row.id,-143,0,48)
         UI.Label(button,skill.name,17,-39,14,142,25,C.ink,{align=ANCHOR_LEFT})
         local note = row.reason or (row.book and "消耗 1 本" or "已学 · 可换")
@@ -407,7 +465,7 @@ function Profile:Drawer()
     local titles = { skills = "替换这一招 · 已学技能与兼容技能书", talent = "物种天赋与工作适性", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
     UI.Image(root,"journal_knot",-250,141,58)
     UI.Label(root, titles[kind], 20, -20, 141, 396, 30)
-    UI.Button(root, "返回", 237, 141, 83, 32, function() self:Back() end)
+    self:ChildButton(root, "返回", 237, 141, 83, 32, function() self:Back() end, false, nil, "tab")
     UI.Label(root,(pal.name or "伙伴").."  Lv."..(pal.level or 1),16,0,105,450,23,C.muted)
     local rows = {}
     if kind == "talent" then
@@ -461,7 +519,7 @@ function Profile:Drawer()
         end
         if idof(pal.gear) then rows[#rows + 1] = { caption = "卸下当前装备并退回背包",
             tip = pal.edit_blocked or pal.active == false and "先取出伙伴再换装" or nil, action = function() self:Send("gear_unequip") end } end
-        UI.Button(root, self.show_locks and "收起进度锁" or "查看四阶装备与前置 Boss", 0, -151, 392, 36, function() self.show_locks = not self.show_locks self:Render() end)
+        self:ChildButton(root, self.show_locks and "收起进度锁" or "查看四阶装备与前置 Boss", 0, -151, 392, 36, function() self.show_locks = not self.show_locks self:Render() end)
         if self.show_locks then
             rows = {}
             for _, id in ipairs(S.GearOrder) do
@@ -500,11 +558,11 @@ function Profile:Drawer()
             local action = not row.tip and row.action and function() row.action() self:Render() end or nil
             if kind=="gear" then
                 local y=57-(i-1)*57
-                local button=UI.Button(root,"",110,y,335,52,action,false,row.tip,"card")
+                local button=self:ChildButton(root,"",110,y,335,52,action,false,row.tip,"card")
                 UI.Image(button,row.icon or "journal_slot",-140,0,42)
                 UI.Label(button,row.caption,15,20,0,279,45,C.ink,{align=ANCHOR_LEFT})
             else
-                UI.Button(root, row.caption, 0, 57 - (i - 1) * 57, 554, 49, action, false, row.tip)
+                self:ChildButton(root, row.caption, 0, 57 - (i - 1) * 57, 554, 49, action, false, row.tip)
             end
         end
     end
@@ -521,28 +579,54 @@ function Profile:Drawer()
         UI.Label(root, info[3], 17, 0, -83, 535, 47, C.muted)
     end
     if pages > 1 then
-        UI.Button(root, "<", -94, -108, 58, 27, function() self.drawer_page = (self.drawer_page - 2) % pages + 1 self:Render() end)
+        self:ChildButton(root, "<", -94, -108, 58, 27, function() self.drawer_page = (self.drawer_page - 2) % pages + 1 self:Render() end, false, nil, "tab")
         UI.Label(root, self.drawer_page .. "/" .. pages, 16, 0, -108, 100, 26)
-        UI.Button(root, ">", 94, -108, 58, 27, function() self.drawer_page = self.drawer_page % pages + 1 self:Render() end)
+        self:ChildButton(root, ">", 94, -108, 58, 27, function() self.drawer_page = self.drawer_page % pages + 1 self:Render() end, false, nil, "tab")
     end
+end
+function Profile:ViewKey()
+    return table.concat({ tostring(self.pal.id), self.tab, self.drawer or "", self.drawer_page,
+        self.compare_index or 1, self.slot or 0, tostring(self.show_locks) }, ":")
 end
 function Profile:Render()
     local focus, focused = TheFrontEnd:GetFocusWidget()
+    local focused_tab = focus and focus.pc_profile_tab
     for i, button in ipairs(self.focus_buttons or {}) do if button == focus then focused = i end end
-    self.focus_buttons = {}
+    local render_key = self:ViewKey()
+    local switched = self.render_key and self.render_key ~= render_key
+    local in_flight = self.content.pc_content_active
+    Motion.Cancel(self.content)
+    self.focus_buttons, self.preferred_focus = {}, nil
     if self.live_preview then self.live_preview:StopPreview() self.live_preview = nil end
+    self.celebration_preview = nil
     self.content:KillAllChildren()
-    if self.drawer and not self.pal.downed then self:Drawer() return end
-    if self.pal.downed then self:Header() self:Revival() return end
-    if self.tab == 1 then self:Header() end
-    for i, name in ipairs(tabs) do self:Button(name, -203 + (i - 1) * 203, self.tab == 1 and -33 or 166, 195, 30, function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab, "tab") end
-    if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
-    if focused and not self.drawer and self.focus_buttons[focused] then self.focus_buttons[focused]:SetFocus() end
+    if self.drawer and not self.pal.downed then self:Drawer()
+    elseif self.pal.downed then self:Header() self:Revival()
+    else
+        if self.tab == 1 then self:Header() end
+        for i, name in ipairs(tabs) do
+            local button = self:Button(name, -203 + (i - 1) * 203, self.tab == 1 and -33 or 166, 195, 30,
+                function() self.tab = i self.drawer = nil self:Render() end, nil, i == self.tab, "tab")
+            button.pc_profile_tab = i
+            if focused_tab == i then self.restore_tab = button end
+            if self.tab == i then self.preferred_focus = button end
+        end
+        if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
+    end
+    local restored = self.restore_tab or focused and self.focus_buttons[math.min(focused, #self.focus_buttons)]
+    self.restore_tab = nil
+    self.preferred_focus = restored or self.preferred_focus or self.focus_buttons[1]
+    if restored then restored:SetFocus() end
+    if switched or in_flight then Motion.Content(self.content) end
+    self.render_key = self:ViewKey()
 end
 function Profile:OnHide()
+    Motion.CancelTree(self.content, true)
     if self.live_preview then self.live_preview:StopPreview() end
+    if self.celebration_preview then self.celebration_preview:Kill() self.celebration_preview = nil end
 end
 function Profile:Kill()
+    Motion.CancelTree(self.content)
     if self.live_preview then self.live_preview:StopPreview() self.live_preview = nil end
     Profile._base.Kill(self)
 end

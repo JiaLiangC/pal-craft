@@ -1,6 +1,7 @@
 local Screen = require("widgets/screen")
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
+local Motion = require("palcraft/ui_motion")
 local C = UI.colors
 local network = require("palcraft/network")
 local titles = {
@@ -29,12 +30,17 @@ local Management = Class(Screen, function(self, snapshot, page)
     self:UpdateSnapshot(snapshot)
     network.Subscribe(self, function(result)
         if result.message then self.notice = result.message end
-        if self.waiting == result.request_id then self.waiting = nil self:Render() end
+        if self.waiting == result.request_id then
+            if result.ok == false then UI.PlayUI("deny") end
+            self.waiting = nil
+            self:Render()
+        end
     end)
     self.refresh_task = self.inst:DoPeriodicTask(4, function()
         if TheFrontEnd:GetActiveScreen() == self and not self.waiting then self:Send("refresh") end
     end)
     self:StartUpdating()
+    Motion.Open(self.root)
 end)
 function Management:Keep(key, create)
     if not self.controls[key] then self.controls[key] = create() end
@@ -94,6 +100,8 @@ function Management:Button(key, caption, x, y, w, h, action, active, _, tip, tex
     control:Resize(w,h)
     control.pc_action = action
     UI.Style(control, caption, active, texture)
+    if texture == "tab" or key:find("Tab", 1, true) or key:find("Filter", 1, true)
+        or key:find("Prev", 1, true) or key:find("Next", 1, true) or key == "back" then control.pc_sound = "tab" end
     control:SetPosition(x, y)
     UI.Available(control, action ~= nil, tip)
     return control
@@ -107,16 +115,27 @@ function Management:Pager(field, list, count, x, y)
     local total = math.max(1, math.ceil(#list / count))
     self[field] = math.max(1, math.min(self[field] or 1, total))
     if total > 1 then
-        self:Button(field .. "Prev", "<", x - 58, y, 32, 27, function() self[field] = (self[field] - 2) % total + 1 self:Render() end)
+        self:Button(field .. "Prev", "<", x - 58, y, 32, 27, function() self[field] = (self[field] - 2) % total + 1 self.switch_content = true self:Render() end, false, nil, nil, "tab")
         self:Label(field, self[field] .. "/" .. total, 16, x, y, 65)
-        self:Button(field .. "Next", ">", x + 58, y, 32, 27, function() self[field] = self[field] % total + 1 self:Render() end)
+        self:Button(field .. "Next", ">", x + 58, y, 32, 27, function() self[field] = self[field] % total + 1 self.switch_content = true self:Render() end, false, nil, nil, "tab")
     end
     return (self[field] - 1) * count
 end
 function Management:IsOwner() return ThePlayer and ThePlayer.userid == self.snapshot.owner end
+function Management:ViewKey()
+    return table.concat({ self.page, self.selected_pal or "", self.facility_tab or "nursery",
+        self.dex_filter or 1, self.dex_selected or "", self.dex_form or 1, self.view_level or "", self.upgrade_route or "" }, ":")
+end
+function Management:FocusKey()
+    local focus = TheFrontEnd:GetFocusWidget()
+    while focus and focus ~= self.content do
+        for key, widget in pairs(self.controls) do if widget == focus then return key end end
+        focus = focus.parent
+    end
+end
 function Management:Navigate(page, pal)
     if self.page ~= page then
-        self.history[#self.history + 1] = { page = self.page, pal = self.selected_pal, focus = TheFrontEnd:GetFocusWidget() }
+        self.history[#self.history + 1] = { page = self.page, pal = self.selected_pal, focus = self:FocusKey() }
     end
     self.page, self.pending = page, nil
     if pal then self.selected_pal = pal.id end
@@ -124,9 +143,11 @@ function Management:Navigate(page, pal)
     self:Render()
 end
 function Management:Send(action, palid, args)
-    if self.waiting and action ~= "refresh" then return false end
+    if self.closing or self.cleaned then return false end
+    if self.waiting and action ~= "refresh" then UI.PlayUI("deny") return false end
     local ok, request = network.Request(action, { base_id = self.snapshot.id, pal_id = palid, facility_id = self.snapshot.facility_id }, args or {})
     if action == "refresh" then return ok end
+    if not ok then UI.PlayUI("deny") end
     if ok and action ~= "refresh" then self.waiting, self.waiting_since = request, GetTime() end
     self.notice = ok and "指令已送出，等伙伴回话。" or "现在无法提交这条指令。"
     self.pending = nil
@@ -148,6 +169,7 @@ function Management:InvalidateConfirmation(operation)
     end
 end
 function Management:UpdateSnapshot(data)
+    if self.closing or self.cleaned then return end
     self.snapshot = data
     local first = (data.pals or {})[1]
     if not find(data.pals, self.selected_pal) then self.selected_pal = first and first.id end
@@ -156,6 +178,11 @@ function Management:UpdateSnapshot(data)
     self:Render()
 end
 function Management:Render()
+    if self.closing or self.cleaned then return end
+    local focus_key = self:FocusKey()
+    local view = self:ViewKey()
+    local switched = self.render_view ~= nil and (self.render_view ~= view or self.switch_content)
+    if switched then Motion.Cancel(self.content) end
     local data = self.snapshot
     self.generation = (self.generation or 0) + 1
     self:Image("clasp", "journal_knot", -406, 262, 60)
@@ -166,7 +193,7 @@ function Management:Render()
     local remaining = season.days_remaining and (" · 剩余 " .. season.days_remaining .. " 天") or ""
     self:Label("season", data.season_text or (seasonName or "营地与荒野") .. remaining, 16, 140, 273, 395, C.paper_deep, 20, ANCHOR_RIGHT)
     self:Label("capacity", "驻守 " .. (data.workers or 0) .. "/" .. (data.worker_limit or 4) .. " · 随行 " .. (data.followers or 0) .. "/" .. (data.follower_limit or data.followers_limit or 1), 16, 140, 251, 395, C.cream_light, 20, ANCHOR_RIGHT)
-    self:Button("close", "关闭", 395, 262, 76, 33, function() TheFrontEnd:PopScreen(self) end, false, nil, nil, "dark")
+    self:Button("close", "关闭", 395, 262, 76, 33, function() self:Close() end, false, nil, nil, "dark")
     if self.page ~= "base" then self:Button("back", "< 返回", -382, 201, 102, 30, function() self:Back() end, false, nil, nil, "dark") end
     pages[self.page](self, data, find(data.pals, self.selected_pal))
     local sections = { upgrade="base", summary="base", defense="jobs", battle_stock="pals",
@@ -189,6 +216,21 @@ function Management:Render()
     for key, control in pairs(self.controls) do
         if control.pc_generation ~= self.generation then control:Kill() self.controls[key] = nil end
     end
+    if switched then
+        Motion.Content(self.content)
+        local focus = focus_key and self.controls[focus_key]
+        if focus and focus.inst:IsValid() then focus:SetFocus()
+        else
+            for i, entry in ipairs(nav) do
+                if entry[1] == (sections[self.page] or self.page) and self.controls["bnav" .. i] then
+                    self.controls["bnav" .. i]:SetFocus()
+                    break
+                end
+            end
+        end
+    end
+    if self.content.pc_content_active then self.content:SetFadeAlpha(self.content.pc_content_alpha) end
+    self.render_view, self.switch_content = self:ViewKey(), nil
 end
 function Management:Back()
     if self.pending then self.pending = nil self:Render() return end
@@ -203,10 +245,12 @@ function Management:Back()
     if previous then
         self.page, self.selected_pal = previous.page, previous.pal
         self:Render()
-        if previous.focus and previous.focus.inst:IsValid() then previous.focus:SetFocus() end
-    else TheFrontEnd:PopScreen(self) end
+        local focus = previous.focus and self.controls[previous.focus]
+        if focus and focus.inst:IsValid() then focus:SetFocus() end
+    else self:Close() end
 end
 function Management:OnControl(control, down)
+    if self.closing then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then self:Back() return true end
     if self.pending then return Management._base.OnControl(self, control, down) end
     if self.page == "pals" and not down and (control == CONTROL_MOVE_UP or control == CONTROL_MOVE_DOWN) then
@@ -222,6 +266,7 @@ function Management:OnControl(control, down)
     return Management._base.OnControl(self, control, down)
 end
 function Management:OnUpdate(dt)
+    if self.closing or self.cleaned then return end
     if self.waiting and GetTime() - self.waiting_since > 8 then
         self.waiting = nil
         self.notice = "暂未收到回话，刷新查看实际结果后再操作。"
@@ -229,9 +274,39 @@ function Management:OnUpdate(dt)
     end
     return Management._base.OnUpdate(self, dt)
 end
-function Management:OnDestroy()
-    if self.refresh_task then self.refresh_task:Cancel() end
+function Management:Cleanup()
+    Motion.CancelTree(self.root)
+    if self.cleaned then return end
+    self.cleaned = true
+    if self.refresh_task then self.refresh_task:Cancel() self.refresh_task = nil end
     network.Unsubscribe(self)
+    self:StopUpdating()
+    for _, control in pairs(self.controls) do
+        if control.OnHide then control:OnHide() end
+    end
+end
+function Management:Close()
+    if self.closing or self.cleaned then return end
+    self.closing = true
+    self:Cleanup()
+    if not self:IsVisible() then TheFrontEnd:PopScreen(self) return end
+    self.root:Disable()
+    Motion.Close(self.root, function()
+        self:Cleanup()
+        TheFrontEnd:PopScreen(self)
+    end)
+end
+function Management:OnHide()
+    Motion.CancelTree(self.root, true)
+    for _, control in pairs(self.controls) do if control.OnHide then control:OnHide() end end
+    if self.closing then self:Cleanup() TheFrontEnd:PopScreen(self) end
+end
+function Management:OnDestroy()
+    self:Cleanup()
     Management._base.OnDestroy(self)
+end
+function Management:Kill()
+    self:Cleanup()
+    Management._base.Kill(self)
 end
 return Management

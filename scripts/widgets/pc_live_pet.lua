@@ -1,5 +1,6 @@
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
+local Motion = require("palcraft/ui_motion")
 local Species = require("palcraft/species")
 local appearance = require("palcraft/appearance")
 local catalog = require("palcraft/motion_catalog")
@@ -66,7 +67,8 @@ function LivePet:SetSpecies(data)
         self:CollectClips(def)
         self:LockIdle()
         self.live.inst:ListenForEvent("animover", function()
-            if self.preview then self:StopPreview() end
+            if self.celebrating then self:LockIdle()
+            elseif self.preview then self:StopPreview() end
         end)
     end)
     if ok and self.anim then
@@ -119,12 +121,12 @@ function LivePet:ClearAccent()
     if accent then accent:Kill() end
 end
 
-function LivePet:StartAccent(clip)
+function LivePet:StartAccent(clip, celebration)
     self:ClearAccent()
     local element = UI.Element(self.data)
     local def = Species.Get(self.data.species_id or self.data.species)
     local signature = def and catalog[def.id] and catalog[def.id].signature
-    for _, entry in ipairs(self.data.skills or {}) do
+    for _, entry in ipairs(not celebration and self.data.skills or {}) do
         local id = type(entry) == "table" and entry.id or entry
         local skill = skills[id]
         if skill and skill.category ~= "life" and (clip == "cast" or signature and signature.clip == clip and signature.skills[id]) then
@@ -147,7 +149,8 @@ function LivePet:StartAccent(clip)
         anim:SetBuild(build)
         anim:PlayAnimation(effect_clip, false)
         if anim:GetCurrentAnimationLength() <= 0 then error("Missing preview accent") end
-        anim:SetMultColour(1, 1, 1, .62)
+        if celebration then anim:SetMultColour(1, .86, .48, .82)
+        else anim:SetMultColour(1, 1, 1, .62) end
         if anim.SetLightOverride then anim:SetLightOverride(1) end
         accent:SetScale(math.min((self.width-52)/280, self.preview_height/180))
         accent:SetPosition(0, self.baseline+self.preview_height*.24)
@@ -159,6 +162,8 @@ end
 
 function LivePet:StopPreview()
     self.preview, self.preview_remaining = nil, nil
+    self.celebrating, self.celebration_remaining, self.celebration_done = nil, nil, nil
+    Motion.CancelTree(self, true)
     self:ClearAccent()
     self:StopUpdating()
     self:LockIdle()
@@ -174,7 +179,33 @@ function LivePet:PreviewNext()
     self.preview, self.preview_remaining = entry.clip, math.min(5, entry.length)+.1
     if entry.accent then self:StartAccent(entry.clip) end
     self:StartUpdating()
-    if TheFrontEnd and TheFrontEnd.GetSound then TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move") end
+    UI.PlayUI("confirm")
+    return true
+end
+
+function LivePet:Celebrate(kind, done)
+    if not self:IsVisible() then return false end
+    self:StopPreview()
+    self.celebrating, self.celebration_remaining, self.celebration_done = true, .85, done
+    if self.anim then
+        local chosen
+        for _, entry in ipairs(self.preview_clips) do
+            if entry.clip == "cast" or not chosen and (entry.clip == "tend" or entry.clip == "pick" or entry.clip == "work") then
+                chosen = entry
+            end
+        end
+        self.anim:SetDeltaTimeMultiplier(1)
+        self.anim:PlayAnimation(chosen and chosen.clip or "idle", false)
+    end
+    local body = self.live or self.fallback
+    local scale = body:GetScale()
+    Motion.Tween(body, .36, function(t)
+        local pop = 1+.10*math.sin(math.pi*t)
+        body:SetScale(scale.x*pop, scale.y*pop, scale.z)
+    end)
+    if has_uianim then self:StartAccent(nil, true) end
+    UI.PlayUI(kind == "unlock" and "unlock" or "evolve")
+    self:StartUpdating()
     return true
 end
 
@@ -189,7 +220,16 @@ function LivePet:OnUpdate(dt)
         self.accent_remaining = self.accent_remaining-dt
         if self.accent_remaining <= 0 then self:ClearAccent() end
     end
-    if self.preview_remaining <= 0 or self.anim:AnimDone() then self:StopPreview() end
+    if self.celebrating then
+        self.celebration_remaining = self.celebration_remaining-dt
+        if self.celebration_remaining <= 0 then
+            local done = self.celebration_done
+            self:StopPreview()
+            if done then done() end
+        elseif self.anim and self.anim:AnimDone() then self:LockIdle() end
+        return
+    end
+    if self.preview_remaining <= 0 or not self.anim or self.anim:AnimDone() then self:StopPreview() end
 end
 
 function LivePet:OnHide()

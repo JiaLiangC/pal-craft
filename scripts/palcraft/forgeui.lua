@@ -1,4 +1,26 @@
 local M = { atlas = "images/pc_forge.xml", texture = "images/pc_forge.tex" }
+local Motion = require("palcraft/ui_motion")
+local sound_serial = 0
+-- Official references: scrapbookscreen:365, widgetutil:147,
+-- animspinner:95, skilltreebuilder:737/912 (paths relative to scripts/).
+local ui_sounds = {
+    tab = "dontstarve/HUD/scrapbook_pageflip",
+    confirm = "dontstarve/HUD/research_unlock",
+    deny = "dontstarve/HUD/click_negative",
+    unlock = "wilson_rework/ui/unlock_gatedskill",
+    evolve = "wilson_rework/ui/skill_mastered",
+}
+function M.PlayUI(kind)
+    if not ui_sounds[kind] then return end
+    sound_serial = sound_serial+1
+    local ok, audio = pcall(require, "palcraft/audio")
+    if ok and type(audio) == "table" and type(audio.PlayUI) == "function" then
+        local played, result = pcall(audio.PlayUI, kind)
+        if played and result ~= false then return end
+    end
+    local sound = TheFrontEnd and TheFrontEnd.GetSound and TheFrontEnd:GetSound()
+    if sound then sound:PlaySound(ui_sounds[kind]) end
+end
 local function rgb(r, g, b) return { r/255, g/255, b/255, 1 } end
 local C = {
     ink = rgb(48,43,35), muted = rgb(91,78,62), wood = rgb(37,51,46), paper = rgb(243,231,206),
@@ -207,7 +229,7 @@ local function refresh(button)
     end
     local color = button.pc_light and (button.pc_enabled and C.cream_light or {.94,.90,.82,1}) or C.ink
     button.pc_label:SetColour(unpack(color))
-    button:SetScale(bright and 1.03 or 1)
+    Motion.Button(button)
     if button.pc_bookmark then
         if button.pc_selected then button.pc_bookmark:Show() else button.pc_bookmark:Hide() end
         button.pc_label:SetPosition(button.pc_selected and 8 or 0, 1)
@@ -216,8 +238,9 @@ end
 function M.Available(button, enabled, tip)
     button:SetTooltip(tip)
     button:SetClickable(true)
-    button:SetOnClick(enabled and button.pc_click or nil)
+    button:SetOnClick(button.pc_click)
     button.pc_enabled = enabled
+    if not enabled then button.pc_pressed = false end
     if button.pc_skin then refresh(button) end
 end
 function M.Style(button, caption, selected, style)
@@ -238,6 +261,7 @@ function M.Style(button, caption, selected, style)
         end
     end
     button.pc_caption = caption
+    button.pc_sound = style == "tab" and "tab" or "confirm"
     M.SetLabel(button.pc_label, caption, button.pc_width)
     refresh(button)
 end
@@ -246,13 +270,15 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     local button = parent:AddChild(require("widgets/imagebutton")(atlas, texture, texture, texture, texture, texture))
     button:SetPosition(x, y)
     button.scale_on_focus = false
-    button.pc_skin = M.Card(button, 0, 0, w, h, style or "secondary")
+    button.move_on_click, button.stopclicksound = false, true
+    button.pc_visual = button:AddChild(require("widgets/widget")("ButtonVisual"))
+    button.pc_skin = M.Card(button.pc_visual, 0, 0, w, h, style or "secondary")
     if style == "primary" then
-        button.pc_plank = M.Image(button, "camp_sign", 0, 0, w, h)
+        button.pc_plank = M.Image(button.pc_visual, "camp_sign", 0, 0, w, h)
     end
-    button.pc_label = M.Label(button, "", 18, 0, 1, nil, nil, nil, { font = M.fonts.body })
+    button.pc_label = M.Label(button.pc_visual, "", 18, 0, 1, nil, nil, nil, { font = M.fonts.body })
     if style == "tab" then
-        button.pc_bookmark = M.Image(button, "journal_knot", -w/2+17, 1, 24)
+        button.pc_bookmark = M.Image(button.pc_visual, "journal_knot", -w/2+17, 1, 24)
         button.pc_bookmark:SetTint(1, .78, .4, 1)
     end
     function button:Resize(width,height)
@@ -277,13 +303,36 @@ function M.Button(parent, caption, x, y, w, h, action, selected, tip, style)
     function button:OnLoseFocus(...)
         if lose then lose(self, ...) end
         self.pc_focus = false
+        self.pc_pressed = false
         refresh(self)
+    end
+    local control = button.OnControl
+    function button:OnControl(key, down, ...)
+        if key == TheInput:ResolveVirtualControls(self.control) and self.focus and self:IsEnabled()
+            and (not self.mouseonly or TheFrontEnd.isprimary) then
+            local pressed = down and self.pc_enabled == true
+            local released = not down and self.down == true and self.pc_enabled
+            self.pc_pressed = pressed
+            Motion.Button(self, released)
+        end
+        return control(self, key, down, ...)
+    end
+    local hide = button.OnHide
+    function button:OnHide(...)
+        self.pc_pressed, self.pc_focus = false, false
+        Motion.CancelTree(self, true)
+        self.pc_motion_scale, self.pc_motion_y = nil, nil
+        self.pc_visual:SetScale(1)
+        self.pc_visual:SetPosition(0, 0)
+        if hide then return hide(self, ...) end
     end
     button.pc_action = action
     button.pc_click = function()
-        if not button.pc_enabled or not button.pc_action then return end
-        if not button.pc_silent_click and TheFrontEnd and TheFrontEnd.GetSound then TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move") end
-        return button.pc_action()
+        if not button.pc_enabled or not button.pc_action then M.PlayUI("deny") return false end
+        local silent, sound, serial = button.pc_silent_click, button.pc_sound, sound_serial
+        local result = button.pc_action()
+        if not silent and serial == sound_serial then M.PlayUI(result == false and "deny" or sound) end
+        return result
     end
     M.Style(button, caption, selected, style)
     M.Available(button, action ~= nil, tip)

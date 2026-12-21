@@ -23,10 +23,43 @@ local element_colors = { fire = { 1, .57, .28 }, ice = { .57, .84, 1 },
     thunder = { 1, .88, .40 }, grass = { .49, .85, .53 }, rock = { .86, .73, .45 },
     dark = { .80, .58, .68 }, shadow = { .80, .58, .68 }, lunar = { .71, .88, 1 } }
 local status_styles = {
-    slow = { "缓", { .48, .77, .94, 1 } }, shred = { "破", { .96, .57, .30, 1 } },
-    mark = { "印", { .87, .55, .65, 1 } }, regen = { "愈", { .34, .85, .57, 1 } },
-    shield = { "盾", { .81, .83, .62, 1 } },
+    slow = { "缓", { .48, .77, .94, 1 }, "减速：移动速度降低" },
+    shred = { "破", { .96, .57, .30, 1 }, "破甲：防御降低，更易受伤" },
+    mark = { "印", { .87, .55, .65, 1 }, "标记：被技能标记，留意后续攻击" },
+    regen = { "愈", { .34, .85, .57, 1 }, "持续治疗：逐步恢复生命" },
+    shield = { "盾", { .81, .83, .62, 1 }, "护盾：暂时吸收伤害" },
 }
+local function sizeHealth(bar, hp)
+    bar:SetSize(math.max(.01, 66*hp/100), 7)
+    bar:SetPosition(-5+33*(hp/100-1), -5)
+end
+local function resetHealth(row, hp)
+    row.hp, row.hp_target, row.hp_from, row.hp_elapsed = hp, hp, hp, .14
+    row.trail, row.trail_from, row.trail_elapsed = hp, hp, .60
+    row.hp_pulse, row.warning_time = 0, 0
+    sizeHealth(row.health, hp)
+    sizeHealth(row.damage, hp)
+end
+local function hideStatusTip(badge)
+    if badge.hovertext_root then badge.hovertext_root:Hide() end
+end
+local function setStatus(badge, active, reset)
+    if reset then
+        badge.active, badge.phase, badge.age = false, nil, 0
+        badge:SetScale(1)
+        badge:SetFadeAlpha(1)
+        badge:SetClickable(false)
+        badge:Hide()
+        hideStatusTip(badge)
+    end
+    if badge.active == active then return end
+    badge.active, badge.age = active, 0
+    badge.phase, badge.from = active and "in" or "out", badge:GetScale().x
+    badge:SetClickable(active)
+    if active then badge:SetScale(.6) badge:SetFadeAlpha(0) end
+    badge:Show()
+    if not active then hideStatusTip(badge) end
+end
 local tags = { protect = "护主", focus = "集火", hold = "守点", retreat = "撤回", combat = "交战",
     follow = "随行", idle = "待命", rest = "休息", sleep = "休息", guard = "守卫",
     attack = "攻击", attacking = "攻击", cast = "施法", casting = "施法", guarding = "守卫" }
@@ -127,7 +160,8 @@ local PartyHUD = Class(Widget, function(self)
         row.crest = UI.Crest(row, "earth", -47, -14, 19)
         row.name = UI.Label(row, "", 18, -3, 12, 70, 28, C.ink, { align = ANCHOR_LEFT, font = UI.fonts.body })
         row.level = UI.Label(row, "", 16, 59, 12, 52, 26, C.muted, { align = ANCHOR_RIGHT, font = UI.fonts.body })
-        row.health = UI.Bar(row, -5, -5, 66, 100, 100, C.green, 7)
+        row.damage = UI.Bar(row, -5, -5, 66, 100, 100, { .94, .69, .48, 1 }, 7)
+        row.health = UI.Rect(row, -5, -5, 66, 7, C.green)
         row.order = UI.Label(row, "", 16, 59, -5, 52, 26, C.green, { font = UI.fonts.body })
         row.pips = {}
         for slot = 1, 3 do
@@ -140,11 +174,16 @@ local PartyHUD = Class(Widget, function(self)
         for index, status in ipairs(Combat.Statuses) do
             local x = 10+(index-1)*16
             local style = status_styles[status.id]
-            local pip = UI.Label(row, style[1], 16, x, -19, 18, 27, style[2],
+            local pip = UI.Image(row, "hitbox", x, -19, 18, 18)
+            pip:SetClickable(true)
+            local label = UI.Label(pip, style[1], 16, 0, 0, 18, 27, style[2],
                 { font = UI.fonts.body, wrap = false })
-            pip:SetSize(12)
-            pip.pc_size = 12
-            pip:SetRegionSize(18, 18)
+            label:SetSize(12)
+            label.pc_size = 12
+            label:SetRegionSize(18, 18)
+            pip:SetHoverText(style[3], { font = UI.fonts.body, font_size = 18,
+                attach_to_parent = self, offset_x = 88, offset_y = 26 })
+            pip.active = false
             pip:Hide()
             row.statuses[index] = pip
         end
@@ -203,7 +242,11 @@ end
 function PartyHUD:Layout()
     UI.Style(self.toggle, "伙伴 " .. self.count .. (self.collapsed and "  ›" or "  ‹"), false, "dark")
     for i, row in ipairs(self.rows) do
-        if i <= self.count and not self.collapsed then row:Show() else row:Hide() end
+        if i <= self.count and not self.collapsed then row:Show()
+        else
+            row:Hide()
+            for _, badge in ipairs(row.statuses) do hideStatusTip(badge) end
+        end
     end
 end
 
@@ -246,22 +289,39 @@ function PartyHUD:RefreshRows()
             local level = math.max(1, net(pet, "_pal_level", 1))
             UI.SetLabel(row.level, "Lv." .. level, 52)
             local hp = math.max(0, math.min(100, net(pet, "_pc_health", 100)))
-            if row.pet_guid ~= pet.GUID then
-                row.pet_guid, row.hp, row.hp_target, row.hp_from = pet.GUID, hp, hp, hp
-                row.hp_elapsed, row.hp_pulse = .18, 0
+            local swapped = row.pet_guid ~= pet.GUID or self.reset_health
+            if swapped then
+                row.pet_guid = pet.GUID
+                resetHealth(row, hp)
                 for _, pip in ipairs(row.pips) do pip.id, pip.serial, pip.ready, pip.flash = nil, nil, nil, 0 end
+            elseif hp >= 100 or row.hp_target == 0 and hp > 0 then
+                resetHealth(row, hp)
             elseif hp ~= row.hp_target then
                 row.hp_from, row.hp_elapsed = row.hp, 0
-                row.hp_pulse, row.hp_heal = .32, hp > row.hp_target
+                if hp < row.hp_target then
+                    row.hp_pulse = .30
+                    row.trail_from, row.trail_elapsed = math.max(row.trail, row.hp, row.hp_target), 0
+                    row.trail = row.trail_from
+                else
+                    -- A heal cancels pending damage; the trail must not move backwards.
+                    row.trail, row.trail_from, row.trail_elapsed = hp, hp, .60
+                    row.hp_pulse = 0
+                end
                 row.hp_target = hp
             end
             local label, combat = activity(pet)
-            UI.SetLabel(row.order, label, 52)
-            row.order:SetColour(unpack(combat and C.ink or C.muted))
-            row.frame:Skin(UI.CardSkin(combat and "active" or "card"))
+            local downed = hp <= 0
+            UI.SetLabel(row.order, downed and "倒下" or label, 52)
+            row.order:SetColour(unpack(downed and C.muted or combat and C.ink or C.muted))
+            row.name:SetColour(unpack(downed and C.muted or C.ink))
+            row.frame:Skin(UI.CardSkin(not downed and combat and "active" or "card"))
+            for _, tile in pairs(row.frame.tiles) do
+                if downed then tile:SetTint(.69, .68, .65, .88) else tile:SetTint(1, 1, 1, 1) end
+            end
             local status_mask = net(pet, "_pc_combat_status", 0)
+            row.status_mask = status_mask
             for index, status in ipairs(Combat.Statuses) do
-                if Combat.HasStatus(status_mask, status.bit) then row.statuses[index]:Show() else row.statuses[index]:Hide() end
+                setStatus(row.statuses[index], not downed and Combat.HasStatus(status_mask, status.bit), swapped)
             end
             for slot, pip in ipairs(row.pips) do
                 local id, ready, remaining, serial = Combat.ReadSlot(pet, slot)
@@ -274,10 +334,12 @@ function PartyHUD:RefreshRows()
             row.combat = combat
         else
             row:Hide()
-            row.combat = false
+            row.combat, row.pet_guid, row.status_mask = false, nil, nil
+            for _, badge in ipairs(row.statuses) do setStatus(badge, false, true) end
             self.scan_after = nil
         end
     end
+    self.reset_health = nil
 end
 
 function PartyHUD:BeginDrag()
@@ -309,8 +371,11 @@ function PartyHUD:OnUpdate(dt)
         or player.HUD.IsVisible and not player.HUD:IsVisible() then
         self:EndDrag()
         self:Hide()
-        self.scan_after = nil
+        self.scan_after, self.labels_after, self.reset_health = nil, nil, true
         return
+    end
+    if self.player_guid ~= player.GUID then
+        self.player_guid, self.reset_health, self.scan_after, self.labels_after = player.GUID, true, nil, nil
     end
     local paused = Combat.IsPaused()
     dt = paused and 0 or math.min(dt or 0, .1)
@@ -319,9 +384,15 @@ function PartyHUD:OnUpdate(dt)
         self.scan_after = now + .5
         self:Discover(player)
     end
-    if self.count == 0 then self:EndDrag() self:Hide() return end
+    if self.count == 0 then self:EndDrag() self:Hide() self.reset_health = true return end
     self:Show()
-    if not paused and (not self.labels_after or now >= self.labels_after) then
+    local dirty = self.reset_health
+    for i, pet in ipairs(self.pets) do
+        local row = self.rows[i]
+        if pet:IsValid() and (row.pet_guid ~= pet.GUID or row.hp_target ~= net(pet, "_pc_health", 100)
+            or row.status_mask ~= net(pet, "_pc_combat_status", 0)) then dirty = true break end
+    end
+    if dirty or not paused and (not self.labels_after or now >= self.labels_after) then
         self.labels_after = now + .2
         self:RefreshRows()
     end
@@ -342,40 +413,82 @@ function PartyHUD:OnUpdate(dt)
     end
     for i = 1, self.count do
         local row = self.rows[i]
-        row.hp_elapsed = math.min(.18, (row.hp_elapsed or .18)+dt)
-        local t = row.hp_elapsed/.18
-        row.hp = (row.hp_from or 100)+((row.hp_target or 100)-(row.hp_from or 100))*(t*t*(3-2*t))
-        row.hp_pulse = math.max(0, (row.hp_pulse or 0)-dt)
-        local pulse = row.hp_pulse/.32
-        local base = row.hp > 60 and C.green or row.hp > 30 and C.food or C.red
-        local flash = row.hp_heal and { .26, .93, .59 } or { 1, .18, .25 }
-        row.health:SetSize(math.max(.01, 66*row.hp/100), 7)
-        row.health:SetPosition(-5+33*(row.hp/100-1), -5)
-        row.health:SetTint(base[1]+(flash[1]-base[1])*pulse, base[2]+(flash[2]-base[2])*pulse,
-            base[3]+(flash[3]-base[3])*pulse, 1)
-        for _, edge in ipairs(row.border) do
-            if pulse > 0 then
-                edge:SetTint(flash[1], flash[2], flash[3], .35+.65*pulse)
-                edge:Show()
-            elseif row.combat then edge:SetTint(unpack(C.gold)) edge:Show() else edge:Hide() end
+        if row.pet_guid and row.shown and not self.collapsed then self:AnimateRow(row, dt) end
+    end
+end
+
+function PartyHUD:AnimateRow(row, dt)
+    row.hp_elapsed = math.min(.14, row.hp_elapsed+dt)
+    local t = row.hp_elapsed/.14
+    row.hp = row.hp_from+(row.hp_target-row.hp_from)*(t*t*(3-2*t))
+    row.trail_elapsed = math.min(.60, row.trail_elapsed+dt)
+    local tail = math.max(0, (row.trail_elapsed-.20)/.40)
+    row.trail = math.max(row.hp, row.hp_target+(row.trail_from-row.hp_target)*(1-tail*tail*(3-2*tail)))
+    row.hp_pulse = math.max(0, row.hp_pulse-dt)
+    local pulse = row.hp_pulse/.30
+    local downed, low = row.hp_target <= 0, row.hp_target > 0 and row.hp_target <= 25
+    row.warning_time = (row.warning_time+dt)%1.4
+    local warning = low and (.5-.5*math.cos(row.warning_time*math.pi*2/1.4)) or 0
+    local base = downed and C.muted or row.hp > 60 and C.green or row.hp > 30 and C.food or C.red
+    local flash, blend = { 1, .18, .25 }, math.max(pulse, warning*.24)
+    sizeHealth(row.damage, row.trail)
+    sizeHealth(row.health, row.hp)
+    row.damage:SetTint(downed and .54 or .94, downed and .48 or .69, downed and .45 or .48, .9)
+    row.health:SetTint(base[1]+(flash[1]-base[1])*blend, base[2]+(flash[2]-base[2])*blend,
+        base[3]+(flash[3]-base[3])*blend, 1)
+    if row.hp <= 0 then row.health:Hide() else row.health:Show() end
+    for _, edge in ipairs(row.border) do
+        if downed then edge:SetTint(.51, .48, .43, .65) edge:Show()
+        elseif pulse > 0 then edge:SetTint(flash[1], flash[2], flash[3], .35+.65*pulse) edge:Show()
+        elseif low then edge:SetTint(.95, .36, .24, .22+.38*warning) edge:Show()
+        elseif row.combat then edge:SetTint(unpack(C.gold)) edge:Show() else edge:Hide() end
+    end
+    for _, badge in ipairs(row.statuses) do
+        if badge.phase then
+            badge.age = badge.age+dt
+            if badge.phase == "in" then
+                local progress = math.min(1, badge.age/.14)
+                local scale
+                if progress < .6 then
+                    local eased = progress/.6
+                    scale = .6+.55*(eased*eased*(3-2*eased))
+                else
+                    local eased = (progress-.6)/.4
+                    scale = 1.15-.15*(eased*eased*(3-2*eased))
+                end
+                badge:SetScale(scale)
+                badge:SetFadeAlpha(math.min(1, progress*3))
+                if progress >= 1 then badge.phase = nil end
+            else
+                local progress = math.min(1, badge.age/.10)
+                badge:SetScale(badge.from*(1-.4*progress))
+                badge:SetFadeAlpha(1-progress)
+                if progress >= 1 then badge.phase = nil badge:Hide() end
+            end
         end
-        for slot, pip in ipairs(row.pips) do
-            pip.flash = math.max(0, (pip.flash or 0)-dt)
-            local colour, flash = pip.color or C.gold, pip.flash/.16
-            local brightness = pip.ready and 1 or .28+.18*(1-(pip.remaining or 1))
-            pip.ring:SetTint(colour[1], colour[2], colour[3], pip.id and (pip.ready and .95 or .40) or .18)
-            pip.dot:SetTint(colour[1]*brightness+(1-colour[1]*brightness)*flash,
-                colour[2]*brightness+(1-colour[2]*brightness)*flash,
-                colour[3]*brightness+(1-colour[3]*brightness)*flash, 1)
-            if pip.id then pip.dot:Show() else pip.dot:Hide() end
-            if pip.id and not pip.ready then
-                local progress = 1-(pip.remaining or 1)
-                pip.progress:SetSize(math.max(.01, 8*progress), 1)
-                pip.progress:SetPosition(-34+(slot-1)*15+4*progress, -24)
-                pip.progress:SetTint(colour[1], colour[2], colour[3], .65)
-                pip.progress:Show()
-            else pip.progress:Hide() end
-        end
+    end
+    for slot, pip in ipairs(row.pips) do
+        pip.flash = math.max(0, (pip.flash or 0)-dt)
+        local colour, flash = pip.color or C.gold, pip.flash/.16
+        local brightness = pip.ready and 1 or .28+.18*(1-(pip.remaining or 1))
+        pip.ring:SetTint(colour[1], colour[2], colour[3], pip.id and (pip.ready and .95 or .40) or .18)
+        pip.dot:SetTint(colour[1]*brightness+(1-colour[1]*brightness)*flash,
+            colour[2]*brightness+(1-colour[2]*brightness)*flash,
+            colour[3]*brightness+(1-colour[3]*brightness)*flash, 1)
+        if pip.id then pip.dot:Show() else pip.dot:Hide() end
+        if pip.id and not pip.ready then
+            local progress = 1-(pip.remaining or 1)
+            pip.progress:SetSize(math.max(.01, 8*progress), 1)
+            pip.progress:SetPosition(-34+(slot-1)*15+4*progress, -24)
+            pip.progress:SetTint(colour[1], colour[2], colour[3], .65)
+            pip.progress:Show()
+        else pip.progress:Hide() end
+    end
+end
+
+function PartyHUD:OnHide()
+    for _, row in ipairs(self.rows) do
+        for _, badge in ipairs(row.statuses) do hideStatusTip(badge) end
     end
 end
 
