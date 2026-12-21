@@ -29,6 +29,9 @@ local scatter_clips = { burst1 = true, burst2 = true, fall = true, fountain = tr
 local directional_clips = { work_chips = true, work_chips_light = true, work_shards = true,
     side_sparks = true, burst2 = true, trail = true }
 local ritual_clips = { burst = true, capture = true, release = true, evolve = true, rift = true }
+local glow_lengths = { pc_fx_slash = .6, pc_fx_burst = 1, pc_fx_fire = 1.6, pc_fx_ice = 1.6,
+    pc_fx_bolt = 1, pc_fx_shadow = 1.6, pc_fx_lunar = 1.8, pc_fx_heal = 2 }
+local ritual_lengths = { burst = 2, capture = 2, release = 2, evolve = 3.2, rift = 2.4 }
 local owner_events = { "onremove", "death", "entitysleep" }
 
 local function bounded(value, default, low, high)
@@ -151,7 +154,7 @@ local function localVisual(bank, build, clip, opts)
     anim:SetSortOrder(opts.ground and 3 or 0)
     anim:SetFinalOffset(opts.ground and 0 or 2)
     anim:SetBuild(build)
-    if opts.bloom then bloom(anim, .65) end
+    if opts.bloom then bloom(anim, .45) end
     -- Local client state must switch bank and clip atomically, including reuse.
     anim:SetBankAndPlayAnimation(bank, clip, opts.loop == true)
     visual._pc_recycle_task = visual:DoTaskInTime(opts.lifetime or 6, recycle)
@@ -171,7 +174,35 @@ local function ghostFacing(inst, facings)
     else inst.Transform:SetTwoFaced() end
 end
 
-local function pulseLight(inst, duration, intensity, radius)
+local function smooth(t)
+    t = math.max(0, math.min(1, t))
+    return t*t*(3-2*t)
+end
+
+local function softAlpha(inst, opacity)
+    inst._pc_render_alpha = opacity
+    if not inst._pc_soft_duration then
+        inst.AnimState:SetMultColour(1, 1, 1, opacity)
+        return
+    end
+    local duration = inst._pc_soft_duration:value()
+    if duration <= 0 then inst.AnimState:SetMultColour(1, 1, 1, 0) return end
+    if inst._pc_alpha_started then return end
+    inst._pc_alpha_started = GetTime()
+    local rise = inst._pc_kind == "slash" and .025 or inst._pc_kind == "ritual" and .2 or .08
+    local fade = inst._pc_kind == "slash" and .18 or inst._pc_kind == "ritual" and .4 or .22
+    local function update()
+        local age = inst.AnimState.GetCurrentAnimationTime and inst.AnimState:GetCurrentAnimationTime()
+            or GetTime() - inst._pc_alpha_started
+        local alpha = smooth(age/rise)*(1-smooth((age-duration+fade)/fade))
+        inst.AnimState:SetMultColour(1, 1, 1, inst._pc_render_alpha*alpha)
+        if age >= duration then cancel(inst, "_pc_alpha_task") end
+    end
+    update()
+    inst._pc_alpha_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
+end
+
+local function pulseLight(inst, duration, intensity, radius, rise)
     if not renders() then return end
     local colour = colours[inst._pc_tint:value()] or { 1, .9, .65 }
     inst.Light:SetColour(unpack(colour))
@@ -179,17 +210,12 @@ local function pulseLight(inst, duration, intensity, radius)
     inst._pc_light_release = budget.Acquire("light", duration)
     if not inst._pc_light_release then inst.Light:Enable(false) return end
     inst._pc_light_started = GetTime()
-    local rise = 2 * (FRAMES or 1/30)
+    rise = rise or .12
     local function update()
         local age = math.max(0, GetTime() - inst._pc_light_started)
-        local energy
-        if age < rise then
-            energy = 1 - (1 - age/rise)^3
-        else
-            energy = math.max(0, 1 - (age-rise)/(duration-rise))^3
-        end
+        local energy = smooth(age/rise)*(1-smooth((age-rise)/(duration-rise)))
         inst.Light:SetIntensity(intensity * energy)
-        inst.Light:SetRadius(radius * math.sqrt(energy))
+        inst.Light:SetRadius(radius * energy)
         inst.Light:Enable(energy > 0)
         if age >= duration then
             cancel(inst, "_pc_light_task")
@@ -203,24 +229,30 @@ end
 
 local function fadeLight(inst)
     if inst._pc_lit and not inst._pc_lit:value() then return end
-    pulseLight(inst, .4, .82, 3.4)
+    local length = inst._pc_soft_duration:value()
+    if length <= 0 then return end
+    pulseLight(inst, math.min(length, 1.17), .52, 2.6)
 end
 
 local function depthLight(inst)
     if not renders() then return end
     if inst._pc_lit and not inst._pc_lit:value() then return end
     if inst._pc_link and inst._pc_link:value() then inst.Light:Enable(false) return end
-    if inst._pc_kind == "ritual" then pulseLight(inst, .55, .9, 4.2)
-    else pulseLight(inst, .4, .72, 2.2) end
+    if inst._pc_kind == "ritual" then
+        local length = inst._pc_soft_duration:value()
+        if length <= 0 then return end
+        local duration = math.min(length, 2.8)
+        pulseLight(inst, duration, .55, length > 3 and 2.6 or 3, duration*.43)
+    else pulseLight(inst, .95, .48, 2.2) end
 end
 
 local function renderDirty(inst)
     if not renders() then return end
     local anim = inst.AnimState
-    if inst._pc_bloom:value() then bloom(anim, .55)
+    if inst._pc_bloom:value() then bloom(anim, inst._pc_kind == "ritual" and .50 or .52)
     else anim:ClearBloomEffectHandle() anim:SetLightOverride(0) end
     local alpha = inst._pc_opacity:value()
-    anim:SetMultColour(1, 1, 1, alpha * (inst._pc_preview and inst._pc_preview:value() and .24 or 1))
+    softAlpha(inst, alpha * (inst._pc_preview and inst._pc_preview:value() and .24 or 1))
     if inst._pc_kind ~= "ground" then
         anim:SetOrientation(inst._pc_plane:value() and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
     end
@@ -338,12 +370,18 @@ local function configure(inst, bank, build, clip, opts, prefix)
     inst.AnimState:SetBuild(build)
     inst.AnimState:PlayAnimation(clip, inst._pc_phase == "loop")
     if not placeFX(inst, opts) then return false end
+    local length = bank == "pc_fx_ritual" and ritual_lengths[clip] or glow_lengths[bank]
+    if inst._pc_soft_duration then
+        cancel(inst, "_pc_alpha_task")
+        inst._pc_alpha_started = nil
+        inst._pc_soft_duration:set(length)
+    end
     inst._pc_bloom:set(opts.bloom == true)
     inst._pc_lit:set(opts.light ~= false and opts.bloom == true)
     inst._pc_plane:set(opts.directional == true)
     inst._pc_opacity:set(bounded(opts.alpha, 1, 0, 1))
     renderDirty(inst)
-    inst._pc_timeout = inst:DoTaskInTime(looping and 6 or 2.5, inst.Remove)
+    inst._pc_timeout = inst:DoTaskInTime(looping and 6 or (length or 2.4)+.1, inst.Remove)
     if looping then
         inst._pc_autofinish = inst:DoTaskInTime(bounded(opts.duration, 5.4, .3, 5.4),
             function() inst:FinishFX() end)
@@ -367,6 +405,10 @@ local function base(kind)
     inst._pc_lit = net_bool(inst.GUID, "pc_fx.lit", "_pc_render_dirty")
     inst._pc_plane = net_bool(inst.GUID, "pc_fx.plane", "_pc_render_dirty")
     inst._pc_opacity = net_float(inst.GUID, "pc_fx.opacity", "_pc_render_dirty")
+    if kind == "glow" or kind == "slash" or kind == "ritual" then
+        inst._pc_soft_duration = net_float(inst.GUID, "pc_fx.soft_duration", "_pc_render_dirty")
+        anim:SetMultColour(1, 1, 1, 0)
+    end
     inst:ListenForEvent("_pc_render_dirty", renderDirty)
     anim:ClearBloomEffectHandle()
     anim:SetLightOverride(0)
@@ -398,7 +440,7 @@ local function base(kind)
         inst.entity:AddSoundEmitter()
         inst.entity:AddLight()
         inst.Light:SetRadius(projectile and 2.2 or 0)
-        inst.Light:SetIntensity(projectile and .72 or 0)
+        inst.Light:SetIntensity(0)
         inst.Light:SetFalloff(.65)
         inst.Light:SetColour(1, .9, .65)
         inst.Light:Enable(false)
@@ -480,7 +522,7 @@ local function slashFn()
     return inst
 end
 
-local scatter_lengths = { burst1 = .8, burst2 = .7, fall = 1.6, fountain = .9, vortex = 1.2,
+local scatter_lengths = { burst1 = 1.1, burst2 = .95, fall = 2, fountain = .9, vortex = 1.5,
     orbit_pre = .4, orbit_loop = 2, orbit_pst = .6, work_chips = .7, work_chips_light = .7,
     work_shards = .8, soil_clods = .7, water_drop = .7, watering = .7, side_sparks = .3,
     handoff = .3, trail = .4, smoke_drift = 2.8, steam_drift = 2.4, snow_fall = 2, pollen = 2 }
@@ -540,7 +582,7 @@ local function scatterDirty(proxy)
         visual.Transform:SetRotation(0)
         anim:SetBuild(build)
         anim:SetScale(proxy._pc_flip:value() and -1 or 1, 1)
-        if proxy._pc_bloom:value() then bloom(anim, .65)
+        if proxy._pc_bloom:value() then bloom(anim, .45)
         else
             anim:ClearBloomEffectHandle()
             anim:SetLightOverride(0)
@@ -732,7 +774,8 @@ local function projectileFn()
         if not bindOwner(self, attacker) then return false end
         self._pc_launched = true
         self._pc_opacity:set(1)
-        self._pc_lit:set(true)
+        -- The short flight ends on contact; its impact owns the full light tail.
+        self._pc_lit:set(false)
         self._pc_bloom:set(true)
         renderDirty(self)
         local element = projectile_elements[opts.element] and opts.element or nil
@@ -757,7 +800,8 @@ local function projectileFn()
             local fx = SpawnPrefab(prefab)
             if not fx then return end
             fx.Transform:SetPosition(x, y, z)
-            local config = { scale = size, element = element, bloom = element ~= nil, light = element ~= nil,
+            local lit = prefab == "pc_fx_glow_fx" and element ~= nil
+            local config = { scale = size, element = element, bloom = lit, light = lit,
                 directional = prefab == "pc_fx_scatter_fx", rotation = self.Transform:GetRotation() }
             local ok
             if prefab == "pc_fx_glow_fx" then ok = fx:ConfigureFX(build, build, clip, config)
@@ -817,13 +861,10 @@ local function ritualFn()
         local reskin = element == "shadow" or element == "lunar"
         local clip = opts.clip or "burst"
         if not ritual_clips[clip] then return false end
+        self._pc_tint:set((clip == "evolve" or clip == "burst") and 0 or tint_ids[element] or 0)
         if not configure(self, "pc_fx_ritual", "pc_fx_ritual" .. (reskin and "_" .. element or ""),
             clip, opts) then return false end
-        self._pc_tint:set(tint_ids[element] or 0)
         depthLight(self)
-        cancel(self, "_pc_timeout")
-        local lengths = { burst = 2, capture = 1.6, release = 1.6, evolve = 2.4, rift = 2 }
-        self._pc_timeout = self:DoTaskInTime(lengths[clip]+.1, self.Remove)
         return true
     end
     return inst

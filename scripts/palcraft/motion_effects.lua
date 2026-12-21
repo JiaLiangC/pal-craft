@@ -88,12 +88,12 @@ function M.Resolve(cue)
     local result = {}
     local function ground(clip, loop)
         return { bank = "pc_fx_ground", build = "pc_fx_ground" .. (element and "_" .. element or ""),
-            clip = clip, opts = { ground = true, loop = loop, bloom = element ~= nil, element = element,
+            clip = clip, opts = { ground = true, loop = loop, bloom = false, light = false, element = element,
                 scale = element and .92 or 1, duration = skill and skill.duration } }
     end
     local function scatter(clip, loop)
         return { bank = "pc_fx_scatter", build = "pc_fx_" .. particle, clip = clip,
-            opts = { loop = loop, scale = element and .56 or .64, bloom = element ~= nil, element = element,
+            opts = { loop = loop, scale = element and .56 or .64, bloom = false, light = false, element = element,
                 directional = not loop and clip ~= "fall", style = (cue.clip == "dig" or cue.clip == "haul") and "soil"
                     or cue.clip == "pick" and "leaf" or cue.clip == "mine" and cue.material,
                 duration = skill and skill.duration } }
@@ -612,7 +612,8 @@ local rituals = {
         sound = "dontstarve/common/staff_dissassemble" },
     release = { element = "heal", motes = "petal", clip = "pollen", ritual = "release", scale = 1,
         sound = "dontstarve/common/staffteleport" },
-    evolve = { element = "heal", motes = "spark", clip = "pollen", ritual = "evolve", scale = 1.25, shake = true,
+    evolve = { element = "heal", motes = "spark", clip = "fall", ritual = "evolve", scale = 1.25,
+        mote_delay = 1.2, mote_alpha = .8,
         sound = "dontstarve/common/together/moonbase/moonstaff_place" },
     rift_shadow = { element = "shadow", motes = "shadow_wisp", clip = "vortex", ritual = "rift", scale = 1.35, shake = true,
         sound = "dontstarve/sanity/shadow_heart" },
@@ -634,18 +635,24 @@ function M.PlayRitual(inst, kind)
         return false
     end
     -- Independent lifetime lets capture complete even when its source is removed.
-    local ground = SpawnPrefab("pc_fx_ground_fx")
+    -- Evolve's authored rune already gathers over .9s with its rising halo.
+    local ground = kind ~= "evolve" and SpawnPrefab("pc_fx_ground_fx") or nil
     if ground then
         ground.Transform:SetPosition(x, y, z)
         if not ground.ConfigureFX or not ground:ConfigureFX("pc_fx_ground_" .. ritual.element, "rune_pre",
-            { scale = size*1.15, loop = true, duration = .55, element = ritual.element }) then ground:Remove() end
+            { scale = size*1.15, loop = true, duration = .9, element = ritual.element,
+                bloom = false, light = false }) then ground:Remove() end
     end
-    local motes = SpawnPrefab("pc_fx_scatter_fx")
-    if motes then
+    local function driftingMotes()
+        local motes = SpawnPrefab("pc_fx_scatter_fx")
+        if not motes then return end
         motes.Transform:SetPosition(x, y+.12, z)
         if not motes.ConfigureFX or not motes:ConfigureFX("pc_fx_" .. ritual.motes, ritual.clip,
-            { scale = size*.8, element = ritual.element }) then motes:Remove() end
+            { scale = size*.8, element = ritual.element, alpha = ritual.mote_alpha or .7,
+                bloom = false, light = false }) then motes:Remove() end
     end
+    if ritual.mote_delay then pillar:DoTaskInTime(ritual.mote_delay, driftingMotes)
+    else driftingMotes() end
     playSound(pillar, ritual.sound, .6)
     if ritual.shake and ShakeAllCameras and CAMERASHAKE and budget.Shake(.1, "medium") then
         ShakeAllCameras(CAMERASHAKE.VERTICAL, .1, .02, .04, pillar, 12)
