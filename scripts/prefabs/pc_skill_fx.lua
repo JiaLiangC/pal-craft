@@ -3,7 +3,7 @@ local assets = {}
 for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire", "ice", "bolt",
     "shadow", "lunar", "heal", "ground", "ground_fire", "ground_ice", "ground_bolt",
     "ground_shadow", "ground_lunar", "ground_heal", "scatter_anim",
-    "chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
+    "chips", "shards", "shards_lunar", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
     assets[#assets + 1] = Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
 end
 
@@ -13,12 +13,16 @@ for _, name in ipairs({ "fire", "ice", "bolt", "shadow", "lunar", "heal" }) do
     builds["pc_fx_" .. name] = "pc_fx_" .. name
     builds["pc_fx_ground_" .. name] = "pc_fx_ground"
 end
-for _, name in ipairs({ "chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
+for _, name in ipairs({ "chips", "shards", "shards_lunar", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
     builds["pc_fx_" .. name] = "pc_fx_scatter"
 end
 local scatter = { burst1 = true, burst2 = true, fall = true, fountain = true, vortex = true,
-    orbit_pre = true, orbit_loop = true, orbit_pst = true }
-local ground = { shock = true, rune_pre = true, rune_loop = true, rune_pst = true }
+    orbit_pre = true, orbit_loop = true, orbit_pst = true, work_chips = true, work_chips_light = true,
+    work_shards = true, soil_clods = true, water_drop = true, watering = true, side_sparks = true,
+    handoff = true, trail = true, smoke_drift = true, steam_drift = true, snow_fall = true, pollen = true }
+local ground = { shock = true, rune_pre = true, rune_loop = true, rune_pst = true, crack = true, ripple = true }
+local directional = { work_chips = true, work_chips_light = true, work_shards = true,
+    side_sparks = true, burst2 = true, trail = true }
 local owner_events = { "onremove", "death", "entitysleep" }
 
 local function allowed(bank, build, clip)
@@ -41,6 +45,38 @@ local function detach(inst)
     inst._pc_owner = nil
 end
 
+local function renderDirty(inst)
+    local anim = inst.AnimState
+    local bank, build, clip = inst._pc_bank:value(), inst._pc_build:value(), inst._pc_clip:value()
+    if not allowed(bank, build, clip) then return end
+    local selected = clip
+    if bank == "pc_fx_scatter" and inst._pc_directional:value() and directional[clip] then
+        local a = math.rad(inst._pc_heading:value())
+        local dx, dz = math.cos(a), -math.sin(a)
+        local right, down = { x = 1, z = 0 }, { x = 0, z = 1 }
+        if TheCamera and TheCamera.GetRightVec and TheCamera.GetDownVec then
+            right, down = TheCamera:GetRightVec(), TheCamera:GetDownVec()
+        end
+        local pitch = (clip == "side_sparks" or clip == "trail") and .45 or 1
+        local angle = math.atan2((dx*down.x+dz*down.z)*pitch, dx*right.x+dz*right.z)
+        selected = clip .. "_d" .. tostring(math.floor(angle/(math.pi/4)+.5)%8)
+    end
+    anim:SetBuild(build)
+    if inst._pc_selected ~= selected or inst._pc_selected_bank ~= bank then
+        anim:SetBankAndPlayAnimation(bank, selected, inst._pc_looping:value() and clip:sub(-5) == "_loop")
+        inst._pc_selected, inst._pc_selected_bank = selected, bank
+    end
+    local isground = inst._pc_ground:value()
+    anim:SetOrientation((isground or inst._pc_plane:value()) and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
+    anim:SetLayer(isground and LAYER_BACKGROUND or LAYER_WORLD)
+    anim:SetSortOrder(isground and 3 or 0)
+    if inst._pc_bloom:value() then
+        anim:SetBloomEffectHandle("shaders/anim.ksh")
+        anim:SetLightOverride(.55)
+    else anim:ClearBloomEffectHandle() anim:SetLightOverride(0) end
+    anim:SetMultColour(1, 1, 1, inst._pc_opacity:value())
+end
+
 local function fn()
     local inst = CreateEntity()
     inst.entity:AddTransform()
@@ -52,6 +88,19 @@ local function fn()
     -- SetFX selects bank, build and clip together before replication. Starting
     -- burst here makes SetBank look it up again in ground/scatter banks.
     inst.AnimState:SetFinalOffset(2)
+    inst.AnimState:ClearBloomEffectHandle()
+    inst.AnimState:SetLightOverride(0)
+    inst._pc_ground = net_bool(inst.GUID, "pc_skill_fx.ground", "_pc_render_dirty")
+    inst._pc_plane = net_bool(inst.GUID, "pc_skill_fx.plane", "_pc_render_dirty")
+    inst._pc_bloom = net_bool(inst.GUID, "pc_skill_fx.bloom", "_pc_render_dirty")
+    inst._pc_opacity = net_float(inst.GUID, "pc_skill_fx.opacity", "_pc_render_dirty")
+    inst._pc_bank = net_string(inst.GUID, "pc_skill_fx.bank", "_pc_render_dirty")
+    inst._pc_build = net_string(inst.GUID, "pc_skill_fx.build", "_pc_render_dirty")
+    inst._pc_clip = net_string(inst.GUID, "pc_skill_fx.clip", "_pc_render_dirty")
+    inst._pc_looping = net_bool(inst.GUID, "pc_skill_fx.loop", "_pc_render_dirty")
+    inst._pc_directional = net_bool(inst.GUID, "pc_skill_fx.directional", "_pc_render_dirty")
+    inst._pc_heading = net_float(inst.GUID, "pc_skill_fx.heading", "_pc_render_dirty")
+    inst:ListenForEvent("_pc_render_dirty", renderDirty)
     inst.entity:SetPristine()
     if not TheWorld or not TheWorld.ismastersim then return inst end
 
@@ -61,8 +110,9 @@ local function fn()
         if clip ~= self._pc_pst then return false end
         cancel(self._pc_autofinish)
         self._pc_phase = "pst"
-        self.AnimState:PlayAnimation(clip, false)
-        self._pc_pst_timeout = self:DoTaskInTime(.5, self.Remove)
+        self._pc_clip:set(clip)
+        renderDirty(self)
+        self._pc_pst_timeout = self:DoTaskInTime(.7, self.Remove)
         return true
     end
 
@@ -80,30 +130,24 @@ local function fn()
         self._pc_phase = looping and (clip:sub(-4) == "_pre" and "pre" or "loop") or "one"
         self._pc_loop_clip = bank == "pc_fx_ground" and "rune_loop" or "orbit_loop"
         self._pc_pst = bank == "pc_fx_ground" and "rune_pst" or "orbit_pst"
-        self.AnimState:SetBank(bank)
-        self.AnimState:SetBuild(build)
-        self.AnimState:PlayAnimation(clip, self._pc_phase == "loop")
+        self._pc_bank:set(bank)
+        self._pc_build:set(build)
+        self._pc_clip:set(clip)
+        self._pc_looping:set(looping)
+        self._pc_heading:set(tonumber(opts.rotation) or 0)
+        self._pc_directional:set(opts.directional == true)
         local scale = math.max(.1, math.min(3, tonumber(opts.scale) or 1))
         self.Transform:SetScale(opts.flip and -scale or scale, scale, scale)
-        self.Transform:SetRotation(opts.rotation or 0)
+        self.Transform:SetRotation(bank == "pc_fx_scatter" and 0 or opts.rotation or 0)
         local x, y, z = self.Transform:GetWorldPosition()
         self.Transform:SetPosition(x, y - (self._pc_y_offset or 0) + (opts.y_offset or 0), z)
         self._pc_y_offset = opts.y_offset or 0
-        if ANIM_ORIENTATION and self.AnimState.SetOrientation then
-            local orientation = opts.ground and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.BillBoard
-            if orientation then self.AnimState:SetOrientation(orientation) end
-            local layer = opts.ground and LAYER_BACKGROUND or LAYER_WORLD
-            if self.AnimState.SetLayer and layer then self.AnimState:SetLayer(layer) end
-            if self.AnimState.SetSortOrder then self.AnimState:SetSortOrder(opts.ground and 3 or 0) end
-        end
-        if self.AnimState.SetBloomEffectHandle then
-            if opts.bloom then self.AnimState:SetBloomEffectHandle("shaders/anim.ksh")
-            elseif self.AnimState.ClearBloomEffectHandle then self.AnimState:ClearBloomEffectHandle() end
-        end
-        if self.AnimState.SetLightOverride then
-            self.AnimState:SetLightOverride(opts.bloom and math.max(.45, math.min(.65, opts.light or .55)) or 0)
-        end
-        self._pc_timeout = self:DoTaskInTime(looping and 6 or 2.5, self.Remove)
+        self._pc_ground:set(opts.ground == true)
+        self._pc_plane:set(opts.directional == true and bank ~= "pc_fx_scatter")
+        self._pc_bloom:set(opts.bloom == true)
+        self._pc_opacity:set(math.max(0, math.min(1, tonumber(opts.alpha) or 1)))
+        renderDirty(self)
+        self._pc_timeout = self:DoTaskInTime(looping and 6 or 3, self.Remove)
         if looping then
             self._pc_autofinish = self:DoTaskInTime(math.max(.3, math.min(5.4, opts.duration or 5.4)),
                 function() self:FinishFX() end)
@@ -120,7 +164,8 @@ local function fn()
     inst:ListenForEvent("animover", function(self)
         if self._pc_phase == "pre" then
             self._pc_phase = "loop"
-            self.AnimState:PlayAnimation(self._pc_loop_clip, true)
+            self._pc_clip:set(self._pc_loop_clip)
+            renderDirty(self)
         elseif self._pc_phase ~= "loop" then self:Remove() end
     end)
     inst:ListenForEvent("onremove", function(self)

@@ -7,11 +7,11 @@ local limits = {
     shake = { window = .3, count = 1, active = 1 },
     connector = { window = .2, count = 6, active = 8 },
 }
-local world, buckets, sounds = nil, {}, {}
+local world, buckets, sounds, last_shake = nil, {}, {}, nil
 
 local function clock()
     if world ~= TheWorld then
-        world, buckets, sounds = TheWorld, {}, {}
+        world, buckets, sounds, last_shake = TheWorld, {}, {}, nil
     end
     return GetTime and GetTime() or 0
 end
@@ -35,8 +35,18 @@ function M.Acquire(kind, duration)
     return function() lease.released = true end
 end
 
-function M.Shake(duration)
-    return M.Acquire("shake", duration or .3) ~= nil
+function M.Shake(duration, tier)
+    local now = clock()
+    local priority = ({ light = 1, medium = 2, heavy = 3 })[tier] or 1
+    if last_shake and now-last_shake.time < limits.shake.window then
+        -- A real finishing beat may supersede a lighter hit once in this window.
+        if priority < 3 or priority <= last_shake.priority then return false end
+        last_shake = { time = now, priority = priority }
+        return true
+    end
+    if not M.Acquire("shake", duration or .3) then return false end
+    last_shake = { time = now, priority = priority }
+    return true
 end
 
 function M.Sound(path, inst, interval)

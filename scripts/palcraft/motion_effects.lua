@@ -1,17 +1,29 @@
 -- Presentation only: body cues plus independent native 40 FPS world FX.
 local trees = require("palcraft/tree_response")
 local budget = require("palcraft/fx_budget")
+local audio_ok, audio = pcall(require, "palcraft/audio")
 local M = {}
 local layer = { windup = "slot_charge", impact = "slot_impact", hit = "slot_impact" }
-local work = { chop = "chips", mine = "shards", tend = "mist", dig = "shards", pick = "leaf",
-    haul = "shards", fish = "splash" }
+local work = { chop = true, mine = true, tend = true, dig = true, pick = true, haul = true, fish = true }
 local elements = { fire = "ember", ice = "frost", lightning = "bolt", thunder = "bolt",
     electric = "bolt", bolt = "bolt", rock = "shards", dark = "shadow", shadow = "shadow" }
-local signatures = { sig_cleave = "slash", sig_pounce = "slash", sig_charge = "shards" }
+local signatures = {
+    sig_cleave = { symbol = "slash", bank = "pc_fx_slash", ground = "crack", scatter = "side_sparks", particle = "spark", scale = 1.1, audio = "cleave", tier = "heavy" },
+    sig_pounce = { symbol = "slash", bank = "pc_fx_slash", scatter = "side_sparks", particle = "spark", scale = .6, audio = "pounce", tier = "medium" },
+    sig_charge = { symbol = "shards", bank = "pc_fx_burst", ground = "crack", scatter = "work_shards", particle = "shards", scale = .75, audio = "charge", tier = "heavy", advance = true },
+    sig_volt = { symbol = "bolt", bank = "pc_fx_bolt", scatter = "side_sparks", particle = "spark", scale = .8, audio = "bolt", tier = "medium" },
+    sig_slam = { symbol = "shards", bank = "pc_fx_burst", ground = "crack", scatter = "burst1", particle = "shards", scale = .65, audio = "slam", tier = "heavy" },
+    sig_flare = { symbol = "ember", bank = "pc_fx_fire", scatter = "trail", particle = "ember", scale = .9, audio = "fire", tier = "medium" },
+}
+local function basic(cue)
+    return work[cue.clip] ~= nil or cue.clip == "attack" and not cue.skill
+end
 
 function M.Symbol(cue)
     if type(cue) ~= "table" then return end
     if not layer[cue.id] then return end
+    if basic(cue) then return end
+    if signatures[cue.clip] then return signatures[cue.clip].symbol end
     if cue.skill then
         local skill = require("palcraft/pal_skills").Skills[cue.skill]
         if not skill then return end
@@ -21,7 +33,7 @@ function M.Symbol(cue)
         if cue.clip == "guard" then return "guard" end
         return elements[skill.element] or (skill.beam and "bolt") or "slash"
     end
-    return work[cue.clip] or elements[cue.clip] or signatures[cue.clip] or (cue.clip == "guard" and "guard")
+    return elements[cue.clip] or (cue.clip == "guard" and "guard")
         or ((cue.clip == "nature" or cue.clip == "grass") and "leaf")
         or ((cue.clip == "shadow" or cue.clip == "lunar" or cue.clip == "heal") and cue.clip)
         or (cue.clip == "attack" and "slash" or nil)
@@ -35,19 +47,44 @@ local skin = { ember = "fire", frost = "ice", bolt = "bolt", shadow = "shadow", 
     heal = "heal", mist = "heal", leaf = "heal", grass = "heal", nature = "heal" }
 local elemental = { fire = "fire", ice = "ice", bolt = "bolt", lightning = "bolt", thunder = "bolt", electric = "bolt",
     dark = "shadow", shadow = "shadow", lunar = "lunar", heal = "heal", nature = "heal", grass = "heal" }
-local impact_scatter = { fire = "fountain", ice = "burst2", bolt = "burst2", shadow = "vortex",
-    lunar = "burst2", heal = "fountain" }
+local impact_scatter = { fire = "trail", ice = "snow_fall", bolt = "side_sparks", shadow = "vortex",
+    lunar = "pollen", heal = "pollen" }
 
 -- Public tuple interface shared by runtime tests and asset-contract validation.
 function M.Resolve(cue)
+    if type(cue) ~= "table" or not layer[cue.id] then return {} end
+    if basic(cue) then
+        if cue.id ~= "impact" or cue.success == false then return {} end
+        local clip = cue.clip
+        local build, anim, scale, style = "pc_fx_chips", "work_chips", .65, nil
+        if clip == "chop" then anim = cue.native_chop and "work_chips_light" or "work_chips"
+        elseif clip == "mine" then
+            build, anim = cue.material == "ice" and "pc_fx_frost" or cue.material == "lunar"
+                and "pc_fx_shards_lunar" or "pc_fx_shards", "work_shards"
+            style = cue.material
+        elseif clip == "dig" then build, anim, scale, style = "pc_fx_shards", "soil_clods", .45, "soil"
+        elseif clip == "pick" or clip == "tend" and not cue.watering then return {}
+        elseif clip == "tend" then build, anim, scale = "pc_fx_splash", "watering", .45
+        elseif clip == "haul" then build, anim, scale = "pc_fx_spark", "handoff", .35
+        elseif clip == "fish" then build, anim, scale = "pc_fx_splash", "water_drop", .5
+        elseif clip == "attack" then build, anim, scale = "pc_fx_spark", "side_sparks", .62 end
+        local result = { { bank = "pc_fx_scatter", build = build, clip = anim,
+            opts = { scale = scale, style = style, bloom = false, light = false, contact = true,
+                directional = clip ~= "fish", ground_contact = clip == "dig" or clip == "fish" or clip == "tend" } } }
+        if clip == "fish" then
+            result[2] = { bank = "pc_fx_ground", build = "pc_fx_ground", clip = "ripple",
+                opts = { ground = true, bloom = false, light = false, scale = .3, contact = true } }
+        end
+        return result
+    end
     if not M.Symbol(cue) then return {} end
     local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
     local symbol = M.Symbol(cue)
+    local signature = signatures[cue.clip]
     local kind = skill and (skill.faction or (skill.heal and "heal") or skill.element) or cue.clip
     local element = not work[cue.clip] and (elemental[kind] or skin[symbol]) or nil
-    local particle = particles[kind] or particles[symbol] or (skill and particles[skill.element]) or "chips"
-    if cue.clip == "mine" and cue.material == "ice" then particle = "frost"
-    elseif cue.clip == "mine" and cue.material == "lunar" then particle = "frost" end
+    local particle = signature and signature.particle or particles[kind] or particles[symbol]
+        or (skill and particles[skill.element]) or "spark"
     local result = {}
     local function ground(clip, loop)
         return { bank = "pc_fx_ground", build = "pc_fx_ground" .. (element and "_" .. element or ""),
@@ -61,26 +98,27 @@ function M.Resolve(cue)
                     or cue.clip == "pick" and "leaf" or cue.clip == "mine" and cue.material,
                 duration = skill and skill.duration } }
     end
-    if cue.id == "windup" then
-        if cue.clip == "dig" or cue.clip == "pick" or cue.clip == "haul" then return {} end
-        result[1], result[2] = ground("rune_pre", true), scatter("orbit_pre", true)
-        return result
-    end
-    if cue.clip == "dig" or cue.clip == "pick" or cue.clip == "haul" or cue.clip == "fish" then
-        local selection = scatter(cue.clip == "fish" and "fall" or "burst1", false)
-        selection.opts.scale = cue.clip == "fish" and .45 or .22
-        return { selection }
-    end
-    local slash = element == nil and (signatures[cue.clip] == "slash" or symbol == "slash"
-        or cue.clip == "attack" or cue.clip == "chop")
-    local bank = slash and "pc_fx_slash" or element and "pc_fx_" .. element or "pc_fx_burst"
     local guard = cue.clip == "guard" or (skill and skill.trigger == "aura")
-    result[1] = ground(guard and "rune_pre" or "shock", guard == true)
+    if guard then
+        local edge = ground("rune_pre", true)
+        edge.opts.bloom, edge.opts.light = false, false
+        if cue.id == "windup" then edge.opts.duration = 1 end
+        return { edge }
+    end
+    if cue.id == "windup" then
+        return { ground("rune_pre", true) }
+    end
+    local slash = signature and signature.bank == "pc_fx_slash" or element == nil and symbol == "slash"
+    local bank = signature and signature.bank or slash and "pc_fx_slash" or element and "pc_fx_" .. element or "pc_fx_burst"
+    result[1] = ground(signature and signature.ground or element == "heal" and "ripple" or "shock", false)
+    result[1].opts.scale = signature and .8 or .55
+    result[1].opts.light = false
     result[2] = { bank = bank, build = bank, clip = "burst",
-        opts = { directional = slash == true, bloom = element ~= nil, element = element, scale = element and 1.08 or 1 } }
-    local clip = guard and "orbit_pre" or (cue.clip == "chop" or cue.clip == "mine" or slash) and "burst2"
-        or cue.clip == "fish" and "fall" or impact_scatter[element] or "burst1"
-    result[3] = scatter(clip, guard == true)
+        opts = { directional = slash == true or bank == "pc_fx_fire", bloom = element ~= nil and element ~= "heal",
+            light = element ~= nil and element ~= "heal", ground_contact = bank ~= "pc_fx_slash",
+            element = element, scale = signature and signature.scale or 1 } }
+    result[3] = scatter(signature and signature.scatter or impact_scatter[element] or "side_sparks", false)
+    if signature and not signature.ground then table.remove(result, 1) end
     return result
 end
 
@@ -176,7 +214,10 @@ local function soundKind(cue)
     if work[cue.clip] then
         return M.Sounds[cue.clip] and cue.clip or "tend"
     end
-    if cue.clip == "sig_cleave" or cue.clip == "sig_charge" then return "heavy" end
+    local signature = signatures[cue.clip]
+    if signature then
+        return signature.tier == "heavy" and "heavy" or signature.audio == "pounce" and "attack" or signature.audio
+    end
     local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
     local kind = skill and ((skill.heal and "heal") or skill.faction or skill.element) or cue.clip
     return elemental[kind] or (kind == "rock" and "heavy") or "attack"
@@ -203,16 +244,25 @@ local function playSound(inst, sound, volume)
 end
 
 local function heavyAction(cue, vocal)
-    if work[cue.clip] then return false end
-    if signatures[cue.clip] and (vocal or cue.clip ~= "sig_pounce") then return true end
-    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
-    return skill and not skill.heal and not skill.friendly and skill.trigger ~= "aura" and
-        ((tonumber(skill.radius) or 0) > 0 or (tonumber(skill.power) or 0) >= 1.4
-        or (elemental[skill.faction or skill.element] and (tonumber(skill.power) or 0) > 0)) or false
+    if basic(cue) then return false end
+    local signature = signatures[cue.clip]
+    return signature and (vocal or signature.tier == "heavy")
+        or cue.heavy == true or cue.intensity == "heavy"
+        or cue.skill == "despair_hammer" or cue.skill == "lunar_stomp" or cue.skill == "combo_slam"
 end
 
 local function cueSound(inst, target, cue)
     local sound, kind = M.Sound(cue)
+    if cue.id == "impact" and not basic(cue) and audio_ok and audio.PlayLayered then
+        local signature = signatures[cue.clip]
+        local profile = cue.interrupted and "interrupt" or cue.intensity == "heavy" and "combo_heavy"
+            or signature and signature.audio or kind == "heavy" and "slam" or kind == "attack" and "cleave" or kind
+        if audio.Profiles[profile] then
+            -- The audio module owns voice budgets and cancellation of all three layers.
+            audio.PlayLayered(inst, profile, { target = target })
+            return
+        end
+    end
     local volume = cue.id == "windup" and .38 or kind == "bolt" and .28 or kind == "heavy" and .45 or .65
     if work[cue.clip] then volume = cue.clip == "chop" and .2 or .3 end
     playSound(cue.id == "impact" and target and target.SoundEmitter and target or inst, sound, volume)
@@ -221,22 +271,37 @@ local function cueSound(inst, target, cue)
     end
 end
 
+local function contactCue(inst, cue)
+    local hit = inst._pc_skill_contact
+    if cue.id ~= "impact" or not hit or hit.skill ~= cue.skill or hit.target ~= cue.target
+        or GetTime()-hit.time > .1 then return cue end
+    local copy = {}
+    for key, value in pairs(cue) do copy[key] = value end
+    copy.intensity, copy.interrupted = hit.intensity, hit.interrupted
+    return copy
+end
+
 local hit_colours = { fire = { .2, .07, .02 }, ice = { .05, .13, .2 }, bolt = { .2, .18, .04 },
     shadow = { .12, .04, .18 }, lunar = { .12, .17, .2 }, heal = { .06, .18, .08 } }
 local function feedback(inst, target, cue)
     cueSound(inst, target, cue)
     if cue.id ~= "impact" then return end
-    if work[cue.clip] or not target or not target.AnimState or not target.AnimState.SetAddColour
-        or not target.DoTaskInTime then return end
+    if work[cue.clip] or cue.healing or not target or not target.AnimState
+        or not target.DoPeriodicTask then return end
     local old = target._pc_hit_flash
-    local base = old and old.base or (target.AnimState.GetAddColour and { target.AnimState:GetAddColour() }) or { 0, 0, 0, 0 }
     if old then old.restore() end
-    local record = { base = base }
+    local adder = target.components and target.components.colouradder
+    if not adder or not adder.PushColour or not adder.PopColour then
+        -- Never create a networked component after pristine, or overwrite an
+        -- unrelated additive colour on entities without a colouradder owner.
+        return
+    end
+    local record = { started = GetTime() }
     local function restore()
         if target._pc_hit_flash ~= record then return end
         target._pc_hit_flash = nil
         if record.task then record.task:Cancel() end
-        target.AnimState:SetAddColour(unpack(base))
+        adder:PopColour("pc_hit_flash")
         for _, event in ipairs({ "onremove", "death", "entitysleep" }) do
             target:RemoveEventCallback(event, restore)
         end
@@ -244,10 +309,33 @@ local function feedback(inst, target, cue)
     record.restore = restore
     target._pc_hit_flash = record
     local colour = hit_colours[soundKind(cue)] or { .13, .11, .07 }
-    target.AnimState:SetAddColour(math.min(1, (base[1] or 0)+colour[1]),
-        math.min(1, (base[2] or 0)+colour[2]), math.min(1, (base[3] or 0)+colour[3]), base[4] or 0)
+    local function smooth(x) x = math.max(0, math.min(1, x)) return x*x*(3-2*x) end
+    local function update()
+        if target.IsValid and not target:IsValid() then restore() return end
+        local t = GetTime()-record.started
+        if t >= .2 then restore() return end
+        local energy = smooth(t/.033)*(1-smooth((t-.033)/.167))
+        adder:PushColour("pc_hit_flash", colour[1]*energy, colour[2]*energy, colour[3]*energy, 0)
+    end
+    update()
     for _, event in ipairs({ "onremove", "death", "entitysleep" }) do target:ListenForEvent(event, restore) end
-    record.task = target:DoTaskInTime(.09, restore)
+    record.task = target:DoPeriodicTask(FRAMES or 1/30, update)
+end
+
+local shake_tiers = {
+    light = { .06, .03, .015, 8 }, medium = { .10, .02, .04, 12 }, heavy = { .16, .02, .08, 16 },
+}
+local function shake(inst, cue)
+    if basic(cue) or cue.healing or cue.id ~= "impact" or not ShakeAllCameras or not CAMERASHAKE then return end
+    local skill = cue.skill and require("palcraft/pal_skills").Skills[cue.skill]
+    if cue.clip == "guard" or skill and (skill.heal or skill.friendly or skill.trigger == "aura") then return end
+    local signature = signatures[cue.clip]
+    local tier = heavyAction(cue) and "heavy" or signature and signature.tier
+        or skill and (tonumber(skill.power) or 0) >= 1.4 and "medium" or "light"
+    local row = shake_tiers[tier]
+    if budget.Shake(row[1], tier) then
+        ShakeAllCameras(CAMERASHAKE.VERTICAL, row[1], row[2], row[3], inst, row[4])
+    end
 end
 
 local function valid(inst)
@@ -266,13 +354,13 @@ local function spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue)
     if not fx.Transform or (not fx.ConfigureFX and not fx.SetFX) then fx:Remove() return end
     local opts = {}
     for key, value in pairs(selection.opts or {}) do opts[key] = value end
-    opts.scale, opts.y_offset, opts.owner = scale * (opts.scale or 1), opts.ground and 0 or offset, inst
+    opts.scale, opts.y_offset, opts.owner = (opts.contact and 1 or scale) * (opts.scale or 1), opts.ground and 0 or offset, inst
     if opts.loop and not opts.worldspace then opts.attach = inst end
     opts.rotation = opts.directional and rotation or 0
     fx.Transform:SetPosition(x, y, z)
     local configured
     if fx.ConfigureFX then
-        if prefab == "pc_fx_glow_fx" then
+        if prefab == "pc_fx_glow_fx" and fx.prefab ~= "pc_skill_fx" then
             configured = fx:ConfigureFX(selection.bank, selection.build, selection.clip, opts)
         else configured = fx:ConfigureFX(selection.build, selection.clip, opts) end
     else configured = fx:SetFX(selection.bank, selection.build, selection.clip, opts) end
@@ -334,14 +422,16 @@ function M.LaunchProjectile(inst, target, skill_id, on_arrive)
         contact_position = function(victim) return M.ImpactPosition(inst, victim) end,
         on_arrive = function(_, victim)
             if not on_arrive() then return false end
+            cue = contactCue(inst, cue)
             feedback(inst, valid(victim) and victim or nil, cue)
+            shake(valid(victim) and victim or inst, cue)
             return true
         end }) then fx:Remove() return false end
     local sounds = M.Sounds[soundKind(cue)]
     playSound(inst, sounds.windup, .45)
     local x, y, z = inst.Transform:GetWorldPosition()
     spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_" .. (particles[skill.element or skill.faction] or "spark"),
-        clip = "burst2", opts = { scale = .18, bloom = true, element = element, directional = true } },
+        clip = "trail", opts = { scale = .4, bloom = false, light = false, element = element, directional = true } },
         x, y+.75, z, scale, 0, inst.Transform:GetRotation(), cue)
     return true
 end
@@ -369,15 +459,12 @@ function M.Dust(inst, scale)
     local map = TheWorld.Map
     if not map or not map:IsPassableAtPoint(x, 0, z)
         or map.IsOceanAtPoint and map:IsOceanAtPoint(x, 0, z) then return end
-    return spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_shards", clip = "burst1",
-        opts = { scale = scale or .16, style = "soil" } }, x, 0, z, 1, 0, 0, { id = "dust" })
+    return spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_shards", clip = "soil_clods",
+        opts = { scale = scale or .16, style = "soil", bloom = false, light = false } }, x, 0, z, 1, 0, 0, { id = "dust" })
 end
 
 local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, offset, rotation, contact)
     cancelBlast(inst)
-    local element = selections[2] and selections[2].opts.element
-    local bank = element and "pc_fx_" .. element or "pc_fx_burst"
-    local secondary = { bank = bank, build = bank, clip = "burst", opts = { element = element } }
     local lastx, lastz = contact and contact.tx or ax, contact and contact.tz or az
     if contact then ax, az = contact.tx-dx*.8, contact.tz-dz*.8 end
     local function stage(distance, size, first, final)
@@ -402,7 +489,7 @@ local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, 
         spawnFX(inst, selections[1], x, 0, z, scale * size, 0, rotation, cue)
         local y, lift = ay, offset
         if first and contact then x, y, z, lift = contact.x, contact.y, contact.z, 0 end
-        spawnFX(inst, first and selections[2] or secondary, x, y, z, scale * size, lift, rotation, cue)
+        if first then spawnFX(inst, selections[2], x, y, z, scale * size, lift, rotation, cue) end
         if first or final then
             spawnFX(inst, selections[3], x, y, z, scale * size, lift, rotation, cue)
         end
@@ -414,7 +501,7 @@ local function advancingBlast(inst, cue, selections, ax, ay, az, dx, dz, scale, 
     active.cancel = function() cancelBlast(inst) end
     inst._pc_motion_blast = active
     for _, event in ipairs(blast_events) do inst:ListenForEvent(event, active.cancel) end
-    for _, row in ipairs({ { .08, 1.7, 1.18 }, { .16, 2.6, 1.38 } }) do
+    for _, row in ipairs({ { .08, 1.4, .75 }, { .16, 2.0, .6 } }) do
         local delay, distance, size = unpack(row)
         active.tasks[#active.tasks + 1] = inst:DoTaskInTime(delay, function()
             if inst._pc_motion_blast ~= active then return end
@@ -464,6 +551,18 @@ local function worldFX(inst, cue)
     local anchor = cue.id == "impact" and not guard and target or inst
     if not anchor or not anchor.Transform or (anchor.IsValid and not anchor:IsValid()) then anchor = inst end
     local x, y, z = anchor.Transform:GetWorldPosition()
+    if basic(cue) and cue.clip == "fish" and target then
+        -- Fishing targets are ponds, not a broad curtain above the pet. Prefer
+        -- the live bobber; field work without one uses the near shore contact.
+        local mem = inst.sg and inst.sg.statemem
+        local rod = mem and mem.rod and mem.rod.components and mem.rod.components.fishingrod
+        local bobber = rod and rod.bobber
+        if bobber and valid(bobber) and bobber.Transform then x, y, z = bobber.Transform:GetWorldPosition()
+        else
+            local reach = target.GetPhysicsRadius and target:GetPhysicsRadius(.5) or .5
+            x, z = tx-dx/length*math.min(1.4, reach), tz-dz/length*math.min(1.4, reach)
+        end
+    end
     local contact
     if cue.id == "impact" and not guard and target then
         local cx, cy, cz = M.ImpactPosition(inst, target)
@@ -474,21 +573,21 @@ local function worldFX(inst, cue)
             x, z = x+dx/length*.65*scale, z+dz/length*.65*scale
         end
     end
-    if not guard and heavyImpact(cue) and #selections >= 3 then
+    if not guard and heavyImpact(cue) and signatures[cue.clip] and signatures[cue.clip].advance and #selections >= 3 then
         advancingBlast(inst, cue, selections, ax, ay, az, dx/length, dz/length, scale, offset, rotation, contact)
-        if ShakeAllCameras and CAMERASHAKE and budget.Shake(.3) then
-            ShakeAllCameras(CAMERASHAKE.VERTICAL, .22, .02, .18, anchor, 16)
-        end
     else
         for _, selection in ipairs(selections) do
             if selection.opts.ground then
                 spawnFX(inst, selection, x, 0, z, scale, 0, rotation, cue)
+            elseif selection.opts.ground_contact then
+                spawnFX(inst, selection, x, .025, z, scale, 0, rotation, cue)
             elseif contact then
                 spawnFX(inst, selection, contact.x, contact.y, contact.z, scale, 0, rotation, cue)
             else spawnFX(inst, selection, x, y, z, scale, offset, rotation, cue) end
         end
     end
     feedback(inst, target, cue)
+    shake(anchor, cue)
 end
 
 function M.PlayPersonality(inst, joy)
@@ -503,21 +602,21 @@ function M.PlayJoy(inst)
         or (inst.IsAsleep and inst:IsAsleep()) then return end
     M.PlayPersonality(inst, true)
     local x, y, z = inst.Transform:GetWorldPosition()
-    return spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_petal", clip = "burst1",
-        opts = { scale = .32, bloom = true, element = "heal", attach = inst } },
+    return spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_petal", clip = "pollen",
+        opts = { scale = .32, bloom = false, light = false, element = "heal", attach = inst } },
         x, y, z, M.Size(inst), 0, 0, { id = "joy" })
 end
 
 local rituals = {
-    capture = { element = "heal", motes = "petal", clip = "vortex", scale = .85,
+    capture = { element = "heal", motes = "petal", clip = "vortex", ritual = "capture", scale = .85,
         sound = "dontstarve/common/staff_dissassemble" },
-    release = { element = "heal", motes = "petal", clip = "fountain", scale = 1,
+    release = { element = "heal", motes = "petal", clip = "pollen", ritual = "release", scale = 1,
         sound = "dontstarve/common/staffteleport" },
-    evolve = { element = "heal", motes = "spark", clip = "fountain", scale = 1.25, shake = true,
+    evolve = { element = "heal", motes = "spark", clip = "pollen", ritual = "evolve", scale = 1.25, shake = true,
         sound = "dontstarve/common/together/moonbase/moonstaff_place" },
-    rift_shadow = { element = "shadow", motes = "shadow_wisp", clip = "vortex", scale = 1.35, shake = true,
+    rift_shadow = { element = "shadow", motes = "shadow_wisp", clip = "vortex", ritual = "rift", scale = 1.35, shake = true,
         sound = "dontstarve/sanity/shadow_heart" },
-    rift_lunar = { element = "lunar", motes = "frost", clip = "fountain", scale = 1.35, shake = true,
+    rift_lunar = { element = "lunar", motes = "frost", clip = "vortex", ritual = "rift", scale = 1.35, shake = true,
         sound = "dontstarve/common/together/moonbase/moonstaff_place" },
 }
 
@@ -530,7 +629,7 @@ function M.PlayRitual(inst, kind)
     local x, y, z = inst.Transform:GetWorldPosition()
     local size = M.Size(inst) * ritual.scale
     pillar.Transform:SetPosition(x, y, z)
-    if not pillar.ConfigureFX or not pillar:ConfigureFX(ritual.element, { scale = size }) then
+    if not pillar.ConfigureFX or not pillar:ConfigureFX(ritual.element, { scale = size, clip = ritual.ritual, bloom = true, light = true }) then
         pillar:Remove()
         return false
     end
@@ -548,8 +647,8 @@ function M.PlayRitual(inst, kind)
             { scale = size*.8, element = ritual.element }) then motes:Remove() end
     end
     playSound(pillar, ritual.sound, .6)
-    if ritual.shake and ShakeAllCameras and CAMERASHAKE and budget.Shake(.3) then
-        ShakeAllCameras(CAMERASHAKE.VERTICAL, .28, .015, .14, pillar, 18)
+    if ritual.shake and ShakeAllCameras and CAMERASHAKE and budget.Shake(.1, "medium") then
+        ShakeAllCameras(CAMERASHAKE.VERTICAL, .1, .02, .04, pillar, 12)
     end
     return pillar
 end
@@ -574,9 +673,15 @@ function M.SkillHit(inst, hit)
                 elemental[skill.faction or skill.element])
         end
     end
-    if hit.primary or hit.projectile then return end
+    if hit.primary or hit.projectile then
+        inst._pc_skill_contact = { skill = hit.skill, target = hit.target, intensity = hit.intensity,
+            interrupted = hit.interrupted, time = GetTime() }
+        return
+    end
+    local mem = inst.sg and inst.sg.statemem
     inst:PushEvent("pal_motion_cue", { id = "hit", clip = "cast", skill = hit.skill,
-        target = hit.target, hit = hit.hit, recipient = true, healing = hit.healing })
+        target = hit.target, hit = hit.hit, recipient = true, healing = hit.healing, intensity = hit.intensity,
+        interrupted = hit.interrupted, finishing = mem and mem.target == hit.target and hit.intensity == "heavy" })
 end
 
 local function recipientFX(inst, cue)
@@ -585,19 +690,23 @@ local function recipientFX(inst, cue)
     local copy = {}
     for key, value in pairs(cue) do copy[key] = value end
     copy.id = "impact"
-    local selections = M.Resolve(copy)
     local x, y, z = M.ImpactPosition(inst, target)
-    local primary = selections[2] or selections[1]
-    if primary then spawnFX(inst, primary, x, y, z, .55, 0, 0, copy) end
-    local particle = selections[3]
-    if particle then
-        local opts = {}
-        for key, value in pairs(particle.opts) do opts[key] = value end
-        opts.loop, opts.scale = false, .25
-        spawnFX(inst, { bank = particle.bank, build = particle.build,
-            clip = cue.healing and "fountain" or "burst2", opts = opts }, x, y, z, 1, 0, 0, copy)
+    local ax, _, az = inst.Transform:GetWorldPosition()
+    local tx, _, tz = target.Transform:GetWorldPosition()
+    local rotation = (tx-ax)^2+(tz-az)^2 > .000001 and math.deg(math.atan2(az-tz, tx-ax))
+        or inst.Transform:GetRotation()
+    if cue.healing then
+        spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_petal", clip = "pollen",
+            opts = { scale = .35, bloom = false, light = false } }, x, y, z, 1, 0, rotation, copy)
+    else
+        spawnFX(inst, { bank = "pc_fx_scatter", build = "pc_fx_spark", clip = "side_sparks",
+            opts = { scale = .55, bloom = false, light = false, directional = true } }, x,y,z,1,0,rotation,copy)
+        -- A compact physical accent avoids replaying a full elemental pillar on every victim.
+        spawnFX(inst, { bank = "pc_fx_burst", build = "pc_fx_burst", clip = "burst",
+            opts = { scale = .25, bloom = false, light = false, directional = true } }, x,y,z,1,0,rotation,copy)
     end
     feedback(inst, target, copy)
+    if cue.finishing then shake(target, copy) end
 end
 
 local heavy_steps = {
@@ -616,6 +725,21 @@ end
 
 function M.OnCue(inst, cue)
     if not inst or type(cue) ~= "table" then return end
+    if not layer[cue.id] or cue.success == false then return end
+    cue = contactCue(inst, cue)
+    if basic(cue) then
+        reset(inst)
+        if cue.clip == "tend" then
+            local copy = {}
+            for key, value in pairs(cue) do copy[key] = value end
+            local mem = inst.sg and inst.sg.statemem
+            copy.watering = cue.watering == true or mem and mem.kind == "water" and mem.applied == true
+            cue = copy
+        end
+        if cue.clip == "chop" and TheWorld then trees.Impact(inst, cue) end
+        worldFX(inst, cue)
+        return
+    end
     local symbol = M.Symbol(cue)
     if not symbol then return end
     local key = layer[cue.id]
