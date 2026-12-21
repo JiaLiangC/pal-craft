@@ -8,9 +8,11 @@
 
 **既有定稿 179 张：Tier-C 及此前 161 张 + 花艺 18 张**。27 张基础伙伴、44 张全分支二阶进化、27 张手绘闪光特殊变异、12 张建筑（含 Lv.5 监工台）、6 张精灵球、15 张装备与贡箱、7 张补给、4 张挂件道具、16 张 Boss 卡、3 张 UI 原画，另有 18 张专属花卉。其中补给包含地脉精华、四季核心、伙伴口粮与精灵球袋。贡箱和营地补给箱共享木刻源图。
 
-上述 179 张全部保留。Wave 2A 的 `art_raw/fx/` 登记 23 张原创透明 FX 帧表，**202 张 / 190 包是当时基线**，不包含后续 HD 动作表和签名/FX 增量。当前已升级 **33 个整身手绘伙伴包、11/27 物种签名与 16 个固定地基局部动画建筑包**，分别登记于[§2](#2-宠物全生命周期动作与外界交互资源22-类)、[§4](#4-40-fps-原创木刻-fx三种解耦模板)和[§5](#5-营地建筑设施与大世界可视化资源)；不将替换旧包重复计作新增包。
+上述 179 张全部保留。Wave 2A 的 `art_raw/fx/` 登记 23 张原创透明 FX 帧表，**202 张 / 190 包是当时基线**，不包含后续 HD 动作表和签名/FX 增量。当前已升级 **24 个整身手绘伙伴包、2 个牛冲锋包、7/27 物种手绘签名与 16 个固定地基局部动画建筑包**，分别登记于[§2](#2-宠物全生命周期动作与外界交互资源22-类)、[§4](#4-40-fps-原创木刻-fx三种解耦模板)和[§5](#5-营地建筑设施与大世界可视化资源)；不将替换旧包重复计作新增包。
 
-Wave 19 现有手绘母版和旧动作包全部原样保留；牛与猎犬的世界/UI 运行时改为原生 rig + 项目皮肤。十个 `build_only` 包为 `pc_beefalo_skin/pc_beefalo_caravan_skin/pc_beefalo_iron_skin`、`pc_hound_skin/pc_firehound_skin/pc_icehound_skin/pc_frostfirehound_skin`、`pc_hound_alpha_skin/pc_firehound_chef_skin/pc_icehound_warden_skin`，共 219 个项目动画包。牛三包各 59 个原版符号帧/4,590 顶点；猎犬/冰火/头犬各 58 帧/2,490 顶点，火犬/大厨各 50 帧/1,752 顶点，冰犬/巡查员各 49 帧/1,740 顶点；所有包零 ANIM，完整保留对应 vanilla BILD 几何。`build_beefalo_skin.py` 与 `build_hound_skins.py` 从不可变母版采色、重绘额带/月纹/职业饰件并分别独立构建两次验证字节一致。原生预载另外包括 `beefalo_basic/beefalo_actions/beefalo_build/hound_basic/hound/hound_red/hound_ice`，不计入项目包数量。
+Wave 19 完成皮肤迁移；Wave 20 保留全部母版并清除闲置旧动作，牛与猎犬的世界/UI 运行时改为原生 rig + 项目皮肤。十个 `build_only` 包为 `pc_beefalo_skin/pc_beefalo_caravan_skin/pc_beefalo_iron_skin`、`pc_hound_skin/pc_firehound_skin/pc_icehound_skin/pc_frostfirehound_skin`、`pc_hound_alpha_skin/pc_firehound_chef_skin/pc_icehound_warden_skin`，当前共 196 个项目动画包。牛三包各 59 个原版符号帧/4,590 顶点；猎犬/冰火/头犬各 58 帧/2,490 顶点，火犬/大厨各 50 帧/1,752 顶点，冰犬/巡查员各 49 帧/1,740 顶点；所有包零 ANIM，完整保留对应 vanilla BILD 几何。`build_beefalo_skin.py` 与 `build_hound_skins.py` 从不可变母版采色、重绘额带/月纹/职业饰件并分别独立构建两次验证字节一致。原生预载另外包括 `beefalo_basic/beefalo_actions/beefalo_build/hound_basic/hound/hound_red/hound_ice`，不计入项目包数量。
+
+Wave 20 定向删除 17 个猎犬整身旧包、4 个猎犬兼容签名包、牛两套闲置旧外观包，以及 `pets_hd/` 的 24 张猎犬表和 5 张牛 walk/states/skill 表。`art_raw/pets/` 原始母版全部不动。牛两包只含 16 cel、32 帧 / 40 FPS 的 `sig_charge`，保留符号、挂点、变换及入口 455/489px 定标，同步基础牛 `pc_sig_beefalo` 的紧凑 cel 索引。出生时直接初始化原生 bank/build + 皮肤。静态门户仅沿用既有实机录像刷新，不代表本轮实机验收。
 
 牛的原版运输挂点复用既有 `pc_prop_cargo_logs`，增加半载/满载符号各三个原生朝向索引；不新增 PNG/ZIP，不改原有 prop 纹理或 ANIM，空载隐藏、真实堆叠决定负重显示。
 
@@ -59,7 +61,7 @@ Wave 19 现有手绘母版和旧动作包全部原样保留；牛与猎犬的世
 | **洞穴与元素变种（4 种）** | 蜘蛛战士、小火龙蝇、伏特羊、冰火变种猎犬 | 对应 Klei 原生 `bank` | 虚空紫纹蛛背、熔炉护甲、苍雷电角、冰火双色毛皮（`hound` 双侧换色） | Tier-1 独立手绘 | 4 张 |
 | **终局裂隙特色（4 种）** | 月蛾、沙拉蝾螈、暗影猴、洞穴蝙蝠 | `moonbutterfly` / `fruitdragon`（自带绿/红双态！）/ `monkey` / `bat` | 月华双翅柔光、炽辉背棘、虚空影猴紫雾围巾、虚空蝠王骨翼 | Tier-1 独立手绘 | 4 张 |
 
-> 98 套 `pc_buddy_*` 木刻动画共享动作接口，按体型烘焙独立轨道。进阶本体和头像使用纯白乘色，只有基础外观的特殊变异伙伴使用调色板。沙拉蝾螈的加热效果使用附加光。
+> 98 套伙伴立绘保留，当前 `pc_buddy_*` 共 79 包（77 套其他伙伴外观 + 2 个牛冲锋包）。牛与四种猎犬常规动作共用原生 rig + 项目皮肤，特殊变异叠色；其他伙伴进阶本体和头像使用纯白乘色，基础外观特殊变异使用调色板。沙拉蝾螈加热使用附加光。
 
 ---
 
@@ -83,9 +85,10 @@ Wave 19 现有手绘母版和旧动作包全部原样保留；牛与猎犬的世
 | Batch 5 | `pets_hd/{rocky,tallbird,penguin,rabbit,mole}_{walk,skill,states}.png` | [batch5-handdrawn.json](../../tools/art/batch5-handdrawn.json) / [build_handdrawn_batch5.py](../../tools/build_handdrawn_batch5.py) | 5 个基础包，保留原生动作时长与接触契约 |
 | Batch 6 | `pets_hd/{crow,lavae,saladmander,cave_bat}_{walk,skill,states}.png` | [batch6-handdrawn.json](../../tools/art/batch6-handdrawn.json) / [build_handdrawn_batch6.py](../../tools/build_handdrawn_batch6.py) | 4 个基础包，基础种整身手绘覆盖至 27/27 |
 | Wave 11B | `pets_hd/{rook,spider_warrior,lightninggoat,leif,lavae}_sig.png` | [wave11b-signatures.json](../../tools/art/wave11b-signatures.json) / [build_wave11b_sigs.py](../../tools/build_wave11b_sigs.py) | 五个基础包内增量追加 16-cel / 40 FPS 签名，不新增伙伴包；原有 clip 记录保留 |
-| Wave 11C | `pets_hd/evo_<kind>_{walk,skill,states}.png`，前四种另有 `pets_hd/evo_<kind>_{sig_pounce,sig_charge}.png` 对应签名表 | [evolved-flagship-handdrawn.json](../../tools/art/evolved-flagship-handdrawn.json) / [build_handdrawn_evolved_flagships.py](../../tools/build_handdrawn_evolved_flagships.py) | `pc_buddy_hound_pack_leader`、`pc_buddy_firehound_hearth_chef`、`pc_buddy_icehound_frost_inspector`、`pc_buddy_beefalo_caravan_leader`、`pc_buddy_bee_holy_honey_healer` 五包；圣蜜医蜂无新增签名 |
+| Wave 11C / 20 | `pets_hd/evo_bee_holy_honey_healer_{walk,skill,states}.png` | [evolved-flagship-handdrawn.json](../../tools/art/evolved-flagship-handdrawn.json) / [build_handdrawn_evolved_flagships.py](../../tools/build_handdrawn_evolved_flagships.py) | 圣蜜医蜂保留整身包、无新增签名；三种猎犬旗舰改用原生 rig + 皮肤 |
+| 牛冲锋 | `pets_hd/beefalo_charge.png`、`pets_hd/evo_beefalo_caravan_leader_sig_charge.png` | [build_beefalo_signatures.py](../../tools/build_beefalo_signatures.py) | 基础/商队牛仅保留 `sig_charge`，不依赖已删除的 walk/states/skill 表 |
 
-加上原有猪人/森林领班、旗舰和 Batch 2/3，合计 **33 包 = 27 基础 + 1 森林领班 + 5 进化旗舰**。`build_pets.HANDDRAWN_PACKS` 默认保护全部 33 包，空暂存目录逐字节复制，缺包报错并提示专用编译器；`--force-legacy` 才允许旧式切骨重建。当前 11 个签名物种为猪人、牛、四种猎犬及 Wave 11B 五种；森林领班和 Wave 11C 前四种按 bank 白名单路由。其余 **38 进化 + 27 特殊变异**的整身升级及 **16 物种签名**仍在后续清单。
+当前 **26 个受保护手绘包 = 24 个整身伙伴包 + 2 个牛冲锋包**。`build_pets.HANDDRAWN_PACKS` 默认逐字节保留/复制，缺包报错并提示专用编译器；猎犬全部外观和牛闲置外观不再枚举，牛冲锋即使 `--force-legacy` 也不得切骨覆盖。当前 7 个手绘签名物种为猪人、牛及 Wave 11B 五种；森林领班和商队牛按 bank 白名单路由。四种猎犬技能使用原生 jump/atk/howl 与独立 40 FPS FX，旧清单中的猎犬/牛全动作记录仅为制作历史，不再是构建输入。
 
 | 分类 | 具体动作场景 | 宠物侧复用动画 | 挂件 / 粒子配合 | 外界目标同步演出 |
 |---|---|---|---|---|
@@ -134,7 +137,7 @@ Wave 19 现有手绘母版和旧动作包全部原样保留；牛与猎犬的世
 
 ## 4. 40 FPS 原创木刻 FX：三种解耦模板
 
-Waves 15–18 增量：当前 `art_raw/fx/` 为 34 张，世界 FX 共 36 包（35 个 build、12 个 bank，含共享散射的 `anim/pc_fx_shards_lunar.zip`）。16 档 Alpha 含真实零端点，普通劳动/普攻只用少量接触碎屑。Wave 18C 的技能片长 0.6–2.0 秒，`evolve` 为 128 帧 / 40 FPS / 3.2 秒，载体超时 3.3 秒，保留三幕余辉与柔光长尾。`art_raw/camp_fx/` 共 16 张 PNG（15 种主符号加 droplet），新增 `spa_steam_2.png`、`spa_steam_3.png`、`chimney_smoke_2.png`；独立 `pc_camp_ambient.zip` 共 15 个 40 FPS 片段，六缕蒸汽/烟雾严格单向上升、零 Alpha 端点，温泉盆体无烘焙往返烟雾。原图、解码 Alpha、原生帧与确定性字节均强校验。Wave 18A 另登记 `pc_beefalo_skin.zip` build-only 角部覆盖，常规动作复用原版六面 bank，手绘包仅供签名；兔子改用新 16-cel 动作及原始母版单格 idle。当前非工坊源图 389 张，含三张工坊图为 392；完整动画包 210。UI、声音、血条与连袭复用原生资源，不新增玩法资产。下方 Wave 2A 数量为历史基线。
+Waves 15–18 增量：当前 `art_raw/fx/` 为 34 张，世界 FX 共 36 包（35 个 build、12 个 bank，含共享散射的 `anim/pc_fx_shards_lunar.zip`）。16 档 Alpha 含真实零端点，普通劳动/普攻只用少量接触碎屑。Wave 18C 的技能片长 0.6–2.0 秒，`evolve` 为 128 帧 / 40 FPS / 3.2 秒，载体超时 3.3 秒，保留三幕余辉与柔光长尾。`art_raw/camp_fx/` 共 16 张 PNG（15 种主符号加 droplet），新增 `spa_steam_2.png`、`spa_steam_3.png`、`chimney_smoke_2.png`；独立 `pc_camp_ambient.zip` 共 15 个 40 FPS 片段，六缕蒸汽/烟雾严格单向上升、零 Alpha 端点，温泉盆体无烘焙往返烟雾。原图、解码 Alpha、原生帧与确定性字节均强校验。Wave 18A 另登记 `pc_beefalo_skin.zip` build-only 角部覆盖，常规动作复用原版六面 bank，手绘包仅供签名；兔子改用新 16-cel 动作及原始母版单格 idle。Wave 20 后非工坊源图 360 张，含三张工坊图为 363；项目动画包 196。UI、声音、血条与连袭复用原生资源，不新增玩法资产。下方 Wave 2A 数量为历史基线。
 
 46 个技能与劳作反馈共用三种生产模板，沿用 `pal_motion_cue` 的预告/成功接触边界。保留 `pc_motion_fx` 身体挂点的 14 组六帧笔触，新增世界 FX 独立于伙伴 30 FPS 基础动作。Myth Words 仅作结构思路参考；所有代码、图像与二进制原创，零第三方模组复制。纯原生 BILD/ANIM + KTEX/DXT5，永久弃用 3D / Image-to-3D / Blender、网格烘焙和自定义 `.ksh`。详见[架构契约](../ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
 

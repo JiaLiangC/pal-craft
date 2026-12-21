@@ -372,6 +372,10 @@ def run(root=ROOT):
         frames += nf
         elements += ne
         peak = max(peak, high)
+    # Native species retain their legacy palette metadata, but ship no old banks.
+    from pose_preview import prepare
+    for kind in catalog.NATIVE_HOUNDS:
+        groups[kind] = prepare(kind).rig.parts
     skin = Path(root) / "scripts/palcraft/motion_skin.lua"
     if not skin.is_file() or skin.read_text() != catalog.render_skin(groups):
         raise ValueError("Skin symbol list out of sync; rebuild with tools/art_pipeline.py")

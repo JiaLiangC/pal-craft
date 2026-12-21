@@ -155,21 +155,22 @@ end
 function M.Resolve(def, state)
     state = state or {}
     local id = def.id
-    local build = "pc_buddy_" .. id
+    local native = id == "beefalo" and M.Beefalo.build or M.Hound.builds[id]
+    local build = native or "pc_buddy_" .. id
     local first = def.forms and def.forms[1]
     local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
     if not advanced or not first then
         local base = primary[id] and id .. "_base" or id == "frostfirehound" and "frostfire_hound" or id
         return build, "pet_" .. base, state.shiny and M.Shiny[id] or white
     end
-    if state.shiny then return build .. "_shiny", "pet_" .. id .. "_shiny", white end
+    if state.shiny then return native or build .. "_shiny", "pet_" .. id .. "_shiny", white end
     local form = first.id
     for _, candidate in ipairs(def.forms) do
         if candidate.id == state.form then form = candidate.id break end
     end
     local alias = primary[id] and primary[id][form]
     local key = alias and "pet_" .. id .. "_" .. alias or "pet_evo_" .. id .. "_" .. form
-    return build .. "_" .. form, key, white
+    return native or build .. "_" .. form, key, white
 end
 local glow = { shadow = { .12, .05, .16, 0 }, lunar = { .05, .12, .17, 0 } }
 function M.ButterflyScale(state)

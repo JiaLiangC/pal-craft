@@ -45,7 +45,7 @@ for key, out in extra_sources().items():
     ids.add(key)
     paths.add(path)
     print("source", key, out)
-assert len(ids) == len(paths) == 389
+assert len(ids) == len(paths) == 360
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -199,8 +199,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 389 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 389)
+H.test("Assets: 360 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 360)
     for _, name in ipairs({ "chimney_smoke", "chimney_smoke_2", "hearth_glow", "water_ripple",
         "spa_steam", "spa_steam_2", "spa_steam_3", "cool_mist",
         "rune_breath", "dust_settle", "mineral_glint", "transfer_glint", "work_debris", "water_splash", "sleep_zzz", "droplet" }) do
@@ -226,7 +226,7 @@ local aliases = { forest_foreman = "pigman_foreman", caravan_leader = "beefalo_c
     pack_leader = "hound_alpha", hearth_chef = "firehound_chef", frost_inspector = "icehound_warden",
     holy_honey_healer = "bee_medic" }
 local white = { 1, 1, 1, 1 }
-H.test("Assets: 27 base, 44 branch and 27 shiny world builds match actual portrait widgets", function()
+H.test("Assets: native skins and custom banks match all 98 portrait appearances", function()
     require("ui_support")()
     local Portrait = require("widgets/pcportrait")
     local anim = registered()
@@ -238,9 +238,11 @@ H.test("Assets: 27 base, 44 branch and 27 shiny world builds match actual portra
         local widget = Portrait({ species = id })
         local function check(state, suffix, key, tint)
             local bank = "pc_buddy_" .. id .. suffix
+            local hound = appearance.IsHound(id)
+            if hound then bank = appearance.Hound.builds[id]
+            elseif id == "beefalo" then bank = appearance.Beefalo.build end
             assert(anim[bank], "Unregistered " .. bank)
             H.equal(appearance.Apply(pet, state), bank)
-            local hound = appearance.IsHound(id)
             H.equal(pet.bank, id == "beefalo" and "beefalo" or hound and "hound" or bank)
             H.equal(pet.build, id == "beefalo" and "beefalo_build" or hound and appearance.Hound.builds[id] or bank)
             if hound then
@@ -299,7 +301,7 @@ H.test("Assets: 27 base, 44 branch and 27 shiny world builds match actual portra
     H.equal(count(elements[portraits]), 98)
     local buddies = 0
     for name in pairs(bundles) do if name:match("^pc_buddy_") then buddies = buddies + 1 end end
-    H.equal(buddies, 98)
+    H.equal(buddies, 79)
 end)
 
 local banks = { pc_skill_book = "pc_skillbook", pc_tribute_crate = "pc_prop_pigking_crate",
@@ -343,9 +345,14 @@ local function checkArchives(anim)
     local poses = "idle walk run work attack sleep_loop death"
     for _, id in ipairs(Species.Ordered) do
         local bank = "pc_buddy_" .. id
-        own(bank, poses)
-        own(bank .. "_shiny", poses)
-        for _, form in ipairs(Species.Get(id).forms) do own(bank .. "_" .. form.id, poses) end
+        if id == "beefalo" then
+            own(bank, "sig_charge")
+            own(bank .. "_caravan_leader", "sig_charge")
+        elseif not appearance.IsHound(id) then
+            own(bank, poses)
+            own(bank .. "_shiny", poses)
+            for _, form in ipairs(Species.Get(id).forms) do own(bank .. "_" .. form.id, poses) end
+        end
     end
     local states = "idle closed working open spent"
     for name in pairs(buildings) do own(expected(name), states) end
@@ -381,7 +388,7 @@ local function checkArchives(anim)
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 219)
+    H.equal(count(owned), 196)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -511,7 +518,7 @@ end)
 
 H.test("Assets: appearance handles omitted state and species without forms", function()
     local build, key = appearance.Resolve(Species.Get("hound"))
-    H.equal(build, "pc_buddy_hound")
+    H.equal(build, "hound")
     H.equal(key, "pet_hound_base")
     for _, def in ipairs({ { id = "hound" }, { id = "hound", forms = {} } }) do
         local bank, portrait, tint = appearance.Resolve(def, { stage = "ascended", shiny = true })

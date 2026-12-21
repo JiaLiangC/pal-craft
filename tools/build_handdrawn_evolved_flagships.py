@@ -28,6 +28,7 @@ SHEET = Path("/tmp/wave11c-evolved-sheet.webp")
 MODEL = "gpt-image-2.6-sunburst"
 KINDS = ("hound_pack_leader", "firehound_hearth_chef", "icehound_frost_inspector",
          "beefalo_caravan_leader", "bee_holy_honey_healer")
+ACTIVE_KINDS = ("bee_holy_honey_healer",)
 CEL_HEIGHT = 224
 ATLAS_SIDE = 2048
 SLOTS = ("slot_gear", "slot_pack", "slot_head", "slot_charge", "slot_impact",
@@ -348,8 +349,8 @@ def main():
     parser.add_argument("--capture-native",action="store_true")
     parser.add_argument("--walks-only",action="store_true")
     parser.add_argument("--sheet-only",action="store_true")
-    parser.add_argument("--sheet-character",choices=KINDS)
-    parser.add_argument("--characters",nargs="+",choices=KINDS)
+    parser.add_argument("--sheet-character",choices=ACTIVE_KINDS)
+    parser.add_argument("--characters",nargs="+",choices=ACTIVE_KINDS)
     parser.add_argument("--twice",action="store_true",help="Compile each pack twice and compare every ZIP byte")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
@@ -362,6 +363,8 @@ def main():
         parser.error("--sheet-character is only for contact sheets")
     characters = []
     for kind,character in manifest["characters"].items():
+        if kind not in ACTIVE_KINDS:
+            continue
         if args.characters and kind not in args.characters:
             continue
         if args.sheet_character and args.sheet_character != kind:

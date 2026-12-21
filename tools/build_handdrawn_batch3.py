@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministically compile only Batch 3 whole-body banks and hound signature."""
+"""Compile the three retained Batch 3 whole-body banks."""
 import argparse
 from hashlib import sha256
 from io import BytesIO
@@ -23,7 +23,7 @@ from petanim.encoder import _animation, _build, _layout
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tools/art/batch3-handdrawn.json"
-KINDS = ("frostfirehound", "spider_warrior", "leif", "moonmoth")
+KINDS = ("spider_warrior", "leif", "moonmoth")
 SLOTS = ("slot_gear", "slot_pack", "slot_head", "slot_charge", "slot_impact",
          "slot_cargo", "slot_cargo_half", "lid", "lids", "eyelids")
 CEL_HEIGHT = 300

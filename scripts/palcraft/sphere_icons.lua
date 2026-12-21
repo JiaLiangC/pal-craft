@@ -23,12 +23,18 @@ function M.Install(env)
         anim("pc_" .. key)
     end
     local Species = require("palcraft/species")
-    for _, name in ipairs(require("palcraft/appearance").NativeAssets) do anim(name) end
+    local appearance = require("palcraft/appearance")
+    for _, name in ipairs(appearance.NativeAssets) do anim(name) end
     for _, id in ipairs(Species.Ordered) do
         local bank = "pc_buddy_" .. id
-        anim(bank)
-        anim(bank .. "_shiny")
-        for _, form in ipairs(Species.Get(id).forms) do anim(bank .. "_" .. form.id) end
+        if id == "beefalo" then
+            anim(bank)
+            anim(bank .. "_caravan_leader")
+        elseif not appearance.IsHound(id) then
+            anim(bank)
+            anim(bank .. "_shiny")
+            for _, form in ipairs(Species.Get(id).forms) do anim(bank .. "_" .. form.id) end
+        end
     end
     for _, id in ipairs(spheres) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_sphere_" .. id .. ".zip") end
     for _, id in ipairs(S.GearOrder) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_gear_" .. S.GearArt[id] .. ".zip") end

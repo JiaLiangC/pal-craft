@@ -34,6 +34,7 @@ LOOPS = frozenset(("idle", "walk", "run", "sleep_loop", "work", "fish_wait",
                    "chop", "mine", "pick", "tend", "dig", "haul"))
 BRIDGES = {"penguin": {"run": ("slide_in","slide_out")}}
 MARKERS = ((5, "windup"), (12, "impact"), (18, "recover"))
+NATIVE_HOUNDS = frozenset(("hound", "firehound", "icehound", "frostfirehound"))
 # Incremental clips are deliberately outside timing(): locomotion banks and
 # the 98-appearance QA roster retain their original clocks and clip names.
 SIGNATURES = {
@@ -161,7 +162,7 @@ def render(facings):
             if clip == "fish":
                 detail.append('prepare="fish_wait"')
             fields.append(clip + "={" + ",".join(detail) + "}")
-        if kind in SIGNATURES:
+        if kind in SIGNATURES and kind not in NATIVE_HOUNDS:
             sig = SIGNATURES[kind]
             marks = ",".join(f'{{frame={tick},id="{event}"}}' for tick,event in sig["markers"])
             fields.append(sig["clip"] + "={frames=" + str(sig["frames"]) + ",fps=40,impact="

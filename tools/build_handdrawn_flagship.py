@@ -279,35 +279,10 @@ def inspect_existing():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    from build_beefalo_signatures import build
+    parser = argparse.ArgumentParser(description="Compile retained Beefalo charge packs; hounds use native skins.")
     parser.add_argument("--output", type=Path, default=ROOT / "anim")
-    parser.add_argument("--sheet", type=Path, default=Path("/tmp/flagship-16cel-sheet.webp"))
-    parser.add_argument("--walks-only", action="store_true", help="Make the walk approval sheet without building packs")
-    parser.add_argument("--inspect-existing", action="store_true")
-    args = parser.parse_args()
-    if args.inspect_existing:
-        inspect_existing()
-        return
-    manifest = json.loads(MANIFEST.read_text())
-    characters, reports = [], {}
-    for kind in KINDS:
-        if args.walks_only:
-            original, _ = crop(Image.open(ROOT / "art_raw" / manifest["characters"][kind]["master"]))
-            cels = [resize(original, CEL_HEIGHT/original.height)]
-            path = ROOT / f"art_raw/pets_hd/{kind}_walk.png"
-            sheet = Image.open(path)
-            cells = [crop(sheet.crop((i % 4*256, i // 4*256, i % 4*256+256, i // 4*256+256)))[0] for i in range(16)]
-            ratio = CEL_HEIGHT/median(cell.height for cell in cells)
-            cels.extend(resize(cell, ratio) for cell in cells)
-            characters.append((kind, cels, {"walk": list(range(1, 17))}))
-        else:
-            reports[kind], character = compile_character(kind, manifest, args.output)
-            characters.append(character)
-    contact_sheet(characters, args.sheet, args.walks_only)
-    if not args.walks_only:
-        args.sheet.with_suffix(".json").write_text(json.dumps(reports, indent=2)+"\n")
-    print("Contact sheet:", args.sheet, args.sheet.stat().st_size, "bytes", flush=True)
-
+    build(parser.parse_args().output)
 
 if __name__ == "__main__":
     main()

@@ -19,8 +19,7 @@ from petanim.compiler import quantize
 from petanim.core import compose, joint, smooth
 from petanim.encoder import encode
 
-SIG_PACKS = {"pc_sig_"+kind: "pc_buddy_"+kind
-             for kind in ("pigman", "hound", "firehound", "icehound", "frostfirehound", "beefalo")}
+SIG_PACKS = {"pc_sig_"+kind: "pc_buddy_"+kind for kind in ("pigman", "beefalo")}
 
 
 def catalog_facings(masks):

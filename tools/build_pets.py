@@ -11,6 +11,7 @@ from petanim.core import reference
 from petanim.encoder import encode
 from petanim.effects import sprites
 from petanim.metrics import Audit
+from petanim.catalog import NATIVE_HOUNDS
 
 KINDS = ("pigman", "beefalo", "hound", "firehound", "icehound", "bee", "rabbit",
          "grassgekko", "otter", "penguin", "rocky", "rook", "spider_warrior", "tallbird",
@@ -32,15 +33,14 @@ HANDDRAWN_PACKS = {
     "pc_buddy_" + kind: compiler
     for compiler, kinds in {
         "build_handdrawn_pet.py": "pigman pigman_forest_foreman",
-        "build_handdrawn_flagship.py": "hound firehound icehound beefalo",
+        "build_beefalo_signatures.py": "beefalo beefalo_caravan_leader",
         "build_handdrawn_batch2.py": "bunnyman shadow_monkey bee lightninggoat",
-        "build_handdrawn_batch3.py": "frostfirehound spider_warrior leif moonmoth",
+        "build_handdrawn_batch3.py": "spider_warrior leif moonmoth",
         "build_handdrawn_batch4.py": "catcoon otter butterfly grassgekko rook",
         "build_handdrawn_batch5.py": "rocky tallbird penguin rabbit mole",
         "build_handdrawn_batch6.py": "crow lavae saladmander cave_bat",
         "build_handdrawn_evolved_flagships.py": (
-            "hound_pack_leader firehound_hearth_chef icehound_frost_inspector "
-            "beefalo_caravan_leader bee_holy_honey_healer"
+            "bee_holy_honey_healer"
         ),
     }.items()
     for kind in kinds.split()
@@ -49,6 +49,12 @@ HANDDRAWN_PACKS = {
 
 def appearances(keys, kinds=KINDS):
     for species in kinds:
+        if species in NATIVE_HOUNDS:
+            continue
+        if species == "beefalo":
+            for suffix in ("", "_caravan_leader"):
+                yield species, PET_ASSETS[species] if not suffix else "pet_beefalo_caravan", "pc_buddy_beefalo" + suffix
+            continue
         prefix = "pet_evo_" + species
         variants = {"": PET_ASSETS[species], "_shiny": f"pet_{species}_shiny"}
         if species in PRIMARY:
@@ -162,7 +168,7 @@ def build_banks(keys, fetch, output, kinds=KINDS, *, script=None, metrics_dir=No
     props = {k: fetch("prop_" + k) for k in PROPS}
     skins = {}
     for kind, key, name in appearances(keys, kinds):
-        if name in HANDDRAWN_PACKS and not force_legacy:
+        if name in HANDDRAWN_PACKS and (not force_legacy or kind == "beefalo"):
             yield name, preserve_handdrawn(name, output)
             continue
         bank = compile_tracks(kind, key, name, fetch(key), props, WIDTH[kind]/480, **options)

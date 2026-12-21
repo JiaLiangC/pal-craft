@@ -6,6 +6,7 @@ from struct import pack, unpack
 from zipfile import ZipFile
 
 from build_world import ROOT, ident
+from petanim.catalog import NATIVE_HOUNDS
 
 
 def manifest(name):
@@ -18,9 +19,14 @@ def extra_sources():
                      "evolved-flagship-handdrawn"):
         data = manifest(filename)
         for kind, character in data["characters"].items():
+            base = character.get("base", kind)
+            if base in NATIVE_HOUNDS:
+                continue
             actions = ("walk", character["skill"], "states") if filename == "flagship-handdrawn" else ("walk", "skill", "states")
             if filename == "evolved-flagship-handdrawn" and character.get("signature"):
                 actions += (character["signature"],)
+            if base == "beefalo":
+                actions = ("charge",) if kind == "beefalo" else ("sig_charge",)
             prefix = "evo_" if filename == "evolved-flagship-handdrawn" else ""
             for action in actions:
                 key = f"{prefix}{kind}_{action}"
@@ -105,6 +111,9 @@ def painted_tracks(name):
     compiler = HANDDRAWN_PACKS[name].removesuffix(".py")
     module = import_module(compiler)
     kind = name.removeprefix("pc_buddy_")
+    if compiler == "build_beefalo_signatures":
+        images, tracks, geometry, _ = module.source_tracks(name)
+        return tracks, [cel.size for cel in geometry["body"]], set(images)
     if compiler == "build_handdrawn_pet":
         cels, groups, *_ = module.load_character("foreman" if kind.endswith("foreman") else "base")
         tracks, _ = module.tracks(cels, groups)

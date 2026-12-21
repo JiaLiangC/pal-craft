@@ -5,18 +5,24 @@ local traits = require("palcraft/pal_traits")
 local slots = require("palcraft/motion_slots")
 local gear = require("palcraft/pal_gear")
 local combat_replication = require("palcraft/combat_replication")
+local appearance = require("palcraft/appearance")
 local M = {}
 
 function M.Make(data)
     local build = "pc_buddy_" .. data.id
-    local assets = { Asset("ANIM", "anim/" .. build .. ".zip") }
-    if data.id == "beefalo" or require("palcraft/appearance").IsHound(data.id) then
-        for _, name in ipairs(require("palcraft/appearance").NativeAssets) do
+    local native = data.id == "beefalo" or appearance.IsHound(data.id)
+    local assets = {}
+    if not appearance.IsHound(data.id) then assets[#assets+1] = Asset("ANIM", "anim/" .. build .. ".zip") end
+    if native then
+        for _, name in ipairs(appearance.NativeAssets) do
             assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip")
         end
     end
     if data.ability ~= nil and data.ability.cargo then assets[#assets + 1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
-    if data.id == "beefalo" then assets[#assets+1] = Asset("ANIM", "anim/pc_prop_cargo_logs.zip") end
+    if data.id == "beefalo" then
+        assets[#assets+1] = Asset("ANIM", "anim/pc_buddy_beefalo_caravan_leader.zip")
+        assets[#assets+1] = Asset("ANIM", "anim/pc_prop_cargo_logs.zip")
+    end
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
@@ -36,9 +42,13 @@ function M.Make(data)
         local width = math.min(3.25, (data.mark_height or 2.1) * .64)
         inst.DynamicShadow:SetSize(width, width * .38)
         MakeCharacterPhysics(inst, 1, 0.5)
-        inst.AnimState:SetBank(build)
-        inst.AnimState:SetBuild(build)
         inst.pal_species = data
+        if data.id == "beefalo" then appearance.BeefaloBank(inst)
+        elseif appearance.IsHound(data.id) then appearance.HoundBank(inst)
+        else
+            inst.AnimState:SetBuild(build)
+            inst.AnimState:SetBankAndPlayAnimation(build, "idle", true)
+        end
         slots.Init(inst)
         inst.AnimState:PlayAnimation(require("palcraft/animations").Resolve(inst, "idle"), true)
         inst:AddTag("animal")

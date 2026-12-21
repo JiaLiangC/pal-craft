@@ -68,9 +68,9 @@ Wave 11A 的 **16 个固定地基、局部动画包**由 `tools/build_camp_anims
 
 ## 美术物料强绑定契约 (Asset Binding Contract)
 
-`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 登记 `art_raw/fx/` 的 23 张原创 FX 帧表，202 张是该阶段清单基线，后续手绘表另见[资源清单](design/asset-inventory.md#2-宠物全生命周期动作与外界交互资源22-类)。保留既有身份原画与 98 套伙伴外观的包名/接口，已升级包使用新手绘内容。完整基础重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage`，默认复制已认可的手绘伙伴/建筑 ZIP，再用各专用编译器更新所需增量；`tools/build_fx.py --output /tmp/pc-stage` 追加独立 FX。仅更新仓库 FX 时不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
+`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 登记 `art_raw/fx/` 的 23 张原创 FX 帧表，202 张是该阶段清单基线，后续手绘表另见[资源清单](design/asset-inventory.md#2-宠物全生命周期动作与外界交互资源22-类)。保留既有身份原画与全部 98 套伙伴立绘；当前动画包按原生 rig 与自定义包分流。完整基础重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage`，默认复制已认可的手绘伙伴/建筑 ZIP，再用各专用编译器更新所需增量；`tools/build_fx.py --output /tmp/pc-stage` 追加独立 FX。仅更新仓库 FX 时不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
 
-当前 **33 个纯整身 16-cel 手绘伙伴包**覆盖 **27/27 基础种 + 森林领班 + 5 个 Wave 11C 进化旗舰**：群猎头犬、灶火大厨、冰霜巡查员、商队头牛、圣蜜医蜂。Batch 4/5/6 分别补齐 5/5/4 个基础种；各核心动作按 4×4 独立原画注册，低频状态遵守绿档预算。`build_pets.HANDDRAWN_PACKS` 将这 33 包映射到各自专用编译器，新增五包指向 `build_handdrawn_evolved_flagships.py`；默认保留/复制原 ZIP，缺包报错，只有 `--force-legacy` 允许回退切骨。
+当前 **26 个受保护手绘包**由 **24 个整身伙伴包 + 2 个牛冲锋包**构成。`build_pets.HANDDRAWN_PACKS` 默认保留/复制原 ZIP，缺包报错并指向专用编译器。Wave 20 删除 17 个猎犬旧整身包、4 个猎犬签名包及 2 个牛闲置外观包；默认构建不再枚举这些包。`build_beefalo_signatures.py` 只用两张保留冲锋表生成基础/商队牛的 16 cel、32 帧 / 40 FPS `sig_charge` 和同步基础牛兼容签名索引；保留符号、挂点、变换及入口 455/489px 定标。牛冲锋不允许 `--force-legacy` 覆盖。旧旗舰入口转入冲锋构建，Batch 3 与进化旗舰默认构建排除原生猎犬/牛旧包。
 
 Wave 19 的原生 rig 由 `appearance.NativeAssets` 显式预载，覆盖世界预制体、洞穴、客户端与 UI。牛使用六面 `beefalo` / `beefalo_build`，基础/幼崽/不变之石始终覆盖 `pc_beefalo_skin`，进化覆盖 `pc_beefalo_caravan_skin` 或 `pc_beefalo_iron_skin`；七个关键符号及原版其余符号的完整 BILD v6 几何、UV、索引保持原字节。正常乘色为白，特殊变异保持皮肤并叠加银蓝色。基础/商队的 `sig_charge` 临时使用对应手绘 bank；实际不透明高度为原生 611px、基础签名入口 455px、商队入口 489px，标准精灵缩放 0.60，签名分别为 0.805714/0.749693。铁角无匹配签名时使用原生技能动作以保留装甲。退出、死亡、睡眠、冰冻及移除恢复原生 bank/facing，切换以 `SetBuild` + `SetBankAndPlayAnimation` 原子完成。
 
@@ -78,9 +78,9 @@ Wave 19 的原生 rig 由 `appearance.NativeAssets` 显式预载，覆盖世界�
 
 Wave 18C 的斩弧/冲击/火/冰/雷/暗影/月亮/治疗片长分别为 0.6/1.0/1.6/1.6/1.0/1.6/1.8/2.0 秒；16 阶 Alpha 与缩放独立、端点为零，普通技能 LightOverride 为 0.45–0.62 并叠加平滑光衰。`evolve` 为 128 帧 / 40 FPS，即 3.2 秒：0–0.9 秒汇聚、0.9–1.7 秒绽光、1.7–3.2 秒余辉；载体超时为片长加 0.1 秒，保证完整尾迹。ZIP 时钟、Lua 运行时和回收路径均由契约测试核对。
 
-**11/27 物种已内嵌 40 FPS 签名**：猪人、牛、猎犬、火猎犬、冰猎犬、冰火猎犬，以及 Wave 11B 的战车、蜘蛛战士、伏特羊、树精、小火龙蝇。`motion_catalog.signature` 按 bank 白名单路由；森林领班、群猎头犬、灶火大厨、冰霜巡查员和商队头牛允许各自包内签名，圣蜜医蜂不新增签名。其他进化/特殊变异 bank 缺少获准签名时回退普通动作，不能只按物种强行播放。剩余 **38 个进化分支 + 27 套特殊变异外观**仍待整身手绘升级，另 **16 个物种**待补签名。
+**7/27 物种保留手绘 40 FPS 签名**：猪人、牛，以及 Wave 11B 的战车、蜘蛛战士、伏特羊、树精、小火龙蝇。`motion_catalog.signature` 按 bank 白名单路由，森林领班与商队牛允许各自包内签名，圣蜜医蜂不新增签名。四种猎犬全阶段技能只走原生 jump/atk/howl 与独立 FX；其旧整身签名路由和兼容包已经删除。
 
-`species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种特殊变异。98 套动画按 `anim/pc_buddy_<species>[_<form>|_shiny].zip` 命名。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种特殊变异，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按特殊变异调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
+`species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种特殊变异。当前共 79 个 `pc_buddy_*` 包：77 套其他伙伴外观及 2 个牛冲锋包；牛与四种猎犬由 `appearance.Resolve` 直接返回原生 build，立绘选择独立保留。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种特殊变异，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按特殊变异调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
 
 图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集与所有带外观动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。原有 166 包加 24 个解耦 FX 包的 190 包为 Wave 2A 基线，后续签名/FX 增量另计；`anim_only` 不携带纹理。实际数量与大小以对应清单及本次构建为准。
 
@@ -134,7 +134,7 @@ Wave 13A 修正纯本地层的客户端动画状态：首次播放、跨 bank �
 
 **构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate --jobs 4` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成原创帧表，凭据仅从技能环境读取。新生成表可加 `--register-sources`：从真实透明行列间隙裁出完整笔触，整表统一缩放、注册为固定 256 格，保留帧间大小变化；地面居中、元素落脚线对齐。编译缩至 128×128，alpha/bbox/边距检查拒绝裁边、格框和不透明背景。`tests/assets.lua` 原样执行旧 166 包检查，再检查全部 24 个 FX 包的精确成员、原生版本、40 FPS、DXT5 mip 链和跨包符号引用。Python 还检查六元素 alpha 非克隆、16 粒子、方向锥、循环接缝与离线确定性。
 
-旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包、四图集的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。当前完整入口 `sh tools/check.sh` / `build_sig_anims.validate_assets` 显式纳入 35 个 FX 包、六个兼容签名包与第五张 Myth UI 图集，共 207 包。`asset_contracts.py` 核对 373 张原画、33 个手绘伙伴包的原图几何与逐帧曝光，以及 16 个固定地基建筑包。旧骨骼采样时钟与手绘运行时时钟分开，猪人旧骨骼 run 保留 18 帧，手绘 run 保留 16 帧。未知包、孤立 PNG 及伙伴 QA 继续严格阻断。
+`art_pipeline.py` 和底层验证器按当前 147 个基础完整包、四图集的契约构建；完整资源适配器另纳入 36 个 FX 包、1 个营地环境包、10 个原生皮肤包、2 个兼容签名包和第五张 Myth UI 图集，共 196 包。`asset_contracts.py` 登记 360 张非工坊源图、26 个受保护手绘包及 16 个固定地基建筑包。旧 manifest 的已退休猎犬/牛动作快照只保留制作历史，不再列为活跃源图。运行测试必须由用户当轮明确授权。
 
 `python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产分配遵守上表三档 80/20 标准。
 

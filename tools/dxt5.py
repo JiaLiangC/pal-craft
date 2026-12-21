@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-ANIMATION_COUNT = 166
+ANIMATION_COUNT = 147
 
 
 @cache

@@ -318,7 +318,7 @@ class Portal:
     def counts(self):
         return dict(videos=len(self.motion) + len(LIVE), ui_captures=len(UI),
                     camp_captures=2, companions=len(self.pets), buildings=16,
-                    signature_groups=len(SIGNATURES),
+                    signature_groups=len(SIGNATURES.keys() - NATIVE_HOUNDS),
                     pets=sum(key.startswith(('pets/', 'pets_hd/')) for key in self.art),
                     buildings_art=sum(key.startswith(('buildings/', 'buildings_hd/')) for key in self.art),
                     fx=sum(key.startswith(('fx/', 'camp_fx/')) for key in self.art),
@@ -338,7 +338,7 @@ class Portal:
         metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
             f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
                 ('33 位', '独立伙伴原画展位'), (f'{count["signature_groups"]} 组', '40 FPS 招牌与技能 FX'),
-                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 18D 实拍') if self.evidence else ('33 包', '整身手绘伙伴'))
+                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 18D 实拍') if self.evidence else ('26 包', '手绘伙伴与冲锋招牌'))
         ) + '</div>'
         featured = self.section('featured', '最新实机精选', '从营地的晨昏，到伙伴并肩出战的瞬间。',
                                 [self.video(path, item) for item in LIVE], 'grid two')
@@ -452,8 +452,8 @@ class Portal:
             f'<button type="button" data-pet-filter="{key}" aria-pressed="{"true" if key == "all" else "false"}">{label}</button>'
             for key, label in (('all', '全部'), ('base', '27 基础伙伴'), ('flagship', '6 进化旗舰'),
                                ('signature', '有 40 FPS 招牌'), ('other', '其他进化与特殊变异原画'))
-        ) + '</div><p class="filter-status" aria-live="polite">98 张伙伴立绘 · 33 位伙伴可进入逐帧详情</p>'
-        self.page(page, '伙伴原画', '每位伙伴都有自己的展位。先看立绘，再进入 33 位升级伙伴的独立逐帧原画详情。',
+        ) + '</div><p class="filter-status" aria-live="polite">98 张伙伴立绘 · 33 位伙伴独立详情</p>'
+        self.page(page, '伙伴原画', '每位伙伴都有自己的展位。先看立绘，再进入 33 位伙伴的原画与当前动作详情。',
                   filters + '<div class="grid portraits">' + ''.join(cards) + '</div>',
                   crumbs=(('art.html', '原画详情'),), parent='art.html', back='返回原画分类')
         for index, pet in enumerate(self.pets):
@@ -477,13 +477,12 @@ class Portal:
                     label = '攻击 / 技能 Skill · 16 帧原图'
                 sheets.append(self.art_card(page, key, label, pet['name'] + ' · 整张手绘帧表原图', large=True))
             native = pet['species'] in NATIVE_HOUNDS or pet['species']=='beefalo'
-            title = '02 / 原始手绘帧表存档' if native else '02 / 逐帧手绘原图'
-            note = ('当前游戏采用原版步态与专属皮肤；以下保留原始制作资料。' if native else '')
             if native:
                 body += '<p><a class="button" href="../../animations.html#lineups">查看当前游戏动作 →</a></p>'
-            archive = self.section('sheets', title, note + f'{len(sheets)} 张独立帧表，点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
-            body += ('<details class="card"><summary>查看原始制作资料 · '+str(len(sheets))+' 张手绘帧表</summary>'
-                     +archive+'</details>') if native else archive
+            if sheets:
+                title = '02 / 冲锋招牌手绘原图' if native else '02 / 逐帧手绘原图'
+                body += self.section('sheets', title,
+                    f'{len(sheets)} 张独立帧表，点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
             variants = [key for key in sorted(self.art) if key.startswith('pets/')
                         and self.owners[Path(key).stem] == pet['species'] and Path(key).stem != pet['master']]
             if variants:
