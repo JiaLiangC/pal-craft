@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "bank": "pc_camp_ambient",
+  "fps": 40,
+  "alpha_steps": 16,
+  "max_atlas_side": 1024,
+  "source": "Original deterministic supersampled woodcut strokes; no combat sprites or external assets",
+  "alpha_contract": "Source opacity levels 0/15 through 15/15, including fully transparent first/last frames. Runtime ceilings below multiply the premultiplied DXT5 alpha; no size-to-zero disappearance.",
+  "clips": {
+    "chimney_smoke": {"frames": 120, "alpha_ceiling": 0.14, "ambient_alpha": [0.08, 0.14], "interval": [2.4, 3.6], "motion": "one lazy wisp, slow rise with 0.20 world-unit horizontal wind drift", "size": [64, 80]},
+    "hearth_glow": {"frames": 112, "alpha_ceiling": 0.18, "ambient_alpha": [0.10, 0.18], "motion": "localized organic ember breathing, no translation or flame spikes", "size": [64, 40]},
+    "water_ripple": {"frames": 72, "alpha_ceiling": 0.18, "ambient_alpha": [0.10, 0.18], "ground": true, "motion": "two delicate concentric flat horizontal rings expanding slowly", "size": [80, 80]},
+    "spa_steam": {"frames": 96, "alpha_ceiling": 0.12, "ambient_alpha": [0.06, 0.12], "interval": [2.2, 3.5], "motion": "one whisper-thin pale curl drifting sideways and gently upward", "size": [64, 64]},
+    "cool_mist": {"frames": 104, "alpha_ceiling": 0.12, "ambient_alpha": [0.08, 0.12], "motion": "low horizontal vapor escaping a door seam, no vertical spike", "size": [80, 40]},
+    "rune_breath": {"frames": 160, "alpha_ceiling": 0.14, "ambient_alpha": [0.08, 0.14], "motion": "stationary tranquil inked sigil breathing, no orbit or rotation", "size": [48, 48]},
+    "mineral_glint": {"frames": 16, "alpha_ceiling": 0.32, "motion": "one tiny stationary crisp star glint", "size": [24, 24]},
+    "transfer_glint": {"frames": 16, "alpha_ceiling": 0.38, "motion": "one small mote with two faint tail dots; runtime handoff arc is 0.30s", "size": [24, 16]},
+    "dust_settle": {"frames": 32, "alpha_ceiling": 0.16, "ground": true, "motion": "soft flat broken dust ring spreading outward and dissolving", "size": [80, 80]},
+    "water_splash": {"frames": 24, "alpha_ceiling": 0.22, "motion": "local surface ripple and four droplets arcing up then falling back to the surface", "size": [64, 32]},
+    "work_debris": {"frames": 24, "alpha_ceiling": 0.38, "motion": "three tiny chips falling under gravity; meal hides chip3 for exactly two crumbs", "size": [12, 10]},
+    "sleep_zzz": {"frames": 80, "alpha_ceiling": 0.22, "motion": "one small hand-inked Z drifting slowly sideways, with minimal lift", "size": [32, 32]}
+  }
+}

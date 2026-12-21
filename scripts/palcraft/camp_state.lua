@@ -168,10 +168,10 @@ function M.Hit(inst)
     M.Pulse(inst, "hit")
     if inst._pc_camp_dead then return end
     inst._pc_camp_hit_until = GetTime() + .2
-    -- These original building packs have no hit clip; recoil is a local visual layer.
+    -- Keep the fixed foundation untouched; only local falling chips mark contact.
     if inst._pc_camp_hit_task then inst._pc_camp_hit_task:Cancel() end
     inst._pc_camp_hit_task = inst:DoTaskInTime(.2, function(item)
-        item._pc_camp_hit_task = nil M.Refresh(item, true)
+        item._pc_camp_hit_task = nil M.Refresh(item)
     end)
 end
 function M.Stop(inst)
@@ -230,6 +230,8 @@ function M.Collapse(inst)
         if fx then
             fx.Transform:SetPosition(inst.Transform:GetWorldPosition())
             fx._pc_camp_kind:set(inst._pc_camp_kind:value())
+            -- A detached collapse carrier only owns its dust cue, never idle FX.
+            M.Set(fx, "spent", 0)
             M.Pulse(fx, "collapse")
             fx:DoTaskInTime(1.2, fx.Remove)
         end
