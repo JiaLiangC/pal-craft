@@ -1,12 +1,92 @@
 # 项目协作约束
 
-- [实施蓝图](docs/BLUEPRINT.md) 是玩法设计与数值的唯一基准。[ASCII 原型与操作索引](docs/ui-ascii/README.md) 维护界面、操作、返回路径和异常状态。先看相关章节，方案确认后按蓝图、ASCII、HTML、游戏逻辑的顺序推进。保留既有原型编号，修改原型后执行 `node mock/sync.cjs`。
-- [架构](docs/ARCHITECTURE.md) 负责模块、接口和数据边界。[计划](docs/PLAN.md) 区分设计、原型、演示和游戏进度。[发布信息](docs/RELEASE.md) 只记录实际发布与已知限制。玩家指南并入根 README。
-- 在原文件更新对应内容，历史版本通过 Git 查阅，不新增按版本、日期命名的设计、修复或验收文档。
-- 作者于 2026-12-12 明确要求检查两遍、修复、本地测试并推送远程；此前等待测试的约束已解除。
-- 可连续执行所需检查、游戏或专服验证及修复，不必为每个检查重复请求许可。使用独立测试存档。
-- 游戏测试与截图必须静音：只对 QA 客户端使用专用静音设备、ALSA 空输出或进程静音，启动后核对实际音频路由；不得只依赖 `PULSE_SINK`，不得改用户其他应用或系统默认音量。
-- `tools/package.sh` 只生成源码包，不能隐式执行测试。
-- 伙伴、全分支进化、异色、建筑、精灵球、装备与补给必须绑定 `art_raw/` 定稿生成的 `pc_*` 自定义资源，禁止以 `goldnugget`、`rocks`、`papyrus` 等原版染色占位。`sh tools/check.sh` 自动执行 `tests/assets.lua` 强制检查。
-- 检查结果随交付说明报告，历史结果不代表当前版本。
-- 真实双客户端、洞穴与长期平衡验收仍未完成；未经明确授权不得上传工坊。
+## 1. 文档、流程与协作边界
+
+- **设计基准**：[实施蓝图](docs/BLUEPRINT.md) 是玩法设计与数值的唯一基准；[ASCII 原型与操作索引](docs/ui-ascii/README.md) 维护界面、操作、返回路径和异常状态。
+- **推进顺序**：先读相关章节、确认方案，再按蓝图 → ASCII → HTML → 游戏逻辑推进；保留既有原型编号，修改原型后执行 `node mock/sync.cjs`。
+- **文档分工**：[架构](docs/ARCHITECTURE.md) 管模块、接口和数据边界；[计划](docs/PLAN.md) 区分设计、原型、演示和游戏进度；[发布信息](docs/RELEASE.md) 只记实际发布与已知限制；玩家指南并入根 [README](README.md)。
+- **原位维护**：在原文件更新，历史通过 Git 查阅；禁止新增按版本、日期命名的设计、修复或验收文档。
+- **授权边界**：作者于 2026-12-12 明确要求检查两遍、修复、本地测试并推送远程，解除此前等待测试约束；当轮明确的写集、禁测、提交与推送限制优先。
+- **迭代节奏**：多波视觉迭代期间禁止反复跑重型测试套件；视觉确认后再完整执行 `sh tools/check.sh`。获准范围内可连续检查、游戏或专服验证及修复，无需逐项重复请示。
+- **独立存档**：游戏与专服验证必须使用独立测试存档；`tools/package.sh` 只生成源码包，禁止隐式执行测试。
+- **静音隔离**：测试与截图只对 QA 客户端使用专用静音设备、ALSA 空输出或进程静音；禁止仅依赖 `PULSE_SINK`，禁止改其他应用或系统默认音量。
+- **静音与清场验收**：启动后以 `qa.audio()` 核对实际音频路由，QA 的 streams/routes/物理 ALSA handles 必须全为 0；结束以 `qa.stop()` 确认零残留进程。
+- **参考模组只读**：`/jialiangc/bigdata/prjs/dst-mod-refs/` 仅供只读参考；零复制第三方代码、美术，零解混淆或解密加密 Lua。
+- **交付口径**：报告本轮检查结果，历史结果不代表当前版本；真实双客户端、洞穴与长期平衡验收仍未完成，未经明确授权禁止上传工坊。
+
+## 2. 伙伴原画、动作与复用原版红线
+
+- **资源强绑定**：伙伴、全分支进化、特殊变异、建筑、精灵球、装备与补给必须绑定 `art_raw/` 定稿生成的 `pc_*` 自定义资源；禁止 `goldnugget`、`rocks`、`papyrus` 等原版染色占位。`sh tools/check.sh` 自动执行 `tests/assets.lua` 强制检查。
+- **原画不可动**：`art_raw/pets/*.png` 原始 2D 手绘母版必须 100% 原样保留；升级伙伴禁止 3D/Blender NPR 烘焙、自定义 `.ksh` shader、旧 `tools/petanim/` 切骨纸片动画。
+- **原生优质动作优先**：已有地道原版动作的生物复用 DST 原生 bank；牛使用 `beefalo` 六面 bank 的 `idle_loop`/`walk_loop`/`run_loop`/`atk`/`graze_loop`/`sleep_*`/`hit`/`death`，禁止改成 AI 小狗跳跃步态。
+- **签名临时切换**：仅非原版招牌技能（如 `sig_charge`）切到自定义 40 FPS 手绘 bank；`onexit`、死亡、睡眠、冰冻及任何中断必须恢复原生 bank 和 facing。
+- **逐帧生成锁模**：纯手绘逐帧伙伴只用 `gpt-image-2.6-sunburst`；先审批朝右 `side=5`、留边 `14–18%` 的 walk，再生成其他动作。
+- **双参考锁身份**：后续帧表必须使用 `[master.png, approved_walk.png]` 双参考，禁止脱离母版或获批步态自由重画。
+- **待机唯一正稿**：`idle` 只能绑定忠于原始母版的一张标准直立 cel，`sx=sy=1.0`；零轮换、零橡皮筋拉伸，绝不绑定已漂移的 AI states cel。
+- **体态与微动**：零程序化移动弹跳；睡眠呼吸幅度 `<= 0.006`；保持挺拔自信，禁止弓背蹲伏，躯干比例 `>= 0.98×`。
+- **零半透明近战残影**：禁止生成 `pc_fx_afterimage` 角色复制残影。
+
+**Myth 三档帧预算**：
+
+| 档位 | 硬约束 |
+|---|---|
+| 红档 | 招牌技能与核心演出 40 FPS，集中预算于关键动作。 |
+| 黄档 | 少量 sprite + 高曲线粒子，40 FPS；禁止堆叠同质整身帧。 |
+| 绿档 | 低频、边缘状态 1–4 cel；`idle` 仍严格遵守上文唯一单格。 |
+
+- **重建防回退**：`tools/build_pets.py` 默认保护 33+ 手绘伙伴包，`tools/build_world.py` 默认保护 16 个固定基座建筑；只有显式传入 `--force-legacy` 才允许旧流程，禁止默认重建覆盖升级包。
+
+## 3. 技能与劳作特效（FX）绝对禁令
+
+**基础劳作与普攻必须克制**：
+
+- `chop`、`mine`、`dig`、`pick`、`tend`、`haul`、`fish` 和基础近战 `attack` 禁止生成 `ground/shock`、`rune_*`、`orbit_*`、`fountain`、`vortex`、`pc_fx_glow_fx`、完整 `pc_fx_burst`、大型技能斩弧。
+- 上述动作同样禁止 `pc_motion_fx` 魔法槽覆盖、动态 `Light`、Bloom、震屏；只在成功接触时使用 2–4 个受重力下落的微小材料碎屑/石片/水滴或微小定向表面火星。
+
+**方向与节奏必须分型，禁止千篇一律的 0.4 秒向上火柱和霓虹频闪**：
+
+| 技能类型 | 动态语法 |
+|---|---|
+| 斩击 | 水平横扫斩弧。 |
+| 火 | 贴低处滚动的火浪。 |
+| 冰 | 径向冰刺 + 下落雪花。 |
+| 雷 | 自上而下落雷 + 表面电弧。 |
+| 暗影 | 贴地向内坍缩的触须。 |
+| 月亮 | 向外扩散的月环。 |
+| 治疗 | `alpha <= 0.32` 的柔和圆形光晕。 |
+
+- **透明度独立**：alpha 与 scale 分离，使用 16 阶 alpha 曲线，起止端点必须真 `alpha=0`；禁止靠缩成一个点消失。
+- **柔光缓退**：普通技能使用 `LightOverride 0.45–0.62` 与平滑长尾光衰；禁止 `0.95` 强光配 `0.4s` 频闪。
+- **进化与仪式**：约 3 秒三幕，轻柔汇聚 → 温暖绽光 → 丝滑长余辉消融；实体 `timeout` 必须严格大于动画时长，禁止提前截断尾迹。
+- **蒸汽烟雾禁止乒乓**：温泉蒸汽、炉烟、冰箱冷雾不得烘入建筑工作循环做升起再缩回；建筑帧只保留固定基座的水纹/水流/炉光。
+- **单向独立烟缕**：烟雾必须独立、错峰、非循环：`PlayAnimation(..., false)` → `animover` 回收；只向上/侧向漂升、柔和膨胀并溶至 `alpha=0`，禁止折返或倒放。
+
+## 4. 建筑与营地交互红线
+
+- **基座像素锁定**：石木地基固定，只允许局部构件动画；禁止整栋建筑上下晃动（`±1.5%`），禁止受击、建造、交接时整栋 squash/stretch。
+- **营地专属 FX**：建筑环境特效只用 `anim/pc_camp_ambient.zip`；每设施最多 2 个低 alpha 层，补偿父建筑 `1.3–1.95×` 缩放，交叉淡化不得重置相位。
+- **禁止战斗循环污染**：建筑禁止循环战斗 `fire/heal/lunar/ice/burst`、`fountain` 或 `ritual` 爆发；仓储、档案、食槽待机必须零粒子杂乱。
+- **持续载体生命周期**：营地常驻 FX 禁止继承战斗光环的 6 秒超时。
+- **状态刷新闭环**：炉子/孵化巢/矿脉/温泉/床在开始、完成、领取、受击恢复、睡眠、烧毁时都必须可靠刷新姿态。
+
+## 5. 饥荒 DST 引擎与双端同步硬坑清单
+
+- **Pristine 前完成双端配置**：`OnGround`、`LAYER_BACKGROUND`、`SetBloomEffectHandle`、`SetLightOverride`、`SetTwoFaced`/`SetSixFaced`、`AddLight()` 和全部 `net_*` 必须在 `inst.entity:SetPristine()` 前执行，禁止只放进 `ismastersim` 分支。
+- **专服零装饰实体**：仅客户端需要的装饰子实体必须受 `not TheNet:IsDedicated()` 保护。
+- **原子切 bank 与池复用**：原生 DST 没有 `AnimState:HasAnimation()`；首次播放与池复用统一使用 `AnimState:SetBankAndPlayAnimation(bank, clip, loop)`，防止 `FROMNUM` / `Could not find anim` 警告。
+- **回收回调防重入**：`animover` 必须检查 `_pc_pooled`，禁止对已入池视觉实体再次执行回收或旧回调。
+- **专服暂停陷阱**：服务端复制（如 `combat_replication.lua`）必须查 `TheNet:IsServerPaused()`；禁止前端 `IsPaused()`，其在专服可能常为 `true`。
+- **父级缩放所有权**：FX `SetParent` 时补偿父级 `Transform:GetScale()`，禁止叠乘放大。
+- **地形安全**：地面震波落点必须通过 `TheWorld.Map:IsPassableAtPoint` 校验。
+- **颜色所有权**：受击闪光使用具名 `colouradder:PushColour/PopColour` 曲线，禁止覆盖或恢复旧颜色快照。
+- **镜像正确入口**：FX 翻转只用 `AnimState:SetScale(-1, 1)`，禁止负数 `Transform:SetScale`。
+
+## 6. UI、术语、音效与画廊（game-review）红线
+
+- **术语锁定**：所有玩家可见中文统一「特殊变异 / 变异」，禁止「异色」；内部 `shiny` 数据键保持不变，保障存档兼容。
+- **中文清晰度**：密集中文卡片/HUD 使用清晰的 `CHATFONT`（16–18px），标题用 `HEADERFONT`；禁止模糊小号 `BODYTEXTFONT`，技能卡禁止 `...` 截断。
+- **活展示构图**：`pc_live_pet.lua` 中全部 27 物种的 `native_height` 必须逐一精确维护，底座与「演示动作」之间保持干净间距。
+- **点击声只响一次**：避免 `ImageButton` 与 `forgeui` 重复播放点击音。
+- **声音逐字核实**：每个原生 DST 音效路径及 `dynamicmusic.lua` Boss 事件键必须对照 `dst-official-scripts` 逐字确认；禁止猜路径或虚构 `pc_xxx` 音乐键。
+- **录像随资源更新**：核心伙伴/FX/建筑资产变化后必须重录受影响的 `cast*`、`spa`、`evolve`、`wave12-*` 实机视频，禁止旧录像遮蔽新效果。
+- **画廊发布清理**：始终使用 `python3 tools/publish_game_review.py --prune`，自动清理旧哈希与页面；保留总览 → 分类 → 单体详情三级层级及各自全分辨率 PNG 详情页。
