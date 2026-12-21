@@ -77,17 +77,17 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 ## 开发导航
 
-动作复核：[猪人原画与骨架叠加合集](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html)是一条 39 秒的调试台录像，开头行走，[第 4 秒开始伐木](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html#chop)。[A/B 对照](https://pal-craft-2f692e95.sslip.io/game-review/motion-qa.html#chop)可看修前、修后同帧的原画和热力图。[实时调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)可切换骨架、半速与逐帧，调整后导出预设。这些是离线动作演示。此前的实机记录：[伐木、运输与战斗](https://pal-craft-2f692e95.sslip.io/game-review/#motion) · [27 种伙伴近拍](https://pal-craft-2f692e95.sslip.io/game-review/#casts) · [98 套形态同帧对照](https://pal-craft-2f692e95.sslip.io/game-review/#looks)。玩家端无需安装 Node、Python 或追踪模型。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
+[实机与原画馆](https://pal-craft-2f692e95.sslip.io/game-review/)按总览、分类、单伙伴／单建筑详情组织，提供面包屑与逐级返回。[实机动画与战斗](https://pal-craft-2f692e95.sslip.io/game-review/animations.html)收录旗舰招牌、劳作日常与 27 物种动作；[营地建筑](https://pal-craft-2f692e95.sslip.io/game-review/camp.html)展示昼夜实拍并连接单栋原画详情。[伙伴原画](https://pal-craft-2f692e95.sslip.io/game-review/art/pets.html)逐张收录立绘、进化与特殊变异，33 位手绘伙伴可进入独立详情查看逐帧原图。所有原图支持全屏、键盘切换、1:1 放大与下载原始 PNG。玩家端无需安装 Node 或 Python。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
 
 全量既有 2D 手绘木刻素材与 98 套伙伴动画保留。伙伴标准动作 30 FPS，Wave 2A 原创世界 FX 为 **40 FPS**：六元素分别呈现火柱、冰簇、叉雷、墨涡、月玻璃和植物光柱，物理斩击/冲击与六元素主体均为 16 帧 / 0.40 秒；地面环、主体与 16 粒子散射组成三层，按目标方向、体型及高度适配。原生 Bloom 与环境光覆盖增强夜间可读性；蓄力和护盾按前奏/循环/收束播放，总上限六秒，死亡、离场或休眠清理。原版命中音效与短战斗闪光均只负责表现。
 
-FX 共 **23 张透明 PNG、24 包（9 完整 + 1 动作 + 14 外观）**，全清单 202 张 PNG、190 包；仅使用原创原画和原生 BILD v6 / ANIM v4 / KTEX DXT5，零自定义 `.ksh`、零 3D、零第三方复制。[FX 浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)包含实际 ZIP 解码的 86 种组合和 16 个三层/昼夜/左右方向/光环场景，21 秒、40 FPS、无音轨；地面透视为离线近似，夜底色不模拟引擎 Bloom，真实双客户端、洞穴与昼夜观感仍待验收。离线编译运行 `python3 tools/build_fx.py`；架构及后续技能增量见[2D / 40 FPS 契约](docs/ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
+Wave 2A 的 FX 基线为 **23 张透明 PNG、24 包（9 完整 + 1 动作 + 14 外观）**；后续增加的仪式与投射物原画统一收录在[技能特效原画馆](https://pal-craft-2f692e95.sslip.io/game-review/art/fx.html)。仅使用原创原画和原生 BILD v6 / ANIM v4 / KTEX DXT5，零自定义 `.ksh`、零 3D、零第三方复制。真实双客户端、洞穴与昼夜观感仍待验收。离线编译运行 `python3 tools/build_fx.py`；架构及后续技能增量见[2D / 40 FPS 契约](docs/ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
 
-另见[交互界面实拍](https://pal-craft-2f692e95.sslip.io/game-review/#panels)。近拍页可点伙伴名字单独放大。近拍只展示动作，不代表每种伙伴都能执行该工作或学习该战技。
+另见[界面与 HUD 实拍](https://pal-craft-2f692e95.sslip.io/game-review/ui.html)。近拍只展示动作，不代表每种伙伴都能执行该工作或学习该战技。
 
-[UI 实机工作台](https://pal-craft-2f692e95.sslip.io/game-review/studio/) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
+[原画分类目录](https://pal-craft-2f692e95.sslip.io/game-review/art.html) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
 
-工作台显示测试客户端的原生截图。选择场景后可拖动对比上一版或正式画廊。只看图不需要安装游戏。开发机运行 `python3 tools/ui_studio.py --watch` 监听 UI 源码，或用 `python3 tools/ui_studio.py profile growth nursery` 单次预览。它不会上传 Steam 工坊。
+正式门户已移除旧工作台与骨架诊断页面。开发机仍可单独运行 `python3 tools/ui_studio.py --watch` 或 `python3 tools/ui_studio.py profile growth nursery` 生成临时 UI 对比；重新发布门户会清除这些开发输出。它不会上传 Steam 工坊。
 
 [实施蓝图](docs/BLUEPRINT.md) · [专项设计](docs/design/README.md) · [架构](docs/ARCHITECTURE.md) · [计划](docs/PLAN.md) · [ASCII 原型](docs/ui-ascii/README.md) · [发布记录](docs/RELEASE.md)
 

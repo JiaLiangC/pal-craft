@@ -236,7 +236,7 @@ python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --contex
 python3 tools/optimize_motion.py pet_pigman_foreman --inputs /tmp/pet-refs --actions chop --budget 48 --out /tmp/motion-search
 python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --context --action chop,walk,run,sleep_loop,death --before /tmp/pilot-a --out /tmp/pilot-b
 python3 tools/review_motion.py /tmp/pilot-b/boards --reviews /tmp/grades.json
-python3 tools/publish_game_review.py --overlay --qa-boards /tmp/pilot-b/boards
+python3 tools/publish_motion_qa.py --boards /tmp/pilot-b/boards --dest /tmp/game-review-diagnostics
 ```
 
 先生成 A，变更绑定或参数并选定候选后再生成 B。若需历史回放，取 Git 中的旧作者模块和旧配置，使用**当前相同**的 `motion_qa.py`、`motion_sheet.py`、`petanim/qa_*.py`、指标模块和同一原画输入测量；不是拿旧版缺少检测项的分数比较。全量排行输出 `defect_leaderboard.json`；`--details` 另写逐帧 `defects.jsonl.gz`。按同体型、同规则、同部件对，涉及至少两种物种记为 `archetype`，只观测到一种记为 `species_only`，这是定位线索而非已证实的制作根因。榜单保留每个签名的最坏帧、受影响帧、出现次数及证据。
@@ -263,15 +263,15 @@ python3 tools/motion_report.py pet_pigman_foreman --inputs /tmp/pet-refs --actio
 python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --preset /tmp/motion-presets-pigman.json --output /tmp/pc-pig
 ```
 
-在[调试台](https://pal-craft-2f692e95.sslip.io/game-review/tuner.html)或本地单文件里选动作，拖动滑块再导出预设；上例的 `--preset` 填实际导出路径。未指定则走仓库默认值。`--data-out` 是可重放的数值输入，不含图片；`--script` 指物种导演文件，不能拿它代替 `--preset`。可在命令行给 `build_motion_tuner.py` 加首个位置参数指定其他物种或外观。页面只预览侧面分件与示意目标，非客户端着色器、服务器判定或实机视频。浏览器测试需 Playwright Core 和 Chrome，运行 `CHROME=/usr/bin/google-chrome node tools/test_motion_tuner.cjs /tmp/tuner.html`，检查默认猪人的矩阵、导出回读、桌面与手机布局，不抓取像素。
+在本地生成的 `/tmp/tuner.html` 中选动作，拖动滑块再导出预设；上例的 `--preset` 填实际导出路径。未指定则走仓库默认值。`--data-out` 是可重放的数值输入，不含图片；`--script` 指物种导演文件，不能拿它代替 `--preset`。可在命令行给 `build_motion_tuner.py` 加首个位置参数指定其他物种或外观。页面只预览侧面分件与示意目标，非客户端着色器、服务器判定或实机视频。浏览器测试需 Playwright Core 和 Chrome，运行 `CHROME=/usr/bin/google-chrome node tools/test_motion_tuner.cjs /tmp/tuner.html`，检查默认猪人的矩阵、导出回读、桌面与手机布局，不抓取像素。
 
 两种构建都会输出最多 30 行摘要。`build_pets.py` 默认将 `motion_metrics.json` 与 `motion_metrics.csv` 放在输出目录的 `reports/`；`art_pipeline.py` 默认放在项目 `.tmp/pet-motion/`，可传 `--metrics-dir` 指向发布目录外。正式构建覆盖全部动作和朝向；`--check-only` 无显式报告路径时不留文件。用 `motion_report.py --species all --view all --action all --format json --out /tmp/all.json` 可单独复核。普通调参不重新录屏。
 
 ### 叠加录像
 
-[猪人动作合集](https://pal-craft-2f692e95.sslip.io/game-review/overlay.html)是一条原画与骨架同时显示的静音 MP4，不计入实机清单。行走和疾跑各走 5 轮，伐木连续 5 刀。全片按 30 FPS 逐帧取样，低帧率片段按原时长重复曝光，冻结和倒地末姿另作停留。15 个章节精确到视频帧，不以秒数取整跳转。
+旧猪人动作合集是原画与骨架同时显示的静音 MP4，不计入实机清单，也不再进入正式门户。行走和疾跑各走 5 轮，伐木连续 5 刀。全片按 30 FPS 逐帧取样，低帧率片段按原时长重复曝光，冻结和倒地末姿另作停留。15 个章节精确到视频帧，不以秒数取整跳转。
 
-可在同一暂存目录单独重录，不需要客户端。安装 Playwright Core，设置 `CHROME` 指向 Chrome，`FFMPEG` 指向带 libx264 的 FFmpeg（默认从 PATH 取 `ffmpeg`）。完整发布使用 `python3 tools/publish_game_review.py --overlay`，会同时生成调试台、录像和画廊入口。
+可在独立暂存目录单独重录，不需要客户端。安装 Playwright Core，设置 `CHROME` 指向 Chrome，`FFMPEG` 指向带 libx264 的 FFmpeg（默认从 PATH 取 `ffmpeg`）。旧截图审计发布必须显式指定 `--legacy-shots` 并使用独立 `--dest`；`--overlay`、`--tuner`、`--qa-boards` 仅用于该兼容流程。现代门户不生成这些开发页面。
 
 ```sh
 python3 tools/build_motion_tuner.py --out /tmp/game-review/tuner.html
@@ -379,9 +379,17 @@ sh tools/check.sh
 
 十二段日常场景录像（含猪人走跑伐木、花圃、守卫与池塘垂钓）取自实际任务，另有 `pigman_fx` 专用演出。Wave 3 的后者以 40 FPS 采集基础猪人和森林领班各自包内的 `sig_cleave`、昼夜与五类 FX，并按双方 build 回读客户端签名片段；演出不授予猪人额外元素技能。`combat` 保留火犬和冰犬的进化技能条件，以基础猎犬展示签名扑击。原生 DST 没有 `AnimState:HasAnimation` 时，状态图在启动时间线前以实际片段长度探测签名；未列入签名 banks 的进化及特殊变异外观仍安全回退。
 
-九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA，然后执行 `python3 tools/publish_game_review.py`。局部刷新按场景 ID 合并清单，保留未重录条目；首页和猪人页置顶重点录像并链接 `fx-preview.html`，不覆盖 `motion/fx-*`。加 `--tuner` 可额外生成隐藏的独立调试页。单独刷新调试页只需用 `build_motion_tuner.py` 生成并替换 `tuner.html`，不重写实机清单。
+九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA。正式门户以目标目录 `motion/index.json` 为活跃版本的唯一索引；更新录像时先将选定 MP4、poster 和相应索引一起放入目标 `motion/`，然后执行 `python3 tools/publish_game_review.py --prune`，不会隐式读取或合并旧临时采集目录。
 
-同一存档执行 `python3 tools/review_pet_forms.py`，或追加物种 ID 只重拍某几行。基础、分支、特殊变异各取 4 个姿势，客户端读回外观包名、动作名、帧号、可见坐标后才允许裁切实机像素。输出到 `forms/`；发布时校验种类、尺寸、清单和哈希。这不是手绘预览器生成的图片，也不是 392 场实际生产。普通蝴蝶只展示飞行和工作。
+### 实机与原画馆发布
+
+`publish_game_review.py` 默认调用 `game_review_portal.py`，从仓库 `art_raw/` 与目标中已有活跃录像生成门户，不依赖临时 `audits.json`，不启动游戏或检查套件。`validate_capture` 继续由原模块导出，供采集 QA 使用。`--legacy-shots --source <目录> --dest <独立目录>` 才进入旧截图审计流程。
+
+导航为 `index.html` → `animations.html` / `camp.html` / `ui.html` / `art.html`；原画再分为 `art/pets.html`、`art/buildings.html`、`art/fx.html`、`art/misc.html`，单伙伴与单建筑分别进入 `art/pet/<id>.html` 和 `art/building/<id>.html`。页面共用 `assets/gallery.css` / `gallery.js`，保留面包屑、上一级、返回总览和原图灯箱。`art/raw/` 原样复制 PNG 并核对内容哈希；`art/thumb/` 仅为入口网格生成轻量 WebP，详情页的手绘帧表直接使用完整 PNG。`assets/catalog.json` 保存精确数量、尺寸与来源。
+
+每次发布都从空的相邻暂存目录构建，校验所有 HTML 的本地链接、媒体、锚点、页面可达性与中文术语后替换整棵目录；失败保留旧门户，切换异常时恢复。只复制索引每个活跃 ID 的一对录像／poster 与指定昼夜、HUD 实拍；旧骨架叠加、诊断板、工作台、形态联系表和历史哈希不会累积。`--prune` 明确执行相同的清理流程。
+
+同一存档执行 `python3 tools/review_pet_forms.py`，或追加物种 ID 只重拍某几行。基础、分支、特殊变异各取 4 个姿势，客户端读回外观包名、动作名、帧号、可见坐标后才允许裁切实机像素。输出到临时 `forms/`，仅旧审计流程校验种类、尺寸、清单和哈希；现代门户不收录这些形态联系表。这不是手绘预览器生成的图片，也不是 392 场实际生产。普通蝴蝶只展示飞行和工作。
 
 实机成本对照：`python3 tools/bench_pet_motion.py --seconds 5` 在同一相机下按原生、伙伴、伙伴、原生顺序测试 18 个可见角色。记录每组客户进程 FPS 的中位数、最小采样值及两进程 CPU 用时占一核的百分比。双方停用行为树，运行各自原生动作，测到的是整场景而非 GPU 单次绘制耗时。帧率受 60 FPS 限制，不能据此宣称超过原版。
 
