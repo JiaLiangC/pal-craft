@@ -142,6 +142,7 @@ function M.Exit(inst)
     if mem.rate and (not anim.GetDeltaTimeMultiplier or math.abs(anim:GetDeltaTimeMultiplier() - mem.rate) < .0001) then
         anim:SetDeltaTimeMultiplier(mem.oldrate)
     end
+    if animations.IsBeefalo(inst) then require("palcraft/appearance").BeefaloBank(inst) end
 end
 
 local function due(mem, row)
@@ -170,12 +171,18 @@ function M.Advance(inst)
     local elapsed = math.floor((GetTime() - mem.started) / FRAME + .5)
     if not canAct(inst) or elapsed > mem.nexttick + 2 then return false end
     if not mem.schedule[mem.cursor] and elapsed >= due(mem) then return true end
-    if not anim:IsCurrentAnimation(mem.clip) then return false end
+    if not anim:IsCurrentAnimation(mem.animation or mem.clip)
+        and not (mem.pre and anim:IsCurrentAnimation(mem.pre)) then return false end
     mem.dispatching = true
     local row = mem.schedule[mem.cursor]
     while row and due(mem, row) <= elapsed do
         mem.cursor = mem.cursor + 1
-        if anim:GetCurrentAnimationFrame() ~= row.frame then anim:SetFrame(row.frame) end
+        local frame = row.frame
+        if mem.pre and frame >= mem.preframes then
+            frame = frame - mem.preframes
+            if anim:IsCurrentAnimation(mem.pre) then anim:PlayAnimation(mem.animation, false) end
+        end
+        if anim:GetCurrentAnimationFrame() ~= frame then anim:SetFrame(frame) end
         if row.id == "impact" then
             mem.hit = true
             mem.impact_time = mem.started + due(mem, row) * FRAME
@@ -235,6 +242,8 @@ local function actionRhythm(rows, clip)
 end
 
 function M.Play(inst, name, apply, duration, rate, rhythm)
+    -- Workers resolve a playable clip first; cues retain their logical action.
+    name = animations.Action(inst, name)
     local clip, mem = animations.Clip(inst, name), inst.sg.statemem
     if type(clip) ~= "table" or not clip.frames or clip.frames < 2 or type(apply) ~= "function" then return false end
     rate = rate or 1
@@ -250,7 +259,14 @@ function M.Play(inst, name, apply, duration, rate, rhythm)
     mem.frames = clip.frames
     mem.hit_end_tick = nil
     mem.started, mem.nexttick = GetTime(), 0
-    inst.AnimState:PlayAnimation(name, false)
+    mem.animation = animations.Prepare(inst, name)
+    mem.pre, mem.preframes = clip.pre, clip.preframes or 0
+    if mem.pre then
+        inst.AnimState:PlayAnimation(mem.pre, false)
+        inst.AnimState:PushAnimation(mem.animation, false)
+    else
+        inst.AnimState:PlayAnimation(mem.animation, false)
+    end
     -- ANIM already advances at its encoded FPS. Only apply the quantised
     -- duration correction here; multiplying by 40/30 would speed it up twice.
     M.SetRate(inst, clip.frames * 30 / (clip_fps * mem.ticks))

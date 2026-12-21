@@ -1,5 +1,21 @@
 local catalog = require("palcraft/motion_catalog")
 local M = {}
+-- SGBeefalo: 5 frames of atk_pre, then atk; contact is F15 overall.
+-- Counts are read from the shipped beefalo_basic/actions ANIM records.
+local beefalo = {
+    idle = { frames = 72 },
+    walk = { frames = 56, speed = 2, enter = "walk_pre", leave = "walk_pst" },
+    run = { frames = 12, speed = 6, enter = "run_pre", leave = "run_pst" },
+    work = { frames = 28, impact = 15 }, haul = { frames = 56, impact = 15 },
+    attack = { frames = 26, impact = 15, pre = "atk_pre", preframes = 5 },
+    cast = { frames = 51, impact = 15 }, guard = { frames = 44, impact = 12 },
+}
+local beefalo_clips = {
+    idle = "idle_loop", walk = "walk_loop", run = "run_loop", attack = "atk",
+    work = "graze_loop", haul = "walk_loop", cast = "bellow", guard = "alert_idle",
+}
+local beefalo_actions = { idle_loop = "idle", walk_loop = "haul", run_loop = "run",
+    graze_loop = "work", atk = "attack", bellow = "cast", alert_idle = "guard" }
 local clips = {
     idle = "idle", walk = "walk", run = "run", work = "work", attack = "attack",
     sleep = "sleep_pre", sleeping = "sleep_loop", wake = "sleep_pst", hit = "hit",
@@ -16,7 +32,29 @@ local function profile(inst)
     return def and catalog[def.id]
 end
 
+function M.IsBeefalo(inst)
+    return inst.pal_species and inst.pal_species.id == "beefalo"
+end
+
+function M.Name(inst, name)
+    return M.IsBeefalo(inst) and (beefalo_clips[name] or name) or name
+end
+
+function M.Action(inst, name)
+    return M.IsBeefalo(inst) and (beefalo_actions[name] or name) or name
+end
+
+function M.Prepare(inst, name)
+    if M.IsBeefalo(inst) then
+        local appearance = require("palcraft/appearance")
+        appearance.BeefaloBank(inst, name == "sig_charge" and appearance.BeefaloSignature(inst) or nil)
+    end
+    return M.Name(inst, name)
+end
+
 function M.Clip(inst, name)
+    name = M.Action(inst, name)
+    if M.IsBeefalo(inst) and beefalo[name] then return beefalo[name] end
     local motion = profile(inst)
     return motion and motion[name]
 end
@@ -31,12 +69,12 @@ function M.Resolve(inst, state)
         local kind = job and job.kind
         local motion = profile(inst)
         if motion and kind then
-            if motion[kind] then return kind end
-            if motion[workAliases[kind]] then return workAliases[kind] end
+            if motion[kind] then return M.Prepare(inst, kind) end
+            if motion[workAliases[kind]] then return M.Prepare(inst, workAliases[kind]) end
         end
-        return "work"
+        return M.Prepare(inst, "work")
     end
-    return clips[state] or (M.Clip(inst, state) and state or "idle")
+    return M.Prepare(inst, clips[state] or (M.Clip(inst, state) and state or "idle"))
 end
 
 function M.Stride(inst, state)
