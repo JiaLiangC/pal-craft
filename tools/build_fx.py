@@ -4,8 +4,10 @@ python3 tools/build_fx.py --generate --preview /srv/pal-craft-preview/game-revie
 Image generation is opt-in; ordinary builds are entirely offline.
 """
 import argparse
+from hashlib import sha256
 from concurrent.futures import ThreadPoolExecutor
 import json
+import re
 from math import cos, sin, pi, isfinite
 from pathlib import Path
 from random import Random
@@ -26,10 +28,28 @@ ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "tools/art/fx-40fps.json"
 FPS = 40.0
 ELEMENTS = ("fire", "ice", "bolt", "shadow", "lunar", "heal")
-SCATTER_LENGTHS = dict(burst1=24, burst2=24, fall=28, fountain=28, vortex=32,
-                       orbit_pre=12, orbit_loop=40, orbit_pst=12)
-GROUND_LENGTHS = dict(shock=16, rune_pre=12, rune_loop=40, rune_pst=12)
-GROUND_ALPHA = (1., .82, .64, .46, .30, .17, .075, .025)
+SCATTER_LENGTHS = dict(burst1=32, burst2=28, fall=64, fountain=36, vortex=48,
+                       orbit_pre=16, orbit_loop=80, orbit_pst=24,
+                       work_chips=28, work_chips_light=28, work_shards=32, soil_clods=28,
+                       water_drop=28, watering=28, side_sparks=12, handoff=12, trail=16,
+                       smoke_drift=112, steam_drift=96, snow_fall=80, pollen=80)
+SCATTER_COUNTS = dict.fromkeys(SCATTER_LENGTHS, 6)
+SCATTER_COUNTS.update(work_chips=4, work_chips_light=2, work_shards=4, soil_clods=3,
+                      water_drop=5, watering=3, side_sparks=4, handoff=1, trail=2,
+                      smoke_drift=3, steam_drift=3, snow_fall=5, pollen=3)
+DIRECTIONAL_CLIPS = ("work_chips", "work_chips_light", "work_shards", "side_sparks", "burst2", "trail")
+SCATTER_BASE_LENGTHS = dict(SCATTER_LENGTHS)
+for _clip in DIRECTIONAL_CLIPS:
+    for _direction in range(8):
+        SCATTER_LENGTHS[f"{_clip}_d{_direction}"] = SCATTER_LENGTHS[_clip]
+        SCATTER_COUNTS[f"{_clip}_d{_direction}"] = SCATTER_COUNTS[_clip]
+GROUND_LENGTHS = dict(shock=24, rune_pre=16, rune_loop=80, rune_pst=24, crack=32, ripple=64)
+MAIN_LENGTHS = dict(slash=12, burst=16, fire=48, ice=48, bolt=16, shadow=48, lunar=64, heal=64)
+RITUAL_LENGTHS = dict(burst=80, capture=64, release=64, evolve=96, rift=80)
+ALPHA_TIERS = 16
+CEL_COUNTS = dict(pc_fx_scatter=3, pc_fx_ground=5, pc_fx_slash=8, pc_fx_burst=8,
+                  pc_fx_ritual=4, pc_fx_proj=4)
+CEL_COUNTS.update({"pc_fx_"+s: 3 for s in ELEMENTS})
 SCATTER = tuple(SCATTER_LENGTHS)
 SYMBOLS = {"pc_fx_slash": "fx_slash", "pc_fx_burst": "fx_burst",
            "pc_fx_ground": "fx_ground", "pc_fx_scatter": "fx_particle"}
@@ -48,6 +68,7 @@ PACKS.update({"pc_fx_proj": ("build+anim", "pc_fx_proj"),
               "pc_fx_ritual": ("build+anim", "pc_fx_ritual")})
 PACKS.update({"pc_fx_proj_"+s: ("build_only", "pc_fx_proj") for s in ELEMENTS if s != "heal"})
 PACKS.update({"pc_fx_ritual_"+s: ("build_only", "pc_fx_ritual") for s in ("shadow", "lunar")})
+PACKS["pc_fx_shards_lunar"] = ("build_only", "pc_fx_scatter")
 
 
 def pack_size(name):
@@ -157,20 +178,173 @@ def source_images(raw):
                         raise ValueError(f"Clipped FX cell or grid border: {item['id']} {x,y}: {metrics}")
                     # Fixed canvas registration is shared across every build_only skin.
                     frames.append(im.resize((size, size), Image.Resampling.LANCZOS))
-            if item["symbol"] == "fx_ground":
-                originals, frames = frames, []
-                for opacity in GROUND_ALPHA:
-                    for im in originals:
-                        faded = im.copy()
-                        faded.putalpha(im.getchannel("A").point(lambda a: round(a*opacity)))
-                        frames.append(faded)
+            bank = PACKS["pc_"+item["id"]][1]
+            if bank in {"pc_fx_"+s for s in ELEMENTS} or bank in ("pc_fx_ritual", "pc_fx_scatter"):
+                frames = woodcut_cels(bank, size, item["id"])
+            elif bank == "pc_fx_ground":
+                frames += woodcut_cels(bank, size, item["id"])
+            if bank != "pc_fx_proj":
+                frames = alpha_variants(frames, .32 if bank == "pc_fx_heal" else .6 if bank == "pc_fx_scatter" else 1)
             images["pc_" + item["id"]] = {item["symbol"]: frames}
+    images["pc_fx_shards_lunar"] = {"fx_particle": alpha_variants(
+        woodcut_cels("pc_fx_scatter",128,"fx_shards_lunar"),.6)}
     return images
+
+
+def woodcut_cels(bank, size, variant):
+    """Crisp ink silhouettes, authored here instead of distorting pillar source art."""
+    palettes = dict(fire=(239, 116, 42), ice=(153, 216, 228), bolt=(247, 221, 114),
+                    shadow=(86, 65, 100), lunar=(190, 228, 222), heal=(151, 193, 122))
+    kind = bank.removeprefix("pc_fx_")
+    if kind == "scatter": kind = variant.removeprefix("fx_")
+    colour = next((v for k, v in palettes.items() if k in variant), palettes.get(kind, (219, 177, 87)))
+    ink, pale = (43, 42, 38, 235), tuple(min(255, c+35) for c in colour)+(240,)
+    fill = colour+(230,)
+    cels = []
+    for cel in range(2 if kind == "ground" else 4 if kind == "ritual" else 3):
+        im = Image.new("RGBA", (672, 672))
+        draw = ImageDraw.Draw(im)
+        def line(points, colour=fill, width=2):
+            draw.line([(round((112+x)*3), round((112+y)*3)) for x, y in points],
+                      fill=colour, width=width*3, joint="curve")
+        def poly(points, colour=fill):
+            xy = [(round((112+x)*3), round((112+y)*3)) for x, y in points]
+            draw.polygon(xy, fill=colour)
+            draw.line(xy+[xy[0]], fill=ink, width=3, joint="curve")
+        def ring(radius, ry=1, sides=48, width=3, phase=0):
+            line([(radius*cos(2*pi*i/sides+phase), radius*ry*sin(2*pi*i/sides+phase))
+                  for i in range(sides+1)], fill, width)
+        if kind == "ground":
+            if cel == 0:
+                for i in range(8):
+                    a = i*pi/4+.12
+                    crack=[(12*cos(a),12*sin(a)), (38*cos(a+.08),38*sin(a+.08)),
+                           (61*cos(a-.04),61*sin(a-.04)), (85*cos(a),85*sin(a))]
+                    line(crack, ink, 5)
+                    line(crack, fill, 2)
+                    line([(40*cos(a),40*sin(a)), (57*cos(a+.15),57*sin(a+.15))], fill, 2)
+            else:
+                if variant == "fx_ground": fill = (133, 176, 184, 205)
+                ring(77, width=2)
+                for a in (.2, 2.5, 4.6):
+                    line([(88*cos(a+t*.01),88*sin(a+t*.01)) for t in range(28)], pale, 2)
+        elif kind == "chips":
+            poly([(-46,9),(-31,-7),(13,-10),(47,-2),(27,10),(-16,14)], (187,135,74,240))
+            for x in (-28,-6,17): line([(x,4),(x+14,-2)], ink, 2)
+        elif kind in ("shards", "frost", "shards_lunar"):
+            material = (153,207,222,245) if kind == "frost" else (191,210,167,245) if kind == "shards_lunar" else (139,133,117,245)
+            points = [(-37,18),(-24,-20),(5,-35),(38,-6),(20,28),(-6,33)] if kind == "shards" else [(-22,24),(-13,-36),(4,-49),(25,14),(7,40)]
+            poly(points,material)
+            line([(-11,15),(3,-27),(13,12)], pale if kind != "shards" else ink, 2)
+            if kind == "shards_lunar": line([(-12,4),(7,-6),(19,7)], ink, 3)
+        elif kind == "splash":
+            poly([(-11,13),(-12,-1),(-3,-30),(2,-42),(12,-7),(13,12),(5,23),(-4,22)],(120,178,192,240))
+            line([(-5,10),(-3,-8)],(203,225,217,240),3)
+        elif kind == "spark":
+            poly([(-58,0),(-9,-4),(22,-12),(9,-2),(61,0),(8,3),(-20,12),(-11,3)],(231,210,139,245))
+        elif kind == "ember":
+            poly([(-32,7),(-9,-5),(28,-13),(14,4),(-3,12)],(232,135,57,240))
+            line([(-13,5),(13,-3)],(250,206,119,240),2)
+        elif kind == "petal":
+            poly([(-24,7),(-17,-14),(3,-20),(25,-6),(10,18),(-9,22)],(174,195,133,220))
+            line([(-13,13),(10,-8)],ink,2)
+        elif kind == "shadow_wisp":
+            line([(-46,10),(-28,-7),(-8,-13),(11,-8),(30,7),(46,-2)],(168,165,152,200),12)
+            line([(-35,9),(-15,-2),(10,4),(32,13)],(96,100,96,160),4)
+        elif kind == "fire":
+            if cel == 0:
+                poly([(-95,18),(-84,-8),(-68,1),(-57,-24),(-43,-10),(-23,-35),(-24,-9),
+                      (0,-28),(13,-11),(39,-31),(31,-4),(64,-15),(91,4),(73,22),(31,29),(-21,22)])
+                line([(-83,16),(-57,3),(-35,11),(-9,-9),(16,9),(43,0),(69,10)], pale, 5)
+                for x in range(-70, 72, 19): line([(x,17),(x+9,11)], ink, 2)
+            elif cel == 1:
+                poly([(-15,3),(-3,-5),(7,-2),(18,-8),(8,4),(-5,8)])
+            else:
+                line([(-44,14),(-29,1),(-7,6),(10,-11),(29,-5),(43,-16)], fill, 5)
+        elif kind == "ice":
+            if cel == 0:
+                for i in range(8):
+                    a = i*pi/4
+                    points = [(r*cos(a+b), r*.5*sin(a+b)) for r,b in ((19,-.15),(68,-.09),(91,0),(58,.1),(22,.18))]
+                    poly(points)
+                    line([(28*cos(a),14*sin(a)),(78*cos(a),39*sin(a))], pale, 2)
+            elif cel == 1:
+                ring(80, .56, sides=12, width=3)
+                ring(61, .56, sides=12, width=1)
+            else: poly([(-4,0),(0,-12),(5,-2),(1,12)])
+        elif kind == "bolt":
+            if cel == 0:
+                poly([(-13,-98),(9,-98),(-5,-57),(13,-57),(-11,-12),(7,-15),(-3,50),
+                      (-19,13),(-7,9),(-25,7),(-7,-37),(-23,-35)])
+                line([(1,-92),(-10,-49),(2,-49),(-14,-5),(-3,-1),(-8,36)], pale, 3)
+            elif cel == 1:
+                line([(-96,12),(-66,-6),(-44,6),(-15,-9),(0,0),(22,7),(41,-8),(63,8),(95,-2)], ink, 6)
+                line([(-96,12),(-66,-6),(-44,6),(-15,-9),(0,0),(22,7),(41,-8),(63,8),(95,-2)], pale, 3)
+            else:
+                for a in range(6):
+                    t=a*pi/3
+                    line([(12*cos(t),5*sin(t)),(39*cos(t+.1),16*sin(t+.1))], pale, 3)
+        elif kind == "shadow":
+            if cel == 0:
+                for i in range(6):
+                    a=i*pi/3
+                    poly([(r*cos(a+b),r*.34*sin(a+b)) for r,b in
+                          ((87,-.08),(65,-.3),(36,-.08),(9,.1),(28,.25),(58,.11))])
+            elif cel == 1:
+                ring(63, .35, width=7)
+            else:
+                poly([(-19,2),(-8,-6),(3,-1),(19,-8),(13,7),(0,5),(-10,9)])
+        elif kind in ("lunar", "heal", "ritual"):
+            if cel == 0:
+                ring(79, .65 if kind != "heal" else .48, sides=12 if kind != "heal" else 64, width=3)
+                ring(66, .65 if kind != "heal" else .48, sides=12 if kind != "heal" else 64, width=1)
+                if kind == "heal":
+                    for i in range(8):
+                        a=i*pi/4
+                        x,y=74*cos(a),35*sin(a)
+                        poly([(x-7,y),(x,y-5),(x+7,y),(x,y+5)])
+            elif cel == 1:
+                if kind == "heal": poly([(-7,0),(-2,-6),(5,-5),(7,0),(1,8)])
+                else:
+                    outer=[(36*cos(a*pi/24),36*sin(a*pi/24)) for a in range(8,41)]
+                    inner=[(12+29*cos(a*pi/24),29*sin(a*pi/24)) for a in range(40,7,-1)]
+                    poly(outer+inner)
+            elif cel == 2:
+                poly([(-13,0),(-3,-3),(0,-13),(3,-3),(13,0),(3,3),(0,13),(-3,3)])
+            else:
+                poly([(-10,-76),(7,-59),(-3,-20),(9,2),(-6,26),(5,61),(-9,77),(-17,30),(-8,3),(-19,-25)])
+        cels.append(im.resize((size,size), Image.Resampling.LANCZOS))
+    return cels
+
+
+def alpha_variants(originals, cap=1):
+    frames = []
+    for tier in range(ALPHA_TIERS):
+        for im in originals:
+            faded = im.copy()
+            faded.putalpha(im.getchannel("A").point(lambda a: int(a*cap*tier/(ALPHA_TIERS-1))))
+            if tier == 0:
+                # The shared encoder rejects empty cels. These intentionally empty
+                # endpoint cels have a full canvas/quad and encode to true zero alpha.
+                faded.getbbox = lambda size=faded.size: (0, 0, *size)
+            frames.append(faded)
+    return frames
 
 
 def smooth(t):
     t = max(0., min(1., t))
     return t*t*(3-2*t)
+
+
+def envelope(t, duration, rise=.06, fade=.3, peak=1):
+    return peak*smooth(t/rise)*(1-smooth((t-duration+fade)/fade))
+
+
+def faded(symbol, cel, alpha, x, y, sx, sy=None, angle=0):
+    bank = next(k for k, v in SYMBOLS.items() if v == symbol)
+    cap = .32 if bank == "pc_fx_heal" else .6 if bank == "pc_fx_scatter" else 1
+    tier = max(0, min(ALPHA_TIERS-1, int(alpha/cap*(ALPHA_TIERS-1)+1e-9)))
+    return element(symbol, tier*CEL_COUNTS[bank]+cel, x, y, sx, sy, angle)
 
 
 def element(symbol, index, x, y, sx, sy=None, angle=0):
@@ -190,47 +364,90 @@ def particle_specs():
 
 def scatter_tracks():
     clips, specs = [], particle_specs()
-    for clip, count in SCATTER_LENGTHS.items():
+    for clip, count in SCATTER_BASE_LENGTHS.items():
         frames = []
+        duration = (count-1)/FPS
         for n in range(count):
-            t = n/(count if clip == "orbit_loop" else count-1)
+            t = n/FPS
+            u = t/duration
             frame = []
-            for i, p in enumerate(specs):
+            for i, p in enumerate(specs[:SCATTER_COUNTS[clip]]):
                 phase, base = p["phase"], p["size"]
-                age = max(0, (t-p["t0"])/(1-p["t0"]))
-                envelope = smooth(age/.12)*(1-smooth((age-.65)/.35))
-                size = max(.001, base*envelope)
-                spin = phase+p["spin"]*age
+                # Alpha never controls size. Fragment silhouettes stay legible
+                # through the descending half of their ballistic flight.
+                size, spin = base*.45, phase+p["spin"]*t
+                alpha = envelope(t, duration, .05, duration*.35, .6)
                 if clip.startswith("orbit"):
-                    gate = smooth(t) if clip == "orbit_pre" else 1-smooth(t) if clip == "orbit_pst" else 1
-                    ring = i%3
-                    angle = phase+2*pi*t*(1 if ring != 1 else -1)
-                    radius = (34+ring*18)*gate
+                    # Pre completes one fifth turn; pst starts at the same phase
+                    # as the seamless two-second loop boundary.
+                    phase_time = .4+t if clip == "orbit_loop" else .4*u if clip == "orbit_pre" else .4+t
+                    angle = phase+pi*phase_time*(1 if i%2 else -1)
+                    radius = 36+i%2*12
                     x = cos(angle)*radius
-                    y = -52+sin(angle)*radius*p["depth"]*.52+(ring-1)*12
-                    size = max(.001, base*gate*(.78+.22*sin(angle)**2))
-                    spin = angle+p["spin"]*.08
+                    y = -12+sin(angle)*radius*.28
+                    alpha = .32*(smooth(u) if clip == "orbit_pre" else 1-smooth(u) if clip == "orbit_pst" else 1)
+                    spin = angle
                 elif clip == "vortex":
-                    angle = phase+age*2*pi*(1.1+i%3*.14)
-                    radius = (18+70*sin(age*pi*.85))*p["depth"]
-                    x, y = cos(angle)*radius, -30-72*age+sin(angle)*radius*.48
-                elif clip == "fall":
-                    x = cos(phase)*65+sin(age*2*pi+phase)*p["sway"]
-                    y = -150+age*(128+p["speed"]*.2)
-                elif clip == "fountain":
-                    x = cos(phase)*age*38+sin(age*2*pi+phase)*p["sway"]*age
-                    y = -12-p["speed"]*age+32*age*age
+                    angle = phase+u*pi*1.6
+                    radius = (52-44*smooth(u))*p["depth"]
+                    x, y = cos(angle)*radius, -8+sin(angle)*radius*.28
+                elif clip in ("fall", "snow_fall", "pollen"):
+                    x = cos(phase)*24+sin(u*pi*1.6+phase)*9
+                    y = -48+u*(40+i*3)
+                    size *= .7
+                    alpha = envelope(t, duration, .3, .6, .24 if clip == "pollen" else .45)
+                elif clip in ("smoke_drift", "steam_drift"):
+                    x = -16+i*11+t*(9+i*2)
+                    y = -8+sin(u*pi*2+phase)*4
+                    size = base*(.58+.14*smooth(u))
+                    alpha = envelope(t, duration, .55, .9, .18)
+                elif clip in ("side_sparks", "trail", "handoff"):
+                    x = (6+i*4)+(55+i*13)*(1-(1-u)**2) if clip != "handoff" else 0
+                    y = (i-1.5)*4*u if clip != "handoff" else -5
+                    size = .15 if clip == "handoff" else .16+base*.12
+                    spin = (i-1.5)*.15
+                    alpha = envelope(t, duration, .025, duration*.75, .6)
+                    if clip == "trail": x, y, size = x*.2, y*.4, size*.6
                 else:
-                    # Cone travels along +X. Radial debris has gravity and nonlinear drag.
-                    angle = (phase-pi)*.21 if clip == "burst2" else phase
-                    distance = p["speed"]*(age-.32*age*age)
-                    x = cos(angle)*distance
-                    y = -28-sin(angle)*distance*p["depth"]-64*age+88*age*age
-                frame.append(element("fx_particle", i%3, x, y, size, angle=spin))
+                    outward = clip in ("work_shards", "water_drop", "watering", "fountain", "burst1", "soil_clods")
+                    vx = (i-(SCATTER_COUNTS[clip]-1)/2)*(26 if clip == "work_shards" else 21) if outward else 38+i*16
+                    vy, gravity, h0 = 38+i%3*8, 220, 7
+                    if clip == "burst1": vy, h0 = 14+i%2*6, 4
+                    elif clip == "soil_clods": vy, gravity, h0 = 23+i*4, 180, 3
+                    elif clip in ("water_drop", "watering"): vy, gravity, h0 = 39+i%3*6, 240, 3
+                    elif clip == "fountain": vy, gravity = 47+i%3*7, 230
+                    # h in animation units, t in seconds. Positive image Y is down.
+                    h = h0+vy*t-.5*gravity*t*t
+                    x, y = vx*t, -h
+                    if clip == "burst1":
+                        bearing = 2*pi*(i+.15)/SCATTER_COUNTS[clip]
+                        x = cos(bearing)*(42+i*5)*t
+                        y += sin(bearing)*(22+i*2)*t
+                    if clip in ("work_chips", "work_chips_light", "work_shards", "soil_clods"):
+                        size = .16+base*.17
+                    if clip == "watering": x, size = x*.5, size*.65
+                frame.append(faded("fx_particle", i%3, alpha, x, y, size, angle=spin))
             # Native ANIM elements are front-to-back; particles cross depth naturally.
             frame.sort(key=lambda row: row[3][5], reverse=True)
             frames.append(frame)
         clips.append((clip, 255, FPS, frames))
+        if clip in DIRECTIONAL_CLIPS:
+            for direction in range(8):
+                angle = direction*pi/4
+                c, s = cos(angle), sin(angle)
+                oriented = []
+                for frame in frames:
+                    rows = []
+                    for symbol,index,layer,(a,b,mc,d,x,y) in frame:
+                        if clip in ("side_sparks", "trail"):
+                            matrix = (c*a-s*b,s*a+c*b,c*mc-s*d,s*mc+c*d,c*x-s*y,s*x+c*y)
+                        else:
+                            # Project only travel onto the contact bearing; gravity
+                            # remains vertically down even when the attacker faces away.
+                            matrix = (a,b,mc,d,x*c,y+x*s*.45)
+                        rows.append((symbol,index,layer,matrix))
+                    oriented.append(rows)
+                clips.append((f"{clip}_d{direction}",255,FPS,oriented))
     return clips
 
 
@@ -240,18 +457,22 @@ def ground_tracks():
         frames = []
         for n in range(count):
             t = n/(count if clip == "rune_loop" else count-1)
+            seconds, duration = n/FPS, (count-1)/FPS
             if clip == "shock":
-                level = round(smooth((t-.48)/.52)*(len(GROUND_ALPHA)-1))*3
-                radius = .22+1.85*(1-(1-t)**3)
-                frame = [element("fx_ground", level, 0, 0, radius, angle=.12*t),
-                         element("fx_ground", level+2, 0, 0, max(.001,1.1*sin(pi*t)), angle=-.4*t)]
+                radius = .35+1.15*(1-(1-t)**3)
+                frame = [faded("fx_ground", 0, envelope(seconds,duration,.025,.38,.65), 0,0,radius)]
+            elif clip in ("crack", "ripple"):
+                alpha = envelope(seconds,duration,.06,.5 if clip == "crack" else .8,.55 if clip == "crack" else .28)
+                radius = .72+.25*smooth(t) if clip == "crack" else .3+.85*smooth(t)
+                frame = [faded("fx_ground",3 if clip == "crack" else 4,alpha,0,0,radius)]
+                if clip == "crack":
+                    frame.append(faded("fx_ground",0,alpha*.3,0,0,.5+.4*smooth(t)))
             else:
                 gate = smooth(t) if clip == "rune_pre" else 1-smooth(t) if clip == "rune_pst" else 1
-                level = round((1-gate)*(len(GROUND_ALPHA)-1))*3
                 # Gentle periodic rotation avoids a discontinuity at the loop seam.
                 angle = .16*sin(2*pi*t)
-                frame = [element("fx_ground", level+1, 0, 0, max(.001,1.4*gate), angle=angle),
-                         element("fx_ground", level+2, 0, 0, max(.001,.85*gate), angle=-angle*1.6)]
+                frame = [faded("fx_ground",1,.32*gate,0,0,1.05,angle=angle),
+                         faded("fx_ground",2,.2*gate,0,0,.76,angle=-angle*1.6)]
             frames.append(frame)
         clips.append((clip,255,FPS,frames))
     return clips
@@ -263,33 +484,74 @@ def tracks(bank):
     if bank == "pc_fx_proj":
         return [("flight",255,FPS,[[element("fx_proj",n,0,0,1)] for n in range(4)])]
     if bank == "pc_fx_ritual":
-        # Twelve cels over .6 seconds, with native rise/expansion on every 40 FPS tick.
-        frames = []
-        for n in range(24):
-            t = n/23
-            rise = smooth(t/.3)
-            sx,sy = 1.5+.15*rise,1.7+.15*rise
-            anchor = -84*sy-24*smooth((t-.6)/.4)
-            frames.append([element("fx_ritual",n//2,0,anchor,sx,sy)])
-        return [("burst",255,FPS,frames)]
+        clips = []
+        for clip,count in RITUAL_LENGTHS.items():
+            frames = []
+            for n in range(count):
+                t, u, duration = n/FPS, n/(count-1), (count-1)/FPS
+                alpha = envelope(t,duration,.28,.65,.65)
+                mode = "evolve" if clip == "burst" else clip
+                radius = 1.15-.9*smooth(u) if mode in ("capture","rift") else .45+.9*smooth(u)
+                frame = [faded("fx_ritual",0,alpha,0,-18,radius,angle=.2*sin(pi*u))]
+                if mode == "rift":
+                    frame.append(faded("fx_ritual",3,alpha,0,-35,.6-.38*smooth(u),.65))
+                for i in range(6):
+                    angle=i*pi/3+u*.8
+                    r=(80-65*smooth(u)) if mode in ("capture","rift") else (14+80*smooth(u))
+                    frame.append(faded("fx_ritual",2 if mode == "evolve" else 1,alpha,
+                                       cos(angle)*r,-18+sin(angle)*r*.48,.23,angle=angle))
+                frames.append(frame)
+            clips.append((clip,255,FPS,frames))
+        return clips
     if bank not in SYMBOLS: raise ValueError(f"Unknown FX bank: {bank}")
-    neutral = bank in ("pc_fx_slash", "pc_fx_burst")
-    indices = ([0,0,1,2,2,3,3,4,4,5,5,6,6,7,7,7] if neutral
-               else [0,1,2,3,4,5,6,6,7,7,8,8,9,10,11,11])
+    kind = bank.removeprefix("pc_fx_")
+    count = MAIN_LENGTHS[kind]
+    duration = (count-1)/FPS
     frames = []
-    for n,index in enumerate(indices):
-        t = n/15
-        pop = .38+.84*smooth(t/.24) if t < .24 else 1.22-.43*smooth((t-.24)/.76)
-        fade = 1-.92*smooth((t-.78)/.22)
-        stretch = .16*sin(t*pi*2)*(1-t)
-        sx,sy = pop*fade*(1+stretch),pop*fade*(1-stretch*.65)
-        anchor = -58
-        if bank == "pc_fx_bolt" and index < 3:
-            # Source cells share a foot line; pin the pilot flash above the strike.
-            anchor = -112-48*sy
-        elif bank in ("pc_fx_fire","pc_fx_heal") and index >= 8:
-            anchor -= 44*smooth((index-8)/3)
-        frames.append([element(SYMBOLS[bank],index,0,anchor,sx,sy)])
+    for n in range(count):
+        t,u = n/FPS,n/(count-1)
+        symbol = SYMBOLS[bank]
+        alpha = envelope(t,duration,.04,.45 if duration>.8 else duration*.65,.8)
+        def cel(index,x,y,sx,sy=None,angle=0,a=alpha):
+            return faded(symbol,index,a,x,y,sx,sy,angle)
+        if kind == "slash":
+            frame = [cel(min(7,int(u*7)), -65+130*smooth(u), -18-15*sin(pi*u), .8,.65,-.65+1.3*u)]
+        elif kind == "burst":
+            frame = [cel(min(7,int(u*7)),0,-12,.75+.15*smooth(u),.52)]
+        elif kind == "fire":
+            frame = [cel(0,-42+92*smooth(u),-12,.68+.12*sin(pi*u),.82+.08*sin(4*pi*u),.08*sin(2*pi*u)),
+                     cel(2,-48+70*u,-9,.6,.6,a=alpha*.55)]
+            for i in range(3):
+                h=8+(24+i*5)*t-.5*95*t*t
+                frame.append(cel(1,-54+44*u-i*15,-h,.3,angle=.3*i+u,a=alpha*.6))
+        elif kind == "ice":
+            radius=.42+.55*smooth(t/.25)
+            frame=[cel(0,0,-7,radius),cel(1,0,-4,.55+.5*smooth(u),a=alpha*.6)]
+            for i in range(4):
+                frame.append(cel(2,(i-1.5)*(12+25*u),-29+38*u,.22,angle=i*.7,a=alpha*.5))
+        elif kind == "bolt":
+            strike = envelope(t,min(duration,.23),.025,.12,.9)
+            frame=[cel(0,0,-178+130*smooth(t/.12),.7,.9,a=strike),
+                   cel(1,0,-2,.45+.5*smooth(t/.16),a=alpha),cel(2,0,-3,.7,a=alpha*.6)]
+        elif kind == "shadow":
+            radius=1.05-.66*smooth(u)
+            frame=[cel(0,0,-7,radius,angle=-.18*u),cel(1,0,-5,radius*.8,a=alpha*.6)]
+            for i in range(3):
+                a=i*2*pi/3+u
+                frame.append(cel(2,cos(a)*50*(1-u),-7+sin(a)*16*(1-u),.4,angle=a,a=alpha*.5))
+        elif kind == "lunar":
+            alpha=envelope(t,duration,.3,.65,.6)
+            frame=[cel(0,0,-14,.45+.65*smooth(u),angle=.12*u,a=alpha)]
+            for i in range(4):
+                a=i*pi/2+u*.6
+                frame.append(cel(1 if i%2 else 2,cos(a)*(28+38*u),-14+sin(a)*(18+22*u),.32,angle=a,a=alpha))
+        else:
+            alpha=envelope(t,duration,.35,.60,.32)
+            frame=[cel(0,0,-5,.85+.06*sin(2*pi*u),a=alpha)]
+            for i in range(3):
+                a=i*2*pi/3
+                frame.append(cel(1,cos(a)*45+u*5,-10+sin(a)*14+u*12,.2,angle=a,a=alpha*.6))
+        frames.append(frame)
     return [("burst",255,FPS,frames)]
 
 
@@ -298,7 +560,7 @@ def compile_packs(raw, output):
     with TemporaryDirectory() as directory:
         for name, (package, bank) in PACKS.items():
             size = pack_size(name)
-            images = ({"fx_particle": [(size, size)]*3} if package == "anim_only" else sources[name])
+            images = ({"fx_particle": [(size, size)]*(3*ALPHA_TIERS)} if package == "anim_only" else sources[name])
             path = Path(directory, name + ".zip")
             stats = encode(name, images, [] if package == "build_only" else tracks(bank), path,
                            package=package, bank=bank)
@@ -416,11 +678,13 @@ def validate_fx(root):
                 animations[bank] = read_anim(z.read("anim.bin"),bank)
                 lengths = (SCATTER_LENGTHS if bank=="pc_fx_scatter" else GROUND_LENGTHS
                            if bank=="pc_fx_ground" else {"flight":4} if bank=="pc_fx_proj"
-                           else {"burst":24} if bank=="pc_fx_ritual" else {"burst":16})
+                           else RITUAL_LENGTHS if bank=="pc_fx_ritual"
+                           else {"burst":MAIN_LENGTHS[bank.removeprefix("pc_fx_")]})
                 if {clip:len(frames) for clip,frames in animations[bank].items()} != lengths:
                     raise ValueError(f"Missing FX clips: {name}")
-                if bank == "pc_fx_scatter" and any(len(frame)!=16 for frames in animations[bank].values() for frame in frames):
-                    raise ValueError("Expected sixteen asymmetric scatter elements")
+                if bank == "pc_fx_scatter" and any(len(frame)!=SCATTER_COUNTS[clip]
+                        for clip,frames in animations[bank].items() for frame in frames):
+                    raise ValueError("Scatter particle count differs from its restrained recipe")
     for name,build in builds.items():
         bank = PACKS[name][1]
         peers = [other for other in builds if PACKS[other][1] == bank]
@@ -483,7 +747,7 @@ def decoded_images(root, name):
     return result
 
 
-def render_frame(images, frame, size=(220,180), ground=False, flip=False, scale=1):
+def render_frame(images, frame, size=(220,180), ground=False, flip=False, scale=1, baseline=None):
     canvas = Image.new("RGBA",size)
     for key,index,_,a,b,c,d,x,y,_ in reversed(frame):
         if ground: b,d,y = b*.38,d*.38,y*.38
@@ -493,7 +757,7 @@ def render_frame(images, frame, size=(220,180), ground=False, flip=False, scale=
         if abs(det)<1e-8:
             continue
         sprite = images[key,index]
-        tx,ty = x+size[0]/2,y+size[1]-15
+        tx,ty = x+size[0]/2,y+(size[1]-15 if baseline is None else baseline)
         inverse = (d/det,-c/det,sprite.width/2+(-d*tx+c*ty)/det,
                    -b/det,a/det,sprite.height/2+(b*tx-a*ty)/det)
         layer = sprite.transform(size,Image.Transform.AFFINE,inverse,Image.Resampling.BICUBIC)
@@ -502,33 +766,91 @@ def render_frame(images, frame, size=(220,180), ground=False, flip=False, scale=
 
 
 def sheet(root, raw, output):
-    """Compact source/DXT5 comparison; no video, game client or test runner."""
-    items = [item for item in manifest()["items"] if item["id"] in {
-        "fx_shadow_wisp", "fx_spark", "fx_proj", "fx_ritual",
-        *("fx_proj_"+s for s in ELEMENTS if s != "heal"),
-        "fx_ritual_shadow", "fx_ritual_lunar"}]
-    board = Image.new("RGB", (1024, ((len(items)+1)//2)*222), "#d9cfb7")
+    """Start/peak/return/fade decoded from the actual shipped BILD/ANIM/BC3."""
+    _, animations = validate_fx(root)
+    rows = [("pc_fx_"+skin,"pc_fx_scatter",clip) for skin,clip in (
+        ("chips","work_chips"),("chips","work_chips_light"),("shards","work_shards"),
+        ("frost","work_shards"),("shards","soil_clods"),("splash","water_drop"),
+        ("splash","watering"),("spark","handoff"),("spark","side_sparks"),
+        ("spark","side_sparks_d2"),("shadow_wisp","smoke_drift"),("frost","snow_fall"))]
+    rows.insert(4,("pc_fx_shards_lunar","pc_fx_scatter","work_shards"))
+    rows += [("pc_fx_"+s,"pc_fx_"+s,"burst") for s in ("slash",*ELEMENTS)]
+    rows += [("pc_fx_ground","pc_fx_ground",c) for c in ("crack","ripple")]
+    rows += [("pc_fx_ritual","pc_fx_ritual",c) for c in ("capture","release","evolve")]
+    rows += [("pc_fx_ritual_"+s,"pc_fx_ritual","rift") for s in ("shadow","lunar")]
+    board = Image.new("RGB", (1120, 54+len(rows)*170), "#ddd2b9")
     pen = ImageDraw.Draw(board)
-    for i,item in enumerate(items):
-        ox,oy = i%2*512,i//2*222
-        name = "pc_"+item["id"]
-        pen.text((ox+8,oy+4), name, fill="#211e1a")
-        pen.text((ox+8,oy+22), "SOURCE RGBA", fill="#211e1a")
-        pen.text((ox+264,oy+22), "DECODED DXT5 / BILD", fill="#211e1a")
-        with Image.open(raw/item["out"]) as image:
-            cols,rows = item["grid"]
-            originals = [image.crop((x*256,y*256,(x+1)*256,(y+1)*256)).convert("RGBA")
-                         for y in range(rows) for x in range(cols)]
-        sprites = list(decoded_images(root,name).values())
-        for side,frames in enumerate((originals,sprites)):
-            for n,frame in enumerate(frames):
-                x,y = ox+8+side*256+(n%4)*61,oy+40+(n//4)*59
-                pen.rectangle((x,y,x+57,y+57), fill="#253039")
-                thumb = frame.resize((58,58),Image.Resampling.LANCZOS)
-                board.paste(thumb,(x,y),thumb)
+    pen.text((10,8), "WAVE 16A / NATIVE 40 FPS / DECODED BC3 / OFFLINE - NO ENGINE BLOOM", fill="#282820")
+    for col,title in enumerate(("START / alpha=0","PEAK / legible silhouette","RETURN / gravity or follow-through","FADE / retained size")):
+        pen.text((230+col*220,32),title,fill="#282820")
+    cache = {}
+    for i,(name,bank,clip) in enumerate(rows):
+        y=54+i*170
+        pen.text((9,y+12),name.removeprefix("pc_fx_"),fill="#282820")
+        pen.text((9,y+30),clip,fill="#282820")
+        frames=animations[bank][clip]
+        pen.text((9,y+48),f"{len(frames)}f / {len(frames)/FPS:.2f}s",fill="#282820")
+        if name not in cache: cache[name]=decoded_images(root,name)
+        for col,fraction in enumerate((0,.26,.67,.93)):
+            n=round((len(frames)-1)*fraction)
+            x=230+col*220
+            pen.rectangle((x,y,x+214,y+160),fill="#283239")
+            baseline = 120 if bank == "pc_fx_scatter" else 100
+            layer=render_frame(cache[name],frames[n],size=(214,160),ground=bank=="pc_fx_ground",scale=.65,baseline=baseline)
+            board.paste(layer,(x,y),layer)
+            pen.line((x,y+baseline,x+213,y+baseline),fill="#55605d")
+            pen.text((x+5,y+144),f"f{n:03d} / {n/FPS:.3f}s",fill="#bcbba9")
     output.parent.mkdir(parents=True,exist_ok=True)
     board.save(output,quality=70,method=6)
-    print(f"Source/DXT5 sheet: {output} ({output.stat().st_size} bytes)")
+    print(f"Wave 16A decoded motion sheet: {output} ({output.stat().st_size} bytes)")
+
+
+def validate_contracts(root):
+    """Static Lua whitelist/selector inspection, without running Lua or QA suites."""
+    _, animations = validate_fx(root)
+    expected = {"ground": set(GROUND_LENGTHS), "scatter": set(SCATTER_BASE_LENGTHS), "ritual": set(RITUAL_LENGTHS)}
+    paths = ("scripts/palcraft/motion_effects.lua", "scripts/prefabs/pc_fx_myth.lua", "scripts/prefabs/pc_skill_fx.lua")
+    tuples = set()
+    for rel in paths:
+        source = (ROOT/rel).read_text()
+        for resource in re.findall(r'"(pc_fx_[a-z_]+)"',source):
+            if resource.endswith("_") or resource.endswith("_fx") or resource in {
+                    "pc_fx_afterimage", "pc_fx_projectile", "pc_fx_status"}: continue
+            if resource not in PACKS and resource not in animations:
+                raise ValueError(f"{rel}: missing FX resource {resource}")
+        for group, clips in expected.items():
+            pattern = r"local\s+"+group+r"(?:_clips)?\s*=\s*\{([^}]+)\}"
+            found = re.search(pattern,source,re.S)
+            if found:
+                declared = set(re.findall(r"(\w+)\s*=\s*true",found[1]))
+                if declared != clips: raise ValueError(f"{rel}: {group} whitelist drift: {declared ^ clips}")
+                tuples.update(("pc_fx_"+group,c) for c in declared)
+        for bank,clip in re.findall(r'bank\s*=\s*"(pc_fx_\w+)"[^{}]*?clip\s*=\s*"(\w+)"',source,re.S):
+            tuples.add((bank,clip))
+        for group,clip in re.findall(r'\b(ground|scatter)\("(\w+)"',source):
+            tuples.add(("pc_fx_"+group,clip))
+        # Every animation-looking literal must belong to a known world FX bank,
+        # including dynamic dispatch maps, rituals, status, and projectiles.
+        known = set().union(*(set(clips) for clips in animations.values()))
+        for clip in re.findall(r'"((?:rune_|orbit_)[a-z]+|burst[12]?|fountain|vortex|flight|work_chips(?:_light)?|work_shards|soil_clods|water_drop|watering|side_sparks|handoff|trail|smoke_drift|steam_drift|snow_fall|pollen|crack|ripple|capture|release|evolve|rift)"',source):
+            if clip not in known: raise ValueError(f"{rel}: missing dynamic clip {clip}")
+        if rel.endswith("pc_fx_myth.lua"):
+            directions = re.search(r"local directional_clips\s*=\s*\{([^}]+)\}",source,re.S)
+            if set(re.findall(r"(\w+)\s*=\s*true",directions[1])) != set(DIRECTIONAL_CLIPS):
+                raise ValueError("Client direction selectors disagree with encoded tracks")
+            lengths = re.search(r"local scatter_lengths\s*=\s*\{([^}]+)\}",source,re.S)
+            seconds = {k:float(v) for k,v in re.findall(r"(\w+)\s*=\s*([.\d]+)",lengths[1])}
+            if seconds != {k:n/FPS for k,n in SCATTER_BASE_LENGTHS.items()}:
+                raise ValueError("Lua scatter lifetimes disagree with encoded 40 FPS tracks")
+    asset_paths = set(re.findall(r'"anim/(pc_fx_\w+)\.zip"',(ROOT/"scripts/palcraft/fx_assets.lua").read_text()))
+    if asset_paths != set(PACKS): raise ValueError(f"FX asset registry drift: {asset_paths ^ PACKS.keys()}")
+    for name,(_,bank) in PACKS.items():
+        if bank not in animations: raise ValueError(f"Unknown build bank {name}: {bank}")
+        tuples.update((bank,clip) for clip in animations[bank])
+    for bank,clip in tuples:
+        if bank not in animations or clip not in animations[bank]:
+            raise ValueError(f"Missing runtime FX tuple: {bank}/{clip}")
+    print(f"Static Lua bank/clip contracts: {len(tuples)} tuples, 3 source files, all valid")
 
 
 def preview(root, output, raw=None):
@@ -541,8 +863,7 @@ def preview(root, output, raw=None):
     for i,(name,images) in enumerate(sources.items()):
         x,y = i%4*256,i//4*210
         pen.text((x+6,y+5),name.removeprefix("pc_fx_"),fill="#211e1a")
-        sprites = next(iter(images.values()))
-        if PACKS[name][1] == "pc_fx_ground": sprites = sprites[:3]
+        sprites = next(iter(images.values()))[-CEL_COUNTS[PACKS[name][1]]:]
         columns = 4 if len(sprites)>3 else 3
         for k,im in enumerate(sprites):
             thumb = im.resize((58,58),Image.Resampling.LANCZOS)
@@ -555,7 +876,7 @@ def preview(root, output, raw=None):
     for night in (False,True):
         for s in ELEMENTS:
             particle = dict(fire="ember",ice="frost",bolt="spark",shadow="shadow_wisp",lunar="frost",heal="petal")[s]
-            clip = "fountain" if s in ("heal","fire") else "vortex" if s in ("shadow","lunar") else "burst1"
+            clip = dict(fire="trail",ice="snow_fall",bolt="side_sparks",shadow="vortex",lunar="pollen",heal="pollen")[s]
             scenes.append((s+" / 3 layers / "+("night" if night else "day"), night, False,
                 [("pc_fx_ground_"+s,"pc_fx_ground","shock"),("pc_fx_"+s,"pc_fx_"+s,"burst"),
                  ("pc_fx_"+particle,"pc_fx_scatter",clip)]))
@@ -574,11 +895,11 @@ def preview(root, output, raw=None):
         for name,bank,clip in layers:
             if clip in ("rune_pre","orbit_pre") and len(layers)>1:
                 prefix = "rune" if bank=="pc_fx_ground" else "orbit"
-                phase = "pre" if n<12 else "loop" if n<96 else "pst"
+                phase = "pre" if n<16 else "loop" if n<96 else "pst"
                 clip = prefix+"_"+phase
-                index = n if n<12 else (n-12)%40 if n<96 else n-96
+                index = n if n<16 else (n-16)%80 if n<96 else n-96
             else:
-                index = n%40 if clip.endswith("_loop") else n%48
+                index = n%len(animations[bank][clip]) if clip.endswith("_loop") else n%120
             frames = animations[bank][clip]
             if still: index = len(frames)//2
             if index < len(frames):
@@ -636,13 +957,24 @@ def main():
     p.add_argument("--register-sources",action="store_true",help="Re-register newly generated elemental/ground sheets")
     p.add_argument("--jobs",type=int,choices=range(1,5),default=4)
     p.add_argument("--preview",type=Path)
-    p.add_argument("--sheet",type=Path,help="Write a compact Wave 6A source/DXT5 contact sheet")
+    p.add_argument("--sheet",type=Path,help="Write the Wave 16A decoded motion contact sheet")
+    p.add_argument("--twice",action="store_true",help="Build twice and require every FX ZIP to be byte identical")
+    p.add_argument("--contracts",action="store_true",help="Inspect the three Lua bank/clip dispatch contracts offline")
     args = p.parse_args()
     if args.generate:
         generate(args.jobs)
     if args.register_sources:
         register_sources(args.art_raw)
     compile_packs(args.art_raw,args.output)
+    if args.twice:
+        before={name:sha256((args.output/"anim"/(name+".zip")).read_bytes()).hexdigest() for name in PACKS}
+        compile_packs(args.art_raw,args.output)
+        after={name:sha256((args.output/"anim"/(name+".zip")).read_bytes()).hexdigest() for name in PACKS}
+        if before != after: raise ValueError("Non-deterministic FX ZIP build")
+        digest=sha256("".join(name+before[name] for name in sorted(before)).encode()).hexdigest()
+        print(f"Byte-identical double build: {len(before)} ZIPs, SHA256 registry {digest}")
+    if args.contracts:
+        validate_contracts(args.output)
     if args.sheet:
         sheet(args.output,args.art_raw,args.sheet)
     if args.preview:

@@ -20,6 +20,7 @@ return {
     "anim/pc_fx_scatter_anim.zip",
     "anim/pc_fx_chips.zip",
     "anim/pc_fx_shards.zip",
+    "anim/pc_fx_shards_lunar.zip",
     "anim/pc_fx_petal.zip",
     "anim/pc_fx_ember.zip",
     "anim/pc_fx_frost.zip",
