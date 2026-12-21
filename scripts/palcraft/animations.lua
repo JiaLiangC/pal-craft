@@ -16,6 +16,21 @@ local beefalo_clips = {
 }
 local beefalo_actions = { idle_loop = "idle", walk_loop = "haul", run_loop = "run",
     graze_loop = "work", atk = "attack", bellow = "cast", alert_idle = "guard" }
+-- Exact hound_basic ANIM counts. Official SGhound contacts at F16 (14+2).
+local hound = {
+    idle = { frames = 10 },
+    walk = { frames = 8, speed = 4, enter = "run_pre", leave = "run_pst" },
+    run = { frames = 8, speed = 10, enter = "run_pre", leave = "run_pst" },
+    attack = { frames = 23, impact = 16, pre = "atk_pre", preframes = 14 },
+    work = { frames = 39, impact = 30, pre = "eat_pre", preframes = 23 },
+    cast = { frames = 23, impact = 12 }, guard = { frames = 39, impact = 12 },
+    jump = { frames = 20, impact = 9, pre = "jump", preframes = 9 },
+}
+hound.pick, hound.haul, hound.tend = hound.work, hound.work, hound.work
+local hound_clips = { idle = "idle", walk = "run_loop", run = "run_loop", attack = "atk",
+    work = "eat_loop", pick = "eat_loop", haul = "eat_loop", tend = "eat_loop",
+    cast = "howl", guard = "taunt", jump = "jump_pst" }
+local hound_actions = { atk = "attack", howl = "cast", taunt = "guard", eat_loop = "work", jump_pst = "jump" }
 local clips = {
     idle = "idle", walk = "walk", run = "run", work = "work", attack = "attack",
     sleep = "sleep_pre", sleeping = "sleep_loop", wake = "sleep_pst", hit = "hit",
@@ -36,25 +51,32 @@ function M.IsBeefalo(inst)
     return inst.pal_species and inst.pal_species.id == "beefalo"
 end
 
+function M.IsHound(inst) return require("palcraft/appearance").IsHound(inst) end
+
 function M.Name(inst, name)
-    return M.IsBeefalo(inst) and (beefalo_clips[name] or name) or name
+    if M.IsBeefalo(inst) then return beefalo_clips[name] or name end
+    if M.IsHound(inst) then return hound_clips[name] or name end
+    return name
 end
 
 function M.Action(inst, name)
-    return M.IsBeefalo(inst) and (beefalo_actions[name] or name) or name
+    if M.IsBeefalo(inst) then return beefalo_actions[name] or name end
+    if M.IsHound(inst) then return hound_actions[name] or name end
+    return name
 end
 
 function M.Prepare(inst, name)
     if M.IsBeefalo(inst) then
         local appearance = require("palcraft/appearance")
         appearance.BeefaloBank(inst, name == "sig_charge" and appearance.BeefaloSignature(inst) or nil)
-    end
+    elseif M.IsHound(inst) then require("palcraft/appearance").HoundBank(inst) end
     return M.Name(inst, name)
 end
 
 function M.Clip(inst, name)
     name = M.Action(inst, name)
     if M.IsBeefalo(inst) and beefalo[name] then return beefalo[name] end
+    if M.IsHound(inst) then return hound[name] end
     local motion = profile(inst)
     return motion and motion[name]
 end

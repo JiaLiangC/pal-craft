@@ -37,7 +37,7 @@ async function main() {
       assert.equal(await page.locator("[data-pet-tags]:visible").count(), count, filter);
     }
     await page.locator('[data-pet-filter="signature"]').click();
-    assert.equal(await page.locator('[data-pet-tags]:visible').count(), 16);
+    assert.equal(await page.locator('[data-pet-tags]:visible').count(), 9);
     await page.locator('[data-pet-filter="other"]').click();
     await page.locator("[data-pet-tags]:visible [data-lightbox]").first().click();
     assert(await page.locator("#lightbox").isVisible());

@@ -9,10 +9,19 @@ local music = require("palcraft/music")
 local skills = require("palcraft/pal_skills")
 
 local function castClip(inst, data)
+    if animations.IsHound(inst) then
+        if data.clip and data.clip ~= "cast" and data.clip:sub(1,4) ~= "sig_" then return data.clip end
+        local skill = data.skill
+        if skill == "pack_pounce" or skill == "shadow_fang" or skill == "void_raid" then return "jump" end
+        if skill == "flame_combo" or skill == "frost_bite" or skill == "ice_shatter" then return "attack" end
+        return "cast"
+    end
     local signature = animations.Clip(inst, "signature")
     local beefalo = animations.IsBeefalo(inst)
     if beefalo and signature and signature.skills[data.skill]
         and (not data.clip or data.clip == "cast" or data.clip == signature.clip) then
+        -- Iron keeps its armor: no matching hand-drawn signature exists.
+        if not require("palcraft/appearance").BeefaloSignature(inst) then return "cast" end
         animations.Prepare(inst, signature.clip)
         local anim = inst.AnimState
         if anim.HasAnimation and anim:HasAnimation(signature.clip) then return signature.clip end
@@ -447,8 +456,8 @@ for _, state in ipairs(states) do
         -- their frozen pose; vanilla Beefalo has its own thaw clip.
         state.onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            local beefalo = animations.IsBeefalo(inst)
-            inst.AnimState:PlayAnimation(beefalo and "frozen_loop_pst" or "frozen", not beefalo)
+            local native = animations.IsBeefalo(inst) or animations.IsHound(inst)
+            inst.AnimState:PlayAnimation(native and "frozen_loop_pst" or "frozen", not native)
             inst.SoundEmitter:PlaySound("dontstarve/common/freezethaw", "thawing")
             if not inst.components.freezable or not inst.components.freezable:IsFrozen() then
                 inst.sg:GoToState("hit")
@@ -469,6 +478,7 @@ for _, state in ipairs(states) do
     state.onenter = function(inst, ...)
         -- Restore before CommonStates can play hit/frozen/death/sleep poses.
         if animations.IsBeefalo(inst) then require("palcraft/appearance").BeefaloBank(inst) end
+        if animations.IsHound(inst) then require("palcraft/appearance").HoundBank(inst) end
         if enter then return enter(inst, ...) end
     end
 end

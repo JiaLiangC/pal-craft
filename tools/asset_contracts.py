@@ -41,31 +41,32 @@ def extra_sources():
     return result
 
 
+def native_skins():
+    from build_beefalo_skin import SKINS as beefalo
+    from build_hound_skins import SKINS as hounds
+    return {name: "beefalo_build" for name in beefalo} | {name: row[0] for name, row in hounds.items()}
+
+
+def validate_native_skin(root, name):
+    """Validate every geometry byte against the shipped native source BILD."""
+    from vanilla_skin import Build, DEFAULT_DST, validate
+    source = native_skins()[name]
+    with ZipFile(DEFAULT_DST / "data/anim" / (source+".zip")) as original:
+        build = Build(original.read("build.bin"))
+    return validate((root / "anim" / (name+".zip")).read_bytes(), name, build)[0]
+
+
 def validate_beefalo_skin(root):
-    """The vanilla bank's horn override is a build, never a replacement ANIM."""
-    from build_beefalo_skin import NAME, SYMBOL, antlers
-    from dxt5 import validate_ktex
-    from math import isfinite
-    with ZipFile(root / "anim" / (NAME + ".zip")) as archive:
-        data = archive.read("build.bin")
-        atlases, frames, vertices = antlers(data)
-        if unpack("<II", data[8:16]) != (1, len(frames)) or data[20:20+len(NAME)] != NAME.encode():
-            raise ValueError("Invalid Beefalo skin build/symbol inventory")
-        if set(archive.namelist()) != {"build.bin", *atlases} or archive.testzip() is not None:
-            raise ValueError("Beefalo skin must be a complete build-only archive")
-        if len(atlases) != len(set(atlases)) or not atlases:
-            raise ValueError("Invalid Beefalo skin atlas inventory")
-        for name in atlases:
-            validate_ktex(archive.read(name), NAME)
-        if any(not all(map(isfinite, row)) or not 0 <= row[5] < len(atlases)
-               or int(row[5]) != row[5] or not 0 <= row[3] <= 1 or not 0 <= row[4] <= 1
-               for row in vertices):
-            raise ValueError("Invalid Beefalo skin vertex/atlas reference")
-        if any(f[1] <= 0 or min(f[4:6]) <= 0 or f[7] <= 0 or f[7] % 6 for f in frames):
-            raise ValueError("Invalid Beefalo skin sprite geometry")
-        if data[-len(SYMBOL):] != SYMBOL.encode():
-            raise ValueError("Unexpected Beefalo skin symbol name")
-    return len(frames)
+    from build_beefalo_skin import SKINS
+    return sum(validate_native_skin(root, name) for name in SKINS)
+
+
+def validate_native_cargo(root):
+    from vanilla_skin import cargo_bytes
+    raw = (root / "anim/pc_prop_cargo_logs.zip").read_bytes()
+    if cargo_bytes(raw) != raw:
+        raise ValueError("Missing or altered native Beefalo full/half cargo aliases")
+    return True
 
 
 def validate_camp_ambient(root):

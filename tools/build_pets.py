@@ -206,6 +206,10 @@ def build(images, pivots, output=ROOT, *, script=None, metrics_dir=None, force_l
                 frames["half"] = Image.new("RGBA", (128, 128))
                 frames["half"].alpha_composite(half, (16, 32))
             animation(name, frames, output / "anim" / (name + ".zip"), (.5, .5), 64, symbol)
+            if name == "pc_prop_cargo_logs":
+                from vanilla_skin import cargo_bytes
+                path = output / "anim" / (name+".zip")
+                path.write_bytes(cargo_bytes(path.read_bytes()))
 
 
 def preview_banks():

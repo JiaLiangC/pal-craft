@@ -52,7 +52,8 @@ H.test("T12: shared entry registers all v4 recipes, actions, RPCs and assets onc
 end)
 H.test("T12: every registered asset and inventory atlas texture exists", function()
     local env = environment()
-    local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_actions.zip"]=true, ["anim/beefalo_build.zip"]=true }
+    local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_actions.zip"]=true, ["anim/beefalo_build.zip"]=true,
+        ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
     local dst = os.getenv("DST_DIR") or "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"
     for _, asset in ipairs(env.Assets) do
         local path = native[asset.path] and dst .. "/data/" .. asset.path or asset.path
@@ -165,9 +166,11 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                     local inst = def.fn() inst.prefab = def.name H.equal(inst.pristine, true)
                     if inst:HasTag("pal_companion") then
                         local beefalo = inst.pal_species.id == "beefalo"
-                        H.equal(inst.facings, beefalo and 6 or require("palcraft/motion_catalog")[inst.pal_species.id].facings)
-                        H.equal(inst.bank, beefalo and "beefalo" or "pc_buddy_" .. inst.pal_species.id)
-                        H.equal(inst.build, beefalo and "beefalo_build" or inst.bank)
+                        local appearance = require("palcraft/appearance")
+                        local hound = appearance.IsHound(inst)
+                        H.equal(inst.facings, beefalo and 6 or hound and 4 or require("palcraft/motion_catalog")[inst.pal_species.id].facings)
+                        H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or "pc_buddy_" .. inst.pal_species.id)
+                        H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[inst.pal_species.id] or inst.bank)
                         H.equal(inst.animation, beefalo and "idle_loop" or "idle")
                         H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
                         if inst.pal_species.id == "beefalo" then

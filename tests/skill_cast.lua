@@ -36,21 +36,23 @@ H.test("Skill cast: an active request pays and hits once at contact, not on entr
     H.equal(ready(pet, cast.skill), true)
     H.equal(skills.RequestSkill(pet, cast.skill, enemy), false)
     local hits = 0
+    local clip = require("palcraft/animations").Clip(pet,"jump")
+    local contact, duration = clip.impact/30, clip.frames/30
     pet:ListenForEvent("pal_skill_hit", function()
         hits = hits + 1
-        H.equal(pet.AnimState.at, 12)
-        H.near(S.time, .4)
+        H.equal(pet.AnimState.at, clip.impact-clip.preframes)
+        H.near(S.time, contact)
     end)
-    while S.time < .39 do
+    while S.time < contact-.01 do
         H.equal(enemy.components.health.currenthealth, 100)
         sg:Advance()
     end
     H.equal(hits, 1)
     H.equal(enemy.components.health.currenthealth < 100, true)
     H.equal(cast.release(pet, cast), false)
-    H.near(pet.components.pal_genetics.skill_cooldowns[cast.skill], 6.4)
+    H.near(pet.components.pal_genetics.skill_cooldowns[cast.skill], 6+contact)
     finish(sg)
-    H.near(S.time, .8)
+    H.near(S.time, duration)
     H.equal(sg.currentstate.name, "idle")
     H.equal(hits, 1)
 end)
@@ -179,7 +181,7 @@ H.test("Skill cast: synergy's eight seconds start at successful release only", f
     local at = S.time
     assert(combat.TrySynergy(owner, enemy, "combo"))
     finish(sg)
-    H.near(pet._pal_synergy_after, at + .4 + 8)
+    H.near(pet._pal_synergy_after, at + require("palcraft/animations").Clip(pet,"jump").impact/30 + 8)
 end)
 
 H.test("Skill cast: healing re-selects eligible patients; a full group costs nothing", function()

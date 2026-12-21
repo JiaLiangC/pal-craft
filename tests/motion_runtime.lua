@@ -14,6 +14,8 @@ end, AddHitState = function(states)
     states[#states+1] = { name = "hit", tags = { "busy", "hit" }, onenter = noop }
 end, AddDeathState = function(states)
     states[#states+1] = { name = "death", tags = { "busy", "dead" } }
+end, AddSleepStates = function(states)
+    for _, name in ipairs({ "sleep", "sleeping", "wake" }) do states[#states+1] = { name=name,tags={"busy"} } end
 end }
 local graph = setfenv(assert(loadfile("scripts/stategraphs/SGpc_grassgekko.lua")), {
     require = function(name) if name ~= "stategraphs/commonstates" then return require(name) end end,
@@ -128,6 +130,36 @@ H.test("Motion: Beefalo standard clips use six facings; signature exits and ever
         if graph[stop] then sg:GoToState(stop) else pet:PushEvent(stop) end
         H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
         H.equal(pet._pc_beefalo_signature, nil)
+        H.equal(pet.override_builds.pc_beefalo_skin, true)
+    end
+end)
+
+H.test("Motion: all hound skins retain four native facings through skills and interrupts", function()
+    local appearance = require("palcraft/appearance")
+    for _, id in ipairs({ "hound", "firehound", "icehound", "frostfirehound" }) do
+        for _, state in ipairs({ {stage="cub"}, {stage="evolved"}, {stage="evolved",shiny=true},
+            {stage="evolved",everstone=true} }) do
+            local pet = S.pet(id, S.player())
+            local sg = attach(pet)
+            appearance.Apply(pet, state)
+            local tint, skin = appearance.HoundStyle(id, state)
+            for action, clip in pairs({ idle="idle",walk="run_loop",run="run_loop",attack="atk",work="eat_loop",
+                pick="eat_loop",haul="eat_loop",tend="eat_loop",cast="howl",guard="taunt" }) do
+                H.equal(motion.Prepare(pet,action),clip)
+                H.equal(pet.bank,"hound") H.equal(pet.facings,4)
+                H.equal(pet.override_builds[skin],true)
+            end
+            for _, skill in ipairs({ "pack_pounce", "flame_combo", "frost_bite", "twin_breath" }) do
+                sg:GoToState("pal_cast", {skill=skill,release=function() return true end})
+                H.equal(pet.bank,"hound") H.equal(pet.facings,4)
+                H.equal(pet.override_builds[skin],true)
+                H.equal(pet.animation=="jump" or pet.animation=="atk_pre" or pet.animation=="howl",true)
+                for _, stop in ipairs({ "hit", "frozen", "death", "sleep" }) do
+                    sg:GoToState(stop)
+                    H.equal(pet.bank,"hound") H.equal(pet.override_builds[skin],true)
+                end
+            end
+        end
     end
 end)
 
@@ -505,7 +537,7 @@ H.test("Motion: attack uses its species contact frame and never hits a replaceme
         local sg, combat, clip, hits = attach(pet), pet.components.combat, motion.Clip(pet, "attack"), 0
         function combat:DoAttack(victim)
             H.equal(victim, target)
-            H.equal(pet.AnimState.at, clip.impact)
+            H.equal(pet.AnimState.at, clip.impact-(clip.preframes or 0))
             hits = hits + 1
         end
         combat.target = target
@@ -518,7 +550,7 @@ H.test("Motion: attack uses its species contact frame and never hits a replaceme
         H.equal(sg.wait, clip.impact - anticipation)
         sg:Advance(1)
         H.equal(hits, 1)
-        local recovery = math.floor(clip.frames*.75)
+        local recovery = math.min(clip.frames-1,math.max(clip.impact+1,math.floor(clip.frames*.75)))
         H.equal(sg.wait, recovery - clip.impact)
         sg:Advance()
         H.equal(sg.statemem.recovering, true)
@@ -718,6 +750,8 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     local log = S.item("log", 1)
     assert(worker:Pickup(log))
     H.equal(pet.layers.slot_cargo_half, true)
+    H.equal(pet.layers.SADDLE, true)
+    H.equal(pet.overrides.swap_saddle.source, "native_cargo_half")
     H.equal(pet.layers.slot_cargo, false)
     H.equal(pet._pal_gear:value(), "")
     local changes = pet.layer_changes
@@ -727,6 +761,7 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     log.components.stackable:SetStackSize(12)
     H.equal(pet.layers.slot_cargo_half, false)
     H.equal(pet.layers.slot_cargo, true)
+    H.equal(pet.overrides.swap_saddle.source, "native_cargo_full")
     pet._pal_gear:set("pc_lunar_saddle")
     pet:RefreshPalGear()
     H.equal(pet.layers.slot_pack, true)
@@ -743,6 +778,8 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     H.equal(worker:Cargo(), nil)
     H.equal(pet._pc_cargo_layer, nil)
     H.equal(pet.layers.slot_cargo, false)
+    H.equal(pet.layers.SADDLE, false)
+    H.equal(pet.overrides.swap_saddle, nil)
     H.equal(pet.layers.slot_pack, true)
     H.equal(pet._pal_gear:value(), "pc_lunar_saddle")
     H.equal(#log.listeners.stacksizechange, 0)

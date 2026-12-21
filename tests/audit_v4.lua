@@ -316,6 +316,11 @@ H.test("Audit19 P2: every species has a distinct muted shiny palette and woodcut
             if id == "beefalo" then
                 H.equal(pet.build, "beefalo_build") H.equal(pet.bank, "beefalo") H.equal(pet.facings, 6)
                 for i=1,4 do H.near(pet.tint[i], appearance.BeefaloStyle({ shiny=true })[i]) end
+            elseif appearance.IsHound(id) then
+                H.equal(pet.build,appearance.Hound.builds[id]) H.equal(pet.bank,"hound") H.equal(pet.facings,4)
+                local color,skin=appearance.HoundStyle(id,{stage=stage,form=def.forms[1].id,shiny=true})
+                H.equal(pet.override_builds[skin],true)
+                for i=1,4 do H.near(pet.tint[i],color[i]) end
             else
                 if suffix ~= "" then H.equal(table.concat(pet.symbol_tints.body, ","), "1,1,1,1") end
                 H.equal(pet.build, base .. suffix) H.equal(pet.bank, pet.build)
@@ -323,14 +328,14 @@ H.test("Audit19 P2: every species has a distinct muted shiny palette and woodcut
             end
             H.near(pet.scale, scale)
             appearance.Apply(pet, { stage = stage })
-            H.equal(pet.build, id == "beefalo" and "beefalo_build" or base .. (suffix ~= "" and "_" .. def.forms[1].id or ""))
+            H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or base .. (suffix ~= "" and "_" .. def.forms[1].id or ""))
         end
         appearance.Apply(pet, { stage = "ascended", form = "lunar_" .. id, rift_affinity = "lunar", shiny = true })
         H.equal(pet.glow[3] > pet.glow[1], true) H.equal(pet._pc_evolution_mark, nil)
         appearance.Apply(pet, { stage = "ascended", everstone = true, visual_stage = "cub", shiny = true })
         H.near(pet.scale, .72)
-        H.equal(pet.build, id == "beefalo" and "beefalo_build" or base)
-        H.equal(pet.bank, id == "beefalo" and "beefalo" or base)
+        H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or base)
+        H.equal(pet.bank, id == "beefalo" and "beefalo" or appearance.IsHound(id) and "hound" or base)
         if id == "saladmander" then
             appearance.Apply(pet, { heated = true })
             H.equal(pet.glow[1] > pet.glow[3], true) H.equal(pet.build, base)
@@ -348,10 +353,12 @@ H.test("Audit19 P2: form branches, shadow glow and Tier1 shiny bank", function()
     H.equal(pet.glow[3] > pet.glow[2], true) H.equal(pet.bank, pet.build)
     appearance.Apply(pet, { stage = "stage1", shiny = false }) H.equal(pet.light_override, 0) H.equal(pet._pc_evolution_mark, nil)
     local hound = S.entity("pc_pal_hound") hound.pal_species = require("palcraft/species").Get("hound")
-    appearance.Apply(hound, { stage = "evolved", form = "pack_leader" }) H.equal(hound.build, "pc_buddy_hound_pack_leader")
+    appearance.Apply(hound, { stage = "evolved", form = "pack_leader" }) H.equal(hound.build, "hound")
+    H.equal(hound.override_builds.pc_hound_alpha_skin,true)
     appearance.Apply(hound, { stage = "evolved", form = "flame_wolf" })
-    H.equal(hound.build, "pc_buddy_hound_flame_wolf")
-    H.equal(table.concat(hound.symbol_tints.body, ","), "1,1,1,1")
+    H.equal(hound.build, "hound") H.equal(hound.override_builds.pc_hound_alpha_skin,nil)
+    H.equal(hound.override_builds.pc_hound_skin,true)
+    H.equal(table.concat(hound.tint, ","), "1,1,1,1")
 end)
 H.test("Audit19 P2: client spawn applies initial replicated form, scale and affinity without waiting for another dirty event", function()
     require("ui_support")() TheWorld.ismastersim = false TheNet.IsDedicated = function() return false end

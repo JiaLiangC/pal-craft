@@ -412,7 +412,10 @@ function Q.Track(pet)
         local e, anim = Q.evidence, pet.AnimState
         e.contacts = e.contacts or {}
         e.contacts[cue.clip] = (e.contacts[cue.clip] or 0) + 1
-        if not anim:IsCurrentAnimation(cue.clip) or anim:GetCurrentAnimationFrame() ~= cue.frame then
+        local animations = require("palcraft/animations")
+        local spec = animations.Clip(pet,cue.clip)
+        local physical_frame = cue.frame-(spec and spec.preframes or 0)
+        if not anim:IsCurrentAnimation(animations.Name(pet,cue.clip)) or anim:GetCurrentAnimationFrame() ~= physical_frame then
             e.desync = (e.desync or 0)+1
         end
         if cue.skill then
@@ -429,6 +432,8 @@ function Q.Track(pet)
         if kind == "haul" and pet.pal_species.id == "beefalo" then
             Q.evidence.loaded = w:CargoCount()
             Q.evidence.layer = pet._pc_cargo_layer
+            Q.evidence.native_cargo = pet._pc_native_cargo
+            Q.evidence.skin = pet._pc_native_skin
         elseif kind == "deliver" and Q.dest and Q.dest:IsValid() then
             Q.evidence.unloaded = Q.dest.components.container:Has("log",12)
             Q.evidence.empty = w:CargoCount() == 0 and pet._pc_cargo_layer == nil
@@ -489,6 +494,15 @@ function Q.ActionHaul()
     w.route_open = true
     b:Scan()
     Q.Work(bull, "haul", logs, "deliver", Q.dest)
+    bull:ListenForEvent("pal_work_completed",function(_,event)
+        if event.kind=="deliver" then
+            bull:DoTaskInTime(0,function()
+                bull:StopBrain()
+                bull.components.locomotor:Stop()
+                bull.sg:GoToState("idle")
+            end)
+        end
+    end)
 end
 function Q.ActionFarm()
     Q.ActionBase()

@@ -12,6 +12,25 @@ from petanim import catalog
 
 
 class PaintedAssets(unittest.TestCase):
+    def test_native_skins_preserve_every_geometry_byte_and_reject_corruption(self):
+        from io import BytesIO
+        from asset_contracts import native_skins
+        from vanilla_skin import Build, DEFAULT_DST, validate
+        from build_handdrawn_batch2 import archive_bytes
+        self.assertEqual(len(native_skins()), 10)
+        for name, source in native_skins().items():
+            with self.subTest(name=name):
+                with ZipFile(DEFAULT_DST / "data/anim" / (source+".zip")) as z:
+                    original = Build(z.read("build.bin"))
+                raw = (ROOT / "anim" / (name+".zip")).read_bytes()
+                self.assertGreater(validate(raw, name, original)[0], 40)
+                with ZipFile(BytesIO(raw)) as z:
+                    payload = [(p,z.read(p)) for p in z.namelist()]
+                damaged = [(p, b[:-1]+bytes([b[-1]^1]) if p=="build.bin" else b) for p,b in payload]
+                with self.assertRaises(ValueError): validate(archive_bytes(damaged),name,original)
+                with self.assertRaisesRegex(ValueError,"zero ANIM"):
+                    validate(archive_bytes(payload+[("anim.bin",b"ANIM")]),name,original)
+
     def setUp(self):
         self.bank = "pc_buddy_pigman"
         with ZipFile(ROOT / "anim" / (self.bank + ".zip")) as archive:

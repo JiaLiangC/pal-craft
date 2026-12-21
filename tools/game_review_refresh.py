@@ -28,7 +28,7 @@ def shot(name):
         image.save(MEDIA / (name + '.webp'), 'WEBP', lossless=True, method=6)
     if name in ('wave12-camp-day', 'wave12-camp-night'):
         shutil.copyfile(MEDIA / (name + '.webp'), Path('/tmp') / (name.replace('wave12-', 'wave18d-') + '.webp'))
-    elif name.startswith('wave18d-ui-'):
+    elif name.startswith(('wave18d-ui-','wave19-ui-')):
         shutil.copyfile(MEDIA / (name + '.webp'), Path('/tmp') / (name + '.webp'))
 
 
@@ -58,7 +58,13 @@ def bootstrap():
                 'for _,b in ipairs(s.dialog.actions.items) do if b.text and b.text:GetString()=="Continue" '
                 'then b.onclick() return end end end end')
         time.sleep(2)
-    wait_log('Master', '[Join Announcement]', 65)
+    try:
+        wait_log('Master', '[Join Announcement]', 65)
+    except RuntimeError:
+        # A cold offline/mod-warning transition can cancel the first connect.
+        # Retry after the accepted prompts, without typing through its loading UI.
+        qa.client('c_connect("127.0.0.1",11018)')
+        wait_log('Master', '[Join Announcement]', 65)
     time.sleep(10)
     for attempt in range(5):
         console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.name=="LobbyScreen" then '
@@ -131,11 +137,12 @@ def capture():
     else:
         raise RuntimeError('No native delayed damage bar/status frame')
     shot('wave12-hud-cooldowns')
+    shot('wave7d-ui-hud')
     hud_audit('damage')
     qa.client('ThePlayer:Hide();ThePlayer.HUD:Hide()')
     name,title,distance,duration=motion.LIVE['pigman_fx']
     motion.record('pigman_fx',title,distance,duration,'PCShots.'+name+'()',[],origin)
-    for key in ('cast1','cast3','spa','evolve'):
+    for key in ('cast1','cast2','cast3','haul','sleep','spa','evolve'):
         qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
         if key.startswith('cast'):
             ids,title=motion.LINEUPS[int(key[4:])-1]
@@ -144,11 +151,15 @@ def capture():
             motion.record(key,title,14,15,'PCShots.Lineup({'+listing+'},'+str(motion.LENS.get(key,1))+')',species,origin)
         else:
             name,title,distance,duration=motion.LIVE[key]
-            motion.record(key,title,distance,8 if key=='spa' else 6.5,'PCShots.'+name+'()',[],origin)
-    qa.server('PCShots.Clear();PCShots.base=PCShots.Spawn("pc_dark_terminal",0,0,true);'
-              'PCShots.Pet("beefalo",1,false,-2,0,nil,true);PCShots.Pet("rabbit",1,false,2,0,nil,true);'
-              'PCShots.base.components.pal_base_terminal:Scan();PCShots.Open()')
-    for species in ('beefalo','rabbit'):
+            motion.record(key,title,distance,8 if key=='spa' else 6.5 if key=='evolve' else duration,'PCShots.'+name+'()',[],origin)
+    for species,level,name,skin in (
+            ('beefalo',1,'wave19-ui-beefalo-base','pc_beefalo_skin'),
+            ('beefalo',12,'wave19-ui-beefalo-caravan','pc_beefalo_caravan_skin'),
+            ('hound',1,'wave19-ui-hound','pc_hound_skin'),
+            ('rabbit',1,'wave18d-ui-rabbit',None)):
+        qa.server('PCShots.Clear();PCShots.base=PCShots.Spawn("pc_dark_terminal",0,0,true);'
+                  f'PCShots.Pet("{species}",{level},false,0,0,nil,true);'
+                  'PCShots.base.components.pal_base_terminal:Scan();PCShots.Open()')
         deadline=time.monotonic()+10
         while True:
             try:
@@ -157,14 +168,30 @@ def capture():
                           's.selected_pal=p.id;found=true;break end end;assert(found,"Missing profile");s:Navigate("pals");'
                           'assert(s.controls.profile.pal.species_id=="'+species+'");'
                           'local p=s.controls.profile;assert(p.live_preview and p.live_preview.anim,"Missing live UIAnim")')
+                if skin:
+                    bank='hound' if species=='hound' else 'beefalo'
+                    qa.client('local p=TheFrontEnd:GetActiveScreen().controls.profile.live_preview;'
+                              f'assert(p.skin_override=="{skin}",tostring(p.skin_override));assert(p.bank=="{bank}")')
                 break
             except AssertionError:
                 if time.monotonic()>=deadline: raise
                 time.sleep(.3)
         time.sleep(1)
-        shot('wave18d-ui-'+species)
+        shot(name)
     qa.client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
-    keys=('chop','combat','pigman_fx','cast1','cast3','spa','evolve')
+    qa.server('PCShots.Camp();PCShots.Enrich();PCShots.Incubate();PCShots.Open()')
+    time.sleep(1)
+    qa.client('PCShotsClient.FrameCamp();PCShotsClient.Page("base")')
+    time.sleep(.7)
+    shot('wave7d-ui-base')
+    qa.client('PCShotsClient.Page("pals")')
+    time.sleep(.7)
+    shot('wave7d-ui-profile')
+    qa.client('PCShotsClient.Page("encyclopedia")')
+    time.sleep(.7)
+    shot('wave12-ui-variants')
+    qa.client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
+    keys=('chop','combat','pigman_fx','cast1','cast2','cast3','haul','sleep','spa','evolve')
     for key in keys:
         entry=json.loads((motion.RAW/(key+'.json')).read_text())
         for field in ('video','poster'):
@@ -182,6 +209,7 @@ def main():
     args=parser.parse_args()
     OUT=args.output.resolve()
     MEDIA,REPORT=OUT/'motion',OUT/'evidence.json'
+    subprocess.run([motion.encoder(),'-version'],check=True,capture_output=True)
     if qa.QA.exists() or qa.QA.is_symlink() or Path('/tmp/.X93-lock').exists():
         raise SystemExit('Another QA session/display exists; refusing to take ownership')
     OUT.mkdir(parents=True,exist_ok=True)
@@ -228,7 +256,7 @@ def main():
             for name in ('Master','client'):
                 log=(qa.RAW/(name+'-output.log')).read_text(errors='replace')
                 shutil.copyfile(qa.RAW/(name+'-output.log'),OUT/(name+'-output.log'))
-                evidence['logs'][name]=dict(missing_anim=len(re.findall('Could not find anim',log)),
+                evidence['logs'][name]=dict(missing_anim=len(re.findall('Could not find anim|FROMNUM',log)),
                     lua_errors=len(re.findall(r'LUA ERROR|Lua Error|Error in.*\.lua',log)),
                     tracebacks=len(re.findall(r'stack traceback:',log)),
                     fmod_errors=len(re.findall(r'FMOD Error|QA_NULL_AUDIO_ERROR',log)))

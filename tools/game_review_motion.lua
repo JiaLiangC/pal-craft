@@ -24,7 +24,7 @@ function q.FormStage(id, pitch)
         if skills.CanSetMode(pet,"work") then assert(skills.SetMode(pet,"work")) end
         pet.sg:Stop()
         pet.Transform:SetRotation(0)
-        names[i] = i==1 and "基础" or i==count and "异色" or def.forms[i-1].name
+        names[i] = i==1 and "基础" or i==count and "特殊变异" or def.forms[i-1].name
         builds[i] = pet._pc_appearance.build
     end
     q.Park()
@@ -34,7 +34,7 @@ end
 function q.FormPose(clip, frame)
     for _,pet in ipairs(q.pets) do
         local anim=pet.AnimState
-        anim:PlayAnimation(clip,true)
+        anim:PlayAnimation(animations.Prepare(pet,clip),true)
         anim:Pause()
         anim:SetFrame(frame)
         assert(anim:GetCurrentAnimationLength()>0 and anim:GetCurrentAnimationFrame()==frame)
@@ -118,7 +118,7 @@ function q.Demonstrate()
             local sample = (clip=="run" or clip=="primary") and .34 or .1
             for _,pet in ipairs(q.pets) do
                 local action = animations.Prepare(pet,preview(pet,clip))
-                local turn = animations.IsBeefalo(pet) or catalog[pet.pal_species.id].facings > 2
+                local turn = animations.IsBeefalo(pet) or animations.IsHound(pet) or catalog[pet.pal_species.id].facings > 2
                 pet.Transform:SetRotation(turn and (clip=="secondary" and 270 or clip=="work" and 90) or 0)
                 local loop = clip=="idle" or clip=="walk" or clip=="run" or clip=="sleep_loop"
                 local run = animations.Clip(pet,"run")
@@ -141,7 +141,16 @@ function q.Demonstrate()
                     if animations.IsBeefalo(pet) then
                         q.evidence.beefalo = q.evidence.beefalo or {}
                         q.evidence.beefalo[clip] = {bank=pet._pc_beefalo_bank,clip=animations.Name(pet,preview(pet,clip)),
-                            length=anim:GetCurrentAnimationLength(),signature=pet._pc_beefalo_signature ~= nil}
+                            length=anim:GetCurrentAnimationLength(),signature=pet._pc_beefalo_signature ~= nil,
+                            skin=pet._pc_native_skin}
+                    elseif animations.IsHound(pet) then
+                        q.evidence.hounds = q.evidence.hounds or {}
+                        local id = pet.pal_species.id
+                        local route = q.evidence.hounds[id] or {build=anim:GetBuild(),skin=pet._pc_native_skin,
+                            consistent=true,clips={}}
+                        q.evidence.hounds[id] = route
+                        route.consistent = route.consistent and route.build==anim:GetBuild() and route.skin==pet._pc_native_skin
+                        route.clips[clip] = {clip=animations.Name(pet,preview(pet,clip)),length=anim:GetCurrentAnimationLength()}
                     end
                 end
                 table.insert(q.evidence.clips, clip)

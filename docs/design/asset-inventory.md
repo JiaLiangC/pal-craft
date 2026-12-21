@@ -10,6 +10,10 @@
 
 上述 179 张全部保留。Wave 2A 的 `art_raw/fx/` 登记 23 张原创透明 FX 帧表，**202 张 / 190 包是当时基线**，不包含后续 HD 动作表和签名/FX 增量。当前已升级 **33 个整身手绘伙伴包、11/27 物种签名与 16 个固定地基局部动画建筑包**，分别登记于[§2](#2-宠物全生命周期动作与外界交互资源22-类)、[§4](#4-40-fps-原创木刻-fx三种解耦模板)和[§5](#5-营地建筑设施与大世界可视化资源)；不将替换旧包重复计作新增包。
 
+Wave 19 现有手绘母版和旧动作包全部原样保留；牛与猎犬的世界/UI 运行时改为原生 rig + 项目皮肤。十个 `build_only` 包为 `pc_beefalo_skin/pc_beefalo_caravan_skin/pc_beefalo_iron_skin`、`pc_hound_skin/pc_firehound_skin/pc_icehound_skin/pc_frostfirehound_skin`、`pc_hound_alpha_skin/pc_firehound_chef_skin/pc_icehound_warden_skin`，共 219 个项目动画包。牛三包各 59 个原版符号帧/4,590 顶点；猎犬/冰火/头犬各 58 帧/2,490 顶点，火犬/大厨各 50 帧/1,752 顶点，冰犬/巡查员各 49 帧/1,740 顶点；所有包零 ANIM，完整保留对应 vanilla BILD 几何。`build_beefalo_skin.py` 与 `build_hound_skins.py` 从不可变母版采色、重绘额带/月纹/职业饰件并分别独立构建两次验证字节一致。原生预载另外包括 `beefalo_basic/beefalo_actions/beefalo_build/hound_basic/hound/hound_red/hound_ice`，不计入项目包数量。
+
+牛的原版运输挂点复用既有 `pc_prop_cargo_logs`，增加半载/满载符号各三个原生朝向索引；不新增 PNG/ZIP，不改原有 prop 纹理或 ANIM，空载隐藏、真实堆叠决定负重显示。
+
 为了避免独立 Mod 陷入“画几百套动画画不完”的陷阱，全部资源按工程实现成本分为三类：
 - **A 类 · 原生机制复用（0 重画）**：复用饥荒原生播放器、计时和制作栏图标框架；新增世界 FX 只使用原创 `pc_fx_*` 美术；
 - **B 类 · 部件换皮 / 脚本批量生成（低成本）**：通过 `OverrideSymbol`、`SetSymbolMultColour`、原生挂点或 `tools/build_*.py` 脚本模板批量合成；

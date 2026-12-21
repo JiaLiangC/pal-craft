@@ -12,6 +12,25 @@ import game_review_portal as portal
 
 
 class PortalPublication(unittest.TestCase):
+    def test_replaced_ui_and_fixed_video_urls_invalidate_browser_cache(self):
+        from PIL import Image
+        image = self.dest/'motion/fixed.webp'
+        video = self.dest/'motion/fixed.mp4'
+        Image.new('RGB',(4,4),'red').save(image)
+        video.write_bytes(b'first recording')
+        museum = portal.Portal(self.dest,[])
+        record=dict(id='camp',title='Camp',video='fixed.mp4',poster='fixed.webp')
+        before_image=museum.capture('ui.html','fixed.webp','Profile')
+        before_video=museum.video('animations.html',record)
+        Image.new('RGB',(4,4),'blue').save(image)
+        video.write_bytes(b'replacement recording')
+        after_image=museum.capture('ui.html','fixed.webp','Profile')
+        after_video=museum.video('animations.html',record)
+        self.assertNotEqual(before_image,after_image)
+        self.assertNotEqual(before_video,after_video)
+        self.assertIn('fixed.webp?v=',after_image)
+        self.assertIn('fixed.mp4?v=',after_video)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix='palcraft-portal-test-')
         self.addCleanup(self.temporary.cleanup)

@@ -10,12 +10,13 @@ local M = {}
 function M.Make(data)
     local build = "pc_buddy_" .. data.id
     local assets = { Asset("ANIM", "anim/" .. build .. ".zip") }
-    if data.id == "beefalo" then
-        for _, name in ipairs({ "beefalo_basic", "beefalo_actions", "beefalo_build", "pc_beefalo_skin" }) do
+    if data.id == "beefalo" or require("palcraft/appearance").IsHound(data.id) then
+        for _, name in ipairs(require("palcraft/appearance").NativeAssets) do
             assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip")
         end
     end
     if data.ability ~= nil and data.ability.cargo then assets[#assets + 1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
+    if data.id == "beefalo" then assets[#assets+1] = Asset("ANIM", "anim/pc_prop_cargo_logs.zip") end
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()

@@ -789,9 +789,9 @@ def validate_assets(root):
     top_level = {p for p in (root/"anim").glob("pc_*.zip") if p.is_file()}
     if directory_files != top_level:
         raise ValueError(f"Unexpected animation files: {directory_files ^ top_level}")
-    from asset_contracts import validate_beefalo_skin, validate_camp_ambient
+    from asset_contracts import native_skins, validate_native_skin, validate_camp_ambient
     from build_camp_fx import BANK as camp_bank
-    extras = {name+".zip" for name in PACKS} | {camp_bank+".zip", "pc_beefalo_skin.zip"}
+    extras = {name+".zip" for name in PACKS} | {camp_bank+".zip"} | {name+".zip" for name in native_skins()}
     with TemporaryDirectory() as directory:
         stage = Path(directory)
         (stage/"images").symlink_to((root/"images").resolve(),target_is_directory=True)
@@ -803,7 +803,7 @@ def validate_assets(root):
         legacy_names = [p.name for p in legacy]
     validate_fx(root)
     validate_camp_ambient(root)
-    validate_beefalo_skin(root)
+    for name in native_skins(): validate_native_skin(root, name)
     return atlases, [root/"anim"/name for name in sorted(legacy_names+list(extras))]
 
 

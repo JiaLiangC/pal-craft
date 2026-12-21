@@ -32,7 +32,9 @@ LIVE = (
          title='旗舰实战 · 40 FPS 招牌与进化伙伴', tag='旗舰实战 · 招牌动作'),
 )
 UI = (
-    ('wave18d-ui-beefalo.webp', '皮弗娄牛伙伴档案', '原版六面牛、原生比例与实时演示动作'),
+    ('wave19-ui-beefalo-base.webp', '皮弗娄牛伙伴档案', '栗棕毛色、编织双叶额带与月纹，原版六面动作'),
+    ('wave19-ui-beefalo-caravan.webp', '商队头牛伙伴档案', '青金额带、铃铛与双月饰带，世界和底座一致'),
+    ('wave19-ui-hound.webp', '猎犬伙伴档案', '原版四向骨架、圆形眼白与粗壮自然步态'),
     ('wave18d-ui-rabbit.webp', '兔子伙伴档案', '新手绘伙伴、原始母版待机与底座留白'),
     ('wave12-hud-cooldowns.webp', '三宠常驻战斗 HUD', '真实三槽冷却、状态徽标、血条脉冲'),
     ('wave7d-ui-profile.webp', '动态伙伴详情页', '实时 UIAnim 演示动作与细体技能卡'),
@@ -53,6 +55,7 @@ BASE_ART = {
     'moonmoth': 'moonmoth_lunar', 'saladmander': 'saladmander_lunar',
     'cave_bat': 'cave_bat_shadow',
 }
+NATIVE_HOUNDS = {'hound', 'firehound', 'icehound', 'frostfirehound'}
 ELEMENTS = dict(grass='草木', dark='暗影', shadow='暗影', fire='火焰', ice='冰霜', rock='岩石',
                 bolt='雷电', thunder='雷电', lunar='月辉', heal='治愈')
 ROLES = dict(chop='伐木', gather='采集', plant='播种', harvest='收获', guard='守卫',
@@ -252,16 +255,19 @@ class Portal:
         target = 'motion/' + filename
         with Image.open(self.stage / target) as image:
             width, height = image.size
-        art = Artwork(target, target, target, width, height, '')
+        versioned = target+'?v='+hashlib.sha256((self.stage/target).read_bytes()).hexdigest()[:12]
+        art = Artwork(target, versioned, versioned, width, height, '')
         return (f'<article class="card capture">{self.image(page, art, title)}<div class="info"><h3>{esc(title)}</h3>'
                 f'<p>{esc(note)}</p><div class="meta">{width} × {height} · 实机截图</div>'
-                f'<a class="download" href="{esc(relative(page, target))}" download>下载截图原图 ↗</a></div></article>')
+                f'<a class="download" href="{esc(relative(page, versioned))}" download>下载截图原图 ↗</a></div></article>')
 
     def video(self, page, record):
         title = record['title']
         species = ' / '.join(self.species[s]['name'] for s in record.get('species', []))
         tag = species or record.get('tag', '实机动作 · ' + record['id'])
-        src, poster = (esc(relative(page, 'motion/' + record[field])) for field in ('video', 'poster'))
+        src, poster = (esc(relative(page, 'motion/' + record[field])+'?v='
+                          +hashlib.sha256((self.stage/'motion'/record[field]).read_bytes()).hexdigest()[:12])
+                       for field in ('video', 'poster'))
         return (f'<article class="card video-card"><video src="{src}" poster="{poster}" controls muted loop playsinline '
                 f'preload="none" aria-label="{esc(title)}"></video><div class="info"><div class="eyebrow">{esc(tag)}</div>'
                 f'<h3>{esc(title)}</h3><p>静音实机录像 · 可循环播放</p><a class="download" href="{src}" download>'
@@ -291,7 +297,7 @@ class Portal:
 <main id="content">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
 <h1>{esc(title)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
 <footer><span>宠伴同行 · 手绘木刻档案</span><p>逐张收录原始画稿，保留绘制尺寸与透明通道。点击图像可全屏查看、1:1 放大与下载。</p>
-<small>{'Wave 18D：牛与兔动作组、温泉、进化、营地昼夜、战斗、猪人签名与冷却 HUD 已静音重拍；牛与兔伙伴档案为实机新截图。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
+<small>{'Wave 19：牛与猎犬统一皮肤、搬运、战斗、睡眠、温泉、营地昼夜及相关界面已静音重拍；旧手绘步态表作为制作资料保留。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
 <a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a>{proof_link}</footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-bar"><div><strong id="lightbox-title"></strong>
 <span id="lightbox-meta" aria-live="polite"></span></div><button type="button" id="lightbox-close" autofocus>关闭 ×</button></div>
@@ -331,7 +337,7 @@ class Portal:
         path = 'index.html'
         metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
             f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
-                ('33 只', '16 帧纯手绘伙伴'), (f'{count["signature_groups"]} 组', '40 FPS 招牌大招'),
+                ('33 位', '独立伙伴原画展位'), (f'{count["signature_groups"]} 组', '40 FPS 招牌与技能 FX'),
                 ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 18D 实拍') if self.evidence else ('33 包', '整身手绘伙伴'))
         ) + '</div>'
         featured = self.section('featured', '最新实机精选', '从营地的晨昏，到伙伴并肩出战的瞬间。',
@@ -429,7 +435,7 @@ class Portal:
             species = self.owners[stem]
             info = self.species[species]
             group = pet['group'] if pet else 'other'
-            signature = bool(pet and species in SIGNATURES and (
+            signature = bool(pet and species not in NATIVE_HOUNDS and species in SIGNATURES and (
                 pet['group'] == 'base' or pet['id'] == species + '_' + SIGNATURE_FORMS.get(species, '')))
             tags = group + (' signature' if signature else '')
             target = f'pet/{pet["id"]}.html' if pet else relative(page, art.raw)
@@ -438,6 +444,7 @@ class Portal:
                          f'<div class="checker"><img src="{esc(relative(page, art.thumb))}" width="{art.width}" height="{art.height}" '
                          f'loading="lazy" alt="{esc(title)}"></div><div class="info"><h3>{esc(title)}</h3>'
                          f'<p>{esc(info["element"])} / {esc(info["role"])}</p><span class="badge">原始手绘立绘</span>'
+                         + ('<span class="badge">原版四向动作 · 专属皮肤</span>' if species in NATIVE_HOUNDS else '')
                          + ('<span class="badge">40 FPS 招牌</span>' if signature else '') + '</div></a>'
                          + (f'<a class="related" href="pet/{species}.html">查看所属伙伴与逐帧原图 →</a>' if not pet else '')
                          + '</article>')
@@ -469,7 +476,14 @@ class Portal:
                 else:
                     label = '攻击 / 技能 Skill · 16 帧原图'
                 sheets.append(self.art_card(page, key, label, pet['name'] + ' · 整张手绘帧表原图', large=True))
-            body += self.section('sheets', '02 / 逐帧手绘原图', f'{len(sheets)} 张独立帧表，逐张展示；点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
+            native = pet['species'] in NATIVE_HOUNDS or pet['species']=='beefalo'
+            title = '02 / 原始手绘帧表存档' if native else '02 / 逐帧手绘原图'
+            note = ('当前游戏采用原版步态与专属皮肤；以下保留原始制作资料。' if native else '')
+            if native:
+                body += '<p><a class="button" href="../../animations.html#lineups">查看当前游戏动作 →</a></p>'
+            archive = self.section('sheets', title, note + f'{len(sheets)} 张独立帧表，点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
+            body += ('<details class="card"><summary>查看原始制作资料 · '+str(len(sheets))+' 张手绘帧表</summary>'
+                     +archive+'</details>') if native else archive
             variants = [key for key in sorted(self.art) if key.startswith('pets/')
                         and self.owners[Path(key).stem] == pet['species'] and Path(key).stem != pet['master']]
             if variants:

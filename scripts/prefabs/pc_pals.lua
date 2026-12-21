@@ -7,16 +7,17 @@ for _, id in ipairs(species.Ordered) do
     -- pc_grassgekko.lua owns the remaining prefab; avoid registering it twice.
     if id ~= "grassgekko" then
         local prefab = factory.Make(data)
-        if id == "beefalo" then
+        local appearance = require("palcraft/appearance")
+        if id == "beefalo" or appearance.IsHound(id) then
             -- Explicitly preload for caves, clients and UI before any wild cow exists.
-            -- The only custom override is a build-only, vanilla-geometry antler skin.
-            for _, name in ipairs({ "beefalo_basic", "beefalo_actions", "beefalo_build", "pc_beefalo_skin" }) do
+            -- All native-rig skins preserve original geometry and contain no ANIM.
+            for _, name in ipairs(appearance.NativeAssets) do
                 prefab.assets[#prefab.assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip")
             end
             local fn = prefab.fn
             prefab.fn = function(...)
                 local inst = fn(...)
-                require("palcraft/appearance").BindBeefalo(inst)
+                if id == "beefalo" then appearance.BindBeefalo(inst) else appearance.BindHound(inst) end
                 return inst
             end
         end

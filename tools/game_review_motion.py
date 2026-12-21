@@ -55,8 +55,24 @@ def verify_live(key, proof):
             row=routing[action]
             signature=action=='cast'
             if (row['clip']!=clip or row['bank']!=('pc_buddy_beefalo' if signature else 'beefalo')
-                    or row['signature']!=signature or row['length']<=0):
+                    or row['signature']!=signature or row['length']<=0
+                    or not signature and row.get('skin')!='pc_beefalo_skin'):
                 raise ValueError(f'Beefalo: incorrect signature/restore routing: {action}: {row}')
+    if key in ('cast1','cast2'):
+        species = ['hound'] if key=='cast1' else ['firehound','icehound','frostfirehound']
+        expected=dict(zip(CLIPS, ('idle','run_loop','run_loop','eat_loop','idle','eat_loop',
+            'atk','howl','taunt','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
+        for id in species:
+            routing=proof.get('hounds',{}).get(id,{})
+            clips=routing.get('clips',{})
+            if set(clips)!=set(expected): raise ValueError(f'{id}: incomplete native clips: {routing}')
+            build={'firehound':'hound_red','icehound':'hound_ice'}.get(id,'hound')
+            if routing['build']!=build or routing['skin']!='pc_'+id+'_skin' or routing['consistent'] is not True:
+                raise ValueError(f'{id}: native skin/build changed during playback: {routing}')
+            for action,clip in expected.items():
+                row=clips[action]
+                if row['clip']!=clip or row['length']<=0:
+                    raise ValueError(f'{id}: incorrect native skin/clip: {row}')
     if key in JOBS and (not contacts or proof.get("desync")):
         raise ValueError(f"{key}: missing or mistimed contact: {proof}")
     if key in ("chop","logger"):
@@ -72,9 +88,11 @@ def verify_live(key, proof):
                 or path.get("responses")!=len(path["strikes"])-1 or path.get("restores")!=path["responses"]):
             raise ValueError(f"Logger: missing actual travel or harvesting: {proof}")
     if key == "haul" and not (proof.get("loaded") == 12 and proof.get("layer") == "slot_cargo"
+                               and proof.get("native_cargo") == "native_cargo_full"
+                               and proof.get("skin") == "pc_beefalo_caravan_skin"
                                and proof.get("unloaded") and proof.get("empty")):
         raise ValueError(f"Haul: incomplete cargo round trip: {proof}")
-    if key == "combat" and not (proof.get("hits") and (contacts.get("cast") or contacts.get("sig_pounce")) and
+    if key == "combat" and not (proof.get("hits") and (contacts.get("cast") or contacts.get("jump")) and
                                 {"pack_pounce","flame_combo","cold_breath"} <= proof.get("skills",{}).keys()):
         raise ValueError(f"Combat: no actual skill impact: {proof}")
     if key == "pigman_fx" and not (proof.get("phases", {}).get("day") and proof.get("phases", {}).get("night")

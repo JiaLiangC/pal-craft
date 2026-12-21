@@ -65,6 +65,7 @@ local function actor(kind)
         self.fps = catalog[inst.pal_species.id][name] and catalog[inst.pal_species.id][name].fps or 30
     end
     function anim:HasAnimation() return self.available end
+    function anim:PushAnimation(name) self.queued=name end
     function anim:GetBuild() return self.build or inst._pc_appearance.build end
     function anim:SetBuild(build) self.build=build end
     function anim:SetBank(bank) self.bank=bank end
@@ -103,7 +104,7 @@ local function tick(inst)
 end
 
 H.test("Signatures: native 40 FPS clips finish at 21/24 ticks, impact once, without drift", function()
-    for _, kind in ipairs({"pigman","beefalo","hound","firehound","icehound","frostfirehound"}) do
+    for _, kind in ipairs({"pigman","beefalo"}) do
         local inst, hits = actor(kind), 0
         local spec = catalog[kind].signature
         local clip = catalog[kind][spec.clip]
@@ -206,6 +207,9 @@ H.test("Signatures: runtime requires matching skill, real bank/build and loaded 
             if row[1] == "beefalo" then
                 if form == "shiny" or form == "evolved" or form == "mismatch" then expected=row[3] end
                 expected = require("palcraft/animations").Name(inst, expected)
+            elseif require("palcraft/appearance").IsHound(row[1]) then
+                expected = data.clip=="guard" and "taunt" or data.skill=="cold_breath" and "howl"
+                    or (data.skill=="flame_combo" or data.skill=="ice_shatter") and "atk_pre" or "jump"
             end
             inst.sg.currentstate=graph.pal_cast
             graph.pal_cast.onenter(inst,data)

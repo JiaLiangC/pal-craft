@@ -189,6 +189,27 @@ def client(command):
     subprocess.run(['sh', str(REPO / 'tools/qa_console.sh'), bootstrap], env=ENV, check=True)
 
 
+def pipewire_graph(output):
+    """pw-dump may emit several arrays when the graph changes during a dump.
+
+    Keep every observed object, including transient streams before removal.
+    Discarding all but the last array could hide a brief physical audio route.
+    """
+    decoder, offset, graph = json.JSONDecoder(), 0, []
+    output = output.decode() if isinstance(output, bytes) else output
+    while offset < len(output):
+        if output[offset].isspace():
+            offset += 1
+            continue
+        document, offset = decoder.raw_decode(output, offset)
+        if not isinstance(document, list) or any(not isinstance(node, dict) for node in document):
+            raise ValueError('Expected PipeWire graph arrays')
+        graph.extend(document)
+    if not output.strip():
+        raise ValueError('Empty PipeWire graph response')
+    return graph
+
+
 def audio(quiet=False):
     owned = json.loads((QA / 'pids.json').read_text())
     pid = owned['client']
@@ -201,9 +222,11 @@ def audio(quiet=False):
         assert value == key + '=' + ENV[key], value
         if not quiet:
             print(value)
-    graph = json.loads(subprocess.check_output(['runuser', '-u', 'jialiang', '--', 'env',
+    graph = pipewire_graph(subprocess.check_output(['runuser', '-u', 'jialiang', '--', 'env',
                      'XDG_RUNTIME_DIR=/run/user/1000', 'pw-dump']))
-    nodes = {n['id']: n.get('info', {}).get('props', {}) for n in graph if n['type'].endswith(':Node')}
+    observed = [(n['id'], (n.get('info') or {}).get('props', {})) for n in graph
+                if n.get('type', '').endswith(':Node') and (n.get('info') or {}).get('props')]
+    nodes = dict(observed)
     groups = {owned[key] for key in ('client', 'Master') if key in owned}
     checked = []
     for path in Path('/proc').glob('[0-9]*'):
@@ -212,11 +235,11 @@ def audio(quiet=False):
                 checked.append(int(path.name))
         except ProcessLookupError:
             pass
-    streams = {k: v for k, v in nodes.items() if str(v.get('application.process.id')) in {str(p) for p in checked}}
+    streams = {k: v for k, v in observed if str(v.get('application.process.id')) in {str(p) for p in checked}}
     routes = []
     for n in graph:
-        if n['type'].endswith(':Link'):
-            props = n.get('info', {}).get('props', {})
+        if n.get('type', '').endswith(':Link'):
+            props = (n.get('info') or {}).get('props', {})
             source = props.get('link.output.node')
             target = props.get('link.input.node')
             if source in streams:

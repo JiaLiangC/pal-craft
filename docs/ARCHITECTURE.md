@@ -72,7 +72,9 @@ Wave 11A 的 **16 个固定地基、局部动画包**由 `tools/build_camp_anims
 
 当前 **33 个纯整身 16-cel 手绘伙伴包**覆盖 **27/27 基础种 + 森林领班 + 5 个 Wave 11C 进化旗舰**：群猎头犬、灶火大厨、冰霜巡查员、商队头牛、圣蜜医蜂。Batch 4/5/6 分别补齐 5/5/4 个基础种；各核心动作按 4×4 独立原画注册，低频状态遵守绿档预算。`build_pets.HANDDRAWN_PACKS` 将这 33 包映射到各自专用编译器，新增五包指向 `build_handdrawn_evolved_flagships.py`；默认保留/复制原 ZIP，缺包报错，只有 `--force-legacy` 允许回退切骨。
 
-Wave 18A 将牛的标准动作改为原版六面 `beefalo` / `beefalo_build`；`pc_beefalo_skin.zip` 仅为角部 build override，不含 ANIM。`sig_charge` 临时使用 `pc_buddy_beefalo`（商队头牛使用对应签名包），退出、死亡、睡眠、冰冻及移除均恢复原生 bank/facing；首播和切换使用 `SetBankAndPlayAnimation`。兔子走跑为 16-cel 整身手绘，idle 绑定原始母版单格、单位缩放；`pc_live_pet.lua` 逐种维护 27/27 高度与牛的原生演示边界。
+Wave 19 的原生 rig 由 `appearance.NativeAssets` 显式预载，覆盖世界预制体、洞穴、客户端与 UI。牛使用六面 `beefalo` / `beefalo_build`，基础/幼崽/不变之石始终覆盖 `pc_beefalo_skin`，进化覆盖 `pc_beefalo_caravan_skin` 或 `pc_beefalo_iron_skin`；七个关键符号及原版其余符号的完整 BILD v6 几何、UV、索引保持原字节。正常乘色为白，特殊变异保持皮肤并叠加银蓝色。基础/商队的 `sig_charge` 临时使用对应手绘 bank；实际不透明高度为原生 611px、基础签名入口 455px、商队入口 489px，标准精灵缩放 0.60，签名分别为 0.805714/0.749693。铁角无匹配签名时使用原生技能动作以保留装甲。退出、死亡、睡眠、冰冻及移除恢复原生 bank/facing，切换以 `SetBuild` + `SetBankAndPlayAnimation` 原子完成。
+
+四种猎犬的所有阶段、分支与特殊变异统一使用 `hound_basic` / 四面 `hound` bank；基础 build 分别为 `hound/hound_red/hound_ice/hound`，始终覆盖四基础或三主进化 `pc_*hound*_skin`。次分支保留对应物种基础皮肤，禁止回退旧手绘长细腿。精灵缩放 0.86，世界与 `pc_live_pet` 共用 `HoundStyle`；圆形眼白、瞳孔和柔和眉线只改纹理，不改 BILD。`animations` 使用真实 ANIM 时序：跑步 8 帧、攻击 14 帧预备 + 9 帧动作，接触按官方 `SGhound` 总 F16（动作 F2）；工作为进食、施法为 howl、守卫为 taunt、突袭为 jump + jump_pst。技能效果继续使用独立 40 FPS FX，不切回 `pc_buddy_*hound` bank。采集断言把逻辑动作映射为真实片段，并减去预备帧核对物理接触帧。`vanilla_skin.py` 直接读取 ANIM 层级、矩阵及 BILD 分块 UV 合成预览，两个编译器以 `--twice` 校验确定性；资源契约逐字节对照原版几何。牛的在途货物绑定真实原版 `swap_saddle`/`SADDLE`，既有 `pc_prop_cargo_logs` 增加三个朝向索引均可用的半载/满载符号别名；原图、纹理和原有 ANIM 不变，构建幂等。货物依真实堆叠事件显隐，由 AnimState 复制，独立于装备槽且不新增客户端实体/轮询。兔子保持整身手绘及母版单格待机；27/27 展示高度与原生牛犬演示边界独立维护。
 
 Wave 18C 的斩弧/冲击/火/冰/雷/暗影/月亮/治疗片长分别为 0.6/1.0/1.6/1.6/1.0/1.6/1.8/2.0 秒；16 阶 Alpha 与缩放独立、端点为零，普通技能 LightOverride 为 0.45–0.62 并叠加平滑光衰。`evolve` 为 128 帧 / 40 FPS，即 3.2 秒：0–0.9 秒汇聚、0.9–1.7 秒绽光、1.7–3.2 秒余辉；载体超时为片长加 0.1 秒，保证完整尾迹。ZIP 时钟、Lua 运行时和回收路径均由契约测试核对。
 
@@ -92,7 +94,7 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 | 包类型 | ZIP 精确成员 | 适用边界 |
 |---|---|---|
-| `build_only` | `build.bin`、`atlas-0.tex`，无 `anim.bin` | 元素、阵营、外观换皮；与共享 bank 的符号 hash、索引及尺寸完全匹配，不重复动画 |
+| `build_only` | `build.bin`、`atlas-*.tex`，无 `anim.bin`；原生牛保留原版两张图集 | 元素、阵营、外观换皮；与共享 bank 的符号 hash、索引及尺寸完全匹配，不重复动画 |
 | `anim_only` | 仅 `anim.bin` | 向已有 bank 注入增量技能或共享散射/环绕/下落动作，不重写基础移动 |
 | `build+anim` | `anim.bin`、`build.bin`、`atlas-0.tex` | 完整伙伴基础包、旗舰爆发 FX |
 

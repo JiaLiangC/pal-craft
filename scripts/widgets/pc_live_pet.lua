@@ -8,9 +8,9 @@ local skills = require("palcraft/pal_skills").Skills
 local has_uianim, UIAnim = pcall(require, "widgets/uianim")
 -- Exact idle ANIM bounds from all 27 compiled base archives (not mark_height).
 local native_height = {
-    bee = 108.25, beefalo = 516.125, bunnyman = 287.5, butterfly = 89.625,
-    catcoon = 144.125, cave_bat = 109.125, crow = 112.5, firehound = 288.25,
-    frostfirehound = 306.625, grassgekko = 87.625, hound = 281.5, icehound = 277.125,
+    bee = 108.25, beefalo = 680.5, bunnyman = 287.5, butterfly = 89.625,
+    catcoon = 144.125, cave_bat = 109.125, crow = 112.5, firehound = 387.867004,
+    frostfirehound = 387.867004, grassgekko = 87.625, hound = 387.867004, icehound = 387.867004,
     lavae = 84.75, leif = 488, lightninggoat = 294.125, mole = 46.875, moonmoth = 97.25,
     otter = 159.625, penguin = 203.375, pigman = 280.375, rabbit = 120, rocky = 334.5,
     rook = 364.875, saladmander = 181.625, shadow_monkey = 197.5,
@@ -40,6 +40,12 @@ local beefalo_bounds = {
     graze_loop = { 796.246, 768.782, 117.282, 73.777 }, bellow = { 870.942, 804.668, 45.242, 112.593 },
 }
 local demo_clips = { "attack", "work", "chop", "mine", "fish", "pick", "tend", "dig", "haul", "walk", "run", "cast" }
+local hound_bounds = {
+    idle = { 431.718, 391.216, 33.349, -27.803 }, run_loop = { 531.647, 482.432, 60.753, -51.638 },
+    atk = { 611.847, 706.591, 85.997, 116.823 }, jump = { 453.744, 486.549, 32.647, -14.499 },
+    howl = { 419.051, 514.878, 30.001, -13.111 }, eat_loop = { 496.757, 389.507, 31.640, -.932 },
+    taunt = { 605.009, 590.330, 34.716, 15.513 },
+}
 local accent_builds = { fire = "fire", ice = "ice", thunder = "bolt", lightning = "bolt", electric = "bolt",
     dark = "shadow", shadow = "shadow", lunar = "lunar", nature = "heal", grass = "heal", heal = "heal" }
 
@@ -109,38 +115,49 @@ end
 
 function LivePet:SetPreviewBank(signature, clip)
     local anim, beefalo = self.anim, self.species == "beefalo"
+    local hound = appearance.IsHound(self.species)
     local bank, build, tint = self.custom_build, self.custom_build, self.tint
-    local caravan, horns
+    local skin, horns
     local body = native_height[self.species] or 280
     local bounds = preview_bounds[self.species] or { body*1.35, body*1.2, 0, 0 }
     self.idle_clip = beefalo and "idle_loop" or "idle"
     if beefalo then
-        tint, caravan, horns = appearance.BeefaloStyle(self.data)
+        tint, skin, horns = appearance.BeefaloStyle(self.data)
         if signature then
-            bank = self.custom_build == "pc_buddy_beefalo_caravan_leader" and self.custom_build or "pc_buddy_beefalo"
+            bank = appearance.BeefaloSignatureBuild(self.data)
             build = bank
             tint = appearance.BeefaloSignatureTint(self.data)
+            body = 516.125
         else
             bank, build = appearance.Beefalo.bank, appearance.Beefalo.build
             bounds = beefalo_bounds[clip] or beefalo_bounds.idle_loop
         end
+    elseif hound then
+        bank, build = appearance.Hound.bank, appearance.Hound.builds[self.species]
+        tint, skin = appearance.HoundStyle(self.species, self.data)
+        bounds = hound_bounds[clip] or hound_bounds.idle
     end
     if self.bank ~= bank or self.build ~= build then
         anim:SetBuild(build)
         anim:SetBankAndPlayAnimation(bank, clip or self.idle_clip, false)
     end
     if beefalo then
-        anim:ClearOverrideBuild("pc_beefalo_skin")
+        for _, name in ipairs(appearance.Beefalo.skins) do anim:ClearOverrideBuild(name) end
         if not signature then
-            if caravan then anim:AddOverrideBuild("pc_beefalo_skin") end
+            anim:AddOverrideBuild(skin)
             anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
             anim:Hide("HEAT")
         end
+    elseif hound then
+        for _, name in ipairs(appearance.Hound.skins) do anim:ClearOverrideBuild(name) end
+        anim:AddOverrideBuild(skin)
     end
     anim:SetMultColour(unpack(tint or { 1, 1, 1, 1 }))
     self.bank, self.build = bank, build
+    self.skin_override = not signature and skin or nil
     if self.live.inst.Transform then
         if beefalo and not signature then self.live.inst.Transform:SetSixFaced()
+        elseif hound then self.live.inst.Transform:SetFourFaced()
         else self.live.inst.Transform:SetTwoFaced() end
     end
     if self.live.SetFacing then self.live:SetFacing(FACING_RIGHT or 0) end
@@ -159,18 +176,22 @@ function LivePet:LockIdle()
     self:SetPreviewBank(false, self.idle_clip)
     self.anim:PlayAnimation(self.idle_clip, true)
     self.anim:SetFrame(0)
-    self.anim:SetDeltaTimeMultiplier(self.species == "beefalo" and 1 or 0)
+    self.anim:SetDeltaTimeMultiplier((self.species == "beefalo" or appearance.IsHound(self.species)) and 1 or 0)
 end
 
 function LivePet:CollectClips(def)
     local motion = def and catalog[def.id] or {}
     local signature = motion.signature
     local candidates = {}
-    if signature and (def.id == "beefalo" or signature.bank == self.bank or signature.banks and signature.banks[self.bank]) then
+    if signature and not appearance.IsHound(def.id)
+        and (def.id ~= "beefalo" or appearance.BeefaloSignatureBuild(self.data))
+        and (def.id == "beefalo" or signature.bank == self.bank or signature.banks and signature.banks[self.bank]) then
         candidates[#candidates+1] = signature.clip
     end
     if def.id == "beefalo" then
         for _, clip in ipairs({ "walk_loop", "run_loop", "atk", "graze_loop", "bellow" }) do candidates[#candidates+1] = clip end
+    elseif appearance.IsHound(def.id) then
+        for _, clip in ipairs({ "run_loop", "atk", "eat_loop", "jump", "howl", "taunt" }) do candidates[#candidates+1] = clip end
     else
         for _, clip in ipairs(demo_clips) do if motion[clip] then candidates[#candidates+1] = clip end end
     end
@@ -185,7 +206,7 @@ function LivePet:CollectClips(def)
         if ok and length and length > 0 then
             self.preview_clips[#self.preview_clips+1] = { clip = clip, length = length,
                 signature = def.id == "beefalo" and clip == "sig_charge",
-                accent = clip == "attack" or clip == "atk" or clip == "cast" or clip == "bellow" or signature and clip == signature.clip }
+                accent = clip == "attack" or clip == "atk" or clip == "cast" or clip == "bellow" or clip == "howl" or clip == "jump" or signature and clip == signature.clip }
         end
     end
 end

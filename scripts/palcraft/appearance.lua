@@ -20,35 +20,83 @@ M.Shiny = {
 for _, palette in pairs(M.Shiny) do palette[4] = 1 end
 local white = { 1, 1, 1, 1 }
 M.Beefalo = { bank = "beefalo", build = "beefalo_build", scale = .60,
-    signature_scale = .60 * 680.5 / 516.125 }
-local beefalo_warm = { 1, .98, .94, 1 }
-local beefalo_iron = { .93, .96, 1, 1 }
+    -- Composited opaque heights: native idle 611px, charge entry 455/489px.
+    signature_scale = .60 * 611 / 455, caravan_signature_scale = .60 * 611 / 489 }
 local beefalo_shiny = { .78, .85, 1, 1 }
-local beefalo_horns = { .68, .76, .86, 1 }
+M.Beefalo.skins = { "pc_beefalo_skin", "pc_beefalo_caravan_skin", "pc_beefalo_iron_skin" }
+M.Hound = { bank = "hound", scale = .86,
+    builds = { hound = "hound", firehound = "hound_red", icehound = "hound_ice", frostfirehound = "hound" },
+    skins = { "pc_hound_skin", "pc_firehound_skin", "pc_icehound_skin", "pc_frostfirehound_skin",
+        "pc_hound_alpha_skin", "pc_firehound_chef_skin", "pc_icehound_warden_skin" } }
+M.NativeAssets = { "beefalo_basic", "beefalo_actions", "beefalo_build", "hound_basic", "hound", "hound_red", "hound_ice" }
+for _, group in ipairs({ M.Beefalo.skins, M.Hound.skins }) do
+    for _, name in ipairs(group) do M.NativeAssets[#M.NativeAssets+1] = name end
+end
+
+function M.IsHound(value)
+    local id = type(value) == "string" and value or value.pal_species and value.pal_species.id
+    return M.Hound.builds[id] ~= nil
+end
+
+function M.HoundStyle(id, state)
+    state = state or {}
+    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
+    local accent = { hound = "alpha", firehound = "chef", icehound = "warden" }
+    local first = { hound = "pack_leader", firehound = "hearth_chef", icehound = "frost_inspector" }
+    local skin = advanced and (not state.form or state.form == "" or state.form == first[id]) and accent[id]
+    return state.shiny and M.Shiny[id] or white,
+        "pc_" .. id .. (skin and "_" .. skin or "") .. "_skin"
+end
+
+function M.HoundBank(inst)
+    local anim, id = inst.AnimState, inst.pal_species.id
+    local build = M.Hound.builds[id]
+    local changed = inst._pc_hound_build ~= build or anim.GetBuild and anim:GetBuild() ~= build
+    if changed then
+        anim:SetBuild(build)
+        anim:SetBankAndPlayAnimation(M.Hound.bank, "idle", true)
+    end
+    inst._pc_hound_build = build
+    inst.Transform:SetFourFaced()
+    anim:SetScale(M.Hound.scale, M.Hound.scale)
+    local tint, override = M.HoundStyle(id, inst._pc_appearance)
+    for _, skin in ipairs(M.Hound.skins) do anim:ClearOverrideBuild(skin) end
+    anim:AddOverrideBuild(override)
+    inst._pc_native_skin = override
+    anim:SetMultColour(unpack(tint))
+end
+
+function M.BindHound(inst)
+    M.HoundBank(inst)
+end
 
 function M.BeefaloStyle(state)
     local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
     local iron = advanced and state.form == "iron_horn_guard"
-    return state.shiny and beefalo_shiny or iron and beefalo_iron or beefalo_warm,
-        advanced and not state.shiny and not iron,
-        state.shiny and beefalo_shiny or iron and beefalo_horns or white
+    local skin = iron and "pc_beefalo_iron_skin" or advanced and "pc_beefalo_caravan_skin" or "pc_beefalo_skin"
+    return state.shiny and beefalo_shiny or white, skin, white
+end
+
+function M.BeefaloSignatureBuild(state)
+    local _, skin = M.BeefaloStyle(state or {})
+    if skin == "pc_beefalo_iron_skin" then return nil end
+    return skin == "pc_beefalo_caravan_skin" and "pc_buddy_beefalo_caravan_leader" or "pc_buddy_beefalo"
 end
 
 function M.BeefaloSignature(inst)
-    local build = inst._pc_appearance and inst._pc_appearance.build
-    return build == "pc_buddy_beefalo_caravan_leader" and build or "pc_buddy_beefalo"
+    return M.BeefaloSignatureBuild(inst._pc_appearance)
 end
 
 function M.BeefaloSignatureTint(state)
-    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    return state.shiny and M.Shiny.beefalo
-        or advanced and state.form == "iron_horn_guard" and beefalo_iron or white
+    return state.shiny and beefalo_shiny or white
 end
 
 function M.BeefaloFacing(inst, signature)
     if signature then inst.Transform:SetTwoFaced() else inst.Transform:SetSixFaced() end
     -- Sprite-only scaling keeps collision, reach and replicated growth stable.
-    local scale = signature and M.Beefalo.signature_scale or M.Beefalo.scale
+    local build = inst._pc_beefalo_signature or inst.AnimState.GetBuild and inst.AnimState:GetBuild()
+    local scale = signature and (build == "pc_buddy_beefalo_caravan_leader"
+        and M.Beefalo.caravan_signature_scale or M.Beefalo.signature_scale) or M.Beefalo.scale
     inst.AnimState:SetScale(scale, scale)
 end
 
@@ -63,12 +111,14 @@ function M.BeefaloBank(inst, signature)
     end
     inst._pc_beefalo_bank, inst._pc_beefalo_build, inst._pc_beefalo_signature = bank, build, signature
     M.BeefaloFacing(inst, signature ~= nil)
-    local body, caravan, horns = M.BeefaloStyle(state)
-    anim:ClearOverrideBuild("pc_beefalo_skin")
+    local body, skin, horns = M.BeefaloStyle(state)
+    for _, name in ipairs(M.Beefalo.skins) do anim:ClearOverrideBuild(name) end
     if signature then
+        inst._pc_native_skin = nil
         anim:SetMultColour(unpack(M.BeefaloSignatureTint(state)))
     else
-        if caravan then anim:AddOverrideBuild("pc_beefalo_skin") end
+        anim:AddOverrideBuild(skin)
+        inst._pc_native_skin = skin
         anim:SetMultColour(unpack(body))
         anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
         if changed then anim:Hide("HEAT") end
@@ -133,7 +183,8 @@ function M.Apply(inst, state)
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
     inst.Transform:SetScale(scale, scale, scale)
     local build, _, body = M.Resolve(def, state)
-    if def.id ~= "beefalo" and (not inst._pc_appearance or inst._pc_appearance.build ~= build) then
+    local native = def.id == "beefalo" or M.IsHound(def.id)
+    if not native and (not inst._pc_appearance or inst._pc_appearance.build ~= build) then
         anim:SetBank(build)
         anim:SetBuild(build)
     end
@@ -147,7 +198,7 @@ function M.Apply(inst, state)
     -- Each limb is a separate BILD symbol. Rebind only on palette transitions;
     -- a white bank already starts neutral and attachments keep their own colours.
     local old = inst._pc_appearance and inst._pc_appearance.skin
-    if def.id ~= "beefalo" and old ~= body then
+    if not native and old ~= body then
         if not old and body == white then
             anim:SetSymbolMultColour("body", unpack(white))
         else
@@ -171,7 +222,7 @@ function M.Apply(inst, state)
         elseif not anim:IsCurrentAnimation("sig_charge") then
             M.BeefaloBank(inst)
         end
-    end
+    elseif M.IsHound(def.id) then M.HoundBank(inst) end
     return build
 end
 return M

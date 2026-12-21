@@ -9,7 +9,7 @@ local FULL, HALF = "slot_cargo", "slot_cargo_half"
 function M.Init(inst)
     local id, anim = inst.pal_species.id, inst.AnimState
     local motion = catalog[id]
-    local facings = motion and motion.facings
+    local facings = id == "beefalo" and 6 or appearance.IsHound(id) and 4 or motion and motion.facings
     if facings == 4 then inst.Transform:SetFourFaced()
     elseif facings == 6 then inst.Transform:SetSixFaced()
     else inst.Transform:SetTwoFaced() end
@@ -17,6 +17,7 @@ function M.Init(inst)
     if id == "beefalo" then
         anim:Hide(FULL)
         anim:Hide(HALF)
+        anim:Hide("SADDLE")
     end
 end
 
@@ -57,6 +58,18 @@ function M.RefreshCargo(pet, rebind)
     elseif old then pet.AnimState:Hide(old) end
     if layer then pet.AnimState:Show(layer) end
     pet._pc_cargo_layer = layer
+    -- Native Beefalo has an animated saddle socket, no hand-drawn cargo slots.
+    -- AnimState replicates this override and visibility without client polling.
+    local native = layer and not pet._pc_beefalo_signature
+        and (layer == FULL and "native_cargo_full" or "native_cargo_half") or nil
+    if native then
+        pet.AnimState:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", native)
+        pet.AnimState:Show("SADDLE")
+    else
+        pet.AnimState:Hide("SADDLE")
+        pet.AnimState:ClearOverrideSymbol("swap_saddle")
+    end
+    pet._pc_native_cargo = native
 end
 
 function M.ApplyAppearance(inst, state)
@@ -112,6 +125,9 @@ function M.UnbindCargo(pet)
     end
     pet._pc_cargo_stacks = nil
     if pet._pc_cargo_layer then pet.AnimState:Hide(pet._pc_cargo_layer) pet._pc_cargo_layer = nil end
+    pet.AnimState:Hide("SADDLE")
+    pet.AnimState:ClearOverrideSymbol("swap_saddle")
+    pet._pc_native_cargo = nil
 end
 
 return M
