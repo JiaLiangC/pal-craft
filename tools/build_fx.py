@@ -451,7 +451,7 @@ def validate_assets(root):
         for p in (root/"anim").iterdir():
             if p.name not in {name+".zip" for name in PACKS}:
                 (stage/"anim"/p.name).symlink_to(p.resolve(),target_is_directory=p.is_dir())
-        atlases, legacy = validate_legacy(stage)
+        atlases, legacy = validate_legacy(stage, extra_atlases=("ui/pc_myth_ui",))
         legacy_names = [p.name for p in legacy]
     validate_fx(root)
     return atlases, [root/"anim"/name for name in sorted(legacy_names+[n+".zip" for n in PACKS])]

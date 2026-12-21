@@ -221,7 +221,7 @@ H.test("T12: nine-slice button bounds, selection, focus and disabled state", fun
     H.equal(tiles[33].texture, "pc_btna_33.tex")
     H.equal(tiles[33].height, 20)
     button:OnGainFocus() H.equal(tiles[11].tint[1] > 1, true)
-    button:OnLoseFocus() H.equal(tiles[11].tint[1], 1)
+    button:OnLoseFocus() H.near(tiles[11].tint[1], 1.10)
     ui.Available(button, false) H.equal(tiles[22].tint[4] < 1, true)
     local label = ui.Label(root, "name", 19, 0, 0, 90, 27, nil, { font=HEADERFONT, align=ANCHOR_LEFT })
     H.equal(label.font, HEADERFONT) H.equal(label.align, ANCHOR_LEFT)

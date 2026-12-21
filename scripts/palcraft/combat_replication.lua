@@ -11,7 +11,12 @@ M.Statuses = {
 }
 
 function M.IsPaused()
-    return IsPaused and IsPaused() or TheNet and TheNet.IsServerPaused and TheNet:IsServerPaused() or false
+    local serverpaused = TheNet and TheNet.IsServerPaused and TheNet:IsServerPaused() or false
+    if TheWorld and TheWorld.ismastersim or TheNet and TheNet.IsDedicated and TheNet:IsDedicated() then
+        -- Dedicated IsPaused() can reflect an idle frontend, not the simulation.
+        return serverpaused
+    end
+    return serverpaused or (IsPaused and IsPaused()) or false
 end
 
 function M.Declare(inst, prefix)

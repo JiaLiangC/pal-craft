@@ -3,7 +3,7 @@ local assets = {}
 for _, name in ipairs({ "slash", "slash_shadow", "slash_lunar", "burst", "fire", "ice", "bolt",
     "shadow", "lunar", "heal", "ground", "ground_fire", "ground_ice", "ground_bolt",
     "ground_shadow", "ground_lunar", "ground_heal", "scatter_anim",
-    "chips", "shards", "petal", "ember", "frost", "splash" }) do
+    "chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
     assets[#assets + 1] = Asset("ANIM", "anim/pc_fx_" .. name .. ".zip")
 end
 
@@ -13,7 +13,7 @@ for _, name in ipairs({ "fire", "ice", "bolt", "shadow", "lunar", "heal" }) do
     builds["pc_fx_" .. name] = "pc_fx_" .. name
     builds["pc_fx_ground_" .. name] = "pc_fx_ground"
 end
-for _, name in ipairs({ "chips", "shards", "petal", "ember", "frost", "splash" }) do
+for _, name in ipairs({ "chips", "shards", "petal", "ember", "frost", "splash", "shadow_wisp", "spark" }) do
     builds["pc_fx_" .. name] = "pc_fx_scatter"
 end
 local scatter = { burst1 = true, burst2 = true, fall = true, fountain = true, vortex = true,

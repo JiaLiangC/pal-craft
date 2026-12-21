@@ -28,6 +28,8 @@ function S.entity(prefab, x, z)
     function e:GetDistanceSqToInst(other) return (self.x - other.x) ^ 2 + (self.z - other.z) ^ 2 end
     function e:GetDisplayName() return self.prefab end
     function e:AddChild(child) self.child = child end
+    function e:Show() self.hidden = false end
+    function e:Hide() self.hidden = true end
     function e:ListenForEvent(name, fn, source)
         source = source or self source.listeners[name] = source.listeners[name] or {}
         table.insert(source.listeners[name], { owner = self, fn = fn })
@@ -67,10 +69,18 @@ function S.entity(prefab, x, z)
         SetPosition = function(_, a, b, c) e.x, e.y, e.z = a, b, c end,
         SetScale = function(_, a) e.scale = a end, SetTwoFaced = function() e.facings = 2 end,
         SetFourFaced = function() e.facings = 4 end, SetSixFaced = function() e.facings = 6 end,
-        SetRotation = function(_, value) e.rotation = value end }
+        SetRotation = function(_, value) e.rotation = value end,
+        GetRotation = function() return e.rotation or 0 end,
+        GetScale = function() return e.scale or 1, e.scale or 1, e.scale or 1 end }
     e.layers, e.overrides, e.layer_changes = {}, {}, 0
     e.AnimState = { SetBank = function(_, v) e.bank = v end, SetBuild = function(_, v) e.build = v end,
         PlayAnimation = function(_, v) e.animation = v end, PushAnimation = noop,
+        SetBankAndPlayAnimation = function(_, bank, clip) e.bank, e.animation = bank, clip end,
+        SetBloomEffectHandle = function(_, value) e.bloom = value end,
+        ClearBloomEffectHandle = function() e.bloom = nil end,
+        SetDeltaTimeMultiplier = function(_, value) e.anim_rate = value end,
+        SetScale = function(_, x, y) e.anim_scale = { x, y } end,
+        SetOrientation = noop, SetLayer = noop, SetSortOrder = noop,
         Show = function(_, name) e.layers[name], e.layer_changes = true, e.layer_changes + 1 end,
         Hide = function(_, name) e.layers[name], e.layer_changes = false, e.layer_changes + 1 end,
         OverrideSymbol = function(_, slot, build, source)
@@ -151,6 +161,7 @@ function S.inventory(inst, slots, isinventory)
     function c:Open(player) self.opener = player return self.canbeopened ~= false end
     function c:Close() self.opener = nil end
     function c:IsOpenedBy(player) return self.opener == player end
+    function c:IsOpen() return self.opener ~= nil end
     function c:WidgetSetup(name)
         local spec = require("containers").params[name]
         if spec then self.maxslots, self.itemtestfn = #spec.widget.slotpos, spec.itemtestfn end
@@ -217,8 +228,11 @@ function S.native(inst, name)
     if name == "workable" then return { left = 0, SetWorkAction = function(self, a) self.action = a end,
         GetWorkAction = function(self) return self.action end, SetWorkLeft = function(self, n) self.left = n end,
         GetWorkLeft = function(self) return self.left end, CanBeWorked = function(self) return self.left > 0 end,
-        SetOnFinishCallback = function(self, fn) self.finish = fn end, WorkedBy = function(self, worker, amount)
-            self.left = math.max(0, self.left - amount) if self.left == 0 and self.finish then self.finish(inst, worker) end end } end
+        SetOnFinishCallback = function(self, fn) self.finish = fn end,
+        SetOnWorkCallback = function(self, fn) self.onwork = fn end, WorkedBy = function(self, worker, amount)
+            self.left = math.max(0, self.left - amount)
+            if self.onwork then self.onwork(inst, worker, self.left) end
+            if self.left == 0 and self.finish then self.finish(inst, worker) end end } end
     if name == "timer" then return { timers = {}, StartTimer = function(self, id, seconds) self.timers[id] = seconds end,
         TimerExists = function(self, id) return self.timers[id] ~= nil end, StopTimer = function(self, id) self.timers[id] = nil end } end
     if name == "edible" then return { foodtype = "GENERIC", hungervalue = 12.5, sanityvalue = 0, healthvalue = 0,
@@ -312,7 +326,7 @@ function S.spawn(id)
     if def then return S.pet(def.id, false) end
     if require("palcraft/tuning").SPHERES[id] then return S.sphere(nil, id) end
     local files = { pc_tribute_crate = "pc_supplies", pc_ley_essence = "pc_supplies", pc_skill_book = "pc_supplies",
-        pc_pal_archive = "pc_pal_archive", pc_pal_vein = "pc_pal_vein" }
+        pc_pal_archive = "pc_pal_archive", pc_pal_vein = "pc_pal_vein", pc_camp_fx = "pc_camp_fx" }
     local file = files[id] or id:find("pc_season_core_", 1, true) and "pc_supplies"
     if file then
         for _, definition in ipairs({ dofile("scripts/prefabs/" .. file .. ".lua") }) do
@@ -374,7 +388,11 @@ function S.reset()
     MakeSmallBurnable = function(inst) inst:AddComponent("burnable") end
     net_string = function() return S.net("") end net_bool = function() return S.net(false) end
     net_byte = function() return S.net(0) end net_tinybyte = net_byte
+    net_ushortint, net_smallbyte, net_float = net_byte, net_byte, net_byte
+    net_entity = function() return S.net(nil) end
+    IsPaused = nil
     SpawnPrefab = S.spawn
+    Prefabs = nil
     local r = require("palcraft/registry")
     for e in r.Members() do r.Remove(e) end for e in r.Bases() do r.RemoveBase(e) end
     for e in r.Stations() do r.RemoveStation(e) end for e in r.Supplies() do r.RemoveSupply(e) end

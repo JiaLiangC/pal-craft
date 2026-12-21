@@ -26,11 +26,11 @@ local graph = setfenv(assert(loadfile("scripts/stategraphs/SGpc_grassgekko.lua")
         for _, event in pairs(events) do result[event.name] = event.fn end
         return result
     end,
-    FRAMES = frame, GetTime = function() return S.time end, math = math, ipairs = ipairs, type = type, RemovePhysicsColliders = noop,
+    FRAMES = frame, GetTime = function() return S.time end, math = math, table = table, ipairs = ipairs, type = type, RemovePhysicsColliders = noop,
 })()
 
 local function attach(pet)
-    local sg, anim, move = { wakeups = 0 }, pet.AnimState, pet.components.locomotor
+    local sg, anim, move = { wakeups = 0, mem = {} }, pet.AnimState, pet.components.locomotor
     pet.sg, anim.rate = sg, 1
     pet.DropDeathLoot = noop
     function pet:ForceFacePoint(point, y, z) self.facing = z and Vector3(point, y, z) or point end
@@ -45,12 +45,23 @@ local function attach(pet)
     function move:WantsToMoveForward() return self.moving end
     function move:WantsToRun() return self.running end
     function sg:HasStateTag(tag)
+        if self.removed_tags and self.removed_tags[tag] then return false end
+        if self.added_tags and self.added_tags[tag] then return true end
         for _, v in ipairs(self.currentstate.tags) do if v == tag then return true end end
         return false
+    end
+    function sg:RemoveStateTag(tag)
+        self.removed_tags = self.removed_tags or {}
+        self.removed_tags[tag] = true
+    end
+    function sg:AddStateTag(tag)
+        self.added_tags = self.added_tags or {}
+        self.added_tags[tag] = true
     end
     function sg:GoToState(name, data)
         if self.currentstate and self.currentstate.onexit then self.currentstate.onexit(pet, name) end
         self.laststate, self.currentstate, self.statemem, self.wait = self.currentstate, graph[name], {}, nil
+        self.removed_tags, self.added_tags = nil, nil
         self.currentstate.onenter(pet, data)
     end
     function sg:SetTimeout(seconds)
@@ -64,6 +75,11 @@ local function attach(pet)
         anim.at = anim.at + math.floor(ticks * anim.rate) + (drift or 0)
         self.currentstate.ontimeout(pet)
     end
+    pet:ListenForEvent("pal_motion_cue", function(_, cue)
+        for _, event in ipairs(sg.currentstate.events or {}) do
+            if event.name == "pal_motion_cue" then event.fn(pet, cue) end
+        end
+    end)
     sg:GoToState("idle")
     return sg
 end
@@ -134,8 +150,9 @@ H.test("Motion: walk/run carry the foot phase; stopping restores rate without an
     graph.locomote(pet)
     H.equal(pet.animation, "idle")
     H.equal(anim.rate, 1)
-    H.equal(sg.wait, nil)
-    for _, name in ipairs({ "idle", "walk", "run", "work", "attack", "pal_cast" }) do H.equal(graph[name].onupdate, nil) end
+    H.equal(sg.wait >= 18*30 and sg.wait <= 30*30+1, true)
+    for _, name in ipairs({ "idle", "walk", "work", "attack", "pal_cast" }) do H.equal(graph[name].onupdate, nil) end
+    H.equal(type(graph.run.onupdate), "function")
     H.equal(#pet.tasks, tasks)
 end)
 
@@ -153,7 +170,7 @@ H.test("Motion: belly slide uses native one-shot entry and exit bridges", functi
     graph.locomote(pet)
     H.equal(pet.animation,"slide_out")
     H.equal(anim.next,"idle")
-    H.equal(sg.wait,nil)
+    H.equal(sg.wait >= 18*30 and sg.wait <= 30*30+1, true)
 end)
 
 H.test("Motion: a removed rod or revoked fish bin cancels a pending hook", function()
@@ -273,7 +290,8 @@ H.test("Motion: mine resolves once at contact, retaining the existing one-hit or
         sg:Advance()
         H.equal(tool:GetWorkLeft(), 10 - worker:Level("mine"))
         H.equal(worker.job, nil)
-        H.equal(sg.wait, nil)
+        H.equal(sg.currentstate.name, "idle")
+        H.equal(sg.wait > 0, true)
     end
 end)
 
@@ -365,7 +383,10 @@ H.test("Motion: rejected or interrupted casts cannot release late or issue succe
         H.equal(releases, reason == "reject" and 1 or 0)
         H.equal(table.concat(events, ","), "windup")
         H.equal(pet.AnimState.rate, 1)
-        H.equal(sg.wait, nil)
+        if sg.currentstate.name == "idle" then
+            H.equal(sg.statemem.schedule, nil)
+            H.equal(sg.wait > 0, true)
+        else H.equal(sg.wait, nil) end
     end
 end)
 
@@ -416,7 +437,8 @@ H.test("Motion: interrupted, superseded, sleeping or invalid swings cannot spend
         if sg.wait then sg:Advance() end
         H.equal(worker:SwingImpact(mem), false)
         H.equal(tool:GetWorkLeft(), 12)
-        H.equal(sg.wait, nil)
+        if sg.currentstate.name == "idle" then H.equal(sg.wait > 0, true)
+        else H.equal(sg.wait, nil) end
     end
 end)
 
@@ -434,7 +456,7 @@ H.test("Motion: base work checks the reservation, role changes during recovery, 
         target.x = 2.75
         sg:GoToState("work")
         H.equal(sg.currentstate.name, "idle")
-        H.equal(sg.wait, nil)
+        H.equal(sg.wait > 0, true)
         target.x = 1.2
         worker:Step(.5)
         if interrupt == "windup" then base:ReleaseTarget(target, pet) end
@@ -470,7 +492,13 @@ H.test("Motion: attack uses its species contact frame and never hits a replaceme
         H.equal(pet.facing.x, target.x)
         sg:Advance(1)
         H.equal(hits, 1)
-        H.equal(sg.wait, clip.frames - clip.impact)
+        local recovery = math.floor(clip.frames*.75)
+        H.equal(sg.wait, recovery - clip.impact)
+        sg:Advance()
+        H.equal(sg.statemem.recovering, true)
+        H.equal(sg:HasStateTag("busy"), false)
+        H.equal(sg:HasStateTag("attack"), false)
+        H.equal(sg.wait, clip.frames - recovery)
         sg:Advance()
         graph.doattack(pet)
         combat.target = nil

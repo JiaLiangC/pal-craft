@@ -248,11 +248,18 @@ H.test("Garden: all eighteen original flowers are live prefabs; only common and 
         H.equal(plant:HasTag("flower") == true, f.tier <= 2)
         H.equal(plant.components.pickable.product, "petals")
         H.equal(plant.components.pickable.remove_when_picked, true)
-        H.equal(plant.Light, nil)
+        H.equal(plant.Light ~= nil, f.tier >= 3)
+        if f.tier >= 3 then H.equal(plant.lit, false) end
         if f.tier == 4 then
-            TheWorld.state.isnight = true
-            plant.worldwatch.isnight()
+            TheNet.IsDedicated = function() return false end
+            TheWorld.state.isday = false
+            plant.worldwatch.isday()
+            plant:PushEvent("pc_flower_glow_dirty")
+            H.equal(plant.lit, true)
             H.near(plant.light_override, .22)
+            plant:OnEntitySleep()
+            H.equal(plant.lit, false) H.equal(plant.light_override, 0)
+            TheNet.IsDedicated = function() return true end
         end
     end
 end)

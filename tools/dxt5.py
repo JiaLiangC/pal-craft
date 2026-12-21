@@ -206,8 +206,8 @@ def validate_ktex(data, name="KTEX"):
     return levels
 
 
-def validate_assets(root):
-    atlases = ("inventoryimages/pc_items", "pc_forge", "ui/pc_bosses", "ui/pc_portraits")
+def validate_assets(root, extra_atlases=()):
+    atlases = ("inventoryimages/pc_items", "pc_forge", "ui/pc_bosses", "ui/pc_portraits") + tuple(extra_atlases)
     images = root / "images"
     expected = {images / (base + ext) for base in atlases for ext in (".tex", ".xml")}
     actual = {p for p in images.rglob("*") if p.suffix.lower() in (".tex", ".xml")}

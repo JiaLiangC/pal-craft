@@ -14,7 +14,7 @@ if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from art_pipeline import MANIFESTS
-from build_pets import WIDTH, appearances, atlas_pixels
+from build_pets import HANDDRAWN_PACKS, WIDTH, appearances, atlas_pixels
 from build_world import ROOT, ident
 from dxt5 import validate_ktex
 from petanim import catalog
@@ -349,14 +349,22 @@ def run(root=ROOT):
                     raw[entry.filename] += entry.file_size
                 # Reading each complete member also checks its ZIP CRC.
                 width, height, _ = validate_ktex(archive.read("atlas-0.tex"))[0]
-                if width * height > atlas_pixels(kind):
+                if width * height > (2048 * 2048 if name in HANDDRAWN_PACKS else atlas_pixels(kind)):
                     raise ValueError(f"atlas exceeds {kind} budget: {width}x{height}")
                 symbols, names = read_build(archive.read("build.bin"), name)
-                if name == "pc_buddy_"+kind:
-                    groups[kind] = names.values()
-                masks = catalog.FACING[directions[kind]].values()
-                nc, nf, ne, high = read_anim(archive.read("anim.bin"), name, kind,
-                                            masks, symbols, names)
+                if name == "pc_buddy_" + kind:
+                    # Palette symbols also serve legacy variants. Their base
+                    # authoring rig remains the contract after painted migration.
+                    from pose_preview import prepare
+                    groups[kind] = prepare(kind).rig.parts
+                if name in HANDDRAWN_PACKS:
+                    from asset_contracts import read_painted
+                    nc, nf, ne, high = read_painted(archive.read("anim.bin"), name, symbols, names)
+                else:
+                    # Unmigrated variants keep the original articulated facings.
+                    masks = catalog.FACING[catalog.author(kind).facings(kind)].values()
+                    nc, nf, ne, high = read_anim(archive.read("anim.bin"), name, kind,
+                                                masks, symbols, names)
         except (BadZipFile, CompressionError, StructError, ValueError, RuntimeError, OSError) as error:
             raise ValueError(f"{path}: {error}") from error
         archives += path.stat().st_size

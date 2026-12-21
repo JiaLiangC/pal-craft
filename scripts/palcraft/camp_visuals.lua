@@ -11,8 +11,8 @@ local function layer(inst, bank, build, clip, scale, alpha, x, y, ground, world)
     if not world then fx.entity:SetParent(inst.entity) end
     fx.Transform:SetPosition(x or 0, y or 0, 0)
     fx.Transform:SetScale(scale, scale, scale)
-    fx.AnimState:SetBank(bank) fx.AnimState:SetBuild(build)
-    fx.AnimState:PlayAnimation(clip, true)
+    fx.AnimState:SetBuild(build)
+    fx.AnimState:SetBankAndPlayAnimation(bank, clip, true)
     fx.AnimState:SetDeltaTimeMultiplier(.55)
     fx.AnimState:SetMultColour(1, 1, 1, alpha)
     fx.AnimState:SetLightOverride(.35)
@@ -200,7 +200,7 @@ function M.Pulse(inst)
     local burst = { start = GetTime(), duration = transfer and .35 or event == E.hit and .25 or .9, alpha = .5, layers = {} }
     local function burstLayer(bank, build, clip, scale, ground, y)
         local fx = layer(inst, bank, build, clip, scale, burst.alpha, 0, y or .02, ground, transfer)
-        fx.AnimState:SetDeltaTimeMultiplier(1) fx.AnimState:PlayAnimation(clip, false)
+        fx.AnimState:SetDeltaTimeMultiplier(1) fx.AnimState:SetBankAndPlayAnimation(bank, clip, false)
         burst.layers[#burst.layers + 1] = fx
         return fx
     end

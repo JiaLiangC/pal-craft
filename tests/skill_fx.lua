@@ -23,10 +23,14 @@ H.test("World FX: every skill and work cue resolves to a native whitelisted tupl
     local spawned = capture()
     local function check(cue)
         local selections = effects.Resolve(cue)
-        assert(#selections > 0, tostring(cue.skill or cue.clip))
+        local quiet = cue.id == "windup" and (cue.clip == "dig" or cue.clip == "pick" or cue.clip == "haul")
+        H.equal(#selections == 0, quiet == true)
         local before = #spawned
         effects.OnCue(actor, cue)
-        H.equal(#spawned-before, #selections)
+        local skill = cue.skill and skills.Skills[cue.skill]
+        local telegraph = cue.id == "windup" and skill and skill.radius and 1 or 0
+        H.equal(#spawned-before, #selections + telegraph)
+        before = before + telegraph
         for i, row in ipairs(selections) do
             H.equal(verifier:SetFX(row.bank, row.build, row.clip, row.opts), true)
             H.equal(spawned[before+i].bank, row.bank)
@@ -53,26 +57,31 @@ H.test("World FX: independent elemental silhouettes compose ground, main and den
     local expectations = {
         { "fire", "pc_fx_fire", "pc_fx_ember" },
         { "ice", "pc_fx_ice", "pc_fx_frost" },
-        { "lightning", "pc_fx_bolt", "pc_fx_shards" },
-        { "shadow", "pc_fx_shadow", "pc_fx_ember" }, { "lunar", "pc_fx_lunar", "pc_fx_frost" },
+        { "lightning", "pc_fx_bolt", "pc_fx_spark" },
+        { "shadow", "pc_fx_shadow", "pc_fx_shadow_wisp" }, { "lunar", "pc_fx_lunar", "pc_fx_frost" },
         { "heal", "pc_fx_heal", "pc_fx_petal" },
         { "nature", "pc_fx_heal", "pc_fx_petal" },
-        { "chop", "pc_fx_burst", "pc_fx_chips" }, { "mine", "pc_fx_burst", "pc_fx_shards" },
-        { "tend", "pc_fx_heal", "pc_fx_petal" }, { "dig", "pc_fx_heal", "pc_fx_petal" },
+        { "chop", "pc_fx_slash", "pc_fx_chips" }, { "mine", "pc_fx_burst", "pc_fx_shards" },
+        { "tend", "pc_fx_burst", "pc_fx_petal" }, { "dig", nil, "pc_fx_shards" },
         { "pick", "pc_fx_heal", "pc_fx_petal" }, { "fish", "pc_fx_burst", "pc_fx_splash" },
         { "attack", "pc_fx_slash", "pc_fx_chips" },
     }
     for _, row in ipairs(expectations) do
         local chosen = effects.Resolve({ id = "impact", clip = row[1] })
-        H.equal(#chosen, 3)
-        H.equal(chosen[1].bank, "pc_fx_ground") H.equal(chosen[1].clip, "shock")
-        H.equal(chosen[1].opts.ground, true)
-        H.equal(chosen[2].build, row[2]) H.equal(chosen[2].clip, "burst")
-        H.equal(chosen[3].build, row[3]) H.equal(chosen[3].bank, "pc_fx_scatter")
+        if row[1] == "dig" or row[1] == "pick" or row[1] == "fish" then
+            H.equal(#chosen, 1)
+            H.equal(chosen[1].bank, "pc_fx_scatter") H.equal(chosen[1].build, row[3])
+        else
+            H.equal(#chosen, 3)
+            H.equal(chosen[1].bank, "pc_fx_ground") H.equal(chosen[1].clip, "shock")
+            H.equal(chosen[1].opts.ground, true)
+            H.equal(chosen[2].build, row[2]) H.equal(chosen[2].clip, "burst")
+            H.equal(chosen[3].build, row[3]) H.equal(chosen[3].bank, "pc_fx_scatter")
+        end
     end
     for _, row in ipairs({ { "void_raid", "shadow" }, { "enlightened_beam", "lunar" } }) do
         local chosen = effects.Resolve({ id = "impact", clip = "cast", skill = row[1] })[2]
-        H.equal(chosen.build, row[1] == "void_raid" and "pc_fx_slash_shadow" or "pc_fx_lunar")
+        H.equal(chosen.build, row[1] == "void_raid" and "pc_fx_shadow" or "pc_fx_lunar")
         local windup = effects.Resolve({ id = "windup", clip = "cast", skill = row[1] })[1]
         H.equal(windup.build, "pc_fx_ground_" .. row[2]) H.equal(windup.opts.loop, true)
     end
@@ -175,7 +184,7 @@ H.test("World FX: left/right and diagonal attacks orient slash and cone toward t
     target.Transform:SetPosition(-4, 0, 4)
     effects.OnCue(pet, { id = "impact", clip = "attack", target = target })
     H.near(spawned[2].rotation, -135) H.near(spawned[3].rotation, -135)
-    H.near(spawned[2].scale, -1) H.near(spawned[3].scale, -.64)
+    H.near(spawned[2].scale, 1) H.near(spawned[3].scale, .64)
     H.near(spawned[1].scale, 1) H.near(spawned[1].rotation, 0)
     target.Transform:SetPosition(4, 0, 0)
     effects.OnCue(pet, { id = "impact", clip = "chop", target = target })
@@ -242,21 +251,24 @@ H.test("World FX: impact/state changes finish windup and guard shields are bound
     local spawned = capture()
     effects.Bind(pet)
     effects.OnCue(pet, { id = "windup", clip = "cast", skill = "firestorm" })
-    H.equal(#pet._pc_motion_auras, 2)
+    H.equal(#pet._pc_motion_auras, 3)
+    H.equal(spawned[1].animation, "rune_loop")
+    H.equal(spawned[1]._pc_owner, pet)
     effects.OnCue(pet, { id = "impact", clip = "cast", skill = "firestorm" })
-    H.equal(spawned[1].animation, "rune_pst") H.equal(spawned[2].animation, "orbit_pst")
+    H.equal(spawned[1].animation, "rune_pst")
+    H.equal(spawned[2].animation, "rune_pst") H.equal(spawned[3].animation, "orbit_pst")
     H.equal(pet._pc_motion_auras, nil)
     effects.OnCue(pet, { id = "impact", clip = "guard", skill = "rock_shell" })
     H.equal(#pet._pc_motion_auras, 2)
-    spawned[6]:PushEvent("animover") spawned[8]:PushEvent("animover")
+    spawned[7]:PushEvent("animover") spawned[9]:PushEvent("animover")
     pet:PushEvent("newstate", { statename = "idle" }) H.equal(#pet._pc_motion_auras, 2)
-    H.equal(spawned[6].animation, "rune_loop") H.equal(spawned[8].animation, "orbit_loop")
+    H.equal(spawned[7].animation, "rune_loop") H.equal(spawned[9].animation, "orbit_loop")
     effects.OnCue(pet, { id = "impact", clip = "attack" })
     H.equal(#pet._pc_motion_auras, 2)
-    local guard = spawned[6]
-    S.advance(4.01) S.runTasks(guard) S.runTasks(spawned[8])
-    H.equal(guard.animation, "rune_pst") H.equal(spawned[8].animation, "orbit_pst")
-    S.advance(.51) S.runTasks(guard) S.runTasks(spawned[8])
+    local guard = spawned[7]
+    S.advance(4.01) S.runTasks(guard) S.runTasks(spawned[9])
+    H.equal(guard.animation, "rune_pst") H.equal(spawned[9].animation, "orbit_pst")
+    S.advance(.51) S.runTasks(guard) S.runTasks(spawned[9])
     H.equal(guard:IsValid(), false) H.equal(pet._pc_motion_auras, nil)
 end)
 
@@ -267,7 +279,7 @@ H.test("World FX: sound and overlapping hit flash restore prior colour without g
     pet.SoundEmitter = { PlaySound = function(_, value) sound = value end }
     target.AnimState.GetAddColour = function() return .03, .02, .01, 0 end
     effects.OnCue(pet, { id = "impact", clip = "fire", target = target })
-    H.equal(sound, "dontstarve/common/fireAddFuel") H.near(target.glow[1], .16)
+    H.equal(sound, "dontstarve/common/fireAddFuel") H.near(target.glow[1], .23)
     effects.OnCue(pet, { id = "impact", clip = "attack", target = target })
     H.equal(sound, "dontstarve/wilson/hit") H.near(target.glow[1], .16)
     S.advance(.1) S.runTasks(target)
@@ -276,7 +288,9 @@ H.test("World FX: sound and overlapping hit flash restore prior colour without g
     effects.OnCue(pet, { id = "impact", clip = "fire", target = target })
     target:PushEvent("entitysleep") H.near(target.glow[1], .03)
     local old = sound
-    effects.OnCue(pet, { id = "windup", clip = "fire", target = target }) H.equal(sound, old)
+    effects.OnCue(pet, { id = "windup", clip = "fire", target = target })
+    H.equal(old, "dontstarve/common/fireAddFuel")
+    H.equal(sound, "dontstarve_DLC001/creatures/dragonfly/swipe")
     local tree = S.entity("evergreen")
     effects.OnCue(pet, { id = "impact", clip = "chop", target = tree })
     H.equal(tree.glow, nil) H.equal(#tree.tasks, 0)

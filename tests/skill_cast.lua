@@ -19,7 +19,7 @@ local function setup(kind, id)
 end
 
 local function finish(sg)
-    while sg.wait do sg:Advance() end
+    while sg.wait and sg.currentstate.name ~= "idle" do sg:Advance() end
 end
 
 local function ready(pet, id)
@@ -98,13 +98,18 @@ H.test("Skill cast: shared direct cooldown and heat are rechecked at contact", f
     H.equal(ready(pet, "flame_combo"), true)
     H.equal(enemy.components.health.currenthealth, 100)
     S.advance(6)
-    local hits, uses = 0, 0
+    local hits, uses, first_time = 0, 0
     pet:ListenForEvent("pal_skill_hit", function()
-        H.equal(pet.AnimState.at, 12)
         hits = hits + 1
+        if hits == 1 then H.equal(pet.AnimState.at, 12) first_time = S.time
+        else H.near(S.time-first_time, .18) end
     end)
     pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
     assert(skills.RequestSkill(pet, "flame_combo", enemy))
+    while hits == 0 do sg:Advance() end
+    H.equal(hits, 1)
+    S.advance(.179) S.runTasks(pet) H.equal(hits, 1)
+    S.advance(.001) S.runTasks(pet) H.equal(hits, 2)
     finish(sg)
     H.equal(hits, 2)
     H.equal(uses, 1)
@@ -133,6 +138,27 @@ H.test("Skill cast: attack lockstep drains only this swing's request", function(
     H.equal(ready(pet, "pack_pounce"), true)
     finish(sg)
     H.equal(ready(pet, "pack_pounce"), false)
+end)
+
+H.test("Skill cast: interrupted two-beat combo never replays its second hit or cooldown", function()
+    for _, interrupt in ipairs({ "newstate", "death", "entitysleep", "removed_target" }) do
+        S.reset()
+        local pet, enemy, sg = setup("saladmander", "flame_combo")
+        pet._pal_heated = true
+        local hits, uses = 0, 0
+        pet:ListenForEvent("pal_skill_hit", function() hits = hits + 1 end)
+        pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
+        assert(skills.RequestSkill(pet, "flame_combo", enemy))
+        while hits == 0 do sg:Advance() end
+        H.equal(hits, 1) H.equal(uses, 1)
+        local health = enemy.components.health.currenthealth
+        local deadline = pet.components.pal_genetics.skill_cooldowns.flame_combo
+        if interrupt == "removed_target" then enemy:Remove() else pet:PushEvent(interrupt) end
+        S.advance(.19) S.runTasks(pet)
+        H.equal(hits, 1) H.equal(uses, 1)
+        H.equal(enemy.components.health.currenthealth, health)
+        H.equal(pet.components.pal_genetics.skill_cooldowns.flame_combo, deadline)
+    end
 end)
 
 H.test("Skill cast: synergy's eight seconds start at successful release only", function()

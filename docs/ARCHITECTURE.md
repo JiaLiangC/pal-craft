@@ -112,6 +112,8 @@ CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`�
 
 Waves 8–11 的 `pc_fx_myth.lua` 将地面、主体与散射的可见层放到客户端：联网代理只复制白名单配置及 Transform，非专服创建无 `Network` 子层，主机不重复播放；专服不创建可见层或视觉淡出任务。`fx_budget.lua` 提供每世界/进程的全局表现预算，限制散射、可见层、Light、连线、声音与震屏；客户端可见层池最多缓存 32 个实体，复用前清父节点、颜色、层级、动画与任务。瞬时/蓄力 FX 继续按片长和有界循环回收；仍有联网代理，伙伴实体上的有界事件批次与真实视口性能测量留作后续，不能称为零网络流量。
 
+Wave 13A 修正纯本地层的客户端动画状态：首次播放、跨 bank 池复用及散射阶段切换均使用官方 `SetBankAndPlayAnimation`，营地装饰与事件层采用相同入口。拆开的 `SetBank` / `PlayAnimation` 会让客户端使用未初始化 bank（`FROMNUM`），或在切 bank 时查询上一段 clip。`rune_*` 只属于 `pc_fx_ground`，八种散射 clip 只属于 `pc_fx_scatter`，元素 glow bank 只播 `burst`。`tests/fx_runtime.lua` 从实际 ZIP 读取表，检查三份发射源码的静态引用、全部白名单组合、池复用、营地状态/事件及 11 类实机错配反例；离线通过不替代重新录制实机。
+
 `pc_fx_status` 也在 `pc_fx_myth.lua` 注册，按受术者与状态键去重复用减速、破甲、标记和持续治疗覆盖层，由真实状态剩余时长刷新，**不套用 6 秒战斗光环上限**；目标睡眠、死亡、离场或状态到期清理。父节点挂接保留局部零偏移，`parentScale` 补偿父级成长/体型缩放，避免挂接层被重复放大。前进震波逐段和沿途采样可通行地面，遇海洋/断崖取消后续段。炽焰连袭按真实两拍命中（间隔 0.18 秒）逐拍播放命中 FX/音效，第二拍仍重验目标，中断取消未提交回调，不在首拍提前结算两次。
 
 `motion_effects.Vocals` 已覆盖 **27/27 物种**并核对官方原生事件，四种猎犬共用原生猎犬表；物种发力声与武器/元素声分轨，经预算合并密集重复音。待机鸣声仍按 18–30 秒、清醒饱食且无工作/战斗的门控播放，劳作不滥用战斗发力声。
@@ -120,7 +122,7 @@ Waves 8–11 的 `pc_fx_myth.lua` 将地面、主体与散射的可见层放到�
 
 **构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate --jobs 4` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成原创帧表，凭据仅从技能环境读取。新生成表可加 `--register-sources`：从真实透明行列间隙裁出完整笔触，整表统一缩放、注册为固定 256 格，保留帧间大小变化；地面居中、元素落脚线对齐。编译缩至 128×128，alpha/bbox/边距检查拒绝裁边、格框和不透明背景。`tests/assets.lua` 原样执行旧 166 包检查，再检查全部 24 个 FX 包的精确成员、原生版本、40 FPS、DXT5 mip 链和跨包符号引用。Python 还检查六元素 alpha 非克隆、16 粒子、方向锥、循环接缝与离线确定性。
 
-旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。追加 FX 后通过 `sh tools/check.sh` / `build_fx.validate_assets` 验收完整 190 包。未知包、孤立 PNG 及伙伴 QA 继续严格阻断。
+旧 `art_pipeline.py` 和底层验证器保留固定 166 个完整包、四图集的严格契约，仅在隔离暂存目录重建；不要将其默认输出指向已含解耦 FX 的目录。当前完整入口 `sh tools/check.sh` / `build_sig_anims.validate_assets` 显式纳入 35 个 FX 包、六个兼容签名包与第五张 Myth UI 图集，共 207 包。`asset_contracts.py` 核对 373 张原画、33 个手绘伙伴包的原图几何与逐帧曝光，以及 16 个固定地基建筑包。旧骨骼采样时钟与手绘运行时时钟分开，猪人旧骨骼 run 保留 18 帧，手绘 run 保留 16 帧。未知包、孤立 PNG 及伙伴 QA 继续严格阻断。
 
 `python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产分配遵守上表三档 80/20 标准。
 
@@ -162,6 +164,7 @@ Waves 8–11 的 `pc_fx_myth.lua` 将地面、主体与散射的可见层放到�
 
 - `ReForged/scripts/components/pethealthbars.lua` 从生命变化生成客户端 dirty 事件，`scripts/widgets/debuff_display.lua` 复用状态图标并在换目标时解绑；`scripts/forge_ui.lua` 扩展官方队友徽章，`scripts/forge_main.lua` 连接宠物血条与装备充能显示。UM `scripts/widgets/ampbadge.lua` 也从 dirty 缓存数值，但仍逐帧写文字；本项目只在值变化时改控件。**不把 ReForged 整串宠物数据的 net_string 同步推广到 20 宠**：热路径仅传量化生命、状态枚举/位集与技能起止信息；大面板继续按需快照，静态名称/外观不随生命重发。
 - netvar 在 `SetPristine()` 前声明，客户端读取 replica/网络字段；绑定时先读当前值，dirty 只刷新对应槽位。换宠、移除、销毁均解绑，主机本地更新另有明确入口。`FunctionalMedal/scripts/widgets/medal_buff_panel.lua` 预建最多 15 行、折叠限显 2 行、本地每秒倒计时并在服务器暂停时停表；本项目只保留三宠稳定槽位，以服务端剩余时长建立客户端计时锚点再插值，不直接相减两端 `GetTime`，暂停/重连校正，到点不自判技能可用。
+- `combat_replication.IsPaused()` 在主模拟与专服只读取 `TheNet:IsServerPaused()`，忽略专服前端的 `IsPaused()`；客户端另检查本地暂停。HUD 与复制任务复用此入口，真实服务器暂停仍停表。
 - 官方 `scripts/widgets/redux/skilltreewidget.lua` 管面板层级与说明，`skilltreebuilder.lua` 管按钮状态、焦点和短命 `UIAnim`。沿用这个边界：数据适配不操纵玩法，控件负责状态映射与动画回收；勋章的拖动坐标/折叠偏好留在本地，隐藏时停止装饰更新。字体、展示与战斗层级采用[视觉对照标准](design/visual-and-ui.md#dst-ui-reference)。
 
 ## 实体动作管线

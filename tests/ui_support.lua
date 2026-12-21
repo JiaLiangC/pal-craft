@@ -19,7 +19,10 @@ return function()
     function Widget:Kill() self.inst.valid = false end
     function Widget:SetPosition(x, y, z) self.position = Vector3(x, y, z) end
     function Widget:GetPosition() return self.position or Vector3(0, 0, 0) end
-    function Widget:SetText(value) self.text = value end
+    function Widget:SetText(value)
+        self.text = value
+        if self.parent and self.parent.pc_label == self then self.parent.text = value end
+    end
     Widget.SetString = Widget.SetText
     function Widget:GetString() return self.text or "" end
     function Widget:SetHAlign(align) self.align = align end

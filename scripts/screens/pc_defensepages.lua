@@ -143,7 +143,7 @@ local function battleStock(self,data)
             local note=setting=="off" and "关闭" or setting=="manual" and "60 秒内一次" or "条件自动"
             self:Confirm(box.name.." · "..(purpose=="guard" and "守营" or "随行").." · "..note.." · 每战 "..limit.." 份？",
                 "supply_policy",nil,{box_id=box.id,purpose=purpose,mode=setting,limit=limit})
-        end,rule.mode==setting)
+        end or nil,rule.mode==setting)
     end
     local hint=not box.can_edit and "只有仓主可以修改授权。" or not box.authorized and "先在仓库列表允许营地取料。" or
         "选模式并确认后生效。守营优先留料，随行只取附近仓库余量；缺料仍用普通技能。"

@@ -188,6 +188,19 @@ class InventoryTests(unittest.TestCase):
             if extra:
                 archive.writestr(extra, self.tex)
 
+    def test_explicit_atlas_extension_keeps_legacy_and_modern_views_strict(self):
+        base = self.stage / "images/ui/pc_myth_ui"
+        with self.assertRaisesRegex(ValueError, "atlas files"):
+            dxt5.validate_assets(self.stage, extra_atlases=("ui/pc_myth_ui",))
+        base.with_suffix(".tex").write_bytes(self.tex)
+        base.with_suffix(".xml").touch()
+        with self.assertRaisesRegex(ValueError, "atlas files"):
+            dxt5.validate_assets(self.stage)
+        self.assertEqual(len(dxt5.validate_assets(self.stage, extra_atlases=("ui/pc_myth_ui",))[0]), 5)
+        (self.stage / "images/ui/unknown.xml").touch()
+        with self.assertRaisesRegex(ValueError, "atlas files"):
+            dxt5.validate_assets(self.stage, extra_atlases=("ui/pc_myth_ui",))
+
     def test_loose_files(self):
         for name in ("extra.xml", "loose.tex", "nested/pc_stray.zip", "nested/other.txt"):
             path = self.anim / name

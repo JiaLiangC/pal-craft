@@ -227,7 +227,9 @@ class OfflineBuild(unittest.TestCase):
                         build_pets.production_metrics(export, folder)
 
     def test_staging_defaults_to_reports_and_one_summary(self):
-        output = Path("temporary-staging")
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        output = Path(temporary.name)
         with patch.object(build_pets, "sprites", return_value={}), \
                 patch.object(build_pets, "encode", return_value={}), \
                 patch.object(build_pets, "compile_tracks") as compile_bank, \
@@ -235,11 +237,17 @@ class OfflineBuild(unittest.TestCase):
                 patch("builtins.print") as emit:
             list(build_pets.build_banks([], lambda key: None, output, ["crow"]))
             audit.assert_called_once_with(actions=None)
-            self.assertEqual(compile_bank.call_count, 2)
+            self.assertEqual(compile_bank.call_count, 1)
+            # The painted base is protected; the procedural special variant
+            # still emits one side-facing bank and participates in the audit.
+            self.assertEqual(compile_bank.call_args.args[2], "pc_buddy_crow_shiny")
             for call in compile_bank.call_args_list:
                 self.assertEqual(call.kwargs, {"audit": audit.return_value})
             audit.return_value.write.assert_called_once_with(output/"reports")
-            emit.assert_called_once_with(audit.return_value.summary.return_value)
+            self.assertEqual(emit.call_count, 2)
+            self.assertEqual(emit.call_args_list[0].args,
+                             ("SKIP legacy pc_buddy_crow: preserved hand-drawn pack; rebuild with tools/build_handdrawn_batch6.py",))
+            self.assertEqual(emit.call_args_list[1].args, (audit.return_value.summary.return_value,))
 
 
 class BakedMetrics(unittest.TestCase):

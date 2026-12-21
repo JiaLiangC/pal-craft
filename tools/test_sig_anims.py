@@ -34,12 +34,16 @@ class SignaturePacks(unittest.TestCase):
             for _, mask, fps, poses in clips:
                 self.assertEqual(fps, 40.0)
                 self.assertNotEqual(poses, source[mask])
-                self.assertGreater(len({tuple(p) for p in poses}), len(poses)//2)
+                self.assertEqual(len({tuple(p) for p in poses}), 16)
                 parts = {s for pose in poses for s,_,_,_ in pose}
                 self.assertIn("body", parts)
-                self.assertIn("head", parts)
-                if kind == "pigman": self.assertIn("slot_tool", parts)
-                elif kind != "beefalo" and mask != 2: self.assertIn("jaw", parts)
+                self.assertEqual(mask, 5)
+                bodies = [next(row for row in pose if row[0] == "body") for pose in poses]
+                self.assertEqual(len({row[1] for row in bodies}), 16)
+                self.assertEqual(len({row[3][:4] for row in bodies}), 1)
+                self.assertNotIn("head", parts)
+                self.assertIn("slot_impact", parts)
+                self.assertIn("slot_charge", parts)
                 # Adjacent interpolated transforms retain parity and a smooth
                 # angular arc; a flipped axe or collapsed bone cannot pass.
                 previous = {}
@@ -57,12 +61,12 @@ class SignaturePacks(unittest.TestCase):
         for kind, spec in catalog.SIGNATURES.items():
             self.assertNotIn(spec["clip"], catalog.timing(kind))
             self.assertEqual(catalog.timing(kind)["run"][1], 30)
-            self.assertEqual(spec["markers"][1], (13 if spec["frames"] == 28 else 16, "impact"))
+            self.assertEqual(spec["markers"][1], (14 if kind == "lightninggoat" else 13 if spec["frames"] == 28 else 16, "impact"))
 
     def test_integration_adapter_preserves_strict_legacy_and_fx_validation(self):
         atlases, bundles = sig.validate_assets(sig.ROOT)
-        self.assertEqual(len(atlases), 4)
-        self.assertEqual(len(bundles), 189)
+        self.assertEqual(len(atlases), 5)
+        self.assertEqual(len(bundles), 207)
         self.assertEqual({p.stem for p in bundles if p.stem.startswith("pc_sig_")}, sig.SIG_PACKS.keys())
 
     def stage(self, root):

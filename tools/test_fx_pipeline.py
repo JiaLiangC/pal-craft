@@ -22,7 +22,7 @@ class EncoderPackages(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name,"pc_fx_burst.zip")
-        self.images = {"fx_burst":[Image.new("RGBA",(128,128),(90+i*10,60,30,255)) for i in range(8)]}
+        self.images = {"fx_burst":[Image.new("RGBA",(192,192),(90+i*10,60,30,255)) for i in range(8)]}
         self.clips = fx.tracks("pc_fx_burst")
 
     def test_default_stays_byte_identical_to_explicit_full_package(self):
@@ -41,7 +41,7 @@ class EncoderPackages(unittest.TestCase):
         with ZipFile(self.path) as archive:
             self.assertEqual(archive.namelist(),["build.bin","atlas-0.tex"])
             self.assertEqual(fx.read_build(archive.read("build.bin"),"pc_fx_burst"),
-                             {ident("fx_burst"):[(128,128)]*8})
+                             {ident("fx_burst"):[(192,192)]*8})
             validate_ktex(archive.read("atlas-0.tex"))
 
     def test_anim_only_never_encodes_textures_or_builds(self):
@@ -98,8 +98,8 @@ class ShippedFX(unittest.TestCase):
 
     def test_every_pack_has_exact_members_native_headers_and_compatible_symbols(self):
         builds,animations = fx.validate_fx(fx.ROOT)
-        self.assertEqual(len(builds),23)
-        self.assertEqual(len(animations),10)
+        self.assertEqual(len(builds),34)
+        self.assertEqual(len(animations),12)
         self.assertEqual(set(animations["pc_fx_scatter"]),set(fx.SCATTER))
         for bank,clips in animations.items():
             for clip,frames in clips.items():
@@ -110,10 +110,10 @@ class ShippedFX(unittest.TestCase):
 
     def test_every_png_is_declared_and_each_cell_has_real_alpha(self):
         items = fx.manifest()["items"]
-        self.assertEqual(len(items),23)
+        self.assertEqual(len(items),34)
         self.assertEqual({fx.ROOT/"art_raw"/it["out"] for it in items},set((fx.ROOT/"art_raw/fx").glob("*.png")))
         sources = fx.source_images(fx.ROOT/"art_raw")
-        self.assertEqual(len(sources),23)
+        self.assertEqual(len(sources),34)
 
     def test_offline_rebuild_is_deterministic_and_does_not_touch_companions(self):
         before = {p:sha256(p.read_bytes()).digest() for p in (fx.ROOT/"anim").glob("pc_buddy_*.zip")}
@@ -217,7 +217,7 @@ class MotionCurves(unittest.TestCase):
         specs = fx.particle_specs()
         self.assertEqual(specs,fx.particle_specs())
         self.assertEqual(len(specs),16)
-        self.assertTrue(all(.24<=p["size"]<=.58 for p in specs))
+        self.assertTrue(all(.32<=p["size"]<=.68 for p in specs))
         self.assertTrue(any(p["spin"]<0 for p in specs) and any(p["spin"]>0 for p in specs))
         self.assertGreater(len({p["t0"] for p in specs}),10)
         clips = {c:f for c,_,_,f in fx.tracks("pc_fx_scatter")}

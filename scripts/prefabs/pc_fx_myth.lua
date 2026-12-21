@@ -113,6 +113,7 @@ local function localVisual(bank, build, clip, opts)
         visual:AddTag("NOCLICK")
         visual.persists = false
         visual:ListenForEvent("animover", function(self)
+            if self._pc_pooled then return end
             if self._pc_done then self._pc_done(self) else recycle(self) end
         end)
         visual:ListenForEvent("onremove", function(self)
@@ -140,10 +141,10 @@ local function localVisual(bank, build, clip, opts)
     anim:SetLayer(opts.ground and LAYER_BACKGROUND or LAYER_WORLD)
     anim:SetSortOrder(opts.ground and 3 or 0)
     anim:SetFinalOffset(opts.ground and 0 or 2)
-    anim:SetBank(bank)
     anim:SetBuild(build)
     if opts.bloom then bloom(anim, .65) end
-    anim:PlayAnimation(clip, opts.loop == true)
+    -- Local client state must switch bank and clip atomically, including reuse.
+    anim:SetBankAndPlayAnimation(bank, clip, opts.loop == true)
     visual._pc_recycle_task = visual:DoTaskInTime(opts.lifetime or 6, recycle)
     return visual
 end
@@ -478,7 +479,7 @@ local function scatterDirty(proxy)
             visual._pc_done = function()
                 if proxy:IsValid() and proxy._pc_looping:value()
                     and visual.AnimState:IsCurrentAnimation("orbit_pre") then
-                    visual.AnimState:PlayAnimation("orbit_loop", true)
+                    visual.AnimState:SetBankAndPlayAnimation("pc_fx_scatter", "orbit_loop", true)
                 else recycle(visual) end
             end
             proxy._pc_visual = visual
@@ -496,7 +497,7 @@ local function scatterDirty(proxy)
             style == 1 and .38 or style == 2 and .8 or 1, style == 1 and .25 or style == 2 and .35 or 1,
             style == 1 and .4 or style == 2 and .6 or 1)
         anim:SetAddColour(style == 3 and .08 or 0, style == 3 and .15 or 0, style == 3 and .2 or 0, 0)
-        anim:PlayAnimation(clip, proxy._pc_looping:value() and clip == "orbit_loop")
+        anim:SetBankAndPlayAnimation("pc_fx_scatter", clip, proxy._pc_looping:value() and clip == "orbit_loop")
     end)
 end
 
