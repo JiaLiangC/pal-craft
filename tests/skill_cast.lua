@@ -98,17 +98,23 @@ H.test("Skill cast: shared direct cooldown and heat are rechecked at contact", f
     H.equal(ready(pet, "flame_combo"), true)
     H.equal(enemy.components.health.currenthealth, 100)
     S.advance(6)
+    local schedule = pet.DoTaskInTime
+    function pet:DoTaskInTime(delay, fn)
+        local task = schedule(self, delay, fn)
+        task.at = math.floor((S.time+delay)*30+1+1e-6)/30
+        return task
+    end
     local hits, uses, first_time = 0, 0
     pet:ListenForEvent("pal_skill_hit", function()
         hits = hits + 1
-        if hits == 1 then H.equal(pet.AnimState.at, 12) first_time = S.time
-        else H.near(S.time-first_time, .18) end
+        if hits == 1 then H.equal(pet.AnimState.at, 12) first_time = require("palcraft/motion_timeline").HitOrigin(pet)
+        else H.near(S.time-first_time, .20) end
     end)
     pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
     assert(skills.RequestSkill(pet, "flame_combo", enemy))
     while hits == 0 do sg:Advance() end
     H.equal(hits, 1)
-    S.advance(.179) S.runTasks(pet) H.equal(hits, 1)
+    S.time = first_time + .199 S.runTasks(pet) H.equal(hits, 1)
     S.advance(.001) S.runTasks(pet) H.equal(hits, 2)
     finish(sg)
     H.equal(hits, 2)

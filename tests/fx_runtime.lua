@@ -9,7 +9,12 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path("tools").resolve()))
 from build_fx import PACKS, validate_fx
+from build_camp_fx import read_animation
+from zipfile import ZipFile
 _, animations = validate_fx(Path("."))
+with ZipFile('anim/pc_camp_ambient.zip') as archive:
+    animations['pc_camp_ambient'] = read_animation(archive.read('anim.bin'))
+print('build', 'pc_camp_ambient', 'pc_camp_ambient')
 for bank, clips in animations.items():
     for clip in clips:
         print("clip", bank, clip)
@@ -166,10 +171,17 @@ H.test("Native FX: every allowed bank/build/clip, phases and cross-bank pool reu
         for clip in pairs(clips[bank]) do
             S.advance(.3)
             local fx = SpawnPrefab(prefab)
-            if bank == "pc_fx_proj" then
+            if bank == "pc_camp_ambient" then
+                fx.AnimState:SetBuild(build)
+                fx.AnimState:SetBankAndPlayAnimation(bank, clip, false)
+                pair(bank, clip)
+            elseif bank == "pc_fx_proj" then
                 H.equal(fx.bank, bank) H.equal(fx.animation, "flight")
             elseif bank == "pc_fx_ritual" then
                 H.equal(fx:ConfigureFX(build:match("_ritual_(%w+)$")), true)
+            elseif clip:match("_d%d$") then
+                H.equal(fx:ConfigureFX(build, clip, {}), false)
+                pair(bank, clip)
             else
                 local loop = clip == "rune_pre" or clip == "rune_loop" or clip == "orbit_pre" or clip == "orbit_loop"
                 local opts = { loop = loop, duration = .4, bloom = true, style = "soil" }
@@ -182,7 +194,12 @@ H.test("Native FX: every allowed bank/build/clip, phases and cross-bank pool reu
                     if clip:sub(-4) == "_pre" then visual:PushEvent("animover") end
                     H.equal(visual.animation, bank == "pc_fx_ground" and "rune_loop" or "orbit_loop")
                     H.equal(fx:FinishFX(), true) flush(created)
-                    H.equal(visual.animation, bank == "pc_fx_ground" and "rune_pst" or "orbit_pst")
+                    if bank == "pc_fx_scatter" then
+                        H.equal(visual.animation, "orbit_loop")
+                        H.equal(visual._pc_orbit_fading ~= nil, true)
+                        S.advance(.61) flush(created)
+                        H.equal(visual._pc_pooled, true)
+                    else H.equal(visual.animation, "rune_pst") end
                     H.equal(fx:FinishFX(), false)
                 end
             end
@@ -272,7 +289,11 @@ H.test("Native FX: clients initialize every camp mode/event without FROMNUM or w
     end
     visuals.Stop(inst)
     H.equal(#inst._pc_camp_layers, 0) H.equal(#inst._pc_camp_bursts, 0)
-    H.equal(#created > 100, true)
+    for clip in pairs(clips.pc_camp_ambient) do H.equal(played[clip], true) end
+    for _, visual in ipairs(created) do
+        if visual ~= inst then H.equal(visual.bank, "pc_camp_ambient") end
+    end
+    H.equal(inst.scale, nil)
 end)
 
 H.test("Native FX: real projectile callbacks defer damage, revalidate and settle only once", function()

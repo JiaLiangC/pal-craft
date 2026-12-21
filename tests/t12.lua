@@ -298,7 +298,7 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
         H.equal(disabled.clickable,true)
         H.equal(disabled.tooltip,"条件未满足")
         disabled:OnGainFocus()
-        H.equal(disabled.onclick,nil)
+        H.equal(disabled.onclick(),false)
         H.equal(disabled.pc_skin.tiles[11].width,15.5)
         H.equal(disabled.pc_skin.tiles[22].height,3)
         H.near(disabled.pc_skin.tiles[11].tint[1],.88)
@@ -474,7 +474,7 @@ H.test("T12: the active camp can teach a distant stationed worker from one real 
     profile:OpenDrawer("skills",1)
     local function active(node)
         if node.pc_action and node.pc_width==353 then return node end
-        for _,child in ipairs(node.children or {}) do
+        for child in pairs(node.children or {}) do
             local found=active(child)
             if found then return found end
         end
@@ -579,8 +579,8 @@ H.test("T12: battle stock sends frozen per-purpose settings and abandons a revok
     screen.controls.bmore.onclick()
     screen.controls.bpolicy2.onclick()
     H.equal(screen.pending.args.limit,3)
-    H.equal(screen.controls.bsupplyPurpose1.onclick,nil)
-    H.equal(screen.controls.bmore.onclick,nil)
+    H.equal(screen.controls.bsupplyPurpose1.onclick(),false)
+    H.equal(screen.controls.bmore.onclick(),false)
     screen:UpdateSnapshot(current())
     H.equal(screen.pending.args.purpose,"adventure")
     screen.controls.bconfirmYes.onclick()
@@ -603,7 +603,7 @@ H.test("T12: battle stock sends frozen per-purpose settings and abandons a revok
     screen:UpdateSnapshot(current())
     H.equal(screen.pending,nil)
     H.equal(screen.controls.bconfirmYes,nil)
-    H.equal(screen.controls.bpolicy3.onclick,nil)
+    H.equal(screen.controls.bpolicy3.onclick(),false)
     for _, patch in ipairs({{limit=0},{limit=21},{purpose="all"},{mode="free"},{extra=true}}) do
         local args={box_id="store",purpose="guard",mode="auto",limit=3}
         for k,v in pairs(patch) do args[k]=v end
@@ -688,7 +688,7 @@ H.test("T12: warehouse actions target only a visible box, refresh preserves a va
     H.equal(screen.selected_box,"box5")
     screen.controls.bauthorize.onclick()
     H.equal(screen.pending.args.box_guid,5)
-    H.equal(screen.controls.bbox_pagePrev.onclick,nil)
+    H.equal(screen.controls.bbox_pagePrev.onclick(),false)
     screen:Send("refresh")
     screen:UpdateSnapshot(data)
     H.equal(screen.pending.args.box_guid,5)
@@ -709,7 +709,7 @@ H.test("T12: nursery uses real slots and freezes costs until cancellation or inv
     local data={pals={},nursery=nursery,facility_id="nest"}
     local screen=require("screens/palmanagementscreen")(data,"facilities")
     screen.controls.bnurseryStart.onclick()
-    H.equal(screen.controls.binheritTrait1.onclick,nil)
+    H.equal(screen.controls.binheritTrait1.onclick(),false)
     H.equal(screen.pending.args.parent1,"left")
     H.equal(screen.pending.args.advanced,false)
     H.equal(network.Validate("nursery_start",screen.pending.args),true)
@@ -727,14 +727,14 @@ H.test("T12: nursery uses real slots and freezes costs until cancellation or inv
     nursery.locked=true
     screen:UpdateSnapshot(data)
     H.equal(screen.pending,nil)
-    H.equal(screen.controls.bnurseryStart.onclick,nil)
+    H.equal(screen.controls.bnurseryStart.onclick(),false)
 end)
 H.test("T12: compare uses real peers and locked growth branches still show requirements", function()
     environment()
     require("ui_support")()
     local function has(node, value)
         if type(node.text)=="string" and node.text:find(value,1,true) then return true end
-        for _,child in ipairs(node.children or {}) do if has(child,value) then return true end end
+        for child in pairs(node.children or {}) do if has(child,value) then return true end end
         return false
     end
     local function row(level)
@@ -761,8 +761,9 @@ H.test("T12: compare uses real peers and locked growth branches still show requi
     H.equal(has(profile.content,"?"),true)
     profile:SetPal(a,{encyclopedia={hound={forms={pack_leader=true,flame_wolf=true}}}})
     local art={}
-    for _,tile in ipairs(profile.content.children[1].children) do
-        for _,child in ipairs(tile.children) do
+    local content = next(profile.content.children)
+    for tile in pairs(content.children) do
+        for child in pairs(tile.children) do
             if child.name=="WoodcutCompanionPortrait" then art[child.image.texture]=true end
         end
     end
@@ -804,7 +805,7 @@ H.test("T12: single-page journal filters and preview buttons never award a colle
     local data={pals={},encyclopedia=seen}
     local journal=require("screens/palmanagementscreen")(data,"encyclopedia")
     H.equal(journal.controls.bdexCard27~=nil,true)
-    H.equal(journal.controls.bdexCard2.onclick,nil)
+    H.equal(journal.controls.bdexCard2.onclick(),false)
     H.equal(journal.dex_selected,"pigman")
     journal.controls.bdexCard3.onclick()
     H.equal(journal.dex_selected,"hound")
@@ -894,7 +895,7 @@ H.test("T12: industry quotes are level-local, persistent and never grant boss ki
     H.equal(data.industry_upgrade.available,true)
     local screen=require("screens/palmanagementscreen")(data,"upgrade")
     screen.controls.bpath2.onclick()
-    H.equal(screen.controls.bdoUpgrade.onclick,nil)
+    H.equal(screen.controls.bdoUpgrade.onclick(),false)
     screen.controls.bpath1.onclick()
     screen.controls.bdoUpgrade.onclick()
     H.equal(screen.pending.args.level,3)

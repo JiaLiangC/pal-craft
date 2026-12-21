@@ -23,7 +23,7 @@ class EncoderPackages(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name,"pc_fx_burst.zip")
         self.images = {"fx_burst":[Image.new("RGBA",(192,192),(90+i*10,60,30,255)) for i in range(8)]}
-        self.clips = fx.tracks("pc_fx_burst")
+        self.clips = [("burst",255,40,[[('fx_burst',i//2,'fx',(1,0,0,1,0,0))] for i in range(16)])]
 
     def test_default_stays_byte_identical_to_explicit_full_package(self):
         encode("pc_fx_burst",self.images,self.clips,self.path)
@@ -98,7 +98,7 @@ class ShippedFX(unittest.TestCase):
 
     def test_every_pack_has_exact_members_native_headers_and_compatible_symbols(self):
         builds,animations = fx.validate_fx(fx.ROOT)
-        self.assertEqual(len(builds),34)
+        self.assertEqual(len(builds),35)
         self.assertEqual(len(animations),12)
         self.assertEqual(set(animations["pc_fx_scatter"]),set(fx.SCATTER))
         for bank,clips in animations.items():
@@ -113,7 +113,8 @@ class ShippedFX(unittest.TestCase):
         self.assertEqual(len(items),34)
         self.assertEqual({fx.ROOT/"art_raw"/it["out"] for it in items},set((fx.ROOT/"art_raw/fx").glob("*.png")))
         sources = fx.source_images(fx.ROOT/"art_raw")
-        self.assertEqual(len(sources),34)
+        self.assertEqual(len(sources),35)
+        self.assertEqual(fx.PACKS['pc_fx_shards_lunar'], ('build_only','pc_fx_scatter'))
 
     def test_offline_rebuild_is_deterministic_and_does_not_touch_companions(self):
         before = {p:sha256(p.read_bytes()).digest() for p in (fx.ROOT/"anim").glob("pc_buddy_*.zip")}
@@ -125,11 +126,21 @@ class ShippedFX(unittest.TestCase):
                                  (fx.ROOT/"anim"/(name+".zip")).read_bytes(),name)
         self.assertEqual(before,{p:sha256(p.read_bytes()).digest() for p in before})
 
-    def test_decoded_binary_sprites_remain_visible(self):
+    def test_decoded_alpha_tiers_have_true_zero_and_visible_ordered_steps(self):
         for name,(package,_) in fx.PACKS.items():
             if package!="anim_only":
                 sprites = fx.decoded_images(fx.ROOT,name)
-                self.assertTrue(all(im.getchannel("A").getbbox() for im in sprites.values()),name)
+                bank = fx.PACKS[name][1]
+                if bank == 'pc_fx_proj':
+                    self.assertTrue(all(im.getchannel('A').getbbox() for im in sprites.values()),name)
+                    continue
+                count = fx.CEL_COUNTS[bank]
+                self.assertEqual(len(sprites), count*16, name)
+                for cel in range(count):
+                    levels = [sum(i*n for i,n in enumerate(sprites[ident(fx.SYMBOLS[bank]),tier*count+cel].getchannel('A').histogram()))
+                              for tier in range(16)]
+                    self.assertEqual(levels[0],0,name)
+                    self.assertTrue(all(a<b for a,b in zip(levels,levels[1:])),(name,cel,levels))
 
     def test_unexpected_missing_and_mismatched_packages_block_validation(self):
         with TemporaryDirectory() as directory:
@@ -153,9 +164,9 @@ class ShippedFX(unittest.TestCase):
         sources = fx.source_images(fx.ROOT/"art_raw")
         masks = {}
         for s in fx.ELEMENTS:
-            frames = sources["pc_fx_"+s]["fx_"+s]
-            self.assertEqual(len(frames),12)
-            self.assertEqual(len({im.getchannel("A").tobytes() for im in frames}),12)
+            frames = sources["pc_fx_"+s]["fx_"+s][-3:]
+            self.assertEqual(len(sources["pc_fx_"+s]["fx_"+s]),48)
+            self.assertEqual(len({im.getchannel("A").tobytes() for im in frames}),3)
             masks[s] = [im.getchannel("A").point(lambda v:255 if v>=64 else 0) for im in frames]
         for a,b in combinations(fx.ELEMENTS,2):
             overlap = []
@@ -163,7 +174,7 @@ class ShippedFX(unittest.TestCase):
                 union = sum(ImageChops.lighter(x,y).histogram()[1:])
                 intersection = sum(ImageChops.darker(x,y).histogram()[1:])
                 overlap.append(intersection/max(1,union))
-            self.assertLess(sum(overlap)/12,.8,(a,b,overlap))
+            self.assertLess(sum(overlap)/len(overlap),.8,(a,b,overlap))
 
     def test_no_new_cell_has_opaque_gutters_or_clipped_ink(self):
         for item in fx.manifest()["items"]:
@@ -182,38 +193,61 @@ class ShippedFX(unittest.TestCase):
         for name,(_,bank) in fx.PACKS.items():
             if bank != "pc_fx_ground": continue
             decoded = fx.decoded_images(fx.ROOT,name)
-            self.assertEqual(len(decoded),24)
-            values = [sum(i*n for i,n in enumerate(decoded[ident("fx_ground"),level*3].getchannel("A").histogram()))
-                      for level in range(len(fx.GROUND_ALPHA))]
-            self.assertTrue(all(a>b for a,b in zip(values,values[1:])),(name,values))
+            self.assertEqual(len(decoded),80)
+            values = [sum(i*n for i,n in enumerate(decoded[ident("fx_ground"),level*5].getchannel("A").histogram()))
+                      for level in range(16)]
+            self.assertEqual(values[0],0)
+            self.assertTrue(all(a<b for a,b in zip(values,values[1:])),(name,values))
         for clip,_,_,frames in fx.tracks("pc_fx_ground"):
             if clip in ("shock","rune_pst"):
-                self.assertLess(frames[0][0][1],3)
-                self.assertGreaterEqual(frames[-1][0][1],21)
+                self.assertLess(frames[-1][0][1],5)
+        _, animations = fx.validate_fx(fx.ROOT)
+        for bank, clips in animations.items():
+            if bank == 'pc_fx_proj': continue
+            count = fx.CEL_COUNTS[bank]
+            for clip,frames in clips.items():
+                if clip.endswith('_loop'): continue
+                for endpoint in (frames[:1] if clip.endswith('_pre') else frames[-1:] if clip.endswith('_pst') else [frames[0],frames[-1]]):
+                    self.assertTrue(all(row[1]<count for row in endpoint),(bank,clip))
 
 
 class MotionCurves(unittest.TestCase):
-    def test_lightning_starts_in_the_sky_and_fire_heal_motes_rise(self):
+    def test_elemental_bursts_have_distinct_directional_motion_and_durations(self):
         frames = fx.tracks("pc_fx_bolt")[0][3]
-        for frame in frames[:3]:
-            a,b,c,d,x,y = frame[0][3]
-            self.assertAlmostEqual(y+48*d,-112)
-        self.assertEqual(frames[3][0][3][5],-58)
-        for bank in ("pc_fx_fire","pc_fx_heal"):
-            frames = fx.tracks(bank)[0][3]
-            self.assertLess(frames[-1][0][3][5],frames[8][0][3][5]-40)
+        self.assertEqual(frames[0][0][3][5],-178)
+        self.assertEqual(frames[5][0][3][5],-48)
+        self.assertTrue(all(a[0][3][5]<=b[0][3][5] for a,b in zip(frames,frames[1:])))
+        for kind, length in {'slash':12,'burst':16,'fire':48,'ice':48,'bolt':16,'shadow':48,'lunar':64,'heal':64}.items():
+            clip,_,fps,frames = fx.tracks('pc_fx_'+kind)[0]
+            self.assertEqual((clip,fps,len(frames)),('burst',40,length))
+        fire = fx.tracks('pc_fx_fire')[0][3]
+        self.assertGreater(fire[-1][0][3][4]-fire[0][0][3][4],90)
+        self.assertLess(max(abs(f[0][3][5]+12) for f in fire),1)
+        shadow = fx.tracks('pc_fx_shadow')[0][3]
+        self.assertGreater(hypot(*shadow[0][2][3][4:]),hypot(*shadow[-1][2][3][4:])+30)
+        ice = fx.tracks('pc_fx_ice')[0][3]
+        self.assertLess(ice[-1][2][3][4],ice[0][2][3][4])
+        self.assertGreater(ice[-1][5][3][4],ice[0][5][3][4])
+        heal = fx.tracks('pc_fx_heal')[0][3]
+        self.assertLess(max(f[0][3][0] for f in heal)-min(f[0][3][0] for f in heal),.13)
+        self.assertTrue(all(abs(f[0][3][5]+5)<1 for f in heal))
 
-    def test_neutral_impacts_have_holds_scale_in_pop_and_eased_tail(self):
+    def test_slash_sweeps_a_curve_and_impacts_fade_without_shrinking_to_zero(self):
         for bank in ("pc_fx_slash","pc_fx_burst"):
             clip,_,fps,frames = fx.tracks(bank)[0]
-            self.assertEqual((clip,fps,len(frames)),("burst",40,16))
-            self.assertEqual(frames[0][0][1],frames[1][0][1])
+            self.assertEqual((clip,fps,len(frames)),("burst",40,12 if bank.endswith('slash') else 16))
             scales = [hypot(*frame[0][3][:2]) for frame in frames]
-            self.assertGreater(max(scales),1.2)
-            self.assertLess(scales[0],.5)
-            self.assertLess(scales[-1],.1)
+            self.assertTrue(all(.7<=s<=.91 for s in scales))
+            self.assertLess(frames[0][0][1],8)
+            self.assertLess(frames[-1][0][1],8)
+            self.assertGreater(max(f[0][1] for f in frames),8)
+        slash = fx.tracks('pc_fx_slash')[0][3]
+        self.assertEqual((slash[0][0][3][4],slash[-1][0][3][4]),(-65,65))
+        self.assertLess(slash[len(slash)//2][0][3][5],-30)
+        self.assertLess(slash[0][0][3][1],0)
+        self.assertGreater(slash[-1][0][3][1],0)
 
-    def test_sixteen_seeded_particles_have_cone_gravity_stagger_spin_and_depth(self):
+    def test_seeded_particles_have_per_clip_budgets_gravity_and_eight_bearings(self):
         specs = fx.particle_specs()
         self.assertEqual(specs,fx.particle_specs())
         self.assertEqual(len(specs),16)
@@ -222,19 +256,62 @@ class MotionCurves(unittest.TestCase):
         self.assertGreater(len({p["t0"] for p in specs}),10)
         clips = {c:f for c,_,_,f in fx.tracks("pc_fx_scatter")}
         self.assertEqual({c:len(f) for c,f in clips.items()},fx.SCATTER_LENGTHS)
-        for frames in clips.values():
-            self.assertTrue(all(len(f)==16 for f in frames))
+        expected = {'work_chips':4,'work_chips_light':2,'work_shards':4,'soil_clods':3,
+                    'watering':3,'water_drop':5,'handoff':1,'side_sparks':4}
+        for clip,count in expected.items():
+            self.assertEqual({len(f) for f in clips[clip]},{count})
+        for clip,frames in clips.items():
+            base = clip[:-3] if clip[-3:-1] == '_d' and clip[-1].isdigit() else clip
+            self.assertTrue(all(len(f)==fx.SCATTER_COUNTS[base] for f in frames))
+            if base != clip: continue
             for frame in frames:
                 ys = [row[3][5] for row in frame]
                 self.assertEqual(ys,sorted(ys,reverse=True))
         radial,cone = clips["burst1"][12],clips["burst2"][12]
         self.assertTrue(any(row[3][4]<-15 for row in radial))
         self.assertTrue(all(row[3][4]>10 for row in cone))
-        self.assertGreater(len({round(row[3][4],2) for row in radial}),14)
-        for clip,direction in (("fountain",-1),("fall",1)):
-            before = sum(r[3][5] for r in clips[clip][5])
-            after = sum(r[3][5] for r in clips[clip][18])
-            self.assertGreater((after-before)*direction,100)
+        self.assertEqual(len({round(row[3][4],2) for row in radial}),6)
+        for clip in ('work_chips','work_shards','soil_clods','water_drop'):
+            frames=clips[clip]
+            self.assertGreater(sum(r[3][5] for r in frames[-2]),sum(r[3][5] for r in frames[2]))
+            self.assertGreater(sum(r[3][5] for r in frames[-1]),0)
+        for clip in fx.DIRECTIONAL_CLIPS:
+            self.assertTrue(all(clip+'_d'+str(i) in clips for i in range(8)))
+        for direction in (0,4):
+            frames=clips['work_chips_d'+str(direction)]
+            self.assertGreater(sum(r[3][5] for r in frames[-1]),sum(r[3][5] for r in frames[0]))
+            self.assertEqual({round(hypot(*r[3][:2]),5) for r in frames[0]},
+                             {round(hypot(*r[3][:2]),5) for r in frames[-1]})
+
+    def test_camp_has_twelve_deterministic_40fps_clips_with_decoded_zero_endpoints(self):
+        from asset_contracts import validate_camp_ambient
+        clips=validate_camp_ambient(fx.ROOT)
+        self.assertEqual(len(clips),12)
+        self.assertEqual(set(clips),{'chimney_smoke','hearth_glow','water_ripple','spa_steam',
+            'cool_mist','rune_breath','mineral_glint','transfer_glint','dust_settle',
+            'water_splash','work_debris','sleep_zzz'})
+
+    def test_camp_rejects_altered_sources_and_archive_bytes(self):
+        from asset_contracts import validate_camp_ambient
+        with TemporaryDirectory() as directory:
+            root=Path(directory)
+            (root/'art_raw/camp_fx').mkdir(parents=True)
+            (root/'anim').mkdir()
+            for path in (fx.ROOT/'art_raw/camp_fx').glob('*.png'):
+                (root/'art_raw/camp_fx'/path.name).symlink_to(path)
+            archive=root/'anim/pc_camp_ambient.zip'
+            raw=(fx.ROOT/'anim/pc_camp_ambient.zip').read_bytes()
+            archive.write_bytes(raw[:-1]+bytes([raw[-1]^1]))
+            with self.assertRaisesRegex(ValueError,'deterministic source build'):
+                validate_camp_ambient(root)
+            archive.write_bytes(raw)
+            path=root/'art_raw/camp_fx/chimney_smoke.png'
+            with Image.open(path) as original: damaged=original.copy()
+            path.unlink()
+            damaged.putpixel((0,0),(255,255,255,255))
+            damaged.save(path)
+            with self.assertRaisesRegex(ValueError,'altered original or alpha step'):
+                validate_camp_ambient(root)
 
     def test_ground_and_orbit_have_exact_bounded_phases_and_smooth_loop_seams(self):
         for bank,lengths in (("pc_fx_ground",fx.GROUND_LENGTHS),("pc_fx_scatter",fx.SCATTER_LENGTHS)):

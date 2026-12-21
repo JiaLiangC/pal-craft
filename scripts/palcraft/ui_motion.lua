@@ -1,4 +1,3 @@
-local Widget = require("widgets/widget")
 local M = {}
 
 function M.Ease(t) return t*t*(3-2*t) end
@@ -21,6 +20,7 @@ function M.CancelTree(target, settle)
 end
 
 local function bind(target)
+    local Widget = require("widgets/widget")
     local driver = target.pc_motion
     if driver and driver.inst:IsValid() then return driver end
     driver = target:AddChild(Widget("PalUIMotion"))

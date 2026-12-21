@@ -450,6 +450,7 @@ def main():
     parser.add_argument('--dest', type=Path, default=Path('/srv/pal-craft-preview/game-review'))
     parser.add_argument('--prune', action='store_true',
                         help='rebuild from a clean staging directory (also the default)')
+    parser.add_argument('--motion-source', type=Path, help='validated replacement captures, staged before atomic publication')
     parser.add_argument('--legacy-shots', action='store_true',
                         help='explicitly publish the old audited screenshot gallery instead')
     parser.add_argument('--tuner', action='store_true',
@@ -462,7 +463,7 @@ def main():
         if args.tuner or args.overlay or args.qa_boards:
             parser.error('authoring/overlay/QA exports require --legacy-shots')
         from game_review_portal import publish
-        publish(args.dest)
+        publish(args.dest, args.motion_source)
         return
     shots = SHOTS + EXTRAS + ACTIONS
     assert len(shots) == len({s[0] for s in shots})

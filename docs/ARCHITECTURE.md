@@ -54,6 +54,12 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 ## 营地建筑交互与持续表现
 
+Waves 15C–16B：`ui_motion.lua` 统一可取消的面板/按钮微动效；`audio.lua` 提供 tab/confirm/deny/unlock/evolve 五类 UI 声及 0/1/2 帧三层声音，退出/受击取消，营地按邻域限额。`music.lua` 对本地玩家触发官方 Boss 动态音乐，服从原版开关。HUD 主血条 0.14 秒追随，伤害底条延迟 0.20 秒后用 0.40 秒收束，状态徽标独立弹出；成长庆祝不改变成长结算。`flame_combo` 四拍为预备、42% 轻击、间隔、58% 重击，两次命中相隔 0.20 秒，服务端权威结算。
+
+普通 chop/mine/dig/pick/tend/haul/fish/attack 只保留成功接触的少量碎屑/火星/水滴；禁止 ground/shock、glow、fountain、身体插槽光环及震屏。技能采用横向火浪、顶落雷电、内收暗影、放射冰刺、低矮呼吸治疗环和曲线斩弧；16 档 BILD Alpha 含真实零端点，八方向散射保留垂直重力。闪光通过已有 `colouradder` 独立键叠加并清理，技能震屏分 light/medium/heavy 三级并受预算限制。
+
+独立营地 bank `anim/pc_camp_ambient.zip` 由 `tools/art/camp-fx.json` 的 12 个 40 FPS 片段与 `art_raw/camp_fx/` 的 13 张 PNG（含水滴）确定性编译，全部片段解码端点透明。烟、炉光、巢光、平水纹、细蒸汽和交接碎屑不引用战斗 bank、不缩放整栋建筑。`asset_contracts.validate_camp_ambient` 校验每张原图、透明度阶梯、归档字节、全部原生帧和运行时 bank/clip。
+
 `camp_state.lua` 声明设施类型、工作阶段、等级、昼夜、就绪状态及带序号/时间戳的交互事件；服务端从真实容器、工人和设施状态更新。`camp_hooks.lua` 包装既有生产、搬运、用餐、恢复与收藏入口，只在成功交互后发送表现；离屏虚拟账本不补演、不重复扣料。`camp_visuals.lua` 在非专服端展开火光、蒸汽、水纹、花瓣、运输连线与声音，处理 dirty、休眠、焚毁和移除清理。
 
 原版箱子等没有营地网络字段的设施由专用 `pc_camp_fx.lua` 提供联网载体，通过父节点和 owner 字段跟随。载体 `persists=false`（不写存档），可随设施持续存活，**不受战斗 FX 的 6 秒上限约束**；owner 移除/烧毁即回收。`camp.Init` 的 Light、netvar 和客户端监听均在 `SetPristine()` 前建立；夜灯与夜光花卉同样在双方可执行的构造路径创建 Light/Bloom，再由昼夜状态控制，不能只在服务端初始化。

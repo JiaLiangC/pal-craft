@@ -18,7 +18,7 @@ end
 local function find(list, id) for _, row in ipairs(list) do if row.id == id then return row end end end
 local function button(widget, text)
     if widget.text == text and widget.onclick then return widget end
-    for _, child in ipairs(widget.children or {}) do local result = button(child, text) if result then return result end end
+    for child in pairs(widget.children or {}) do local result = button(child, text) if result then return result end end
 end
 local function visitor(species)
     local p = S.player() local inst, base = S.base(p, 3)

@@ -1,5 +1,6 @@
 """Focused portal pruning, preflight and rollback tests; no game or capture tests."""
 import contextlib
+from copy import deepcopy
 import io
 import json
 from pathlib import Path
@@ -67,17 +68,43 @@ class PortalPublication(unittest.TestCase):
 
     def test_switch_failure_rolls_back(self):
         before = self.snapshot()
-        rename = portal.os.rename
-
-        def fail_install(source, target):
-            if Path(source).name == 'site':
-                raise OSError('install failed')
-            rename(source, target)
-
-        with patch.object(portal.Portal, 'build', self.build_fixture), patch.object(portal.os, 'rename', fail_install):
+        with patch.object(portal.Portal, 'build', self.build_fixture), patch.object(portal, 'exchange_trees', side_effect=OSError('install failed')):
             with self.assertRaisesRegex(OSError, 'install failed'):
                 portal.publish(self.dest)
         self.assertEqual(before, self.snapshot())
+
+    def test_external_capture_source_is_staged_without_modifying_current_media(self):
+        source=Path(self.temporary.name)/'fresh'
+        portal.shutil.copytree(self.dest/'motion',source)
+        (source/'logger-active.mp4').write_bytes(b'fresh capture')
+        before=self.snapshot()
+        with patch.object(portal.Portal,'build',side_effect=ValueError('preflight')):
+            with self.assertRaisesRegex(ValueError,'preflight'): portal.publish(self.dest,source)
+        self.assertEqual(before,self.snapshot())
+        with patch.object(portal.Portal,'build',self.build_fixture),contextlib.redirect_stdout(io.StringIO()):
+            portal.publish(self.dest,source)
+        self.assertEqual((self.dest/'motion/logger-active.mp4').read_bytes(),b'fresh capture')
+
+    def test_live_proof_rejects_audio_routes_pause_overrides_or_failed_verification(self):
+        valid=dict(pause_override_used=False,cooldown_verified=True,damage_trail_verified=True,
+            audio=[dict(streams=0,routes=[],physical_alsa_fds=0)],audio_failures=[],residual_processes=[],
+            logs={key:dict(missing_anim=0,lua_errors=0,tracebacks=0) for key in ('Master','client')})
+        proof=self.dest/'motion/capture-evidence.json'
+        for field in ('pause_override_used','cooldown_verified','damage_trail_verified','residual_processes','audio_failures'):
+            damaged=deepcopy(valid)
+            damaged[field]=not valid[field] if isinstance(valid[field],bool) else ['failure']
+            proof.write_text(json.dumps(damaged))
+            with self.assertRaisesRegex(ValueError,'Live capture failed'): portal.copy_motion(self.dest/'motion',Path(self.temporary.name)/'stage')
+        for field,value in (('streams',1),('routes',['auto_null']),('physical_alsa_fds',1)):
+            damaged=deepcopy(valid)
+            damaged['audio'][0][field]=value
+            proof.write_text(json.dumps(damaged))
+            with self.assertRaisesRegex(ValueError,'Live capture failed'): portal.copy_motion(self.dest/'motion',Path(self.temporary.name)/'stage')
+        for field in ('missing_anim','lua_errors','tracebacks'):
+            damaged=deepcopy(valid)
+            damaged['logs']['client'][field]=1
+            proof.write_text(json.dumps(damaged))
+            with self.assertRaisesRegex(ValueError,'Live capture failed'): portal.copy_motion(self.dest/'motion',Path(self.temporary.name)/'stage')
 
 
 class PortalLinks(unittest.TestCase):

@@ -357,7 +357,7 @@ H.test("Motion: accelerated cast releases once before simultaneous feedback and 
         H.equal(sg.wait, 3)
         sg:Advance(-1)
     end
-    H.equal(table.concat(events, ","), "windup,release,impact,spark,ring,recover")
+    H.equal(table.concat(events, ","), "lockon,windup,release,impact,spark,ring,recover")
     H.equal(sg.currentstate.name, "idle")
     H.equal(pet.AnimState.rate, 1)
     H.equal(#pet.tasks, tasks)
@@ -381,7 +381,7 @@ H.test("Motion: rejected or interrupted casts cannot release late or issue succe
         if sg.wait then sg:Advance() end
         if sg.wait then sg:Advance() end
         H.equal(releases, reason == "reject" and 1 or 0)
-        H.equal(table.concat(events, ","), "windup")
+        H.equal(table.concat(events, ","), "lockon,windup")
         H.equal(pet.AnimState.rate, 1)
         if sg.currentstate.name == "idle" then
             H.equal(sg.statemem.schedule, nil)
@@ -403,7 +403,7 @@ H.test("Motion: a transition inside release or a same-frame cue cancels the rema
             { frames = 24, markers = castFixture.markers })
         sg:Advance()
         sg:Advance()
-        H.equal(table.concat(events, ","), stop == "release" and "windup,release" or "windup,release,impact,spark")
+        H.equal(table.concat(events, ","), stop == "release" and "lockon,windup,release" or "lockon,windup,release,impact,spark")
         H.equal(sg.currentstate.name, "hit")
         H.equal(sg.wait, nil)
     end
@@ -488,8 +488,12 @@ H.test("Motion: attack uses its species contact frame and never hits a replaceme
         end
         combat.target = target
         graph.doattack(pet)
-        H.equal(sg.wait, clip.impact)
+        local anticipation = math.floor(clip.impact*.35)
+        H.equal(sg.wait, anticipation)
         H.equal(pet.facing.x, target.x)
+        sg:Advance()
+        H.equal(hits, 0)
+        H.equal(sg.wait, clip.impact - anticipation)
         sg:Advance(1)
         H.equal(hits, 1)
         local recovery = math.floor(clip.frames*.75)
@@ -502,8 +506,7 @@ H.test("Motion: attack uses its species contact frame and never hits a replaceme
         sg:Advance()
         graph.doattack(pet)
         combat.target = nil
-        sg:Advance()
-        sg:Advance()
+        for _ = 1, 4 do if sg.currentstate.name == "attack" then sg:Advance() end end
         H.equal(hits, 1)
         H.equal(sg.currentstate.name, "idle")
     end

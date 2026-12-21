@@ -79,6 +79,7 @@ function S.entity(prefab, x, z)
         SetBloomEffectHandle = function(_, value) e.bloom = value end,
         ClearBloomEffectHandle = function() e.bloom = nil end,
         SetDeltaTimeMultiplier = function(_, value) e.anim_rate = value end,
+        SetTime = function(_, value) e.anim_time = value end,
         SetScale = function(_, x, y) e.anim_scale = { x, y } end,
         SetOrientation = noop, SetLayer = noop, SetSortOrder = noop,
         Show = function(_, name) e.layers[name], e.layer_changes = true, e.layer_changes + 1 end,
@@ -391,6 +392,7 @@ function S.reset()
     net_ushortint, net_smallbyte, net_float = net_byte, net_byte, net_byte
     net_entity = function() return S.net(nil) end
     IsPaused = nil
+    ANIM_ORIENTATION, LAYER_BACKGROUND, LAYER_WORLD, FRAMES = { OnGround = 1, Default = 0 }, 1, 2, 1/30
     SpawnPrefab = S.spawn
     Prefabs = nil
     local r = require("palcraft/registry")

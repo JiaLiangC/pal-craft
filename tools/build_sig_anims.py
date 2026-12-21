@@ -241,6 +241,7 @@ def validate_assets(root=ROOT):
     with TemporaryDirectory(prefix="pc-sig-assets-") as folder:
         stage = Path(folder)
         (stage/"images").symlink_to((root/"images").resolve(), target_is_directory=True)
+        (stage/"art_raw").symlink_to((root/"art_raw").resolve(), target_is_directory=True)
         (stage/"anim").mkdir()
         for path in (root/"anim").iterdir():
             if path.name not in {name+".zip" for name in SIG_PACKS}:

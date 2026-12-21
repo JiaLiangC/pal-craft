@@ -20,10 +20,10 @@ class PaintedAssets(unittest.TestCase):
 
     def test_explicit_registry_covers_all_new_sources_without_directory_wildcards(self):
         sources = extra_sources()
-        self.assertEqual(len(sources), 160)
-        self.assertEqual(len(set(sources.values())), 160)
+        self.assertEqual(len(sources), 173)
+        self.assertEqual(len(set(sources.values())), 173)
         self.assertEqual(len(HANDDRAWN_PACKS), 33)
-        for directory, count in (("pets_hd", 110), ("buildings_hd", 42), ("ui_myth", 8)):
+        for directory, count in (("pets_hd", 110), ("buildings_hd", 42), ("ui_myth", 8), ("camp_fx", 13)):
             declared = {ROOT / "art_raw" / path for path in sources.values() if path.startswith(directory + "/")}
             self.assertEqual(len(declared), count)
             self.assertEqual(declared, set((ROOT / "art_raw" / directory).glob("*.png")))

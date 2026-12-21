@@ -36,7 +36,40 @@ def extra_sources():
         result[name + "_registered"] = f"buildings_hd/{name}_registered.png"
     for item in manifest("ui-myth-crests")["items"]:
         result[item["id"]] = "ui_myth/" + Path(item["out"]).name
+    for name in (*manifest("camp-fx")["clips"], "droplet"):
+        result["camp_fx_" + name] = "camp_fx/" + name + ".png"
     return result
+
+
+def validate_camp_ambient(root):
+    """Validate original PNG alpha steps and every shipped native camp frame."""
+    from build_camp_fx import BANK, STEPS, build, inspect, inspect_runtime, source, tracks
+    from PIL import Image
+    from contextlib import redirect_stdout
+    from io import StringIO
+    data = manifest("camp-fx")
+    images = {}
+    entries = {name: item["size"] for name, item in data["clips"].items()} | {"droplet": [8, 10]}
+    for name, (w, h) in entries.items():
+        with Image.open(root / "art_raw/camp_fx" / (name + ".png")) as sheet:
+            if sheet.mode != "RGBA" or sheet.size != (w*4, h*4):
+                raise ValueError(f"{name}: invalid camp source format/size")
+            cels = [sheet.crop((i%4*w, i//4*h, (i%4+1)*w, (i//4+1)*h)) for i in range(STEPS)]
+        original = source(name, (w, h))
+        for i, cel in enumerate(cels):
+            expected = original.copy()
+            expected.putalpha(original.getchannel("A").point([round(a*i/15) for a in range(256)]))
+            if cel.tobytes() != expected.tobytes():
+                raise ValueError(f"{name}: altered original or alpha step {i}")
+        images[name] = cels
+    expected, slots, shape, cells = build(images, tracks(data))
+    raw = (root / "anim" / (BANK + ".zip")).read_bytes()
+    if raw != expected:
+        raise ValueError("Camp archive differs from deterministic source build")
+    with redirect_stdout(StringIO()):
+        clips, _ = inspect(raw, data, slots, shape, cells)
+        inspect_runtime(clips)
+    return clips
 
 
 def painted_tracks(name):

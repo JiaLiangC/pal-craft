@@ -1,5 +1,7 @@
 local H, S = require("harness"), require("support")
 local Species, Strings = require("palcraft/species"), require("palcraft/strings")
+S.reset()
+require("ui_support")()
 local UI, appearance = require("palcraft/forgeui"), require("palcraft/appearance")
 local inventory = "images/inventoryimages/pc_items.xml"
 local portraits = "images/ui/pc_portraits.xml"
@@ -43,7 +45,7 @@ for key, out in extra_sources().items():
     ids.add(key)
     paths.add(path)
     print("source", key, out)
-assert len(ids) == len(paths) == 373
+assert len(ids) == len(paths) == 386
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -190,8 +192,12 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 373 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 373)
+H.test("Assets: 386 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 386)
+    for _, name in ipairs({ "chimney_smoke", "hearth_glow", "water_ripple", "spa_steam", "cool_mist",
+        "rune_breath", "dust_settle", "mineral_glint", "transfer_glint", "work_debris", "water_splash", "sleep_zzz", "droplet" }) do
+        H.equal(sources["camp_fx_" .. name], "camp_fx/" .. name .. ".png")
+    end
     local anim = registered()
     for level = 1, 5 do H.equal(anim["pc_dark_terminal_lv" .. level], true) end
     H.equal(sources.bldg_terminal_lv5, "buildings/terminal_lv5.png")
@@ -345,15 +351,16 @@ local function checkArchives(anim)
     for _, name in ipairs({ "slash_shadow", "slash_lunar", "ground_fire", "ground_ice", "ground_bolt",
         "ground_shadow", "ground_lunar", "ground_heal", "chips", "shards", "petal", "ember", "frost", "splash",
         "shadow_wisp", "spark", "proj_fire", "proj_ice", "proj_bolt", "proj_shadow", "proj_lunar",
-        "ritual_shadow", "ritual_lunar" }) do
+        "ritual_shadow", "ritual_lunar", "shards_lunar" }) do
         own("pc_fx_" .. name, "build_only")
     end
     own("pc_fx_proj", "flight") own("pc_fx_ritual", "burst")
+    own("pc_camp_ambient", "chimney_smoke hearth_glow water_ripple spa_steam cool_mist rune_breath mineral_glint transfer_glint dust_settle water_splash work_debris sleep_zzz")
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 207)
+    H.equal(count(owned), 209)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -494,16 +501,17 @@ H.test("Assets: growth tiles only reveal reached stages, including shiny compani
         profile.content:KillAllChildren()
         profile:Growth()
         local images, questions = {}, 0
-        for _, tile in ipairs(profile.content.children) do
-            for _, child in ipairs(tile.children) do
+        for tile in pairs(profile.content.children) do
+            for child in pairs(tile.children) do
                 if child.name == "WoodcutCompanionPortrait" then images[#images + 1] = child.image end
-                for _, mark in ipairs(child.children) do
+                for mark in pairs(child.children) do
                     if mark.text == "?" then questions = questions+1 end
                 end
             end
         end
         H.equal(#images,stage=="ascended" and 3 or stage=="evolved" and 2 or 1)
         H.equal(questions,3-#images)
+        table.sort(images, function(a, b) return a.parent.parent:GetPosition().x < b.parent.parent:GetPosition().x end)
         return images
     end
     tiles("morphed",false)

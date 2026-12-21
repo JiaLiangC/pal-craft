@@ -591,7 +591,7 @@ H.test("Garden: radial drawer, preview-only entities, freehand undo and confirme
     end
     local menu = require("widgets/pc_radial_menu")(data, nil, function() end)
     menu:Drawer("work", menu.command)
-    for _, button in ipairs(menu.drawer.children) do
+    for button in pairs(menu.drawer.children) do
         if button.pc_caption == "花谱 · 种花与维护" then button.onclick() end
     end
     local book = assert(TheFrontEnd.active)

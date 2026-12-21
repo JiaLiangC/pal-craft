@@ -67,11 +67,13 @@ local function renderDirty(inst)
         inst._pc_selected, inst._pc_selected_bank = selected, bank
     end
     local isground = inst._pc_ground:value()
-    anim:SetOrientation((isground or inst._pc_plane:value()) and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
+    if ANIM_ORIENTATION and anim.SetOrientation then
+        anim:SetOrientation((isground or inst._pc_plane:value()) and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
+    end
     anim:SetLayer(isground and LAYER_BACKGROUND or LAYER_WORLD)
     anim:SetSortOrder(isground and 3 or 0)
     if inst._pc_bloom:value() then
-        anim:SetBloomEffectHandle("shaders/anim.ksh")
+        if anim.SetBloomEffectHandle then anim:SetBloomEffectHandle("shaders/anim.ksh") end
         anim:SetLightOverride(.55)
     else anim:ClearBloomEffectHandle() anim:SetLightOverride(0) end
     anim:SetMultColour(1, 1, 1, inst._pc_opacity:value())

@@ -14,14 +14,15 @@ return function()
     local Widget = Class(function(self, name)
         self.name, self.children, self.inst, self.enabled = name, {}, S.entity("widget"), true
     end)
-    function Widget:AddChild(child) child.parent = self self.children[#self.children + 1] = child return child end
+    function Widget:AddChild(child) child.parent = self self.children[child] = true return child end
     function Widget:KillAllChildren() self.children = {} end
     function Widget:Kill() self.inst.valid = false end
     function Widget:SetPosition(x, y, z) self.position = Vector3(x, y, z) end
     function Widget:GetPosition() return self.position or Vector3(0, 0, 0) end
     function Widget:SetText(value)
         self.text = value
-        if self.parent and self.parent.pc_label == self then self.parent.text = value end
+        local parent = self.parent
+        while parent do if parent.pc_label == self then parent.text = value break end parent = parent.parent end
     end
     Widget.SetString = Widget.SetText
     function Widget:GetString() return self.text or "" end
@@ -31,13 +32,22 @@ return function()
         assert(not self.region or not maxwidth or math.ceil(self.region[1]) <= maxwidth,
             "Native SetTruncatedString loops forever when a fixed region exceeds maxwidth")
         self.text = value
-        if self.parent and self.parent.pc_label == self then self.parent.text = value end
+        local parent = self.parent
+        while parent do if parent.pc_label == self then parent.text = value break end parent = parent.parent end
     end
     function Widget:SetOnClick(fn) self.onclick = fn end
+    function Widget:SetOnGainFocus(fn) self.ongainfocus = fn end
+    function Widget:SetOnLoseFocus(fn) self.onlosefocus = fn end
     function Widget:Enable() self.enabled = true end
     function Widget:Disable() self.enabled = false end
     function Widget:Show() self.shown = true end
-    function Widget:Hide() self.shown = false end
+    function Widget:Hide() self.shown = false if self.OnHide then self:OnHide() end end
+    function Widget:IsVisible() return self.shown ~= false and (not self.parent or self.parent:IsVisible()) end
+    function Widget:SetScale(x, y, z) self.scale = type(x) == "table" and x or Vector3(x, y or x, z or x) end
+    function Widget:GetScale() return self.scale or Vector3(1, 1, 1) end
+    function Widget:SetFadeAlpha(alpha) self.fade_alpha = alpha end
+    function Widget:StartUpdating() self.updating = true end
+    function Widget:StopUpdating() self.updating = false end
     function Widget:SetFocus() TheFrontEnd.focus = self end
     function Widget:SetTooltip(text) self.tooltip = text end
     function Widget:OnControl() return false end
@@ -51,9 +61,9 @@ return function()
         end
         self.atlas, self.texture = atlas, texture
     end
-    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetScale", "SetColour",
+    for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetColour",
         "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
-        "StartUpdating", "StopUpdating", "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
+        "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
     function Widget:SetSize(w, h) self.width, self.height = w, h end
     function Widget:SetClickable(value) self.clickable = value end
     function Widget:SetTint(...) self.tint = { ... } end

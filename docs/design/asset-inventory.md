@@ -130,6 +130,8 @@
 
 ## 4. 40 FPS 原创木刻 FX：三种解耦模板
 
+Waves 15–16 增量：当前 `art_raw/fx/` 为 34 张，世界 FX 共 36 包（35 个 build、12 个 bank，含共享散射的 `anim/pc_fx_shards_lunar.zip`）。月辉矿屑为原创独立 build；16 档 Alpha 含零端点、八方向与垂直重力，普通劳动/普攻不使用战斗爆发。`art_raw/camp_fx/` 另登记 13 张透明度阶梯 PNG（12 种主符号加 droplet），由 `tools/art/camp-fx.json` 编译为独立 `anim/pc_camp_ambient.zip`：12 个 40 FPS 片段，逐帧/解码 Alpha 与确定性字节强校验。当前非工坊源图总数 386，含三张工坊图为 389；完整动画包 209。UI 微动效、五类 UI 声、三层音效/Boss 音乐、双层血条、42%/58% 连袭、`colouradder` 闪光和三级震屏复用原生资源，不新增玩法资产。下方 Wave 2A 数量为历史基线。
+
 46 个技能与劳作反馈共用三种生产模板，沿用 `pal_motion_cue` 的预告/成功接触边界。保留 `pc_motion_fx` 身体挂点的 14 组六帧笔触，新增世界 FX 独立于伙伴 30 FPS 基础动作。Myth Words 仅作结构思路参考；所有代码、图像与二进制原创，零第三方模组复制。纯原生 BILD/ANIM + KTEX/DXT5，永久弃用 3D / Image-to-3D / Blender、网格烘焙和自定义 `.ksh`。详见[架构契约](../ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
 
 | 模板 | 手绘和帧率预算 | 包组合与作用 |

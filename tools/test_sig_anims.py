@@ -66,7 +66,7 @@ class SignaturePacks(unittest.TestCase):
     def test_integration_adapter_preserves_strict_legacy_and_fx_validation(self):
         atlases, bundles = sig.validate_assets(sig.ROOT)
         self.assertEqual(len(atlases), 5)
-        self.assertEqual(len(bundles), 207)
+        self.assertEqual(len(bundles), 209)
         self.assertEqual({p.stem for p in bundles if p.stem.startswith("pc_sig_")}, sig.SIG_PACKS.keys())
 
     def stage(self, root):

@@ -708,17 +708,21 @@ def validate_assets(root):
     top_level = {p for p in (root/"anim").glob("pc_*.zip") if p.is_file()}
     if directory_files != top_level:
         raise ValueError(f"Unexpected animation files: {directory_files ^ top_level}")
+    from asset_contracts import validate_camp_ambient
+    from build_camp_fx import BANK as camp_bank
+    extras = {name+".zip" for name in PACKS} | {camp_bank+".zip"}
     with TemporaryDirectory() as directory:
         stage = Path(directory)
         (stage/"images").symlink_to((root/"images").resolve(),target_is_directory=True)
         (stage/"anim").mkdir()
         for p in (root/"anim").iterdir():
-            if p.name not in {name+".zip" for name in PACKS}:
+            if p.name not in extras:
                 (stage/"anim"/p.name).symlink_to(p.resolve(),target_is_directory=p.is_dir())
         atlases, legacy = validate_legacy(stage, extra_atlases=("ui/pc_myth_ui",))
         legacy_names = [p.name for p in legacy]
     validate_fx(root)
-    return atlases, [root/"anim"/name for name in sorted(legacy_names+[n+".zip" for n in PACKS])]
+    validate_camp_ambient(root)
+    return atlases, [root/"anim"/name for name in sorted(legacy_names+list(extras))]
 
 
 def decoded_images(root, name):

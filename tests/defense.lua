@@ -914,7 +914,7 @@ H.test("Defense: camp alerts respect DND, have no follower controls and only cle
     local clear = { id = "base_a", text = "safe", kind = "camp_clear" }
     local function visible(node, label)
         if node.text == label then return true end
-        for _, child in ipairs(node.children or {}) do if visible(child, label) then return true end end
+        for child in pairs(node.children or {}) do if visible(child, label) then return true end end
         return false
     end
     log.mode = "urgent"

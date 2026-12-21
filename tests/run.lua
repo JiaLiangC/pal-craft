@@ -17,6 +17,7 @@ require("skill_fx")
 require("skill_cast")
 require("quick_motion")
 require("fx_runtime")
+require("presentation")
 require("assets")
 for _, test in ipairs(H.tests) do
     local original = test.fn

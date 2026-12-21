@@ -185,8 +185,9 @@ def client(command):
     subprocess.run(['sh', str(REPO / 'tools/qa_console.sh'), bootstrap], env=ENV, check=True)
 
 
-def audio():
-    pid = json.loads((QA / 'pids.json').read_text())['client']
+def audio(quiet=False):
+    owned = json.loads((QA / 'pids.json').read_text())
+    pid = owned['client']
     children = Path(f'/proc/{pid}/task/{pid}/children').read_text().split()
     if children:
         pid = int(children[0])
@@ -194,11 +195,20 @@ def audio():
     for key in ('SDL_AUDIODRIVER', 'ALSA_CONFIG_PATH', 'PULSE_SINK', 'XDG_RUNTIME_DIR'):
         value = next((x.decode() for x in environ if x.startswith((key + '=').encode())), '')
         assert value == key + '=' + ENV[key], value
-        print(value)
+        if not quiet:
+            print(value)
     graph = json.loads(subprocess.check_output(['runuser', '-u', 'jialiang', '--', 'env',
                      'XDG_RUNTIME_DIR=/run/user/1000', 'pw-dump']))
     nodes = {n['id']: n.get('info', {}).get('props', {}) for n in graph if n['type'].endswith(':Node')}
-    streams = {k: v for k, v in nodes.items() if str(v.get('application.process.id')) == str(pid)}
+    groups = {owned[key] for key in ('client', 'Master') if key in owned}
+    checked = []
+    for path in Path('/proc').glob('[0-9]*'):
+        try:
+            if os.getpgid(int(path.name)) in groups:
+                checked.append(int(path.name))
+        except ProcessLookupError:
+            pass
+    streams = {k: v for k, v in nodes.items() if str(v.get('application.process.id')) in {str(p) for p in checked}}
     routes = []
     for n in graph:
         if n['type'].endswith(':Link'):
@@ -209,13 +219,22 @@ def audio():
                 name = nodes.get(target, {}).get('node.name')
                 assert name == 'auto_null', f'Unexpected QA route: {name}'
                 routes.append(name)
-    fds = [os.readlink(p) for p in Path(f'/proc/{pid}/fd').iterdir()]
+    fds = []
+    for process in checked:
+        for path in Path(f'/proc/{process}/fd').glob('*'):
+            try:
+                fds.append(os.readlink(path))
+            except FileNotFoundError:
+                pass
     assert not any(p.startswith('/dev/snd/') for p in fds), 'QA opened a physical ALSA device'
-    report = dict(pid=pid, streams=len(streams), routes=routes, physical_alsa_fds=0,
+    assert not streams and not routes, f'QA must have zero audio streams/routes: {streams}, {routes}'
+    report = dict(pid=pid, checked_pids=checked, streams=len(streams), routes=routes, physical_alsa_fds=0,
                   sinks=[v.get('node.name') for v in nodes.values() if v.get('media.class') == 'Audio/Sink'])
     report['renderer'] = renderer()
     (RAW / 'audio-route.json').write_text(json.dumps(report, indent=2))
-    print(json.dumps(report))
+    if not quiet:
+        print(json.dumps(report))
+    return report
 
 
 def renderer():

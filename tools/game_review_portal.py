@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import ctypes
 import hashlib
 import html
 from html.parser import HTMLParser
@@ -65,6 +66,10 @@ FX_NAMES = dict(bolt='雷霆爆发', burst='元素爆发', fire='火焰爆发', 
                 slash='斩击弧光', ground='地面法阵', ritual='仪式符文', proj='元素投射物',
                 chips='木屑', ember='余烬', petal='花瓣', shards='晶体碎片', spark='电火花',
                 splash='水花', shadow_wisp='暗影游丝')
+CAMP_FX_NAMES = dict(chimney_smoke='烟囱细烟', hearth_glow='炉膛微光', water_ripple='平水涟漪',
+                     spa_steam='温泉细汽', cool_mist='低矮冷雾', rune_breath='巢光与符纹呼吸',
+                     mineral_glint='矿石微闪', transfer_glint='交接光点', dust_settle='落尘',
+                     water_splash='局部水花', work_debris='劳动碎屑', sleep_zzz='睡眠笔触', droplet='水滴')
 MISC = (
     ('ui_myth', '手绘元素蜡封与卷轴角花'), ('workshop', '工坊海报'),
     ('spheres', '六类伙伴球'), ('flowers', '花卉原画'), ('gear', '装备原画'), ('bosses', 'Boss 图鉴原画'),
@@ -138,6 +143,8 @@ class Portal:
         self.species = species_catalog()
         self.art = {}
         self.motion = motion
+        evidence = stage / 'motion/capture-evidence.json'
+        self.evidence = json.loads(evidence.read_text()) if evidence.exists() else None
         self.pets = []
         self.owners = {}
         self.buildings = json.loads((ROOT / 'tools/art/camp-anims.json').read_text())['buildings']
@@ -146,7 +153,7 @@ class Portal:
             raise ValueError('Expected 16 distinct building animation packs')
 
     def export_art(self):
-        for folder in ('pets', 'pets_hd', 'buildings', 'buildings_hd', 'fx', *(name for name, _ in MISC)):
+        for folder in ('pets', 'pets_hd', 'buildings', 'buildings_hd', 'fx', 'camp_fx', *(name for name, _ in MISC)):
             files = sorted((ART / folder).glob('*_painted.png' if folder == 'buildings_hd' else '*.png'))
             if not files:
                 raise ValueError(f'No original artwork in {folder}')
@@ -269,6 +276,8 @@ class Portal:
                          f'<div class="return-bar"><a class="button back" href="{esc(relative(path, parent))}">← {esc(back)}</a>'
                          f'<a class="quiet" href="{esc(relative(path, "index.html"))}">返回总览</a>{tools}</div>')
         css, js = (esc(relative(path, 'assets/gallery.' + ext)) for ext in ('css', 'js'))
+        proof_link = (f'<a href="{esc(relative(path, "motion/capture-evidence.json"))}">查看静音采集与冷却验证记录</a>'
+                      if self.evidence else '')
         document = f'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><meta name="description" content="{esc(intro)}">
@@ -279,8 +288,8 @@ class Portal:
 <main id="content">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
 <h1>{esc(title)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
 <footer><span>宠伴同行 · 手绘木刻档案</span><p>逐张收录原始画稿，保留绘制尺寸与透明通道。点击图像可全屏查看、1:1 放大与下载。</p>
-<small>录像与实拍沿用已有采集；376/376 为 Wave 13A Lua 回归记录，本次更新执行门户核验。</small>
-<a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a></footer>
+<small>{'Wave 17：营地、伐木、战斗、签名与冷却 HUD 已静音重拍；其他录像保留既有采集。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
+<a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a>{proof_link}</footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-bar"><div><strong id="lightbox-title"></strong>
 <span id="lightbox-meta" aria-live="polite"></span></div><button type="button" id="lightbox-close" autofocus>关闭 ×</button></div>
 <div class="lightbox-stage checker"><img id="lightbox-image" alt=""></div><div class="lightbox-controls">
@@ -303,7 +312,7 @@ class Portal:
                     signature_groups=len(SIGNATURES),
                     pets=sum(key.startswith(('pets/', 'pets_hd/')) for key in self.art),
                     buildings_art=sum(key.startswith(('buildings/', 'buildings_hd/')) for key in self.art),
-                    fx=sum(key.startswith('fx/') for key in self.art),
+                    fx=sum(key.startswith(('fx/', 'camp_fx/')) for key in self.art),
                     misc=sum(key.split('/')[0] in {folder for folder, _ in MISC} for key in self.art),
                     originals=len(self.art))
 
@@ -320,7 +329,7 @@ class Portal:
         metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
             f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
                 ('33 只', '16 帧纯手绘伙伴'), (f'{count["signature_groups"]} 组', '40 FPS 招牌大招'),
-                ('16 栋', '定基座动画建筑'), ('376/376', '全套测试通过 · Wave 13A'))
+                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 17 实拍') if self.evidence else ('33 包', '整身手绘伙伴'))
         ) + '</div>'
         featured = self.section('featured', '最新实机精选', '从营地的晨昏，到伙伴并肩出战的瞬间。',
                                 [self.video(path, item) for item in LIVE], 'grid two')
@@ -505,6 +514,9 @@ class Portal:
             groups[group].append(self.art_card(page, key, title))
         body = ''.join(self.section(f'fx-{index}', group, f'{len(cards)} 张独立原图', cards, 'grid art-grid')
                        for index, (group, cards) in enumerate(groups.items(), 1))
+        body += self.section('camp-ambient', '营地环境笔触', '12 个 40 FPS 片段，13 张透明度阶梯原图；独立于战斗特效。',
+                             [self.art_card(page, key, CAMP_FX_NAMES[Path(key).stem])
+                              for key in sorted(self.art) if key.startswith('camp_fx/')], 'grid art-grid')
         self.page(page, '技能特效原画', '全部元素、弧光、法阵与散射原画，逐张展示完整原图。', body,
                   crumbs=(('art.html', '原画详情'),), parent='art.html', back='返回原画分类')
 
@@ -628,6 +640,16 @@ def copy_motion(source, stage):
     keep.update(record[field] for record in LIVE for field in ('video', 'poster'))
     keep.update(name for name, _, _ in UI)
     keep.add('wave12-camp-night.webp')
+    if (source / 'capture-evidence.json').is_file():
+        proof = json.loads((source / 'capture-evidence.json').read_text())
+        if (proof.get('pause_override_used') is not False or not proof.get('audio')
+                or proof.get('cooldown_verified') is not True or proof.get('damage_trail_verified') is not True
+                or proof.get('audio_failures') or proof.get('residual_processes')
+                or set(proof.get('logs', {})) != {'Master', 'client'}
+                or any(any(counts.values()) for counts in proof['logs'].values())
+                or any(sample['streams'] or sample['routes'] or sample['physical_alsa_fds'] for sample in proof['audio'])):
+            raise ValueError('Live capture failed silence, cleanup or log audit')
+        keep.add('capture-evidence.json')
     dest = stage / 'motion'
     dest.mkdir()
     for name in sorted(keep):
@@ -638,7 +660,18 @@ def copy_motion(source, stage):
     return records
 
 
-def publish(dest):
+def exchange_trees(stage, dest):
+    """Linux atomic directory exchange: readers always see a complete tree."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    rename = libc.renameat2
+    rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    rename.restype = ctypes.c_int
+    if rename(-100, os.fsencode(stage), -100, os.fsencode(dest), 2):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), str(dest))
+
+
+def publish(dest, motion_source=None):
     """Build and validate completely, then replace the tree with rollback on failure."""
     if dest.is_symlink():
         raise ValueError('The portal destination must be a real directory')
@@ -651,18 +684,12 @@ def publish(dest):
         work = Path(temporary)
         stage = work / 'site'
         stage.mkdir()
-        records = copy_motion(dest / 'motion', stage)
+        records = copy_motion(Path(motion_source) if motion_source else dest / 'motion', stage)
         counts = Portal(stage, records).build()
         checks = verify_site(stage)
         new_paths = {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()}
-        old = work / 'previous'
-        os.rename(dest, old)
-        try:
-            os.rename(stage, dest)
-        except OSError:
-            os.rename(old, dest)
-            raise
-        shutil.rmtree(old)
+        exchange_trees(stage, dest)
+        shutil.rmtree(stage)
     after = inventory(dest)
     report = dict(destination=str(dest), before=before, after=after,
                   removed_obsolete_files=len(old_paths - new_paths), counts=counts, verification=checks)
