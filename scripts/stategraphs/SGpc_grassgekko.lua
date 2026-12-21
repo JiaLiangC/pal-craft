@@ -10,6 +10,19 @@ local skills = require("palcraft/pal_skills")
 
 local function castClip(inst, data)
     local signature = animations.Clip(inst, "signature")
+    local beefalo = animations.IsBeefalo(inst)
+    if beefalo and signature and signature.skills[data.skill]
+        and (not data.clip or data.clip == "cast" or data.clip == signature.clip) then
+        animations.Prepare(inst, signature.clip)
+        local anim = inst.AnimState
+        if anim.HasAnimation and anim:HasAnimation(signature.clip) then return signature.clip end
+        if not anim.HasAnimation and anim.GetCurrentAnimationLength then
+            anim:PlayAnimation(signature.clip, false)
+            if anim:GetCurrentAnimationLength() > 0 then return signature.clip end
+        end
+        require("palcraft/appearance").BeefaloBank(inst)
+        return "cast"
+    end
     local anim, appearance = inst.AnimState, inst._pc_appearance
     local build = appearance and appearance.build
     -- An explicit bank set is authoritative; older single-bank entries still work.
@@ -37,13 +50,14 @@ local function loop(inst, state, phase)
     local prev = inst.sg.laststate and inst.sg.laststate.name
     local old = prev and animations.Clip(inst, prev)
     local new = animations.Clip(inst, state)
-    local bridge = old and old.leave and anim:IsCurrentAnimation(prev) and old.leave
+    local name = animations.Prepare(inst, state)
+    local bridge = old and old.leave and anim:IsCurrentAnimation(animations.Name(inst, prev)) and old.leave
         or new and new.enter
     if bridge and anim.PushAnimation then
         anim:PlayAnimation(bridge)
-        anim:PushAnimation(state, true)
+        anim:PushAnimation(name, true)
     else
-        anim:PlayAnimation(state, true)
+        anim:PlayAnimation(name, true)
         if phase then anim:SetFrame(phase) end
     end
 end
@@ -86,7 +100,7 @@ local function startWork(inst, mem, period)
     local lead = mem.single and math.floor(period / FRAMES + .5) - 30 or 0
     if lead > 0 then
         mem.preparing = GetTime() + (lead + 2) * FRAMES
-        mem.hold = animations.Clip(inst,mem.action).prepare or "idle"
+        mem.hold = animations.Prepare(inst, animations.Clip(inst,mem.action).prepare or "idle")
         inst.AnimState:PlayAnimation(mem.hold, true)
         inst.sg:SetTimeout((lead - .25) * FRAMES)
     elseif not timeline.Play(inst, mem.action, workImpact, period) then
@@ -206,7 +220,7 @@ end
 local function runStride(inst)
     local mem, anim = inst.sg.statemem, inst.AnimState
     local clip = animations.Clip(inst, "run")
-    if not clip or not anim:IsCurrentAnimation("run") then return end
+    if not clip or not anim:IsCurrentAnimation(animations.Name(inst, "run")) then return end
     local x, _, z = inst.Transform:GetWorldPosition()
     local beat = math.floor(anim:GetCurrentAnimationFrame()*2/clip.frames)
     if mem.stride_beat ~= nil and mem.stride_beat ~= beat and mem.stride_x
@@ -429,11 +443,12 @@ CommonStates.AddFrozenStates(states)
 -- Keep common state events while playing only poses present in each bank.
 for _, state in ipairs(states) do
     if state.name == "thaw" then
-        -- Keep CommonStates' unfreeze event and cleanup. Our banks have one
-        -- frozen pose rather than a separate frozen_loop_pst clip.
+        -- Keep CommonStates' unfreeze event and cleanup. Custom banks hold
+        -- their frozen pose; vanilla Beefalo has its own thaw clip.
         state.onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation("frozen", true)
+            local beefalo = animations.IsBeefalo(inst)
+            inst.AnimState:PlayAnimation(beefalo and "frozen_loop_pst" or "frozen", not beefalo)
             inst.SoundEmitter:PlaySound("dontstarve/common/freezethaw", "thawing")
             if not inst.components.freezable or not inst.components.freezable:IsFrozen() then
                 inst.sg:GoToState("hit")
@@ -449,6 +464,12 @@ for _, state in ipairs(states) do
                 inst.components.sleeper:WakeUp()
             end
         end
+    end
+    local enter = state.onenter
+    state.onenter = function(inst, ...)
+        -- Restore before CommonStates can play hit/frozen/death/sleep poses.
+        if animations.IsBeefalo(inst) then require("palcraft/appearance").BeefaloBank(inst) end
+        if enter then return enter(inst, ...) end
     end
 end
 

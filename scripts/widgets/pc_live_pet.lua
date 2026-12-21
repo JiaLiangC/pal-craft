@@ -6,8 +6,40 @@ local appearance = require("palcraft/appearance")
 local catalog = require("palcraft/motion_catalog")
 local skills = require("palcraft/pal_skills").Skills
 local has_uianim, UIAnim = pcall(require, "widgets/uianim")
-local native_height = { pigman = 280, hound = 281.5, firehound = 288.25, icehound = 277.125, beefalo = 516.125 }
-local demo_clips = { "attack", "work", "chop", "mine", "fish", "pick", "tend", "dig", "haul", "walk", "cast" }
+-- Exact idle ANIM bounds from all 27 compiled base archives (not mark_height).
+local native_height = {
+    bee = 108.25, beefalo = 516.125, bunnyman = 287.5, butterfly = 89.625,
+    catcoon = 144.125, cave_bat = 109.125, crow = 112.5, firehound = 288.25,
+    frostfirehound = 306.625, grassgekko = 87.625, hound = 281.5, icehound = 277.125,
+    lavae = 84.75, leif = 488, lightninggoat = 294.125, mole = 46.875, moonmoth = 97.25,
+    otter = 159.625, penguin = 203.375, pigman = 280.375, rabbit = 120, rocky = 334.5,
+    rook = 364.875, saladmander = 181.625, shadow_monkey = 197.5,
+    spider_warrior = 139.375, tallbird = 299.375,
+}
+-- Demonstration envelopes across base, evolved and shiny archives:
+-- width, height, bottom, horizontal centre. Include horns, ears and skill windup.
+local preview_bounds = {
+    bee = { 158.5, 163.75, 5.875, 13.875 }, beefalo = { 743, 489.375, .75, 0 },
+    bunnyman = { 323.25, 379.125, 29.625, 50.375 }, butterfly = { 139.375, 122.125, 5.125, -7.6875 },
+    catcoon = { 319.25, 241.875, 9.625, 19.625 }, cave_bat = { 191.25, 163.875, -8.125, -2.25 },
+    crow = { 200.25, 192.375, 11, 18.25 }, firehound = { 495.75, 340.625, 6.5, 28.875 },
+    frostfirehound = { 516.625, 355.75, 1.75, 25.1875 }, grassgekko = { 252, 125, 7.25, 15.25 },
+    hound = { 499, 328.5, 6, 23.25 }, icehound = { 480, 304.125, 5.875, 26.875 },
+    lavae = { 215.25, 142.25, 15.125, 9.375 }, leif = { 630.25, 525.25, 8.25, 35.75 },
+    lightninggoat = { 423.125, 376.625, 16.25, 6.8125 }, mole = { 156.125, 86.625, 4.75, 6.5625 },
+    moonmoth = { 155.25, 132.5, -3.875, 4.5 }, otter = { 320.375, 242.5, 10.625, 22.8125 },
+    penguin = { 265.875, 251, 21.75, 18.5625 }, pigman = { 436.625, 368.375, 19.125, 47.0625 },
+    rabbit = { 149, 147.5, 2.75, 14 }, rocky = { 534.25, 375.125, 15.125, -.625 },
+    rook = { 597.375, 430.5, 13.625, 62.5625 }, saladmander = { 368.25, 228.875, 4.75, 7.75 },
+    shadow_monkey = { 336, 247.25, 8.375, 9.25 }, spider_warrior = { 271.5, 186.875, 16.625, 11.75 },
+    tallbird = { 395.875, 359.75, 18.375, 32.0625 },
+}
+local beefalo_bounds = {
+    idle_loop = { 782.178, 694.3, 53.65, 68.211 }, walk_loop = { 818.667, 690.961, 64.49, 88.138 },
+    run_loop = { 1179.489, 633.208, 67.295, 204.973 }, atk = { 978.05, 952.61, 95.125, 166.979 },
+    graze_loop = { 796.246, 768.782, 117.282, 73.777 }, bellow = { 870.942, 804.668, 45.242, 112.593 },
+}
+local demo_clips = { "attack", "work", "chop", "mine", "fish", "pick", "tend", "dig", "haul", "walk", "run", "cast" }
 local accent_builds = { fire = "fire", ice = "ice", thunder = "bolt", lightning = "bolt", electric = "bolt",
     dark = "shadow", shadow = "shadow", lunar = "lunar", nature = "heal", grass = "heal", heal = "heal" }
 
@@ -40,6 +72,7 @@ function LivePet:SetSpecies(data)
     self.fallback:Show()
     local build, key, tint
     if def then build, key, tint = appearance.Resolve(def, self.data) end
+    self.species, self.custom_build, self.tint = def and def.id, build, tint
     self.fallback:SetTexture(UI.Resolve(key or "paw"))
     self.fallback:SetSize(self.fallback_size, self.fallback_size)
     self.fallback:SetTint(unpack(tint or { 1, 1, 1, 1 }))
@@ -48,22 +81,14 @@ function LivePet:SetSpecies(data)
         self.live = self:AddChild(UIAnim())
         self.live:SetClickable(false)
         local anim = self.live:GetAnimState()
-        anim:SetBank(build)
-        anim:SetBuild(build)
-        anim:PlayAnimation("idle", true)
+        self.anim = anim
+        self:SetPreviewBank(false, def.id == "beefalo" and "idle_loop" or "idle")
+        anim:PlayAnimation(self.idle_clip, true)
         if anim.GetCurrentAnimationLength and anim:GetCurrentAnimationLength() <= 0 then error("Missing preview bank") end
-        anim:SetMultColour(unpack(tint))
         if anim.SetLightOverride then anim:SetLightOverride(1) end
         if self.live.inst.Transform then
-            self.live.inst.Transform:SetTwoFaced()
             self.live.inst.Transform:SetRotation(0)
         end
-        -- Leave overhead and lateral room for the authored signature's windup.
-        local body = native_height[def.id] or (def.mark_height or 2.8) * 100
-        local scale = math.min((self.width-42)/(body*1.35), self.preview_height/(body*1.2))
-        self.live:SetScale(scale)
-        self.live:SetPosition(0, self.baseline)
-        self.bank, self.build, self.anim = build, build, anim
         self:CollectClips(def)
         self:LockIdle()
         self.live.inst:ListenForEvent("animover", function()
@@ -82,35 +107,82 @@ function LivePet:SetSpecies(data)
     end
 end
 
+function LivePet:SetPreviewBank(signature, clip)
+    local anim, beefalo = self.anim, self.species == "beefalo"
+    local bank, build, tint = self.custom_build, self.custom_build, self.tint
+    local caravan, horns
+    local body = native_height[self.species] or 280
+    local bounds = preview_bounds[self.species] or { body*1.35, body*1.2, 0, 0 }
+    self.idle_clip = beefalo and "idle_loop" or "idle"
+    if beefalo then
+        tint, caravan, horns = appearance.BeefaloStyle(self.data)
+        if signature then
+            bank = self.custom_build == "pc_buddy_beefalo_caravan_leader" and self.custom_build or "pc_buddy_beefalo"
+            build = bank
+            tint = appearance.BeefaloSignatureTint(self.data)
+        else
+            bank, build = appearance.Beefalo.bank, appearance.Beefalo.build
+            bounds = beefalo_bounds[clip] or beefalo_bounds.idle_loop
+        end
+    end
+    if self.bank ~= bank or self.build ~= build then anim:SetBank(bank) anim:SetBuild(build) end
+    if beefalo then
+        anim:ClearOverrideBuild("pc_beefalo_skin")
+        if not signature then
+            if caravan then anim:AddOverrideBuild("pc_beefalo_skin") end
+            anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
+            anim:Hide("HEAT")
+        end
+    end
+    anim:SetMultColour(unpack(tint or { 1, 1, 1, 1 }))
+    self.bank, self.build = bank, build
+    if self.live.inst.Transform then
+        if beefalo and not signature then self.live.inst.Transform:SetSixFaced()
+        else self.live.inst.Transform:SetTwoFaced() end
+    end
+    if self.live.SetFacing then self.live:SetFacing(FACING_RIGHT or 0) end
+    local scale = math.min((self.width-42)/(bounds[1]*1.10),
+        self.preview_height/(math.max(body, bounds[2])*1.10))
+    self.live:SetScale(scale)
+    self.live:SetPosition(-bounds[4]*scale, self.baseline+bounds[3]*scale)
+end
+
 function LivePet:CanPreview()
     return self.anim ~= nil and #self.preview_clips > 0
 end
 
 function LivePet:LockIdle()
     if not self.anim then return end
-    self.anim:PlayAnimation("idle", true)
+    self:SetPreviewBank(false, self.idle_clip)
+    self.anim:PlayAnimation(self.idle_clip, true)
     self.anim:SetFrame(0)
-    self.anim:SetDeltaTimeMultiplier(0)
+    self.anim:SetDeltaTimeMultiplier(self.species == "beefalo" and 1 or 0)
 end
 
 function LivePet:CollectClips(def)
     local motion = def and catalog[def.id] or {}
     local signature = motion.signature
     local candidates = {}
-    if signature and (signature.bank == self.bank or signature.banks and signature.banks[self.bank]) then
+    if signature and (def.id == "beefalo" or signature.bank == self.bank or signature.banks and signature.banks[self.bank]) then
         candidates[#candidates+1] = signature.clip
     end
-    for _, clip in ipairs(demo_clips) do if motion[clip] then candidates[#candidates+1] = clip end end
+    if def.id == "beefalo" then
+        for _, clip in ipairs({ "walk_loop", "run_loop", "atk", "graze_loop", "bellow" }) do candidates[#candidates+1] = clip end
+    else
+        for _, clip in ipairs(demo_clips) do if motion[clip] then candidates[#candidates+1] = clip end end
+    end
     for _, clip in ipairs(candidates) do
         -- Native DST lacks HasAnimation: probe before displaying, then restore idle.
         local ok, length = pcall(function()
+            self:SetPreviewBank(clip == "sig_charge", clip)
             if self.anim.HasAnimation and not self.anim:HasAnimation(clip) then return 0 end
             self.anim:PlayAnimation(clip, false)
             return self.anim:GetCurrentAnimationLength()
         end)
         if ok and length and length > 0 then
             self.preview_clips[#self.preview_clips+1] = { clip = clip, length = length,
-                accent = clip == "attack" or clip == "cast" or signature and clip == signature.clip }
+                signature = def.id == "beefalo" and clip == "sig_charge",
+                accent = clip == "attack" or clip == "atk" or clip == "cast" or clip == "bellow" or signature and clip == signature.clip }
         end
     end
 end
@@ -174,6 +246,7 @@ function LivePet:PreviewNext()
     self:StopPreview()
     self.preview_index = (self.preview_index or 0) % #self.preview_clips + 1
     local entry = self.preview_clips[self.preview_index]
+    self:SetPreviewBank(entry.signature, entry.clip)
     self.anim:SetDeltaTimeMultiplier(1)
     self.anim:PlayAnimation(entry.clip, false)
     self.preview, self.preview_remaining = entry.clip, math.min(5, entry.length)+.1
@@ -190,12 +263,13 @@ function LivePet:Celebrate(kind, done)
     if self.anim then
         local chosen
         for _, entry in ipairs(self.preview_clips) do
-            if entry.clip == "cast" or not chosen and (entry.clip == "tend" or entry.clip == "pick" or entry.clip == "work") then
+            if entry.clip == "cast" or entry.clip == "bellow" or not chosen and (entry.clip == "tend" or entry.clip == "pick" or entry.clip == "work") then
                 chosen = entry
             end
         end
+        self:SetPreviewBank(chosen and chosen.signature, chosen and chosen.clip or self.idle_clip)
         self.anim:SetDeltaTimeMultiplier(1)
-        self.anim:PlayAnimation(chosen and chosen.clip or "idle", false)
+        self.anim:PlayAnimation(chosen and chosen.clip or self.idle_clip, false)
     end
     local body = self.live or self.fallback
     local scale = body:GetScale()

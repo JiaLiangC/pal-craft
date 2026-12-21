@@ -126,6 +126,9 @@ def tracks(kind, cels, groups, character, native):
         "sleep_pst": [states[6]]*3+[states[5]]*6+[rest]*3,
         "death": [states[4]]*3+[states[5]]*4+[states[7]]*8,
     }
+    if kind == "rabbit":
+        # Cel zero is the cropped original master, never a redrawn state cel.
+        definitions["idle"] = [0]*native["idle"]["frames"]
     if kind == "penguin":
         definitions["slide_in"] = [rest]*2+[states[1]]*2+[states[2]]*2+[strike[0]]
         definitions["slide_out"] = list(reversed(definitions["slide_in"]))
@@ -196,7 +199,8 @@ def verify_pack(kind, data, timing, character, groups, baseline, rest):
             if abs(foot-baseline) > .0001:
                 raise ValueError("Baseline moved")
             bodies.append(body)
-        if clip_name == "idle" and (bodies[0][1] != rest or any(b != bodies[0] for b in bodies)):
+        idle_cel = 0 if kind == "rabbit" else rest
+        if clip_name == "idle" and (bodies[0][1] != idle_cel or any(b != bodies[0] for b in bodies)):
             raise ValueError("Idle is not a single locked canonical cel")
         if clip_name == "idle" and clip["frames"][0][0][3] != character["world_height"]:
             raise ValueError("Native idle height changed")
@@ -258,9 +262,12 @@ def main():
     parser.add_argument("--walks-only", action="store_true")
     parser.add_argument("--inspect-only", action="store_true")
     parser.add_argument("--characters", nargs="+", choices=KINDS,
-                        help="Limit the inspection sheet, never the compilation batch")
+                        help="Limit inspection or compilation to these characters")
     parser.add_argument("--repeat", type=int, choices=(1, 2), default=2)
+    parser.add_argument("--twice", action="store_true", help="Require byte-identical independent compilations")
     args = parser.parse_args()
+    if args.twice:
+        args.repeat = 2
     manifest = json.loads(MANIFEST.read_text())
     sheet = Path("/tmp/batch5-16cel-sheet.webp")
     if args.walks_only or args.inspect_only:
@@ -268,12 +275,10 @@ def main():
                       for kind in args.characters or KINDS]
         contact_sheet(characters, sheet, args.walks_only)
     else:
-        if args.characters:
-            parser.error("--characters applies only to inspection")
         reports, characters = {}, []
         # Compile every bank twice before replacing any archive.
         packages = {}
-        for kind in KINDS:
+        for kind in args.characters or KINDS:
             encoded, report, character = compile_character(kind, manifest)
             for _ in range(args.repeat-1):
                 repeated, _, _ = compile_character(kind, manifest)
@@ -289,8 +294,10 @@ def main():
                 staged = Path(folder)/output.name
                 staged.write_bytes(encoded)
                 staged.replace(output)
-        manifest["compilation"] = reports
-        MANIFEST.write_text(json.dumps(manifest, indent=2)+"\n")
+        # A targeted rebuild must not rewrite shared manifest/report files.
+        if not args.characters:
+            manifest["compilation"] = reports
+            MANIFEST.write_text(json.dumps(manifest, indent=2)+"\n")
         contact_sheet(characters, sheet)
     print("Contact sheet:", sheet, sheet.stat().st_size, "bytes", flush=True)
 

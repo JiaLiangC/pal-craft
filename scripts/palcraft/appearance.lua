@@ -19,6 +19,85 @@ M.Shiny = {
 }
 for _, palette in pairs(M.Shiny) do palette[4] = 1 end
 local white = { 1, 1, 1, 1 }
+M.Beefalo = { bank = "beefalo", build = "beefalo_build", scale = .60,
+    signature_scale = .60 * 680.5 / 516.125 }
+local beefalo_warm = { 1, .98, .94, 1 }
+local beefalo_iron = { .93, .96, 1, 1 }
+local beefalo_shiny = { .78, .85, 1, 1 }
+local beefalo_horns = { .68, .76, .86, 1 }
+
+function M.BeefaloStyle(state)
+    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
+    local iron = advanced and state.form == "iron_horn_guard"
+    return state.shiny and beefalo_shiny or iron and beefalo_iron or beefalo_warm,
+        advanced and not state.shiny and not iron,
+        state.shiny and beefalo_shiny or iron and beefalo_horns or white
+end
+
+function M.BeefaloSignature(inst)
+    local build = inst._pc_appearance and inst._pc_appearance.build
+    return build == "pc_buddy_beefalo_caravan_leader" and build or "pc_buddy_beefalo"
+end
+
+function M.BeefaloSignatureTint(state)
+    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
+    return state.shiny and M.Shiny.beefalo
+        or advanced and state.form == "iron_horn_guard" and beefalo_iron or white
+end
+
+function M.BeefaloFacing(inst, signature)
+    if signature then inst.Transform:SetTwoFaced() else inst.Transform:SetSixFaced() end
+    -- Sprite-only scaling keeps collision, reach and replicated growth stable.
+    local scale = signature and M.Beefalo.signature_scale or M.Beefalo.scale
+    inst.AnimState:SetScale(scale, scale)
+end
+
+function M.BeefaloBank(inst, signature)
+    local anim, state = inst.AnimState, inst._pc_appearance or {}
+    local bank, build = signature or M.Beefalo.bank, signature or M.Beefalo.build
+    local changed = inst._pc_beefalo_bank ~= bank or inst._pc_beefalo_build ~= build
+        or anim.GetBuild and anim:GetBuild() ~= build
+    if changed then anim:SetBank(bank) anim:SetBuild(build) end
+    inst._pc_beefalo_bank, inst._pc_beefalo_build, inst._pc_beefalo_signature = bank, build, signature
+    M.BeefaloFacing(inst, signature ~= nil)
+    local body, caravan, horns = M.BeefaloStyle(state)
+    anim:ClearOverrideBuild("pc_beefalo_skin")
+    if signature then
+        anim:SetMultColour(unpack(M.BeefaloSignatureTint(state)))
+    else
+        if caravan then anim:AddOverrideBuild("pc_beefalo_skin") end
+        anim:SetMultColour(unpack(body))
+        anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
+        anim:Hide("HEAT")
+    end
+    if changed then
+        if inst.RefreshPalGear then inst:RefreshPalGear(true) end
+        if inst.components and inst.components.pal_worker then
+            require("palcraft/motion_slots").RefreshCargo(inst, true)
+        end
+    end
+end
+
+function M.BindBeefalo(inst)
+    if not TheWorld.ismastersim then
+        -- Facing mode is local to Transform; clients observe the replicated clip.
+        -- Do not write a client bank over the server's in-flight signature.
+        local previous
+        inst:DoPeriodicTask(FRAMES, function()
+            local signature = inst.AnimState:IsCurrentAnimation("sig_charge")
+            if signature ~= previous then M.BeefaloFacing(inst, signature) previous = signature end
+        end)
+    else
+        local function interrupt()
+            if not inst._pc_beefalo_signature then return end
+            M.BeefaloBank(inst)
+            inst.AnimState:PlayAnimation("idle_loop", true)
+        end
+        for _, event in ipairs({ "entitysleep", "death", "freeze", "gotosleep", "onremove" }) do
+            inst:ListenForEvent(event, interrupt)
+        end
+    end
+end
 -- World and UI must agree even for old saves with a missing or obsolete form.
 function M.Resolve(def, state)
     state = state or {}
@@ -51,7 +130,7 @@ function M.Apply(inst, state)
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
     inst.Transform:SetScale(scale, scale, scale)
     local build, _, body = M.Resolve(def, state)
-    if not inst._pc_appearance or inst._pc_appearance.build ~= build then
+    if def.id ~= "beefalo" and (not inst._pc_appearance or inst._pc_appearance.build ~= build) then
         anim:SetBank(build)
         anim:SetBuild(build)
     end
@@ -65,7 +144,7 @@ function M.Apply(inst, state)
     -- Each limb is a separate BILD symbol. Rebind only on palette transitions;
     -- a white bank already starts neutral and attachments keep their own colours.
     local old = inst._pc_appearance and inst._pc_appearance.skin
-    if old ~= body then
+    if def.id ~= "beefalo" and old ~= body then
         if not old and body == white then
             anim:SetSymbolMultColour("body", unpack(white))
         else
@@ -80,8 +159,16 @@ function M.Apply(inst, state)
     end
     anim:SetAddColour(unpack(tint or { 0, 0, 0, 0 }))
     anim:SetLightOverride(tint and .18 or 0)
-    inst._pc_appearance = { build = build, stage = state.stage, form = state.form, scale = scale,
+    inst._pc_appearance = { build = build, stage = state.stage, form = state.form, scale = scale, everstone = state.everstone,
+        shiny = state.shiny,
         shiny_tier = 1, skin = body, palette = state.shiny and palette or nil, faction = state.rift_affinity or state.faction }
+    if def.id == "beefalo" then
+        if not TheWorld or TheWorld.ismastersim then
+            M.BeefaloBank(inst, inst._pc_beefalo_signature)
+        elseif not anim:IsCurrentAnimation("sig_charge") then
+            M.BeefaloBank(inst)
+        end
+    end
     return build
 end
 return M
