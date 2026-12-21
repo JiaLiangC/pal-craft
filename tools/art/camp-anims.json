@@ -32,11 +32,12 @@
     },
     "spa": {
       "asset": "bldg_spa", "master": "buildings/camp_spa.png", "packs": ["pc_shadow_spa"], "fps": 20, "ground_lock_y": 392,
-      "motion": "ONLY the hot-spring WATER surface ripples with thin hand-inked elliptical wavelets and muted silver-teal shimmer; pale steam wisps curl upward and dissolve. Basin stones, roof, banners, bamboo and bucket are completely immobile. Cels 13-15 are calm accessible water with a few delicate ripples, no doors or lids. Cel 16 is cool still dark water without steam.",
+      "clean_water": true,
+      "motion": "ONLY continuous downward bamboo-spout water and gentle silver-teal surface wavelets. ZERO steam in ANY building cel, including the fixed body and idle. Original stones, awning, towels, bucket and bamboo remain pixel-locked. Steam belongs exclusively to independent one-shot pc_camp_ambient wisps. Cels 13-15 are calm water; cel 16 is cool still water.",
       "regions": {
-        "working": [["ellipse", [156, 295, 351, 377]], ["polygon", [[170, 178], [312, 178], [343, 324], [166, 324]]]],
-        "open": [["ellipse", [156, 295, 351, 377]]],
-        "spent": [["ellipse", [156, 295, 351, 377]], ["polygon", [[170, 178], [312, 178], [343, 324], [166, 324]]]]
+        "working": [["polygon", [[155, 318], [180, 310], [231, 306], [250, 304], [287, 308], [313, 314], [339, 321], [320, 333], [284, 340], [245, 345], [208, 340], [181, 334], [155, 331]]], ["polygon", [[187, 269], [193, 269], [202, 290], [210, 324], [198, 326], [195, 299]]]],
+        "open": [["polygon", [[155, 318], [180, 310], [231, 306], [250, 304], [287, 308], [313, 314], [339, 321], [320, 333], [284, 340], [245, 345], [208, 340], [181, 334], [155, 331]]]],
+        "spent": [["polygon", [[155, 318], [180, 310], [231, 306], [250, 304], [287, 308], [313, 314], [339, 321], [320, 333], [284, 340], [245, 345], [208, 340], [181, 334], [155, 331]]]]
       }
     },
     "terminal_lv1": {

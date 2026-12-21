@@ -26,11 +26,15 @@ ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "art_raw/camp_fx"
 MANIFEST = ROOT / "tools/art/camp-fx.json"
 OUTPUT = ROOT / "anim/pc_camp_ambient.zip"
-SHEET = Path("/tmp/wave16b-camp-fx-sheet.webp")
+SHEET = Path("/tmp/wave18b-spa-steam-sheet.webp")
 BANK = "pc_camp_ambient"
 STEPS = 16
 FPS = 40
 SUPERSAMPLE = 4
+VAPOR = {"spa_steam", "spa_steam_2", "spa_steam_3", "chimney_smoke", "chimney_smoke_2", "cool_mist"}
+LEGACY_CLIPS = {"chimney_smoke", "hearth_glow", "water_ripple", "spa_steam", "cool_mist",
+                "rune_breath", "mineral_glint", "transfer_glint", "dust_settle", "water_splash",
+                "work_debris", "sleep_zzz"}
 
 
 def smooth(t):
@@ -39,8 +43,13 @@ def smooth(t):
 
 
 def opacity(t, name):
-    # Long smoke/steam tails; short contact cues still have actual alpha ramps.
-    attack = .27 if name in ("chimney_smoke", "spa_steam", "cool_mist") else .32
+    if name in VAPOR:
+        if t <= .30:
+            return smooth(t/.30)
+        if t <= .55:
+            return 1-.30*smooth((t-.30)/.25)
+        return .70*(1-smooth((t-.55)/.45))**.75
+    attack = .32
     release = .38 if name in ("hearth_glow", "rune_breath") else .30
     value = smooth(t/attack) * (1-smooth((t-release)/(1-release)))
     # Normalize each sampled envelope separately in tracks(), preserving 0 ends.
@@ -70,23 +79,43 @@ def source(name, size):
             points.append((cx+rx*cos(a)*rough, cy+ry*sin(a)*rough))
         line(points, (195, 214, 199, alpha), .85)
 
-    if name in ("chimney_smoke", "spa_steam", "cool_mist"):
-        horizontal = name == "cool_mist"
-        # One tapered ribbon and two uneven ink filaments, never a particle cloud.
-        for band in range(11):
-            points = []
-            for i in range(90):
-                t = i/89
-                taper = sin(pi*t)**.8
-                if horizontal:
-                    x, y = 8+63*t, 22+4*sin(2*pi*t)-band*.20*taper
-                else:
-                    x = w*.5 + sin(t*2*pi+.5)*w*.14 + (band-5)*.45*taper
-                    y = h*.86-t*h*.70
-                points.append((x, y))
-            color = (170, 172, 157) if name == "chimney_smoke" else (203, 218, 206)
-            line(points, (*color, max(24, 210-abs(band-5)*30)), 1.1 if horizontal else 1.5)
-        image = image.filter(ImageFilter.GaussianBlur(.55*s))
+    if name in VAPOR:
+        # Unequal soft lobes leave negative space and feathered, dry-brush edges.
+        # Each variant has its own silhouette; none is a tall snake-shaped line.
+        variant = {"spa_steam": 0, "spa_steam_2": 1, "spa_steam_3": 2,
+                   "chimney_smoke": 3, "chimney_smoke_2": 4, "cool_mist": 5}[name]
+        rng = Random(18020+variant*173)
+        alpha = Image.new("L", image.size)
+        for j in range(7):
+            cx = w*(.31+.36*j/6)+rng.uniform(-.07,.07)*w
+            cy = h*(.53+.13*sin(j*1.4+variant))
+            rx,ry = w*rng.uniform(.12,.19),h*rng.uniform(.16,.25)
+            lobe = Image.new("L", image.size)
+            draw = ImageDraw.Draw(lobe)
+            for band in range(15,0,-1):
+                radius = band/15
+                points = []
+                for k in range(80):
+                    a = 2*pi*k/80
+                    rough = 1+.10*sin(5*a+j)+.055*cos(9*a+variant)
+                    points.append((round((cx+rx*radius*cos(a)*rough)*s),
+                                   round((cy+ry*radius*sin(a)*rough)*s)))
+                draw.polygon(points,fill=round(242*(1-radius)**.62))
+            alpha = ImageChops.lighter(alpha,lobe)
+        alpha = alpha.filter(ImageFilter.GaussianBlur(.65*s))
+        # Softly interrupted fibres across the puff, subordinate to the mist mass.
+        fibres = Image.new("L",image.size)
+        draw = ImageDraw.Draw(fibres)
+        for j in range(13):
+            x,y = rng.uniform(.24,.73)*w,rng.uniform(.34,.66)*h
+            draw.line([(round(x*s),round(y*s)),(round((x+5)*s),round((y-1.8)*s))],
+                      fill=rng.randrange(12,30),width=s//2)
+        alpha = ImageChops.subtract(alpha,fibres.filter(ImageFilter.GaussianBlur(.35*s)))
+        ceiling = alpha.getextrema()[1]
+        alpha = alpha.point([round(a*255/ceiling) for a in range(256)])
+        color = (174,176,160) if name.startswith("chimney_smoke") else (205,220,207)
+        image = Image.new("RGBA",image.size,(*color,0))
+        image.putalpha(alpha)
     elif name == "hearth_glow":
         # Low oval with a quiet irregular edge; no pointed flame geometry.
         for radius in range(28, 1, -1):
@@ -173,18 +202,15 @@ def tracks(manifest):
         for i in range(count):
             t = i/(count-1)
             level = round(15*envelope[i]/peak)
-            if name == "chimney_smoke":
-                rows = [element(name, level, sx=.72+.16*t, sy=.68+.25*t,
-                                x=6*smooth(t), y=-20-13*t)]
+            if name in VAPOR:
+                scale = .65+.65*t
+                x = item["wind"]*t+item["curl"]*(sin(2*pi*.72*t+item["phase"])-sin(item["phase"]))
+                # The complete lower edge ALSO rises despite expansion: rise > .325*h.
+                rows = [element(name,level,sx=scale,x=x,y=-.325*item["size"][1]-item["rise"]*t)]
             elif name == "hearth_glow":
                 rows = [element(name, level, sx=.94+.025*sin(2*pi*t), sy=.94+.02*cos(2*pi*t))]
             elif name in ("water_ripple", "dust_settle"):
                 rows = [element(name, level, sx=.38+.53*smooth(t))]
-            elif name == "spa_steam":
-                rows = [element(name, level, sx=.63+.16*t, sy=.71+.18*t,
-                                x=5*sin(pi*t), y=-7-10*t)]
-            elif name == "cool_mist":
-                rows = [element(name, level, sx=.65+.20*t, sy=.65+.04*sin(pi*t), x=14*t)]
             elif name == "rune_breath":
                 rows = [element(name, level, sx=.98+.02*sin(pi*t))]
             elif name == "water_splash":
@@ -305,6 +331,29 @@ def inspect(raw, manifest, slots, shape, cells):
             for row in frame:
                 if (row[0], row[1]) not in decoded or not 0 <= row[1] < STEPS:
                     raise ValueError(f"{name}: missing cel")
+        if name in VAPOR:
+            if any(len(frame) != 1 for frame in frames):
+                raise ValueError(f"{name}: vapor must be one independent puff")
+            rows = [frame[0] for frame in frames]
+            height = expected["size"][1]
+            for previous,current in zip(rows,rows[1:]):
+                # Verify the encoded float32 matrix, including BOTH expanding edges.
+                if not (current[8] < previous[8] and current[3] > previous[3]
+                        and current[6] > previous[6]
+                        and current[8]+current[6]*height/2 < previous[8]+previous[6]*height/2
+                        and current[8]-current[6]*height/2 < previous[8]-previous[6]*height/2):
+                    raise ValueError(f"{name}: descent or shrinking in native vapor frame")
+            alpha = [row[1] for row in rows]
+            peak_frame = alpha.index(max(alpha))
+            if not .25 <= peak_frame/(len(rows)-1) <= .35:
+                raise ValueError(f"{name}: vapor alpha peaks outside the soft attack")
+            tail = alpha[round(.55*(len(rows)-1)):]
+            if any(b > a for a,b in zip(tail,tail[1:])):
+                raise ValueError(f"{name}: vapor tail becomes opaque again")
+            if abs(rows[0][3]-.65) > 1e-6 or abs(rows[-1][3]-1.30) > 1e-6:
+                raise ValueError(f"{name}: changed expansion endpoints")
+            print(f"ONE-WAY {name}: {len(rows)-1} strictly upward steps (centre/top/bottom); "
+                  f"scale .65->1.30; alpha peak {peak_frame/(len(rows)-1):.1%}; tail dissolves to 0")
         if name == "work_debris":
             if any(len(frame) != 3 for frame in frames):
                 raise ValueError("Contact debris must contain exactly three chips")
@@ -342,6 +391,8 @@ def inspect_runtime(clips):
             raise ValueError(f"{name}: runtime timing/alpha differs from native contract")
     requested = set(re.findall(r'clip\s*=\s*"(\w+)"', lua))
     requested.update(re.findall(r'cue\([^\n]*?"(\w+)"', lua))
+    for variants in re.findall(r"variants = \{([^}]+)\}",lua):
+        requested.update(re.findall(r'"(\w+)"',variants))
     if not requested <= used or used != set(clips):
         raise ValueError(f"Runtime/ZIP mismatch: {sorted((requested-used) | (used ^ set(clips)))}")
     if re.search(r"inst\.(?:AnimState|Transform):SetScale\(", lua):
@@ -353,6 +404,81 @@ def inspect_runtime(clips):
     if re.findall(r'Asset\("ANIM", "([^"]+)"\)', prefab) != ["anim/pc_camp_ambient.zip"]:
         raise ValueError("Camp prefab must load only its own animation archive")
     print(f"STATIC (bank, clip): {len(used)}/{len(clips)} valid; all runtime requests resolved")
+
+
+def spa_working_frames():
+    """Read the compiled spa's real UVs/frames, rather than substituting source art."""
+    from build_camp_anims import read_anim, read_build
+    with ZipFile(ROOT/"anim/pc_shadow_spa.zip") as archive:
+        clips = read_anim(archive.read("anim.bin"))
+        _,records,vertices = read_build(archive.read("build.bin"))
+        atlas = decode_ktex(archive.read("atlas-0.tex"))
+    frames = []
+    body_rows = []
+    for _,rows in clips["working"]["frames"]:
+        canvas = Image.new("RGBA",(512,512))
+        body_rows.append(rows[-1])
+        for row in reversed(rows):
+            record = records[row[0]][row[1]]
+            quad = vertices[record[6]:record[6]+record[7]]
+            if len(quad) != 6:
+                raise ValueError("Unexpected spa mesh")
+            l,t,r,b = (round(min(v[3] for v in quad)*atlas.width),
+                       round((1-max(v[4] for v in quad))*atlas.height),
+                       round(max(v[3] for v in quad)*atlas.width),
+                       round((1-min(v[4] for v in quad))*atlas.height))
+            sprite = atlas.crop((l,t,r,b)).convert("RGBA")
+            x,y = round(min(v[0] for v in quad)+256),round(min(v[1] for v in quad)+256)
+            canvas.alpha_composite(sprite,(x,y))
+        frames.append(canvas)
+    if len(frames) != 12 or len(set(body_rows)) != 1:
+        raise ValueError("Lost the twelve working frames or pixel-locked body")
+    return frames
+
+
+def spa_steam_sheet(manifest, clips, decoded):
+    """Fixed-origin review at actual runtime alpha, all samples from native ZIPs."""
+    width,step = 1560,260
+    sheet = Image.new("RGB",(width,680+6*276),(30,41,35))
+    pen = ImageDraw.Draw(sheet)
+    pen.text((18,12),"WAVE 18B | native ZIP / DXT5 readback | NO BAKED STEAM | ONE-WAY INDEPENDENT WISPS",fill=(238,225,194))
+    pen.text((18,34),"Spa: every working cel, fixed original body. Water/spout only; no rising ribbons in the building bank.",fill=(178,194,175))
+    for i,frame in enumerate(spa_working_frames()):
+        x,y = i%6*step,60+i//6*300
+        tile = frame.resize((256,256),Image.Resampling.LANCZOS)
+        panel = Image.new("RGBA",tile.size,(49,60,49,255))
+        panel.alpha_composite(tile)
+        sheet.paste(panel.convert("RGB"),(x+2,y))
+        pen.text((x+12,y+264),f"working {i+1:02}/12 | 20 FPS",fill=(210,211,184))
+    samples = (0,.20,.40,.60,.80,.95,1.)
+    for row,name in enumerate(("spa_steam","spa_steam_2","spa_steam_3","chimney_smoke","chimney_smoke_2","cool_mist")):
+        top = 680+row*276
+        item = manifest["clips"][name]
+        pen.text((16,top),f"{name} | {item['frames']} @ 40 FPS | alpha ceiling {item['alpha_ceiling']:.2f} | expanding .65 -> 1.30",fill=(235,221,185))
+        frames = clips[name][2]
+        for col,t in enumerate(samples):
+            frame = frames[round((len(frames)-1)*t)]
+            record = frame[0]
+            panel = Image.new("RGBA",(220,214),(30,41,35,255))
+            draw = ImageDraw.Draw(panel)
+            for y in (42,87,132,177):
+                draw.line((4,y,216,y),fill=(40,53,44,255))
+            draw.line((4,177,216,177),fill=(73,97,78,255))
+            sprite = decoded[record[0],record[1]].convert("RGBA")
+            sx,_,_,sy,tx,ty = record[3:9]
+            zoom = 1.35
+            sprite = sprite.resize((round(sprite.width*sx*zoom),round(sprite.height*sy*zoom)),Image.Resampling.LANCZOS)
+            sprite.putalpha(sprite.getchannel("A").point([round(a*item["alpha_ceiling"]) for a in range(256)]))
+            cx,cy = round(110+tx*zoom),round(177+ty*zoom)
+            panel.alpha_composite(sprite,(cx-sprite.width//2,cy-sprite.height//2))
+            # A small marker keeps the invisible endpoints' height unambiguous.
+            draw.line((cx-2,cy,cx+2,cy),fill=(87,108,90,255))
+            x = 10+col*220
+            sheet.paste(panel.convert("RGB"),(x,top+24))
+            peak = decoded[record[0],record[1]].getchannel("a").getextrema()[1]/255*item["alpha_ceiling"]
+            pen.text((x+5,top+239),f"{t:.0%} | y={ty:.1f} | alpha={peak:.3f}",fill=(183,199,176))
+    sheet.save(SHEET,"WEBP",lossless=True,method=6)
+    return {"spa_working":[0,60,width,660],"wisps":[0,680,width,sheet.height]}
 
 
 def render_frame(frame, decoded, size=72, gain=1., ground=False):
@@ -412,12 +538,16 @@ def contact_sheet(manifest, clips, decoded):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--twice", action="store_true", help="independently build twice and compare every byte")
+    parser.add_argument("--spa-sheet",action="store_true",help="review spa working frames and fixed-origin one-way vapor samples")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
     if (manifest["schema"] != 1 or manifest["bank"] != BANK or manifest["fps"] != FPS
             or manifest["alpha_steps"] != STEPS or manifest["max_atlas_side"] != 1024
-            or len(manifest["clips"]) != 12):
+            or set(manifest["clips"]) != LEGACY_CLIPS | {"spa_steam_2","spa_steam_3","chimney_smoke_2"}):
         raise ValueError("Changed camp native contract")
+    # Like the building compiler, reuse the codec without writing a shared cache.
+    from build_camp_anims import cached_codec
+    cached_codec()
     images, clips = sources(manifest), tracks(manifest)
     raw, slots, shape, cells = build(images, clips)
     if args.twice:
@@ -426,8 +556,8 @@ def main():
             raise ValueError("Nondeterministic camp archive")
     native, decoded = inspect(raw, manifest, slots, shape, cells)
     inspect_runtime(native)
-    sections = contact_sheet(manifest, native, decoded)
     OUTPUT.write_bytes(raw)
+    sections = spa_steam_sheet(manifest,native,decoded) if args.spa_sheet else contact_sheet(manifest, native, decoded)
     report = dict(bank=BANK, fps=FPS, frames=sum(v["frames"] for v in manifest["clips"].values()),
                   alpha_steps=STEPS, atlas=list(shape), format="KTEX/DXT5", zip_bytes=len(raw),
                   sha256=sha256(raw).hexdigest(), twice_byte_identical=args.twice,

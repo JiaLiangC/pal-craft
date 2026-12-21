@@ -10,15 +10,17 @@ import ctypes
 from hashlib import sha256
 from io import BytesIO
 import json
+from math import cos, pi, sin
 import os
 from pathlib import Path
 import platform
+from random import Random
 from struct import pack, unpack_from
 import sysconfig
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, PngImagePlugin
 
 from build_world import ident, next_power, string, symbols
 import dxt5
@@ -168,6 +170,121 @@ def region_mask(size, shapes, ground):
     return mask
 
 
+def clean_spa(base, entry):
+    """Remove the master's two static tendrils, preserving all visible structure.
+
+    The only reconstructed rock pixels are those formerly hidden by steam.
+    Coordinates refer to the immutable native 512px registration, not the sheet.
+    """
+    plumes = [
+        [(244,194),(229,198),(225,205),(225,212),(229,217),(241,223),
+         (240,230),(233,234),(225,238),(219,243),(217,249),(217,255),
+         (222,261),(233,266),(238,271),(233,274),(226,276),(219,280),
+         (216,285),(215,290),(219,297),(229,301),(231,305),(230,309),
+         (240,310),(243,302),(238,296),(235,291),(237,287),(246,282),
+         (252,276),(254,269),(251,262),(242,257),(237,254),(236,250),
+         (240,246),(252,243),(258,237),(260,229),(258,221),(253,216),
+         (243,212),(236,210),(237,205)],
+        [(284,220),(276,225),(271,231),(271,237),(277,244),(281,247),
+         (276,250),(267,254),(262,260),(263,266),(269,272),(273,277),
+         (270,281),(263,285),(259,291),(260,298),(265,304),(269,307),
+         (267,312),(262,317),(261,322),(272,324),(282,317),(285,310),
+         (282,303),(277,297),(278,293),(286,288),(290,283),(292,277),
+         (287,269),(282,265),(279,262),(288,259),(297,253),(300,247),
+         (298,241),(291,237),(283,234),(281,230)],
+    ]
+    mask = Image.new("L", base.size)
+    pen = ImageDraw.Draw(mask)
+    for points in plumes:
+        pen.polygon(points, fill=255)
+    mask = mask.filter(ImageFilter.MaxFilter(5))
+    pen = ImageDraw.Draw(mask)
+    # Include the old dark contour/antialias fringe in the transparent air.
+    pen.polygon([(222,194),(248,194),(264,212),(265,239),(263,255),
+                 (265,273),(218,252),(219,238),(222,222)],fill=255)
+    pen.polygon([(268,218),(288,218),(303,239),(303,263),(264,273),
+                 (259,252)],fill=255)
+    # The hanging awning tip is close to the first curl; retain its exact pixels.
+    ImageDraw.Draw(mask).rectangle((0,0,511,194),fill=0)
+    ImageDraw.Draw(mask).rectangle((250,180,280,213),fill=0)
+    replacement = Image.new("RGBA", base.size)
+    pixels = replacement.load()
+    # Sample the original exposed rock, retaining its irregular woodcut grain.
+    for y in range(246, 324):
+        for x in range(213, 301):
+            ridge = (265 + (x-219)*.22) if x < 259 else (274-(x-259)*.27)
+            if y < ridge:
+                continue
+            u,v = (x-213)%28,(y-266)%22
+            u,v = (u if u < 14 else 27-u),(v if v < 11 else 21-v)
+            r,g,b,_ = base.getpixel((247+u,289+v))
+            shade = 2 if x < 259 else 9
+            pixels[x,y] = (min(255,r+shade),min(255,g+shade),min(255,b+shade),255)
+    draw = ImageDraw.Draw(replacement)
+    draw.line([(217,265),(232,268),(247,272),(260,274),(279,269),(299,263)],fill=(39,38,32,255),width=2)
+    draw.line([(220,267),(233,270),(248,274)],fill=(127,121,104,255),width=1)
+    draw.line([(257,275),(248,287),(247,303)],fill=(42,42,36,255),width=2)
+    result = Image.composite(replacement, base, mask)
+    # Restore the whole interior so no tail-shaped paint stamp survives on water.
+    water = region_mask(base.size, entry["regions"]["open"], entry["ground_lock_y"])
+    surface = Image.new("RGBA", base.size)
+    p = surface.load()
+    rng = Random(18018)
+    for y in range(303, 346):
+        for x in range(155, 340):
+            grain = rng.randrange(-2,3)+round(1.5*sin(x*.13+y*.7))
+            p[x,y] = (109+grain,125+grain,112+grain,255)
+    draw = ImageDraw.Draw(surface)
+    for radius in (12,20,29):
+        draw.arc((204-radius,326-radius*.23,204+radius,326+radius*.23),
+                 5,170,fill=(183,195,167,255),width=1)
+    for x,y,r in ((232,315,2),(249,321,2),(283,332,3),(263,335,2),(309,321,2),(174,324,2)):
+        draw.ellipse((x-r,y-1,x+r,y+1),outline=(177,190,164,255))
+    result = Image.composite(surface, result, water)
+    stream = region_mask(base.size, [entry["regions"]["working"][1]], entry["ground_lock_y"])
+    return Image.composite(base,result,stream)
+
+
+def repaint_spa(entry):
+    """Deterministic local restoration of original art; no regenerated structure."""
+    base = clean_spa(canonical(entry), entry)
+    sheet = Image.new("RGBA", (2048,2048))
+    water = region_mask(base.size, entry["regions"]["open"], entry["ground_lock_y"])
+    stream = region_mask(base.size, [entry["regions"]["working"][1]], entry["ground_lock_y"])
+    for i in range(16):
+        frame = base.copy()
+        overlay = Image.new("RGBA", (2048,2048))
+        pen = ImageDraw.Draw(overlay)
+        phase = (i % 12)/12
+        if i < 15:
+            for j,(cx,cy,rx,ry) in enumerate(((206,327,27,6),(266,326,39,9),(294,330,26,6))):
+                q = (phase+j*.31) % 1
+                radius = .65+.35*q
+                points = [(4*(cx+rx*radius*cos(a)),4*(cy+ry*radius*sin(a)))
+                          for a in (pi*(.10+k*.75/40) for k in range(41))]
+                pen.line(points,fill=(194,204,171,round(110*sin(pi*q))),width=3)
+            # Advect fine glints DOWN the unchanged continuous water column.
+            for j in range(4):
+                q = (phase+j/4) % 1
+                y = 276+43*q
+                x = 191+14*q
+                pen.line([(round(4*x),round(4*y)),(round(4*(x+1)),round(4*(y+3)))],
+                         fill=(221,226,196,160),width=3)
+        overlay = overlay.resize(base.size,Image.Resampling.LANCZOS)
+        overlay.putalpha(ImageChops.multiply(overlay.getchannel("A"),ImageChops.lighter(water,stream)))
+        frame = Image.alpha_composite(frame,overlay)
+        if i == 15:
+            dark = Image.new("RGBA",base.size,(79,99,91,255))
+            frame = Image.composite(Image.blend(base,dark,.22),base,water)
+        sheet.paste(frame,(i%4*512,i//4*512))
+    info = PngImagePlugin.PngInfo()
+    for key,value in dict(pc_model=MODEL,pc_quality="high",pc_grid="4x4",pc_building="spa",
+            pc_master_sha256=sha256((ROOT/"art_raw"/entry["master"]).read_bytes()).hexdigest(),
+            pc_registration="canonical-512",pc_edit="Original master locally restored: zero steam; water/spout only").items():
+        info.add_text(key,value)
+    sheet.save(ART/"spa_painted.png",pnginfo=info)
+
+
 def register_cels(kind, entry, base):
     path = ART / f"{kind}_painted.png"
     with Image.open(path) as source:
@@ -176,6 +293,8 @@ def register_cels(kind, entry, base):
     if (info.get("pc_model") != MODEL or info.get("pc_quality") != "high"
             or info.get("pc_master_sha256") != master_hash or info.get("pc_grid") != "4x4"):
         raise ValueError(f"{kind}: missing canonical sunburst provenance")
+    if entry.get("clean_water") and info.get("pc_registration") != "canonical-512":
+        raise ValueError("Spa requires the steam-free native repaint; use --repaint-spa")
     target = base.getchannel("A").getbbox()
     ground = entry["ground_lock_y"]
     footprint = base.getchannel("A").crop((0,ground,base.width,base.height)).getbbox()
@@ -186,6 +305,12 @@ def register_cels(kind, entry, base):
         left, top = i % 4*sheet.width//4, i//4*sheet.height//4
         right, bottom = (i % 4+1)*sheet.width//4, (i//4+1)*sheet.height//4
         cell = sheet.crop((left, top, right, bottom))
+        if entry.get("clean_water") and info.get("pc_registration") == "canonical-512":
+            if cell.size != base.size:
+                raise ValueError("Spa repaint lost its native pixel registration")
+            cells.append(cell)
+            registration.append(dict(cel=i+1,registration="native pixels; restored steam occlusions only",scale=1,offset=[0,0]))
+            continue
         cell.putalpha(cell.getchannel("A").point(lambda a: a if a >= 20 else 0))
         box = cell.getchannel("A").getbbox()
         if not box or min(box[0], box[1], cell.width-box[2], cell.height-box[3]) < 2:
@@ -218,6 +343,8 @@ def make_frames(kind, entry, name, native):
     base = canonical(entry, level)
     if sha256(base.tobytes()).hexdigest() != native["base_sha256"]:
         raise ValueError(f"{name}: changed original base")
+    if entry.get("clean_water"):
+        base = clean_spa(base, entry)
     cells, registration = register_cels(kind, entry, base)
     masks = {key: region_mask(base.size, value, entry["ground_lock_y"])
              for key, value in entry["regions"].items()}
@@ -237,6 +364,13 @@ def make_frames(kind, entry, name, native):
     for mask in masks.values():
         union = ImageChops.lighter(union, mask)
     support = union.point(lambda a: 255 if a else 0)
+    if entry.get("clean_water"):
+        outside = ImageChops.invert(support)
+        for cell in cells:
+            difference = ImageChops.difference(cell.convert("RGBa"),base.convert("RGBa"))
+            if any(ImageChops.multiply(ch,outside).getbbox() for ch in difference.split()):
+                raise ValueError("Spa source contains paint/steam outside water and spout")
+        print("SPA SOURCE: all 16 cels fixed outside water/spout; no baked steam in the air",flush=True)
     fixed = base.copy()
     fixed.putalpha(ImageChops.multiply(base.getchannel("A"), ImageChops.invert(support)))
     frames, sequences = [base], {"idle": [0]*8, "closed": [0]}
@@ -472,8 +606,15 @@ def main():
     parser.add_argument("--twice",action="store_true")
     parser.add_argument("--only",nargs="+")
     parser.add_argument("--sheet-only",action="store_true")
+    parser.add_argument("--repaint-spa",action="store_true",help="restore only the spa source from its original master")
+    parser.add_argument("--no-sheet",action="store_true",help="do not write the general building review sheet")
+    parser.add_argument("--no-report",action="store_true",help="do not write the shared building report")
     args=parser.parse_args()
     manifest=load_manifest()
+    if args.repaint_spa:
+        if args.only != ["pc_shadow_spa"]:
+            parser.error("--repaint-spa requires --only pc_shadow_spa")
+        repaint_spa(manifest["buildings"]["spa"])
     if args.capture_native:
         capture_native(manifest)
         return
@@ -518,13 +659,15 @@ def main():
                   f"working=12@{entry['fps']}, atlas={shape}, identical={identical}",flush=True)
     if not rows:
         parser.error("No selected banks")
-    contact_sheet(rows)
-    if report:
+    if not args.no_sheet:
+        contact_sheet(rows)
+    if report and not args.no_report:
         path=ART/"build-report.json"
         previous=json.loads(path.read_text()) if path.exists() else {}
         previous.update(report)
         path.write_text(json.dumps(previous,indent=2)+"\n")
-    print(f"SHEET {SHEET} {SHEET.stat().st_size} bytes",flush=True)
+    if not args.no_sheet:
+        print(f"SHEET {SHEET} {SHEET.stat().st_size} bytes",flush=True)
 
 
 if __name__=="__main__":

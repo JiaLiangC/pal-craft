@@ -6,10 +6,13 @@ local M = {}
 local BANK = "pc_camp_ambient"
 local FADE = .30
 local CLIPS = {
-    chimney_smoke = { duration = 3.0, alpha = .14 },
+    chimney_smoke = { duration = 3.0, alpha = .18 },
+    chimney_smoke_2 = { duration = 3.0, alpha = .16 },
     hearth_glow = { duration = 2.8, alpha = .18, glow = .10 },
     water_ripple = { duration = 1.8, alpha = .18, ground = true },
-    spa_steam = { duration = 2.4, alpha = .12 },
+    spa_steam = { duration = 2.4, alpha = .18 },
+    spa_steam_2 = { duration = 2.7, alpha = .16 },
+    spa_steam_3 = { duration = 3.0, alpha = .18 },
     cool_mist = { duration = 2.6, alpha = .12 },
     rune_breath = { duration = 4.0, alpha = .14, glow = .08 },
     mineral_glint = { duration = .4, alpha = .32, glow = .12 },
@@ -102,9 +105,12 @@ local function newLayer(inst, spec, world)
     local fx = CreateEntity()
     fx.entity:AddTransform() fx.entity:AddAnimState()
     fx:AddTag("FX") fx:AddTag("NOCLICK") fx.persists = false
+    fx.entity:SetCanSleep(false)
     if not world then fx.entity:SetParent(inst.entity) end
     fx.AnimState:SetBuild(BANK)
-    fx.AnimState:SetBankAndPlayAnimation(BANK, spec.clip, spec.loop == true)
+    fx.AnimState:SetBank(BANK)
+    if spec.loop then fx.AnimState:PlayAnimation(spec.clip, true)
+    else fx.AnimState:PlayAnimation(spec.clip, false) end
     fx.AnimState:SetDeltaTimeMultiplier(1)
     fx.AnimState:SetMultColour(1, 1, 1, 0)
     fx.AnimState:ClearBloomEffectHandle()
@@ -170,24 +176,20 @@ local function loopSound(inst)
 end
 local function desiredLayers(inst)
     local kind, mode, tier = inst._pc_camp_kind:value(), inst._pc_camp_mode:value(), inst._pc_camp_tier:value()
-    local ready, night = inst._pc_camp_ready:value(), inst._pc_camp_night:value()
+    local ready = inst._pc_camp_ready:value()
     local layers = {}
     if mode == S.spent then return layers end
     if kind == K.furnace and mode == S.active then
         layers.hearth = { clip = "hearth_glow", anchor = "hearth", scale = .65, alpha = .14, loop = true }
-        layers.smoke = { clip = "chimney_smoke", anchor = "smoke", scale = .75, alpha = .14, interval = { 2.4, 3.6 }, drift = .20 }
     elseif kind == K.nursery and (mode == S.active or ready or mode == S.ready) then
         layers.hearth = { clip = "hearth_glow", anchor = "hearth", scale = .65, alpha = ready and .18 or .14,
             tint = { 1, .87, .62 }, loop = true }
         if ready or mode == S.ready then
             layers.glint = { clip = "mineral_glint", anchor = "glint", scale = .42, alpha = .20, interval = { 2.4, 2.7 } }
         end
-    elseif kind == K.spa and (mode == S.active or night) then
+    elseif kind == K.spa then
         layers.ripple = { clip = "water_ripple", anchor = "basin", scale = 1.25,
             alpha = mode == S.active and .14 or .04, loop = true }
-        if mode == S.active then
-            layers.steam = { clip = "spa_steam", anchor = "steam", scale = .72, alpha = .10, interval = { 2.2, 3.5 }, drift = .12 }
-        end
     elseif kind == K.terminal then
         layers.rune = { clip = "rune_breath", anchor = "rune", scale = tier >= 5 and .30 or .60,
             alpha = .08 + math.min(5, tier) * .012, loop = true }
@@ -202,10 +204,71 @@ local function desiredLayers(inst)
             tint = { 1, .65, .28 }, loop = true }
     elseif kind == K.vein and mode == S.active then
         layers.glint = { clip = "mineral_glint", anchor = "glint", scale = .40, alpha = .20, interval = { 5, 9 } }
-    elseif kind == K.cooling and mode == S.active then
-        layers.mist = { clip = "cool_mist", anchor = "seam", scale = .62, alpha = .10, loop = true, drift = .12 }
     end
     return layers
+end
+local function desiredEmitter(inst)
+    local kind, mode = inst._pc_camp_kind:value(), inst._pc_camp_mode:value()
+    if mode == S.off or mode == S.spent then return nil end
+    if kind == K.spa then
+        local active = mode == S.active
+        return { variants = { "spa_steam", "spa_steam_2", "spa_steam_3" },
+            anchor = "steam", scale = .90, alpha = active and .18 or .075,
+            interval = active and { .9, 1.25 } or { 1.45, 1.7 }, jitter = .21, cap = 3 }
+    elseif kind == K.furnace and mode == S.active then
+        return { variants = { "chimney_smoke", "chimney_smoke_2" },
+            anchor = "smoke", scale = .85, alpha = .18, interval = { 1.2, 1.7 }, jitter = .025, cap = 3 }
+    elseif kind == K.cooling and mode == S.active then
+        return { variants = { "cool_mist" }, anchor = "seam", scale = .62,
+            alpha = .10, interval = { 1.3, 1.7 }, jitter = .04, cap = 3 }
+    end
+end
+local function reconcileEmitter(inst, now)
+    local spec = desiredEmitter(inst)
+    local emitter = inst._pc_camp_emitter
+    if not spec then inst._pc_camp_emitter = nil return end
+    if not emitter then
+        emitter = { seed = (inst.GUID * 193 + inst._pc_camp_kind:value() * 811) % 2147483646 + 1 }
+        emitter.next = now + random(emitter, .15, .65)
+        inst._pc_camp_emitter = emitter
+    end
+    -- Dirty updates adjust density without restarting any living wisp or its clock.
+    emitter.spec = spec
+end
+local function tickWisps(inst, now)
+    local emitter = inst._pc_camp_emitter
+    local wisps = inst._pc_camp_wisps
+    for i = #wisps, 1, -1 do
+        local record = wisps[i]
+        if not valid(record.fx) or now - record.started >= record.duration + .1 then
+            remove(record) table.remove(wisps, i)
+        else
+            if not emitter then fade(record, 0, now) end
+            colour(record, weight(record, now))
+            place(inst, record, record.offset)
+            if record.target == 0 and now - record.fade_start >= FADE then
+                remove(record) table.remove(wisps, i)
+            end
+        end
+    end
+    if not emitter or now < emitter.next then return end
+    local spec = emitter.spec
+    -- Never backfill missed emissions: one fresh entity per stagger, at most three.
+    emitter.next = now + random(emitter, spec.interval[1], spec.interval[2])
+    if #wisps >= spec.cap then return end
+    local index = math.min(#spec.variants, 1 + math.floor(random(emitter, 0, #spec.variants)))
+    if index == emitter.last and #spec.variants > 1 then index = index % #spec.variants + 1 end
+    emitter.last = index
+    local record = newLayer(inst, { clip = spec.variants[index], anchor = spec.anchor,
+        scale = spec.scale, alpha = spec.alpha * random(emitter, .88, 1) })
+    record.offset = random(emitter, -spec.jitter, spec.jitter)
+    record.started = now
+    record.weight, record.fade_from, record.fade_start, record.target = 1, 1, now, 1
+    if random(emitter, 0, 1) < .5 then record.fx.AnimState:SetScale(-1, 1) end
+    record.fx:ListenForEvent("animover", function() remove(record) end)
+    place(inst, record, record.offset)
+    colour(record, 1)
+    wisps[#wisps + 1] = record
 end
 local function reconcile(inst, now)
     local layers, desired = inst._pc_camp_layers, inst._pc_camp_desired
@@ -226,7 +289,7 @@ local function reconcile(inst, now)
         end
     end
     -- Retiring layers keep their slot until fully transparent, including swaps.
-    for _, key in ipairs({ "hearth", "smoke", "ripple", "steam", "rune", "glint", "sleep", "mist" }) do
+    for _, key in ipairs({ "hearth", "ripple", "rune", "glint", "sleep" }) do
         local spec = desired[key]
         if spec and not layers[key] and count < 2 then
             local record = newLayer(inst, spec)
@@ -241,8 +304,11 @@ local function reconcile(inst, now)
     end
 end
 local function tick(inst)
+    if inst._pc_camp_sleeping or inst:IsAsleep() or inst._pc_camp_mode:value() == S.off
+        or owner(inst):HasTag("burnt") then M.Stop(inst) return end
     local now = GetTime()
     lighting(inst, now)
+    tickWisps(inst, now)
     for key, record in pairs(inst._pc_camp_layers) do
         local duration = record.duration
         local amount = weight(record, now)
@@ -255,8 +321,7 @@ local function tick(inst)
                 record.fx.AnimState:SetBankAndPlayAnimation(BANK, record.clip, false)
                 record.started = now
                 record.next = now + math.max(duration, random(record, record.interval[1], record.interval[2]))
-                record.emission = random(record, record.clip == "chimney_smoke" and .08 / .14
-                    or record.clip == "spa_steam" and .06 / .10 or .85, 1)
+                record.emission = random(record, .85, 1)
             end
             local age = record.started and now - record.started or 0
             local phase = record.loop and age % duration / duration or math.min(1, age / duration)
@@ -292,7 +357,8 @@ local function tick(inst)
         end
     end
     reconcile(inst, now)
-    if not next(inst._pc_camp_layers) and not next(inst._pc_camp_desired) and #inst._pc_camp_bursts == 0 then
+    if not next(inst._pc_camp_layers) and not next(inst._pc_camp_desired) and #inst._pc_camp_bursts == 0
+        and not inst._pc_camp_emitter and #inst._pc_camp_wisps == 0 then
         inst._pc_camp_tick:Cancel() inst._pc_camp_tick = nil
     end
 end
@@ -302,6 +368,8 @@ end
 function M.Stop(inst)
     if inst._pc_camp_tick then inst._pc_camp_tick:Cancel() inst._pc_camp_tick = nil end
     for _, record in pairs(inst._pc_camp_layers or {}) do remove(record) end
+    for _, record in ipairs(inst._pc_camp_wisps or {}) do remove(record) end
+    inst._pc_camp_wisps, inst._pc_camp_emitter = {}, nil
     for _, pulse in ipairs(inst._pc_camp_bursts or {}) do
         for _, record in ipairs(pulse.layers) do remove(record) end
     end
@@ -319,10 +387,13 @@ function M.Refresh(inst)
     if inst._pc_camp_sleeping or inst:IsAsleep() or inst._pc_camp_mode:value() == S.off
         or owner(inst):HasTag("burnt") then M.Stop(inst) return end
     inst._pc_camp_desired = desiredLayers(inst)
-    reconcile(inst, GetTime())
-    lighting(inst, GetTime())
+    local now = GetTime()
+    reconcileEmitter(inst, now)
+    reconcile(inst, now)
+    lighting(inst, now)
     loopSound(inst)
-    if next(inst._pc_camp_layers) or #inst._pc_camp_bursts > 0 then start(inst) end
+    if next(inst._pc_camp_layers) or #inst._pc_camp_bursts > 0 or inst._pc_camp_emitter
+        or #inst._pc_camp_wisps > 0 then start(inst) end
 end
 local function pulseSound(inst, event, kind, stone)
     local profile = event == E.complete and kind == K.furnace and "smelt_done"
@@ -398,6 +469,7 @@ end
 function M.Install(inst)
     if TheNet:IsDedicated() then return end
     inst._pc_camp_layers, inst._pc_camp_desired, inst._pc_camp_bursts = {}, {}, {}
+    inst._pc_camp_wisps, inst._pc_camp_emitter = {}, nil
     inst._pc_camp_seen = 0
     inst:ListenForEvent("pc_camp_dirty", M.Refresh)
     inst:ListenForEvent("pc_camp_pulse", M.Pulse)
