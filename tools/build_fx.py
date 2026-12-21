@@ -47,7 +47,7 @@ GROUND_LENGTHS = dict(shock=48, rune_pre=16, rune_loop=80, rune_pst=24, crack=60
 MAIN_LENGTHS = dict(slash=24, burst=40, fire=64, ice=64, bolt=40, shadow=64, lunar=72, heal=80)
 RITUAL_LENGTHS = dict(burst=80, capture=80, release=80, evolve=128, rift=96)
 ALPHA_TIERS = 16
-SOFT_ALPHA_TIERS = 64
+SOFT_ALPHA_TIERS = 16
 ALPHA_CAPS = dict(slash=.62, burst=.58, fire=.60, ice=.56, bolt=.62,
                   shadow=.50, lunar=.52, heal=.30, ground=.50, ritual=.52, scatter=.60)
 # Rise, final dissolve, peak opacity. Work particles retain their original recipe.
@@ -789,9 +789,9 @@ def validate_assets(root):
     top_level = {p for p in (root/"anim").glob("pc_*.zip") if p.is_file()}
     if directory_files != top_level:
         raise ValueError(f"Unexpected animation files: {directory_files ^ top_level}")
-    from asset_contracts import validate_camp_ambient
+    from asset_contracts import validate_beefalo_skin, validate_camp_ambient
     from build_camp_fx import BANK as camp_bank
-    extras = {name+".zip" for name in PACKS} | {camp_bank+".zip"}
+    extras = {name+".zip" for name in PACKS} | {camp_bank+".zip", "pc_beefalo_skin.zip"}
     with TemporaryDirectory() as directory:
         stage = Path(directory)
         (stage/"images").symlink_to((root/"images").resolve(),target_is_directory=True)
@@ -803,6 +803,7 @@ def validate_assets(root):
         legacy_names = [p.name for p in legacy]
     validate_fx(root)
     validate_camp_ambient(root)
+    validate_beefalo_skin(root)
     return atlases, [root/"anim"/name for name in sorted(legacy_names+list(extras))]
 
 

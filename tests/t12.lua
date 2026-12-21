@@ -52,7 +52,12 @@ H.test("T12: shared entry registers all v4 recipes, actions, RPCs and assets onc
 end)
 H.test("T12: every registered asset and inventory atlas texture exists", function()
     local env = environment()
-    for _, asset in ipairs(env.Assets) do local file = io.open(asset.path, "rb") H.equal(file ~= nil, true) if file then file:close() end end
+    local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_actions.zip"]=true, ["anim/beefalo_build.zip"]=true }
+    local dst = os.getenv("DST_DIR") or "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"
+    for _, asset in ipairs(env.Assets) do
+        local path = native[asset.path] and dst .. "/data/" .. asset.path or asset.path
+        local file = io.open(path, "rb") H.equal(file ~= nil, true) if file then file:close() end
+    end
     for _, entry in ipairs(env.atlases) do
         local f = assert(io.open(entry.atlas)) local xml = f:read("*a") f:close()
         H.equal(xml:find('name="' .. entry.texture .. '"', 1, true) ~= nil, true)
@@ -159,9 +164,11 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                 if def.fn then
                     local inst = def.fn() inst.prefab = def.name H.equal(inst.pristine, true)
                     if inst:HasTag("pal_companion") then
-                        H.equal(inst.facings, require("palcraft/motion_catalog")[inst.pal_species.id].facings)
-                        H.equal(inst.bank, "pc_buddy_" .. inst.pal_species.id)
-                        H.equal(inst.build, inst.bank) H.equal(inst.animation, "idle")
+                        local beefalo = inst.pal_species.id == "beefalo"
+                        H.equal(inst.facings, beefalo and 6 or require("palcraft/motion_catalog")[inst.pal_species.id].facings)
+                        H.equal(inst.bank, beefalo and "beefalo" or "pc_buddy_" .. inst.pal_species.id)
+                        H.equal(inst.build, beefalo and "beefalo_build" or inst.bank)
+                        H.equal(inst.animation, beefalo and "idle_loop" or "idle")
                         H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
                         if inst.pal_species.id == "beefalo" then
                             H.equal(inst.layers.slot_cargo, false) H.equal(inst.layers.slot_cargo_half, false)
@@ -182,7 +189,7 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                             H.equal(inst.layers.slot_gear, true)
                             inst._pal_stage:set("evolved")
                             inst:PushEvent("pc_gear_dirty")
-                            H.equal(inst.overrides.slot_gear.bank, inst.build)
+                            H.equal(inst.overrides.slot_gear.bank, inst.bank)
                             inst._pal_gear:set("") inst:RefreshPalGear()
                             H.equal(inst._pc_effect_gear, nil) H.equal(inst.layers.slot_gear, false)
                             H.equal(next(inst.overrides), nil)

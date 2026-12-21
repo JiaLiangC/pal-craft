@@ -45,6 +45,18 @@ JOBS = {"chop", "haul", "farm", "gather", "combat", "fish"}
 
 def verify_live(key, proof):
     contacts = proof.get("contacts", {})
+    if key == "cast1":
+        routing=proof.get('beefalo',{})
+        expected=dict(zip(CLIPS, ('idle_loop','walk_loop','run_loop','walk_loop','idle_loop','graze_loop',
+            'atk','sig_charge','alert_idle','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
+        if set(routing)!=set(expected) or proof.get('beefalo_facings')!=[0,90,180,270]:
+            raise ValueError(f'Beefalo: incomplete native playback/facing evidence: {proof}')
+        for action,clip in expected.items():
+            row=routing[action]
+            signature=action=='cast'
+            if (row['clip']!=clip or row['bank']!=('pc_buddy_beefalo' if signature else 'beefalo')
+                    or row['signature']!=signature or row['length']<=0):
+                raise ValueError(f'Beefalo: incorrect signature/restore routing: {action}: {row}')
     if key in JOBS and (not contacts or proof.get("desync")):
         raise ValueError(f"{key}: missing or mistimed contact: {proof}")
     if key in ("chop","logger"):

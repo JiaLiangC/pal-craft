@@ -28,6 +28,7 @@ local function actor(kind)
     local anim = { rate=1, at=0, visible={}, colour={.02,.03,.04,0}, scale={1,1}, available=true }
     local sg = { statemem={}, currentstate={name="idle"} }
     inst.AnimState, inst.sg = anim, sg
+    inst.Transform = S.entity("signature-transform").Transform
     inst.components = { health={IsDead=function() return false end}, locomotor={StopMoving=noop} }
     function inst:IsValid() return self.valid end
     function inst:IsAsleep() return self.asleep end
@@ -64,7 +65,14 @@ local function actor(kind)
         self.fps = catalog[inst.pal_species.id][name] and catalog[inst.pal_species.id][name].fps or 30
     end
     function anim:HasAnimation() return self.available end
-    function anim:GetBuild() return inst._pc_appearance.build end
+    function anim:GetBuild() return self.build or inst._pc_appearance.build end
+    function anim:SetBuild(build) self.build=build end
+    function anim:SetBank(bank) self.bank=bank end
+    function anim:SetBankAndPlayAnimation(bank, clip) self.bank=bank self:PlayAnimation(clip) end
+    function anim:ClearOverrideBuild() end
+    function anim:AddOverrideBuild() end
+    function anim:SetMultColour() end
+    function anim:SetSymbolMultColour() end
     function anim:GetDeltaTimeMultiplier() return self.rate end
     function anim:SetDeltaTimeMultiplier(rate) self.rate=rate end
     function anim:IsCurrentAnimation(name) return self.clip == name end
@@ -195,6 +203,10 @@ H.test("Signatures: runtime requires matching skill, real bank/build and loaded 
             elseif form == "guard" then data.clip="guard" expected="guard"
             elseif form == "mismatch" then inst.AnimState.GetBuild=function() return "other" end expected="cast"
             elseif form == "no_api" then inst.AnimState.HasAnimation=nil expected="cast" end
+            if row[1] == "beefalo" then
+                if form == "shiny" or form == "evolved" or form == "mismatch" then expected=row[3] end
+                expected = require("palcraft/animations").Name(inst, expected)
+            end
             inst.sg.currentstate=graph.pal_cast
             graph.pal_cast.onenter(inst,data)
             H.equal(inst.AnimState.clip,expected)

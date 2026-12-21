@@ -177,6 +177,20 @@ H.test("World FX: ground native orientation, bloom and light override are guarde
     ANIM_ORIENTATION, LAYER_BACKGROUND = old_orientation, old_layer
 end)
 
+H.test("World FX: legacy carrier preserves all softened skill tails with restrained light", function()
+    for _, bank in ipairs({ "pc_fx_slash", "pc_fx_burst", "pc_fx_fire", "pc_fx_ice", "pc_fx_bolt",
+        "pc_fx_shadow", "pc_fx_lunar", "pc_fx_heal" }) do
+        local fx = prefab().fn()
+        H.equal(fx:SetFX(bank, bank, "burst", { bloom=true,flip=true,scale=.7 }), true)
+        H.near(fx.light_override, .55)
+        H.near(fx.scale, .7) H.equal(fx.anim_scale[1], -1) H.equal(fx.anim_scale[2], 1)
+        S.advance(2) S.runTasks(fx)
+        H.equal(fx:IsValid(), true)
+        S.advance(1.01) S.runTasks(fx)
+        H.equal(fx:IsValid(), false)
+    end
+end)
+
 H.test("World FX: left/right and diagonal attacks orient slash and cone toward target", function()
     local pet, target = S.entity("buddy"), S.entity("target")
     local spawned = capture()

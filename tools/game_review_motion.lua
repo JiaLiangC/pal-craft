@@ -4,6 +4,7 @@ local q = assert(PCShots)
 local catalog = require("palcraft/motion_catalog")
 local skills = require("palcraft/pal_skills")
 local species = require("palcraft/species")
+local animations = require("palcraft/animations")
 
 local function clearBirds()
     for _,bird in ipairs(TheSim:FindEntities(q.x,0,q.z,18,{"bird"},{"pal_companion"})) do
@@ -65,7 +66,7 @@ function q.Lineup(ids, zoom)
         if skills.CanSetMode(pet,"work") then assert(skills.SetMode(pet,"work")) end
         pet.sg:Stop()
         pet.Transform:SetRotation(0)
-        pet.AnimState:PlayAnimation("idle",true)
+        pet.AnimState:PlayAnimation(animations.Prepare(pet,"idle"),true)
         pet.components.talker:ShutUp()
     end
     q.evidence.clips = {}
@@ -74,6 +75,7 @@ end
 
 local function preview(pet, clip)
     local id = pet.pal_species.id
+    if id == "beefalo" and clip == "cast" then return "sig_charge" end
     if clip == "primary" or clip == "secondary" then
         local roles = q.evidence.roles[id]
         if not roles then
@@ -94,6 +96,17 @@ local function preview(pet, clip)
 end
 
 function q.Demonstrate()
+    q.evidence.beefalo_facings = {}
+    for i, angle in ipairs({0,90,180,270}) do
+        q.tasks[#q.tasks+1] = q.player:DoTaskInTime(1.05+(i-1)*.3, function()
+            for _,pet in ipairs(q.pets) do
+                if animations.IsBeefalo(pet) then
+                    pet.Transform:SetRotation(angle)
+                    q.evidence.beefalo_facings[#q.evidence.beefalo_facings+1] = angle
+                end
+            end
+        end)
+    end
     for _, pair in ipairs({
         {.08,"idle"}, {.95,"walk"}, {2.30,"run"}, {3.25,"primary"}, {4.45,"secondary"},
         {5.65,"work"}, {6.65,"attack"}, {7.65,"cast"}, {8.55,"guard"}, {9.45,"hit"},
@@ -102,27 +115,33 @@ function q.Demonstrate()
     }) do
         local clip = pair[2]
         q.tasks[#q.tasks+1] = q.player:DoTaskInTime(pair[1], function()
+            local sample = (clip=="run" or clip=="primary") and .34 or .1
             for _,pet in ipairs(q.pets) do
-                local action = preview(pet,clip)
-                local turn = catalog[pet.pal_species.id].facings > 2
+                local action = animations.Prepare(pet,preview(pet,clip))
+                local turn = animations.IsBeefalo(pet) or catalog[pet.pal_species.id].facings > 2
                 pet.Transform:SetRotation(turn and (clip=="secondary" and 270 or clip=="work" and 90) or 0)
-                local loop = action=="idle" or action=="walk" or action=="run" or action=="sleep_loop"
-                local run = catalog[pet.pal_species.id].run
+                local loop = clip=="idle" or clip=="walk" or clip=="run" or clip=="sleep_loop"
+                local run = animations.Clip(pet,"run")
                 local bridge = clip=="run" and run.enter or clip=="primary" and run.leave
                 if bridge then
                     pet.AnimState:PlayAnimation(bridge)
+                    sample = math.max(sample, pet.AnimState:GetCurrentAnimationLength()+.1)
                     pet.AnimState:PushAnimation(action,loop)
                 else
                     pet.AnimState:PlayAnimation(action, loop)
                 end
             end
-            local sample = (clip=="run" or clip=="primary") and .34 or .1
             q.tasks[#q.tasks+1] = q.player:DoTaskInTime(sample, function()
                 for _,pet in ipairs(q.pets) do
                     local anim = pet.AnimState
-                    if not anim:IsCurrentAnimation(preview(pet,clip)) or anim:GetCurrentAnimationLength() <= 0 then
+                    if not anim:IsCurrentAnimation(animations.Name(pet,preview(pet,clip))) or anim:GetCurrentAnimationLength() <= 0 then
                         print("SHOT_CLIP_INTERRUPTED",pet.pal_species.id,clip,pet.sg.currentstate.name)
                         return
+                    end
+                    if animations.IsBeefalo(pet) then
+                        q.evidence.beefalo = q.evidence.beefalo or {}
+                        q.evidence.beefalo[clip] = {bank=pet._pc_beefalo_bank,clip=animations.Name(pet,preview(pet,clip)),
+                            length=anim:GetCurrentAnimationLength(),signature=pet._pc_beefalo_signature ~= nil}
                     end
                 end
                 table.insert(q.evidence.clips, clip)

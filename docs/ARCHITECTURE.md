@@ -58,7 +58,7 @@ Waves 15C–16B：`ui_motion.lua` 统一可取消的面板/按钮微动效；`au
 
 普通 chop/mine/dig/pick/tend/haul/fish/attack 只保留成功接触的少量碎屑/火星/水滴；禁止 ground/shock、glow、fountain、身体插槽光环及震屏。技能采用横向火浪、顶落雷电、内收暗影、放射冰刺、低矮呼吸治疗环和曲线斩弧；16 档 BILD Alpha 含真实零端点，八方向散射保留垂直重力。闪光通过已有 `colouradder` 独立键叠加并清理，技能震屏分 light/medium/heavy 三级并受预算限制。
 
-独立营地 bank `anim/pc_camp_ambient.zip` 由 `tools/art/camp-fx.json` 的 12 个 40 FPS 片段与 `art_raw/camp_fx/` 的 13 张 PNG（含水滴）确定性编译，全部片段解码端点透明。烟、炉光、巢光、平水纹、细蒸汽和交接碎屑不引用战斗 bank、不缩放整栋建筑。`asset_contracts.validate_camp_ambient` 校验每张原图、透明度阶梯、归档字节、全部原生帧和运行时 bank/clip。
+独立营地 bank `anim/pc_camp_ambient.zip` 由 `tools/art/camp-fx.json` 的 15 个 40 FPS 片段与 `art_raw/camp_fx/` 的 16 张 PNG（含水滴）确定性编译，全部片段解码端点透明。Wave 18B 的三缕 `spa_steam*`、两缕 `chimney_smoke*` 和 `cool_mist` 独立错峰、非循环，中心与上下边缘逐帧严格上升、膨胀后溶至零 Alpha；温泉建筑只保留固定盆体与局部水纹。烟、炉光、巢光和交接碎屑不引用战斗 bank、不缩放整栋建筑。`asset_contracts.validate_camp_ambient` 校验原图、16 阶透明度、归档字节、全部原生帧和运行时 bank/clip。
 
 `camp_state.lua` 声明设施类型、工作阶段、等级、昼夜、就绪状态及带序号/时间戳的交互事件；服务端从真实容器、工人和设施状态更新。`camp_hooks.lua` 包装既有生产、搬运、用餐、恢复与收藏入口，只在成功交互后发送表现；离屏虚拟账本不补演、不重复扣料。`camp_visuals.lua` 在非专服端展开火光、蒸汽、水纹、花瓣、运输连线与声音，处理 dirty、休眠、焚毁和移除清理。
 
@@ -71,6 +71,10 @@ Wave 11A 的 **16 个固定地基、局部动画包**由 `tools/build_camp_anims
 `tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 登记 `art_raw/fx/` 的 23 张原创 FX 帧表，202 张是该阶段清单基线，后续手绘表另见[资源清单](design/asset-inventory.md#2-宠物全生命周期动作与外界交互资源22-类)。保留既有身份原画与 98 套伙伴外观的包名/接口，已升级包使用新手绘内容。完整基础重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage`，默认复制已认可的手绘伙伴/建筑 ZIP，再用各专用编译器更新所需增量；`tools/build_fx.py --output /tmp/pc-stage` 追加独立 FX。仅更新仓库 FX 时不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
 
 当前 **33 个纯整身 16-cel 手绘伙伴包**覆盖 **27/27 基础种 + 森林领班 + 5 个 Wave 11C 进化旗舰**：群猎头犬、灶火大厨、冰霜巡查员、商队头牛、圣蜜医蜂。Batch 4/5/6 分别补齐 5/5/4 个基础种；各核心动作按 4×4 独立原画注册，低频状态遵守绿档预算。`build_pets.HANDDRAWN_PACKS` 将这 33 包映射到各自专用编译器，新增五包指向 `build_handdrawn_evolved_flagships.py`；默认保留/复制原 ZIP，缺包报错，只有 `--force-legacy` 允许回退切骨。
+
+Wave 18A 将牛的标准动作改为原版六面 `beefalo` / `beefalo_build`；`pc_beefalo_skin.zip` 仅为角部 build override，不含 ANIM。`sig_charge` 临时使用 `pc_buddy_beefalo`（商队头牛使用对应签名包），退出、死亡、睡眠、冰冻及移除均恢复原生 bank/facing；首播和切换使用 `SetBankAndPlayAnimation`。兔子走跑为 16-cel 整身手绘，idle 绑定原始母版单格、单位缩放；`pc_live_pet.lua` 逐种维护 27/27 高度与牛的原生演示边界。
+
+Wave 18C 的斩弧/冲击/火/冰/雷/暗影/月亮/治疗片长分别为 0.6/1.0/1.6/1.6/1.0/1.6/1.8/2.0 秒；16 阶 Alpha 与缩放独立、端点为零，普通技能 LightOverride 为 0.45–0.62 并叠加平滑光衰。`evolve` 为 128 帧 / 40 FPS，即 3.2 秒：0–0.9 秒汇聚、0.9–1.7 秒绽光、1.7–3.2 秒余辉；载体超时为片长加 0.1 秒，保证完整尾迹。ZIP 时钟、Lua 运行时和回收路径均由契约测试核对。
 
 **11/27 物种已内嵌 40 FPS 签名**：猪人、牛、猎犬、火猎犬、冰猎犬、冰火猎犬，以及 Wave 11B 的战车、蜘蛛战士、伏特羊、树精、小火龙蝇。`motion_catalog.signature` 按 bank 白名单路由；森林领班、群猎头犬、灶火大厨、冰霜巡查员和商队头牛允许各自包内签名，圣蜜医蜂不新增签名。其他进化/特殊变异 bank 缺少获准签名时回退普通动作，不能只按物种强行播放。剩余 **38 个进化分支 + 27 套特殊变异外观**仍待整身手绘升级，另 **16 个物种**待补签名。
 
@@ -376,6 +380,8 @@ sh tools/check.sh
 若页面停止刷新，先查看监听终端及 `.tmp/ui-studio-qa/` 日志，检查客户端是否收到 `SHOT_POLL_READY`。Lua 语法错误时修正对应源文件并保存。如果提示 QA 目录或显示器被占用，先确认之前的会话归属，不要删除正在使用的存档或结束桌面 Steam。
 
 ### 录制伙伴动作
+
+QA 客户端用 `client_audio_null.c` 选择 FMOD 的无设备混音后端，启动时在独立存档目录编译并仅对该客户端注入；保留 SDL dummy、ALSA null 与断开的 Pulse/PipeWire 配置，不改变其他应用或系统音量。`game_review_refresh.py --output /tmp/wave18d-live` 每 0.5 秒调用 `qa.audio()`，三项实际路由指标必须为零；成功或异常均执行 `qa.stop()` 并核对零 DST/Xvfb 残留。当前引擎的 `-nosound` 会在音效库加载阶段崩溃，不能替代这个后端。
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 

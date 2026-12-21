@@ -108,9 +108,7 @@ local function newLayer(inst, spec, world)
     fx.entity:SetCanSleep(false)
     if not world then fx.entity:SetParent(inst.entity) end
     fx.AnimState:SetBuild(BANK)
-    fx.AnimState:SetBank(BANK)
-    if spec.loop then fx.AnimState:PlayAnimation(spec.clip, true)
-    else fx.AnimState:PlayAnimation(spec.clip, false) end
+    fx.AnimState:SetBankAndPlayAnimation(BANK, spec.clip, spec.loop == true)
     fx.AnimState:SetDeltaTimeMultiplier(1)
     fx.AnimState:SetMultColour(1, 1, 1, 0)
     fx.AnimState:ClearBloomEffectHandle()
@@ -255,7 +253,10 @@ local function tickWisps(inst, now)
     local spec = emitter.spec
     -- Never backfill missed emissions: one fresh entity per stagger, at most three.
     emitter.next = now + random(emitter, spec.interval[1], spec.interval[2])
-    if #wisps >= spec.cap then return end
+    local capacity = 2
+    for _ in pairs(inst._pc_camp_layers) do capacity = capacity - 1 end
+    capacity = math.max(0, capacity)
+    if #wisps >= math.min(spec.cap, capacity) then return end
     local index = math.min(#spec.variants, 1 + math.floor(random(emitter, 0, #spec.variants)))
     if index == emitter.last and #spec.variants > 1 then index = index % #spec.variants + 1 end
     emitter.last = index

@@ -41,6 +41,33 @@ def extra_sources():
     return result
 
 
+def validate_beefalo_skin(root):
+    """The vanilla bank's horn override is a build, never a replacement ANIM."""
+    from build_beefalo_skin import NAME, SYMBOL, antlers
+    from dxt5 import validate_ktex
+    from math import isfinite
+    with ZipFile(root / "anim" / (NAME + ".zip")) as archive:
+        data = archive.read("build.bin")
+        atlases, frames, vertices = antlers(data)
+        if unpack("<II", data[8:16]) != (1, len(frames)) or data[20:20+len(NAME)] != NAME.encode():
+            raise ValueError("Invalid Beefalo skin build/symbol inventory")
+        if set(archive.namelist()) != {"build.bin", *atlases} or archive.testzip() is not None:
+            raise ValueError("Beefalo skin must be a complete build-only archive")
+        if len(atlases) != len(set(atlases)) or not atlases:
+            raise ValueError("Invalid Beefalo skin atlas inventory")
+        for name in atlases:
+            validate_ktex(archive.read(name), NAME)
+        if any(not all(map(isfinite, row)) or not 0 <= row[5] < len(atlases)
+               or int(row[5]) != row[5] or not 0 <= row[3] <= 1 or not 0 <= row[4] <= 1
+               for row in vertices):
+            raise ValueError("Invalid Beefalo skin vertex/atlas reference")
+        if any(f[1] <= 0 or min(f[4:6]) <= 0 or f[7] <= 0 or f[7] % 6 for f in frames):
+            raise ValueError("Invalid Beefalo skin sprite geometry")
+        if data[-len(SYMBOL):] != SYMBOL.encode():
+            raise ValueError("Unexpected Beefalo skin symbol name")
+    return len(frames)
+
+
 def validate_camp_ambient(root):
     """Validate original PNG alpha steps and every shipped native camp frame."""
     from build_camp_fx import BANK, STEPS, build, inspect, inspect_runtime, source, tracks
@@ -153,10 +180,13 @@ def read_painted(data, name, symbols, names):
 def validate_camp(root):
     from build_camp_anims import inspect_pack, make_frames
     from dxt5 import validate_ktex
+    from contextlib import redirect_stdout
+    from io import StringIO
     data = manifest("camp-anims")
     for kind, entry in data["buildings"].items():
         for name in entry["packs"]:
-            fixed, pieces, _, sequences, fps, *_ = make_frames(kind, entry, name, data["native_packs"][name])
+            with redirect_stdout(StringIO()):
+                fixed, pieces, _, sequences, fps, *_ = make_frames(kind, entry, name, data["native_packs"][name])
             raw = (root / "anim" / (name + ".zip")).read_bytes()
             with ZipFile(root / "anim" / (name + ".zip")) as archive:
                 shape = list(validate_ktex(archive.read("atlas-0.tex"), name)[0][:2])

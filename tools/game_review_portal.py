@@ -32,6 +32,8 @@ LIVE = (
          title='旗舰实战 · 40 FPS 招牌与进化伙伴', tag='旗舰实战 · 招牌动作'),
 )
 UI = (
+    ('wave18d-ui-beefalo.webp', '皮弗娄牛伙伴档案', '原版六面牛、原生比例与实时演示动作'),
+    ('wave18d-ui-rabbit.webp', '兔子伙伴档案', '新手绘伙伴、原始母版待机与底座留白'),
     ('wave12-hud-cooldowns.webp', '三宠常驻战斗 HUD', '真实三槽冷却、状态徽标、血条脉冲'),
     ('wave7d-ui-profile.webp', '动态伙伴详情页', '实时 UIAnim 演示动作与细体技能卡'),
     ('wave12-ui-variants.webp', '物种图鉴与孵化巢', '特殊变异与遗传概率'),
@@ -66,8 +68,9 @@ FX_NAMES = dict(bolt='雷霆爆发', burst='元素爆发', fire='火焰爆发', 
                 slash='斩击弧光', ground='地面法阵', ritual='仪式符文', proj='元素投射物',
                 chips='木屑', ember='余烬', petal='花瓣', shards='晶体碎片', spark='电火花',
                 splash='水花', shadow_wisp='暗影游丝')
-CAMP_FX_NAMES = dict(chimney_smoke='烟囱细烟', hearth_glow='炉膛微光', water_ripple='平水涟漪',
-                     spa_steam='温泉细汽', cool_mist='低矮冷雾', rune_breath='巢光与符纹呼吸',
+CAMP_FX_NAMES = dict(chimney_smoke='烟囱细烟', chimney_smoke_2='烟囱宽散烟缕', hearth_glow='炉膛微光', water_ripple='平水涟漪',
+                     spa_steam='温泉细汽', spa_steam_2='温泉左旋细汽', spa_steam_3='温泉双瓣细汽',
+                     cool_mist='低矮冷雾', rune_breath='巢光与符纹呼吸',
                      mineral_glint='矿石微闪', transfer_glint='交接光点', dust_settle='落尘',
                      water_splash='局部水花', work_debris='劳动碎屑', sleep_zzz='睡眠笔触', droplet='水滴')
 MISC = (
@@ -288,7 +291,7 @@ class Portal:
 <main id="content">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
 <h1>{esc(title)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
 <footer><span>宠伴同行 · 手绘木刻档案</span><p>逐张收录原始画稿，保留绘制尺寸与透明通道。点击图像可全屏查看、1:1 放大与下载。</p>
-<small>{'Wave 17：营地、伐木、战斗、签名与冷却 HUD 已静音重拍；其他录像保留既有采集。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
+<small>{'Wave 18D：牛与兔动作组、温泉、进化、营地昼夜、战斗、猪人签名与冷却 HUD 已静音重拍；牛与兔伙伴档案为实机新截图。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
 <a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a>{proof_link}</footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-bar"><div><strong id="lightbox-title"></strong>
 <span id="lightbox-meta" aria-live="polite"></span></div><button type="button" id="lightbox-close" autofocus>关闭 ×</button></div>
@@ -329,7 +332,7 @@ class Portal:
         metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
             f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
                 ('33 只', '16 帧纯手绘伙伴'), (f'{count["signature_groups"]} 组', '40 FPS 招牌大招'),
-                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 17 实拍') if self.evidence else ('33 包', '整身手绘伙伴'))
+                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 18D 实拍') if self.evidence else ('33 包', '整身手绘伙伴'))
         ) + '</div>'
         featured = self.section('featured', '最新实机精选', '从营地的晨昏，到伙伴并肩出战的瞬间。',
                                 [self.video(path, item) for item in LIVE], 'grid two')
@@ -514,7 +517,7 @@ class Portal:
             groups[group].append(self.art_card(page, key, title))
         body = ''.join(self.section(f'fx-{index}', group, f'{len(cards)} 张独立原图', cards, 'grid art-grid')
                        for index, (group, cards) in enumerate(groups.items(), 1))
-        body += self.section('camp-ambient', '营地环境笔触', '12 个 40 FPS 片段，13 张透明度阶梯原图；独立于战斗特效。',
+        body += self.section('camp-ambient', '营地环境笔触', '15 个 40 FPS 片段，16 张透明度阶梯原图；六缕蒸汽与烟雾单向升起、柔和消融。',
                              [self.art_card(page, key, CAMP_FX_NAMES[Path(key).stem])
                               for key in sorted(self.art) if key.startswith('camp_fx/')], 'grid art-grid')
         self.page(page, '技能特效原画', '全部元素、弧光、法阵与散射原画，逐张展示完整原图。', body,

@@ -43,9 +43,9 @@ def exclusive(function):
     return run
 
 
-def launch(name, args, stdin=None):
+def launch(name, args, stdin=None, env=None):
     with (QA / (name + '-output.log')).open('wb') as log:
-        proc = subprocess.Popen(args, cwd=DST / 'bin64', env=ENV, stdin=stdin,
+        proc = subprocess.Popen(args, cwd=DST / 'bin64', env=env or ENV, stdin=stdin,
                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     state = json.loads((QA / 'pids.json').read_text()) if (QA / 'pids.json').exists() else {}
     state[name] = proc.pid
@@ -115,9 +115,13 @@ def restartclient():
         for name in files:
             shutil.chown(Path(directory) / name, user='jialiang', group='jialiang')
     prefix = qa_renderer.client_prefix(REPO, ENV)
+    library = QA / 'client-audio-null.so'
+    subprocess.run(['cc', '-std=c99', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC',
+                    str(REPO / 'tools/client_audio_null.c'), '-ldl', '-o', str(library)], check=True)
+    client_env = dict(ENV, LD_PRELOAD=str(library) + (' ' + ENV['LD_PRELOAD'] if ENV.get('LD_PRELOAD') else ''))
     launch('client', [*prefix, str(DST / 'bin64/dontstarve_steam_x64'), '-persistent_storage_root', str(QA),
            '-conf_dir', 'client', '-offline', '-console', '-skip_update_server_mods',
-           '-w', '-width', '1280', '-height', '800'])
+           '-w', '-width', '1280', '-height', '800'], env=client_env)
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         windows = subprocess.run(['xdotool', 'search', '--onlyvisible', '--class', 'dontstarve'], env=ENV, capture_output=True, text=True)
@@ -571,6 +575,8 @@ def stop():
         if pid:
             try:
                 cmdline = Path(f'/proc/{pid}/cmdline').read_bytes()
+                if not cmdline and Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
+                    continue
                 assert (str(QA).encode() in cmdline if name != 'xvfb' else b':93' in cmdline)
                 owned.append(pid)
                 os.killpg(pid, signal.SIGTERM)

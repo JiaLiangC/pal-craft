@@ -88,8 +88,9 @@ H.test("Motion: every species resolves its movement, attack and supported impact
     local count = 0
     for _, def in pairs(require("palcraft/species").All) do
         count = count + 1
-        local worker = {}
-        local pet = { pal_species = def, components = { pal_worker = worker } }
+        local worker = { CargoCount = function() return 0 end }
+        local pet = S.entity("buddy")
+        pet.pal_species, pet.components.pal_worker = def, worker
         for _, state in ipairs({ "walk", "run" }) do
             local clip = motion.Clip(pet, state)
             H.equal(clip.frames > 0 and clip.speed > 0, true)
@@ -102,11 +103,32 @@ H.test("Motion: every species resolves its movement, attack and supported impact
                 H.equal(motion.Resolve(pet, "work"), kind)
                 H.equal(motion.Clip(pet, kind).impact, 15)
             else
-                H.equal(motion.Resolve(pet, "work"), "work")
+                H.equal(motion.Resolve(pet, "work"), motion.Name(pet, "work"))
             end
         end
     end
     H.equal(count, 27)
+end)
+
+H.test("Motion: Beefalo standard clips use six facings; signature exits and every interrupt restore vanilla", function()
+    local appearance = require("palcraft/appearance")
+    for _, stop in ipairs({ "idle", "hit", "frozen", "death", "entitysleep", "freeze", "gotosleep", "onremove" }) do
+        local pet = S.pet("beefalo", S.player())
+        pet._pc_appearance = { build = "pc_buddy_beefalo", stage = "stage1" }
+        local sg = attach(pet)
+        appearance.BindBeefalo(pet)
+        for action, native in pairs({ idle="idle_loop",walk="walk_loop",run="run_loop",attack="atk",
+            work="graze_loop",sleep_pre="sleep_pre",sleep_loop="sleep_loop",sleep_pst="sleep_pst",hit="hit",death="death" }) do
+            H.equal(motion.Prepare(pet, action), native)
+            H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
+        end
+        pet.AnimState.HasAnimation = function(_, name) return name == "sig_charge" end
+        sg:GoToState("pal_cast", { skill="horn_intercept", release=function() return true end })
+        H.equal(pet.bank, "pc_buddy_beefalo") H.equal(pet.animation, "sig_charge") H.equal(pet.facings, 2)
+        if graph[stop] then sg:GoToState(stop) else pet:PushEvent(stop) end
+        H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
+        H.equal(pet._pc_beefalo_signature, nil)
+    end
 end)
 
 local function resource(kind, amount)
@@ -581,7 +603,7 @@ H.test("Motion: timed pick, farm and freight orders settle only at their contact
         worker.base = terminal
         local completed, acted, target = 0, 0
         local function apply()
-            H.equal(pet.animation, clip)
+            H.equal(pet.animation, motion.Name(pet, clip))
             H.equal(pet.AnimState.at, 15)
             acted = acted + 1
             return true
@@ -617,7 +639,7 @@ H.test("Motion: timed pick, farm and freight orders settle only at their contact
         assert(worker:Assign({ kind = kind, target = target, field = true }))
         worker:Step(.5)
         untilContact(sg)
-        H.equal(pet.animation, clip)
+        H.equal(pet.animation, motion.Name(pet, clip))
         worker:Step(100)
         H.equal(acted, 0)
         sg:Advance()
@@ -715,7 +737,7 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     log.components.stackable:Put(split)
     H.equal(pet._pc_cargo_layer, "slot_cargo")
     slots.ApplyAppearance(pet, { stage = "evolved", shiny = true })
-    H.equal(pet.overrides.slot_pack.bank, "pc_buddy_beefalo_shiny")
+    H.equal(pet.overrides.slot_pack.bank, "beefalo")
     H.equal(pet.layers.slot_cargo, true)
     require("palcraft/items").Drop(log, pet)
     H.equal(worker:Cargo(), nil)
@@ -785,7 +807,7 @@ H.test("Motion: late client binds existing equipment; dedicated only drives carg
     pet.AnimState:Show("slot_cargo")
     S.runTasks(pet)
     H.equal(pet._pc_effect_gear.slot, "slot_pack")
-    H.equal(pet.overrides.slot_pack.bank, pet.build)
+    H.equal(pet.overrides.slot_pack.bank, pet.bank)
     H.equal(pet.layers.slot_cargo, true)
     local changes = pet.layer_changes
     pet:PushEvent("pc_gear_dirty")

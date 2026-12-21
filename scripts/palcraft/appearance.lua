@@ -57,7 +57,10 @@ function M.BeefaloBank(inst, signature)
     local bank, build = signature or M.Beefalo.bank, signature or M.Beefalo.build
     local changed = inst._pc_beefalo_bank ~= bank or inst._pc_beefalo_build ~= build
         or anim.GetBuild and anim:GetBuild() ~= build
-    if changed then anim:SetBank(bank) anim:SetBuild(build) end
+    if changed then
+        anim:SetBuild(build)
+        anim:SetBankAndPlayAnimation(bank, signature and "sig_charge" or "idle_loop", signature == nil)
+    end
     inst._pc_beefalo_bank, inst._pc_beefalo_build, inst._pc_beefalo_signature = bank, build, signature
     M.BeefaloFacing(inst, signature ~= nil)
     local body, caravan, horns = M.BeefaloStyle(state)
@@ -68,7 +71,7 @@ function M.BeefaloBank(inst, signature)
         if caravan then anim:AddOverrideBuild("pc_beefalo_skin") end
         anim:SetMultColour(unpack(body))
         anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
-        anim:Hide("HEAT")
+        if changed then anim:Hide("HEAT") end
     end
     if changed then
         if inst.RefreshPalGear then inst:RefreshPalGear(true) end

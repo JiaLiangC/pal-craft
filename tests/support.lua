@@ -89,6 +89,8 @@ function S.entity(prefab, x, z)
             e.layer_changes = e.layer_changes + 1
         end,
         ClearOverrideSymbol = function(_, slot) e.overrides[slot], e.layer_changes = nil, e.layer_changes + 1 end,
+        AddOverrideBuild = function(_, build) e.override_builds = e.override_builds or {} e.override_builds[build] = true end,
+        ClearOverrideBuild = function(_, build) if e.override_builds then e.override_builds[build] = nil end end,
         SetMultColour = function(_, ...) e.tint = { ... } end, SetFinalOffset = noop,
         BuildHasSymbol = function(_, symbol) return symbol == "body" or symbol == "wing" end,
         SetSymbolMultColour = function(_, symbol, ...) e.symbol_tints = e.symbol_tints or {} e.symbol_tints[symbol] = { ... } end,

@@ -313,16 +313,24 @@ H.test("Audit19 P2: every species has a distinct muted shiny palette and woodcut
             appearance.Apply(pet, { stage = stage, form = def.forms[1].id, shiny = true })
             local suffix = (stage == "evolved" or stage == "ascended") and "_shiny" or ""
             H.equal(pet._pc_appearance.shiny_tier, 1)
-            if suffix ~= "" then H.equal(table.concat(pet.symbol_tints.body, ","), "1,1,1,1") end
-            H.near(pet.scale, scale) H.equal(pet.build, base .. suffix) H.equal(pet.bank, pet.build)
-            if stage == "stage1" then H.equal(pet.symbol_tints.body[1], palette[1]) end
+            if id == "beefalo" then
+                H.equal(pet.build, "beefalo_build") H.equal(pet.bank, "beefalo") H.equal(pet.facings, 6)
+                for i=1,4 do H.near(pet.tint[i], appearance.BeefaloStyle({ shiny=true })[i]) end
+            else
+                if suffix ~= "" then H.equal(table.concat(pet.symbol_tints.body, ","), "1,1,1,1") end
+                H.equal(pet.build, base .. suffix) H.equal(pet.bank, pet.build)
+                if stage == "stage1" then H.equal(pet.symbol_tints.body[1], palette[1]) end
+            end
+            H.near(pet.scale, scale)
             appearance.Apply(pet, { stage = stage })
-            H.equal(pet.build, base .. (suffix ~= "" and "_" .. def.forms[1].id or ""))
+            H.equal(pet.build, id == "beefalo" and "beefalo_build" or base .. (suffix ~= "" and "_" .. def.forms[1].id or ""))
         end
         appearance.Apply(pet, { stage = "ascended", form = "lunar_" .. id, rift_affinity = "lunar", shiny = true })
         H.equal(pet.glow[3] > pet.glow[1], true) H.equal(pet._pc_evolution_mark, nil)
         appearance.Apply(pet, { stage = "ascended", everstone = true, visual_stage = "cub", shiny = true })
-        H.near(pet.scale, .72) H.equal(pet.build, base) H.equal(pet.bank, base)
+        H.near(pet.scale, .72)
+        H.equal(pet.build, id == "beefalo" and "beefalo_build" or base)
+        H.equal(pet.bank, id == "beefalo" and "beefalo" or base)
         if id == "saladmander" then
             appearance.Apply(pet, { heated = true })
             H.equal(pet.glow[1] > pet.glow[3], true) H.equal(pet.build, base)

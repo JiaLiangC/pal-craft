@@ -23,6 +23,7 @@ function M.Install(env)
         anim("pc_" .. key)
     end
     local Species = require("palcraft/species")
+    for _, name in ipairs({ "beefalo_basic", "beefalo_actions", "beefalo_build", "pc_beefalo_skin" }) do anim(name) end
     for _, id in ipairs(Species.Ordered) do
         local bank = "pc_buddy_" .. id
         anim(bank)

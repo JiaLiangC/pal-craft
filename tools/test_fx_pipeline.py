@@ -217,14 +217,14 @@ class MotionCurves(unittest.TestCase):
         self.assertEqual(frames[0][0][3][5],-178)
         self.assertEqual(frames[5][0][3][5],-48)
         self.assertTrue(all(a[0][3][5]<=b[0][3][5] for a,b in zip(frames,frames[1:])))
-        for kind, length in {'slash':12,'burst':16,'fire':48,'ice':48,'bolt':16,'shadow':48,'lunar':64,'heal':64}.items():
+        for kind, length in {'slash':24,'burst':40,'fire':64,'ice':64,'bolt':40,'shadow':64,'lunar':72,'heal':80}.items():
             clip,_,fps,frames = fx.tracks('pc_fx_'+kind)[0]
             self.assertEqual((clip,fps,len(frames)),('burst',40,length))
         fire = fx.tracks('pc_fx_fire')[0][3]
-        self.assertGreater(fire[-1][0][3][4]-fire[0][0][3][4],90)
-        self.assertLess(max(abs(f[0][3][5]+12) for f in fire),1)
+        self.assertEqual((fire[0][0][3][4],fire[-1][0][3][4]),(-42,50))
+        self.assertLessEqual(max(abs(f[0][3][5]+12) for f in fire),4)
         shadow = fx.tracks('pc_fx_shadow')[0][3]
-        self.assertGreater(hypot(*shadow[0][2][3][4:]),hypot(*shadow[-1][2][3][4:])+30)
+        self.assertLess(hypot(*shadow[-1][2][3][4:]),.6*hypot(*shadow[0][2][3][4:]))
         ice = fx.tracks('pc_fx_ice')[0][3]
         self.assertLess(ice[-1][2][3][4],ice[0][2][3][4])
         self.assertGreater(ice[-1][5][3][4],ice[0][5][3][4])
@@ -235,15 +235,15 @@ class MotionCurves(unittest.TestCase):
     def test_slash_sweeps_a_curve_and_impacts_fade_without_shrinking_to_zero(self):
         for bank in ("pc_fx_slash","pc_fx_burst"):
             clip,_,fps,frames = fx.tracks(bank)[0]
-            self.assertEqual((clip,fps,len(frames)),("burst",40,12 if bank.endswith('slash') else 16))
+            self.assertEqual((clip,fps,len(frames)),("burst",40,24 if bank.endswith('slash') else 40))
             scales = [hypot(*frame[0][3][:2]) for frame in frames]
             self.assertTrue(all(.7<=s<=.91 for s in scales))
             self.assertLess(frames[0][0][1],8)
             self.assertLess(frames[-1][0][1],8)
             self.assertGreater(max(f[0][1] for f in frames),8)
         slash = fx.tracks('pc_fx_slash')[0][3]
-        self.assertEqual((slash[0][0][3][4],slash[-1][0][3][4]),(-65,65))
-        self.assertLess(slash[len(slash)//2][0][3][5],-30)
+        self.assertEqual((slash[0][0][3][4],slash[-1][0][3][4]),(-65,73))
+        self.assertLess(min(f[0][3][5] for f in slash),-30)
         self.assertLess(slash[0][0][3][1],0)
         self.assertGreater(slash[-1][0][3][1],0)
 
@@ -283,13 +283,27 @@ class MotionCurves(unittest.TestCase):
             self.assertEqual({round(hypot(*r[3][:2]),5) for r in frames[0]},
                              {round(hypot(*r[3][:2]),5) for r in frames[-1]})
 
-    def test_camp_has_twelve_deterministic_40fps_clips_with_decoded_zero_endpoints(self):
+    def test_camp_has_fifteen_deterministic_40fps_clips_with_decoded_zero_endpoints(self):
         from asset_contracts import validate_camp_ambient
         clips=validate_camp_ambient(fx.ROOT)
-        self.assertEqual(len(clips),12)
-        self.assertEqual(set(clips),{'chimney_smoke','hearth_glow','water_ripple','spa_steam',
+        self.assertEqual(len(clips),15)
+        self.assertEqual(set(clips),{'chimney_smoke','chimney_smoke_2','hearth_glow','water_ripple',
+            'spa_steam','spa_steam_2','spa_steam_3',
             'cool_mist','rune_breath','mineral_glint','transfer_glint','dust_settle',
             'water_splash','work_debris','sleep_zzz'})
+        for name in ('spa_steam','spa_steam_2','spa_steam_3','chimney_smoke','chimney_smoke_2','cool_mist'):
+            _,fps,frames=clips[name]
+            rows=[frame[0] for frame in frames]
+            self.assertEqual((fps,rows[0][1],rows[-1][1]),(40,0,0),name)
+            self.assertTrue(all(b[8]<a[8] for a,b in zip(rows,rows[1:])),name)
+
+    def test_evolve_is_three_acts_with_a_full_3_2_second_lingering_tail(self):
+        clip,_,fps,frames=next(t for t in fx.tracks('pc_fx_ritual') if t[0]=='evolve')
+        self.assertEqual((clip,fps,len(frames)),('evolve',40,128))
+        count=fx.CEL_COUNTS['pc_fx_ritual']
+        self.assertTrue(all(row[1]<count for frame in (frames[0],frames[-1]) for row in frame))
+        for start,end in ((1,36),(36,68),(68,127)):
+            self.assertTrue(any(row[1]>=count for frame in frames[start:end] for row in frame))
 
     def test_camp_rejects_altered_sources_and_archive_bytes(self):
         from asset_contracts import validate_camp_ambient

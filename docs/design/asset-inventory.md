@@ -130,7 +130,7 @@
 
 ## 4. 40 FPS 原创木刻 FX：三种解耦模板
 
-Waves 15–16 增量：当前 `art_raw/fx/` 为 34 张，世界 FX 共 36 包（35 个 build、12 个 bank，含共享散射的 `anim/pc_fx_shards_lunar.zip`）。月辉矿屑为原创独立 build；16 档 Alpha 含零端点、八方向与垂直重力，普通劳动/普攻不使用战斗爆发。`art_raw/camp_fx/` 另登记 13 张透明度阶梯 PNG（12 种主符号加 droplet），由 `tools/art/camp-fx.json` 编译为独立 `anim/pc_camp_ambient.zip`：12 个 40 FPS 片段，逐帧/解码 Alpha 与确定性字节强校验。当前非工坊源图总数 386，含三张工坊图为 389；完整动画包 209。UI 微动效、五类 UI 声、三层音效/Boss 音乐、双层血条、42%/58% 连袭、`colouradder` 闪光和三级震屏复用原生资源，不新增玩法资产。下方 Wave 2A 数量为历史基线。
+Waves 15–18 增量：当前 `art_raw/fx/` 为 34 张，世界 FX 共 36 包（35 个 build、12 个 bank，含共享散射的 `anim/pc_fx_shards_lunar.zip`）。16 档 Alpha 含真实零端点，普通劳动/普攻只用少量接触碎屑。Wave 18C 的技能片长 0.6–2.0 秒，`evolve` 为 128 帧 / 40 FPS / 3.2 秒，载体超时 3.3 秒，保留三幕余辉与柔光长尾。`art_raw/camp_fx/` 共 16 张 PNG（15 种主符号加 droplet），新增 `spa_steam_2.png`、`spa_steam_3.png`、`chimney_smoke_2.png`；独立 `pc_camp_ambient.zip` 共 15 个 40 FPS 片段，六缕蒸汽/烟雾严格单向上升、零 Alpha 端点，温泉盆体无烘焙往返烟雾。原图、解码 Alpha、原生帧与确定性字节均强校验。Wave 18A 另登记 `pc_beefalo_skin.zip` build-only 角部覆盖，常规动作复用原版六面 bank，手绘包仅供签名；兔子改用新 16-cel 动作及原始母版单格 idle。当前非工坊源图 389 张，含三张工坊图为 392；完整动画包 210。UI、声音、血条与连袭复用原生资源，不新增玩法资产。下方 Wave 2A 数量为历史基线。
 
 46 个技能与劳作反馈共用三种生产模板，沿用 `pal_motion_cue` 的预告/成功接触边界。保留 `pc_motion_fx` 身体挂点的 14 组六帧笔触，新增世界 FX 独立于伙伴 30 FPS 基础动作。Myth Words 仅作结构思路参考；所有代码、图像与二进制原创，零第三方模组复制。纯原生 BILD/ANIM + KTEX/DXT5，永久弃用 3D / Image-to-3D / Blender、网格烘焙和自定义 `.ksh`。详见[架构契约](../ARCHITECTURE.md#原生-2d-解耦与-40-fps-世界-fx)。
 

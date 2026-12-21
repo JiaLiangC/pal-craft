@@ -3,12 +3,12 @@ local combat = require("palcraft/combat_replication")
 local effects = require("palcraft/motion_effects")
 
 -- Read the shipped ANIM records, not a second handwritten clip whitelist.
-local clips, builds, played, prefabnames = {}, {}, {}, {}
+local clips, builds, played, prefabnames, lengths = {}, {}, {}, {}, {}
 local pipe = assert(io.popen([=[python3 -I - <<'PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path("tools").resolve()))
-from build_fx import PACKS, validate_fx
+from build_fx import PACKS, FPS, validate_fx
 from build_camp_fx import read_animation
 from zipfile import ZipFile
 _, animations = validate_fx(Path("."))
@@ -18,6 +18,8 @@ print('build', 'pc_camp_ambient', 'pc_camp_ambient')
 for bank, clips in animations.items():
     for clip in clips:
         print("clip", bank, clip)
+        if bank != 'pc_camp_ambient':
+            print('length', bank, clip, len(clips[clip])/FPS)
 for build, (kind, bank) in PACKS.items():
     if kind != "anim_only":
         print("build", build, bank)
@@ -26,8 +28,10 @@ PY
 ]=]))
 local complete = false
 for line in pipe:lines() do
+    local bank, clip, seconds = line:match("^length (%S+) (%S+) (%S+)$")
     local kind, a, b = line:match("^(%S+) (%S+) (%S+)$")
-    if kind == "clip" then clips[a] = clips[a] or {} clips[a][b] = true
+    if bank then lengths[bank] = lengths[bank] or {} lengths[bank][clip] = assert(tonumber(seconds))
+    elseif kind == "clip" then clips[a] = clips[a] or {} clips[a][b] = true
     elseif kind == "build" then builds[a] = b
     else assert(line == "complete", line) complete = true end
 end
@@ -117,6 +121,27 @@ H.test("Replication: dedicated/master ignores frontend pause; clients and real s
     H.equal(combat.IsPaused(), true)
     TheNet, TheWorld, IsPaused = nil, nil, nil
     H.equal(combat.IsPaused(), false)
+end)
+
+H.test("Native FX: softened skills and 3.2s evolution outlive their shipped animation tails", function()
+    local created = rendering()
+    for bank, seconds in pairs({ pc_fx_slash=.6,pc_fx_burst=1,pc_fx_fire=1.6,pc_fx_ice=1.6,
+        pc_fx_bolt=1,pc_fx_shadow=1.6,pc_fx_lunar=1.8,pc_fx_heal=2,pc_fx_ritual=3.2 }) do
+        local ritual = bank == "pc_fx_ritual"
+        local fx = SpawnPrefab(ritual and "pc_fx_ritual" or bank == "pc_fx_slash" and "pc_fx_slash_fx" or "pc_fx_glow_fx")
+        local clip = ritual and "evolve" or "burst"
+        if ritual then H.equal(fx:ConfigureFX("heal", { clip=clip,bloom=true,light=true }), true)
+        elseif bank == "pc_fx_slash" then H.equal(fx:ConfigureFX(bank, clip, { bloom=true,light=true }), true)
+        else H.equal(fx:ConfigureFX(bank, bank, clip, { bloom=true,light=true }), true) end
+        H.near(lengths[bank][clip], seconds)
+        H.near(fx._pc_soft_duration:value(), seconds)
+        H.equal(fx._pc_timeout.at-S.time > seconds, true)
+        H.equal(fx.light_override >= .45 and fx.light_override <= .62, true)
+        S.advance(seconds) flush(created)
+        H.equal(fx:IsValid(), true)
+        S.advance(.11) flush(created)
+        H.equal(fx:IsValid(), false)
+    end
 end)
 
 H.test("Native FX: all eleven live missing-animation pairs fail the binary contract", function()
@@ -294,6 +319,35 @@ H.test("Native FX: clients initialize every camp mode/event without FROMNUM or w
         if visual ~= inst then H.equal(visual.bank, "pc_camp_ambient") end
     end
     H.equal(inst.scale, nil)
+end)
+
+H.test("Native FX: staggered camp wisps share the two-layer ambient budget and stop cleanly", function()
+    local created = rendering()
+    local camp, visuals = require("palcraft/camp_state"), require("palcraft/camp_visuals")
+    TheWorld.ismastersim = false
+    for _, kind in ipairs({ "spa", "furnace", "cooling" }) do
+        local inst = CreateEntity()
+        inst.entity.WorldToLocalSpace = function(_, x, y, z) return x, y, z end
+        camp.Init(inst, kind)
+        inst._pc_camp_mode:set(camp.MODE.active)
+        visuals.Refresh(inst)
+        local emitted = false
+        for _ = 1, 360 do
+            S.advance(1/30) flush(created)
+            local layers = #inst._pc_camp_wisps
+            for _ in pairs(inst._pc_camp_layers) do layers = layers + 1 end
+            H.equal(layers <= 2, true)
+            for _, record in ipairs(inst._pc_camp_wisps) do
+                emitted = true
+                H.equal(record.loop, false) H.equal(record.fx.looping, false)
+                H.equal(record.fx.bank, "pc_camp_ambient")
+            end
+        end
+        H.equal(emitted, true)
+        visuals.Stop(inst)
+        H.equal(next(inst._pc_camp_layers), nil) H.equal(#inst._pc_camp_wisps, 0)
+        H.equal(inst._pc_camp_emitter, nil) H.equal(inst._pc_camp_tick, nil)
+    end
 end)
 
 H.test("Native FX: real projectile callbacks defer damage, revalidate and settle only once", function()

@@ -125,7 +125,10 @@ function LivePet:SetPreviewBank(signature, clip)
             bounds = beefalo_bounds[clip] or beefalo_bounds.idle_loop
         end
     end
-    if self.bank ~= bank or self.build ~= build then anim:SetBank(bank) anim:SetBuild(build) end
+    if self.bank ~= bank or self.build ~= build then
+        anim:SetBuild(build)
+        anim:SetBankAndPlayAnimation(bank, clip or self.idle_clip, false)
+    end
     if beefalo then
         anim:ClearOverrideBuild("pc_beefalo_skin")
         if not signature then

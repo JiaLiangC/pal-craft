@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import argparse
 from pathlib import Path
 import re
 import shutil
@@ -15,7 +16,7 @@ import game_review_qa as qa
 import game_review_motion as motion
 from ui_studio import console, wait_log
 
-OUT = Path('/tmp/wave17-live')
+OUT = Path('/tmp/palcraft-live-refresh')
 MEDIA = OUT / 'motion'
 REPORT = OUT / 'evidence.json'
 
@@ -25,8 +26,10 @@ def shot(name):
     subprocess.run(['scrot', '-o', str(path)], env=qa.ENV, check=True)
     with Image.open(path) as image:
         image.save(MEDIA / (name + '.webp'), 'WEBP', lossless=True, method=6)
-    if name in ('wave12-camp-day', 'wave12-camp-night', 'wave12-hud-cooldowns'):
-        shutil.copyfile(MEDIA / (name + '.webp'), Path('/tmp') / (name.replace('wave12-', 'wave17-') + '.webp'))
+    if name in ('wave12-camp-day', 'wave12-camp-night'):
+        shutil.copyfile(MEDIA / (name + '.webp'), Path('/tmp') / (name.replace('wave12-', 'wave18d-') + '.webp'))
+    elif name.startswith('wave18d-ui-'):
+        shutil.copyfile(MEDIA / (name + '.webp'), Path('/tmp') / (name + '.webp'))
 
 
 def hud_client_code(label):
@@ -132,21 +135,58 @@ def capture():
     qa.client('ThePlayer:Hide();ThePlayer.HUD:Hide()')
     name,title,distance,duration=motion.LIVE['pigman_fx']
     motion.record('pigman_fx',title,distance,duration,'PCShots.'+name+'()',[],origin)
-    for key in ('chop','combat','pigman_fx'):
+    for key in ('cast1','cast3','spa','evolve'):
+        qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
+        if key.startswith('cast'):
+            ids,title=motion.LINEUPS[int(key[4:])-1]
+            species=ids.split()
+            listing=','.join(json.dumps(name) for name in species)
+            motion.record(key,title,14,15,'PCShots.Lineup({'+listing+'},'+str(motion.LENS.get(key,1))+')',species,origin)
+        else:
+            name,title,distance,duration=motion.LIVE[key]
+            motion.record(key,title,distance,8 if key=='spa' else 6.5,'PCShots.'+name+'()',[],origin)
+    qa.server('PCShots.Clear();PCShots.base=PCShots.Spawn("pc_dark_terminal",0,0,true);'
+              'PCShots.Pet("beefalo",1,false,-2,0,nil,true);PCShots.Pet("rabbit",1,false,2,0,nil,true);'
+              'PCShots.base.components.pal_base_terminal:Scan();PCShots.Open()')
+    for species in ('beefalo','rabbit'):
+        deadline=time.monotonic()+10
+        while True:
+            try:
+                qa.client('local s=TheFrontEnd:GetActiveScreen();assert(s.name=="PalCraftManagement",s.name);'
+                          'local found;for _,p in ipairs(s.snapshot.pals) do if p.species_id=="'+species+'" then '
+                          's.selected_pal=p.id;found=true;break end end;assert(found,"Missing profile");s:Navigate("pals");'
+                          'assert(s.controls.profile.pal.species_id=="'+species+'");'
+                          'local p=s.controls.profile;assert(p.live_preview and p.live_preview.anim,"Missing live UIAnim")')
+                break
+            except AssertionError:
+                if time.monotonic()>=deadline: raise
+                time.sleep(.3)
+        time.sleep(1)
+        shot('wave18d-ui-'+species)
+    qa.client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
+    keys=('chop','combat','pigman_fx','cast1','cast3','spa','evolve')
+    for key in keys:
         entry=json.loads((motion.RAW/(key+'.json')).read_text())
         for field in ('video','poster'):
             shutil.copyfile(motion.RAW/entry[field],MEDIA/entry[field])
     records=json.loads((MEDIA/'index.json').read_text())
-    replacements={key:json.loads((motion.RAW/(key+'.json')).read_text()) for key in ('chop','combat','pigman_fx')}
+    replacements={key:json.loads((motion.RAW/(key+'.json')).read_text()) for key in keys}
     records=[replacements.get(record['id'],record) for record in records]
     (MEDIA/'index.json').write_text(json.dumps(records,ensure_ascii=False,indent=2)+'\n')
 
 
 def main():
+    global OUT, MEDIA, REPORT
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,default=OUT)
+    args=parser.parse_args()
+    OUT=args.output.resolve()
+    MEDIA,REPORT=OUT/'motion',OUT/'evidence.json'
     if qa.QA.exists() or qa.QA.is_symlink() or Path('/tmp/.X93-lock').exists():
         raise SystemExit('Another QA session/display exists; refusing to take ownership')
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True,exist_ok=True)
     MEDIA.mkdir(exist_ok=True)
+    motion.RAW.mkdir(exist_ok=True)
     for path in Path('/srv/pal-craft-preview/game-review/motion').iterdir():
         if path.is_file(): shutil.copyfile(path,MEDIA/path.name)
     evidence=dict(pause_override_used=False,audio=[],logs={})
@@ -170,6 +210,8 @@ def main():
     try:
         qa.start()
         bootstrap()
+        assert 'QA_NULL_AUDIO: FMOD device-free mixer active' in (qa.QA/'client-output.log').read_text(errors='replace')
+        evidence['audio_backend']='FMOD_OUTPUTTYPE_NOSOUND'
         qa.audio()
         capture()
         qa.audio()
@@ -188,7 +230,8 @@ def main():
                 shutil.copyfile(qa.RAW/(name+'-output.log'),OUT/(name+'-output.log'))
                 evidence['logs'][name]=dict(missing_anim=len(re.findall('Could not find anim',log)),
                     lua_errors=len(re.findall(r'LUA ERROR|Lua Error|Error in.*\.lua',log)),
-                    tracebacks=len(re.findall(r'stack traceback:',log)))
+                    tracebacks=len(re.findall(r'stack traceback:',log)),
+                    fmod_errors=len(re.findall(r'FMOD Error|QA_NULL_AUDIO_ERROR',log)))
                 evidence[name+'_cooldowns']=[json.loads(line.split('SHOWCASE_'+('SERVER' if name=='Master' else 'CLIENT')+' ',1)[1])
                     for line in log.splitlines() if 'SHOWCASE_'+('SERVER' if name=='Master' else 'CLIENT')+' ' in line]
             REPORT.write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n')
