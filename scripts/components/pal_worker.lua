@@ -8,7 +8,6 @@ local progress = require("palcraft/camp_progress")
 local defense = require("palcraft/defense")
 local aptitude = require("palcraft/aptitude")
 local slots = require("palcraft/motion_slots")
-local animations = require("palcraft/animations")
 local PalWorker = Class(function(self, inst)
     self.inst, self.working, self.status = inst, false, "idle"
     self.followonly, self.standby = false, false
@@ -462,14 +461,8 @@ local tools = { chop = true, mine = true }
 local single = { gather = true, harvest = true, plant = true, tend = true, water = true, haul = true, deliver = true, fish = true }
 local function units(kind) return kind == "fish" and 8 or 2 end
 
-local function swingClip(inst, job)
-    if not job then return end
-    if tools[job.kind] then return job.kind end
-    if single[job.kind] then
-        local name = animations.Resolve(inst, "work")
-        local clip = animations.Clip(inst, name)
-        if clip and clip.impact then return name end
-    end
+local function timedJob(job)
+    return job and (tools[job.kind] or single[job.kind])
 end
 
 local function reach(inst, job)
@@ -501,8 +494,7 @@ end
 -- graph, persisted to saves, or carried into an A-Life proxy.
 function PalWorker:BeginSwing(mem)
     local job = self.job
-    local clip = swingClip(self.inst, job)
-    if not clip then return end
+    if not timedJob(job) then return end
     local target = job.target
     if job.seed_source or job.alife_path or self.virtual or not target:IsValid() or target:IsInLimbo()
         or self.inst:GetDistanceSqToInst(target) > reach(self.inst, job) ^ 2 then return false end
@@ -510,7 +502,7 @@ function PalWorker:BeginSwing(mem)
     if tools[job.kind] and not tool then return false end
     local speed, mode = jobSpeed(self, job)
     if mode ~= "work" then return false end
-    mem.action, mem.single = clip, single[job.kind]
+    mem.single = single[job.kind]
     if job.kind == "fish" then mem.rod = self.work_tool end
     mem.job, mem.kind, mem.target, mem.workable = job, job.kind, target, tool
     mem.base, mem.quick, mem.plan, mem.role = self.base, self.quick, self.plan, self.plan and self.plan.role
@@ -740,7 +732,7 @@ function PalWorker:Step(dt)
     local target, move = job.seed_source or job.target, self.inst.components.locomotor
     if not target:IsValid() then self:CancelJob("blocked") return false end
     local sg = self.inst.sg
-    local timed = sg and sg.SetTimeout and not job.seed_source and swingClip(self.inst, job)
+    local timed = sg and sg.SetTimeout and not job.seed_source and timedJob(job)
     if timed and job.kind == "fish" and not self:HasRod() then self:CancelJob("blocked") return false end
     if timed and tools[job.kind] and not workable(job) then self:CancelJob("blocked") return false end
     local boatDelivery = job.kind == "deliver" and target == job.target and target.prefab == "fish_box"

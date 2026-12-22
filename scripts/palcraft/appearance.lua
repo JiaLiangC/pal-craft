@@ -1,6 +1,5 @@
 local M = {}
 local native = require("palcraft/native_rig")
-M.RigAssets = native.Assets
 local primary = {
     pigman = { forest_foreman = "foreman" }, beefalo = { caravan_leader = "caravan" },
     hound = { pack_leader = "alpha" }, firehound = { hearth_chef = "chef" },
@@ -31,14 +30,14 @@ M.Hound = { bank = "hound", scale = .86,
         "pc_hound_alpha_skin", "pc_firehound_chef_skin", "pc_icehound_warden_skin",
         "pc_hound_flame_wolf_skin", "pc_hound_shadow_hound_skin", "pc_hound_lunar_wolf_skin",
         "pc_firehound_ash_hound_skin", "pc_icehound_frost_fang_skin", "pc_frostfirehound_dual_temperature_keeper_skin" } }
-M.NativeAssets = { "beefalo_basic", "beefalo_actions", "beefalo_build", "hound_basic", "hound", "hound_red", "hound_ice" }
-for _, group in ipairs({ M.Beefalo.skins, M.Hound.skins }) do
-    for _, name in ipairs(group) do M.NativeAssets[#M.NativeAssets+1] = name end
-end
-
 function M.IsHound(value)
     local id = type(value) == "string" and value or value and value.pal_species and value.pal_species.id
     return M.Hound.builds[id] ~= nil
+end
+
+function M.Tail(inst, present)
+    if not inst.AnimState or inst.pal_species.id ~= "grassgekko" then return end
+    if present then inst.AnimState:Show("tail") else inst.AnimState:Hide("tail") end
 end
 
 -- A rift's synthetic ID is not necessarily an illustrated form. Retain the
@@ -64,20 +63,23 @@ function M.HoundStyle(id, state)
         "pc_" .. id .. (skin and "_" .. skin or "") .. "_skin"
 end
 
+function M.Override(anim, previous, skin, rebind)
+    if previous == skin and not rebind then return end
+    if previous then anim:ClearOverrideBuild(previous) end
+    if skin then anim:AddOverrideBuild(skin) end
+end
+
 function M.HoundBank(inst)
     local anim, id = inst.AnimState, inst.pal_species.id
     local build = M.Hound.builds[id]
     local changed = inst._pc_hound_build ~= build or anim.GetBuild and anim:GetBuild() ~= build
-    if changed then
-        anim:SetBuild(build)
-        anim:SetBankAndPlayAnimation(M.Hound.bank, "idle", true)
-    end
+    local tint, override = M.HoundStyle(id, inst._pc_appearance)
+    if changed then anim:SetBuild(build) end
+    M.Override(anim, inst._pc_native_skin, override, changed)
+    if changed then anim:SetBankAndPlayAnimation(M.Hound.bank, "idle", true) end
     inst._pc_hound_build = build
     inst.Transform:SetFourFaced()
     anim:SetScale(M.Hound.scale, M.Hound.scale)
-    local tint, override = M.HoundStyle(id, inst._pc_appearance)
-    for _, skin in ipairs(M.Hound.skins) do anim:ClearOverrideBuild(skin) end
-    anim:AddOverrideBuild(override)
     inst._pc_native_skin = override
     anim:SetMultColour(unpack(tint))
 end
@@ -115,24 +117,28 @@ end
 
 function M.BeefaloBank(inst, signature)
     local anim, state = inst.AnimState, inst._pc_appearance or {}
+    local remote = inst._pc_charge_net and TheWorld and not TheWorld.ismastersim
+    if remote then
+        signature = inst._pc_charge_net:value() and M.BeefaloSignatureBuild(state) or nil
+    end
     if signature and signature ~= M.BeefaloSignatureBuild(state) then signature = nil end
     local bank, build = signature or M.Beefalo.bank, signature or M.Beefalo.build
     local changed = inst._pc_beefalo_bank ~= bank or inst._pc_beefalo_build ~= build
-        or anim.GetBuild and anim:GetBuild() ~= build
-    if changed then
-        anim:SetBuild(build)
+        or not remote and anim.GetBuild and anim:GetBuild() ~= build
+    local body, skin, horns = M.BeefaloStyle(state)
+    local override = not signature and skin or nil
+    if changed and not remote then anim:SetBuild(build) end
+    M.Override(anim, inst._pc_native_skin, override, changed)
+    if changed and not remote then
         anim:SetBankAndPlayAnimation(bank, signature and "sig_charge" or "idle_loop", signature == nil)
+        if inst._pc_charge_net then inst._pc_charge_net:set(signature ~= nil) end
     end
     inst._pc_beefalo_bank, inst._pc_beefalo_build, inst._pc_beefalo_signature = bank, build, signature
     M.BeefaloFacing(inst, signature ~= nil)
-    local body, skin, horns = M.BeefaloStyle(state)
-    for _, name in ipairs(M.Beefalo.skins) do anim:ClearOverrideBuild(name) end
+    inst._pc_native_skin = override
     if signature then
-        inst._pc_native_skin = nil
         anim:SetMultColour(unpack(M.BeefaloSignatureTint(state)))
     else
-        anim:AddOverrideBuild(skin)
-        inst._pc_native_skin = skin
         anim:SetMultColour(unpack(body))
         anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
         if changed then anim:Hide("HEAT") end
@@ -146,21 +152,13 @@ function M.BeefaloBank(inst, signature)
 end
 
 function M.BindBeefalo(inst)
-    if not TheWorld.ismastersim then
-        -- Facing mode is local to Transform; clients observe the replicated clip.
-        -- Do not write a client bank over the server's in-flight signature.
-        local previous
-        inst:DoPeriodicTask(FRAMES, function()
-            local signature = inst.AnimState:IsCurrentAnimation("sig_charge")
-            if signature ~= previous then M.BeefaloFacing(inst, signature) previous = signature end
-        end)
-    else
+    if TheWorld.ismastersim then
         local function interrupt()
             if not inst._pc_beefalo_signature then return end
             M.BeefaloBank(inst)
             inst.AnimState:PlayAnimation("idle_loop", true)
         end
-        for _, event in ipairs({ "entitysleep", "death", "freeze", "gotosleep", "onremove" }) do
+        for _, event in ipairs({ "entitysleep", "enterlimbo", "death", "freeze", "gotosleep", "onremove" }) do
             inst:ListenForEvent(event, interrupt)
         end
     end
@@ -182,8 +180,9 @@ function M.Resolve(def, state)
         key = alias and "pet_"..id.."_"..alias or "pet_evo_"..id.."_"..form
         painted = painted.."_"..form
         build = rig and rig.forms and rig.forms[form] or build
-    elseif state.shiny and rig and rig.shiny then
-        build, painted, key, tint = rig.shiny, painted.."_shiny", "pet_"..id.."_shiny", white
+    elseif state.shiny and not old then
+        painted, key, tint = painted.."_shiny", "pet_"..id.."_shiny", white
+        build = rig and rig.shiny or painted
     end
     return build or painted, key, tint, painted
 end
@@ -191,8 +190,15 @@ local glow = { shadow = { .12, .05, .16, 0 }, lunar = { .05, .12, .17, 0 } }
 function M.Apply(inst, state)
     local def, anim = inst.pal_species, inst.AnimState
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
-    inst.Transform:SetScale(scale, scale, scale)
     local build, _, body, painted = M.Resolve(def, state)
+    local previous = inst._pc_appearance
+    local gear = state.gear or inst._pal_gear and inst._pal_gear:value() or ""
+    local mem = inst.sg and inst.sg.statemem
+    if previous and mem and mem.cancel_motion and (previous.build ~= build
+        or previous.painted ~= painted or previous.gear ~= gear or previous.skin ~= body) then
+        mem.cancel_motion(inst)
+    end
+    inst.Transform:SetScale(scale, scale, scale)
     local tint = glow[state.rift_affinity or state.faction]
     if state.heated and def.id == "saladmander" then
         tint = { .24, .065, .025, 0 }
@@ -205,18 +211,15 @@ function M.Apply(inst, state)
         anim:SetAddColour(unpack(tint or { 0, 0, 0, 0 }))
     end
     anim:SetLightOverride(tint and .18 or 0)
-    inst._pc_appearance = { build = build, painted = painted, stage = state.stage, form = state.form,
+    inst._pc_appearance = { build = build, painted = painted, gear = gear, stage = state.stage, form = state.form,
         ascended_from = state.ascended_from or state.career and state.career.ascended_from,
         scale = scale, everstone = state.everstone,
         shiny = state.shiny, skin = body, faction = state.rift_affinity or state.faction }
     if def.id == "beefalo" then
-        if not TheWorld or TheWorld.ismastersim then
-            M.BeefaloBank(inst, inst._pc_beefalo_signature)
-        elseif not anim:IsCurrentAnimation("sig_charge") then
-            M.BeefaloBank(inst)
-        end
+        M.BeefaloBank(inst, inst._pc_beefalo_signature)
     elseif M.IsHound(def.id) then M.HoundBank(inst)
-    elseif native.Data[def.id] then native.Refresh(inst) end
+    elseif native.Data[def.id] then native.Refresh(inst)
+    else native.Painted(inst, painted, body) end
     return build
 end
 return M

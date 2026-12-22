@@ -498,11 +498,13 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     local combat = require("palcraft/pal_combat")
     if d.health_below and (not inst.components.health or inst.components.health:GetPercent() >= d.health_below) then return false, "HEALTH" end
     if d.power and not combat.CanTarget(inst, target) then return false, "TARGET" end
+    local casting = require("palcraft/skill_cast")
+    local projectile = d.power and casting.IsProjectile(skill_id) or false
+    if projectile and not inst.DoTaskInTime then return false, "NO_CLOCK" end
     local allies = d.friendly and combat.SupportTargets(inst, d)
     if d.friendly and not allies then return false, "NO_INJURY" end
     local committed, why = M.CommitCooldown(inst, skill_id)
     if not committed then return false, why end
-    local casting = require("palcraft/skill_cast")
     local continuation = casting.Continuation(inst)
     local cast = require("palcraft/battle_supply").CastContext(inst, d)
     local recipients = d.friendly and combat.Support(inst, d, allies)
@@ -510,9 +512,11 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     if skill_id == "agile_escape" then combat.Escape(inst) end
     if d.shield_allies then combat.ProtectAllies(inst, d) end
     if d.projectile_dodge then combat.Buff(inst, skill_id, { projectile_dodge = true }, 1) end
-    local dealt, projectile = 0, false
+    local dealt = 0
+    -- nil = no primary hit is due at release (support or flight).
+    local primary_hit
     local timeline = require("palcraft/motion_timeline")
-    local beats, origin = timeline.HitBeats(d), timeline.HitOrigin(inst)
+    local beats, origin = casting.HitBeats(d), timeline.HitOrigin(inst)
     local settled = {}
     local function hitEnemy(enemy, hit, deferred, source)
         if (deferred or hit > 1) and not casting.CanContinue(inst, skill_id, enemy, continuation) then return false end
@@ -525,6 +529,7 @@ function M.TriggerSkill(inst, skill_id, target, manual)
         local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage, skill_id, nil, beat.weight)
         local hit_ok, actual = combat.DealDamage(inst, enemy, parts)
         if not hit_ok then return false end
+        if not deferred and hit == 1 and enemy == target then primary_hit = true end
         dealt = dealt + actual
         local interrupted = combat.SkillEffects(inst, enemy, d) == true
         if d.lifesteal and actual > 0 and inst:IsValid() and not inst.components.health:IsDead() then
@@ -539,14 +544,13 @@ function M.TriggerSkill(inst, skill_id, target, manual)
         require("palcraft/battle_supply").Enhance(inst, d, target, dealt, manual, recipients, cast)
     end
     if d.power then
-        if casting.IsProjectile(skill_id) then
-            projectile = require("palcraft/motion_effects").LaunchProjectile(inst, target, skill_id, function()
+        if projectile then
+            casting.DispatchProjectile(inst, target, skill_id, function()
                 local landed = hitEnemy(target, 1, true, inst)
                 if landed then enhance() end
-                return landed
-            end) == true
-        end
-        if not projectile then
+            end)
+        else
+            primary_hit = false
             local targets = combat.SkillTargets(inst, target, d)
             local function beat(hit)
                 local previous = inst
@@ -566,6 +570,6 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     if d.taunt then combat.Taunt(inst, d.taunt, d.duration or 4) end
     if not projectile then enhance() end
     if inst.PushEvent then inst:PushEvent("pal_skill_used", { skill = skill_id, target = target }) end
-    return true, dealt, projectile
+    return true, dealt, projectile, primary_hit
 end
 return M

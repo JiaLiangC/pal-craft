@@ -1,0 +1,38 @@
+{
+  "id": "pigman_chop_follow_through",
+  "subject": "pigman",
+  "form": "base",
+  "action": "chop",
+  "level": "L2",
+  "approved": {
+    "out": "pets_hd/pigman_base_chop_fix.png",
+    "sha256": "c5a7eb090ef5ba66be506579c33dcb900f5299f5056d193e6ce7b837f8e236b7",
+    "model": "gpt-image-2.6-sunburst",
+    "reviewed_size": [1254, 1254],
+    "storage_scale": 0.9670734978540773
+  },
+  "refs": [
+    "art_raw/pets_hd/pigman_base_chop.png",
+    "art_raw/pets/pigman_base.png",
+    "art_raw/pets_hd/pigman_base_walk.png"
+  ],
+  "sha256": [
+    "e24e1f1a3a340b1089ec04abda38ef8a72a7355ae77da27a66fcb6024b9983d5",
+    "764951f24d7846bae533a893d85f2376dae64158bb6d958d88d7cfe90aa2cc34",
+    "e0ce1d534a29ec05bacc6d8de40c2818336affd06439fe12d5b962b9fbcb6c2f"
+  ],
+  "size": [
+    1024,
+    1024
+  ],
+  "grid": [
+    4,
+    4
+  ],
+  "cells_zero_based": [
+    7,
+    8,
+    9
+  ],
+  "prompt": "Edit only the three transparent-mask cells of the first reference, an existing original hand-inked animation sheet. This is NOT a new contact sheet, a portrait, or a set of options. Keep one 1024 by 1024 RGBA transparent canvas, four equal columns and four equal rows. Reference 1 defines exact cell registration, original short-handled silver axe and neighboring poses. Reference 2 is the approved base companion identity. Reference 3 locks the same character and body proportions in motion. Do not borrow a costume or tool from another form.\n\nSCENE: This one right-facing companion is chopping a tree just offscreen to his RIGHT in a distant top-down survival game. His feet are planted and the game moves the world. The swing must pass OVER his head and DOWN in FRONT OF his face, toward the RIGHT-hand blade contact visible in row 3 column 3. The current three connecting poses swing behind him, the wrong way. Redraw these three consecutive poses as a single continuous forward downswing. Do not copy their wrong blade locations. Never touch row 3 column 3.\n\nRow 2 column 4 (eighth drawing): continue from the high wind-up immediately to its left. Waist begins to turn right, elbows lead, axe head rises directly ABOVE the crown, no longer behind the back. Make a clear gap between blade and ear.\nRow 3 column 1 (ninth drawing): short shaft rotates FORWARD; blade now clearly above and to the RIGHT of the snout, at about one o'clock. Shoulder stays below the cheek, elbows bent, hands still gripping the same shaft. Keep his face visible.\nRow 3 column 2 (tenth drawing): blade travels downward well to the RIGHT of the snout, a moment before the locked contact drawing immediately to its right. Match that drawing's forward lean and wrist grip, with blade still just above the contact height. Knees absorb the weight. No stiff pole arm or sudden mirrored grip.\n\nIn every changed cell keep exactly the same pink skin, heavy low brow, side-facing square snout and small tooth, straw skirt, tiny black cloven feet, ear knot with gold and teal leaves, upper-arm crescent, ink contour weight and dry hatching as reference 1. One axe, one pair of hands, no duplicated fingers. Maintain shoulder size, planted sole line, character height and blade size across the sequence. Preserve 14-18 percent transparent margin inside each changed cell. No scenery, tree, floor, chips, text, grid lines, glow, shadows, trails, afterimages or speed strokes. All other cells must remain unchanged."
+}

@@ -17,8 +17,7 @@ PAGES = {
 }
 
 
-def _validate_skin(audit, guid, species, level, stage, form, *, ritual_allowed=False):
-    # The appearance record names the regular skin even during a painted reveal.
+def _validate_skin(audit, guid, species, level, stage, form):
     # Check the live actor independently; neither the other pet nor the fallback
     # may stand in for a missing branch skin.
     matches = [p for p in audit['server']['pets'] if p['guid'] == guid]
@@ -30,14 +29,42 @@ def _validate_skin(audit, guid, species, level, stage, form, *, ritual_allowed=F
         assert actor['shiny'] is False and actor['everstone'] is False, actor
     assert pet['form'] == form, pet
     suffix = '' if form == 'base' else '_' + form
+    if species == 'butterfly':
+        # This comparison currently uses two finished, two-facing banks.
+        # A temporary ritual pose may not stand in for either live butterfly.
+        expected = f'pc_buddy_{species}{suffix}'
+        assert pet['painted'] and not pet['ritual'] and not pet.get('skin'), pet
+        assert pet['build'] == pet['bank'] == pet['render_build'] == expected, pet
+        assert pet['animation'] == 'idle', pet
+        return
     skin = f'pc_{species}{suffix}_skin'
-    assert pet['build'] == skin, pet
-    if pet['painted']:
-        assert ritual_allowed and pet['ritual'] and not pet.get('skin'), pet
-        assert pet['bank'] == pet['render_build'] == f'pc_buddy_{species}{suffix}', pet
-    else:
-        assert not pet['ritual'] and pet['bank'] == species, pet
-        assert pet['skin'] == pet['render_build'] == skin, pet
+    # The ceremony keeps the original bank. Its flash must never cover up
+    # an incorrect body or a temporary fallback to the previous form.
+    assert not pet['painted'] and pet['bank'] == species, pet
+    assert pet['build'] == pet['skin'] == pet['render_build'] == skin, pet
+
+
+def validate_axe(proof, *, foreman, complete):
+    build = 'pc_pigman_forest_foreman_skin' if foreman else 'pc_pigman_skin'
+    core = 'pc_pigman_foreman_chop' if foreman else 'pc_pigman_chop'
+    actor, tree = proof.get('axe_actor'), proof.get('axe_target')
+    hits, stages = proof.get('axe', []), proof.get('strokes', [])
+    if not actor or not tree or not hits or len(hits) != len(proof['strikes']):
+        raise ValueError('Missing real axe target or stroke observations')
+    for hit in hits:
+        if (hit.get('target'), hit.get('clip'), hit.get('frame'), hit.get('facings')) != (tree, core, 15, 2):
+            raise ValueError(f'Wrong axe contact: {hit}')
+    sequence = [('prepare', 'idle_loop', 4), ('core', core, 2), ('recover', 'idle_loop', 4)]
+    if len(stages) < 2 or complete and len(stages) != len(hits)*3:
+        raise ValueError(f'Incomplete axe transitions: {stages}')
+    for i, stage in enumerate(stages):
+        if (stage.get('phase'), stage.get('clip'), stage.get('facings')) != sequence[i % 3]:
+            raise ValueError(f'Wrong axe transition: {stage}')
+    for row in hits + stages:
+        if (row.get('id') != actor or row.get('level') != 'L2' or row.get('source') != 'insert'
+                or row.get('painted') is not False
+                or (row.get('bank'), row.get('build'), row.get('skin')) != ('pigman', build, build)):
+            raise ValueError(f'Wrong axe identity: {row}')
 
 
 def validate_capture(name, audit):
@@ -99,15 +126,21 @@ def validate_capture(name, audit):
         assert audit['watch']['active'] and audit['watch']['engaged'] == 2
     elif name.startswith('27_'):
         assert audit['screen'] == 'HUD' and audit['visible_pets'] == 2
-        assert evidence['wild'] == 'butterfly' and evidence['garden_base'] == 'pc_butterfly_skin'
-        assert evidence['garden_evolved'] == 'pc_butterfly_flower_rambler_skin'
+        assert evidence['wild'] == 'butterfly' and evidence['garden_base'] == 'pc_buddy_butterfly'
+        assert evidence['garden_evolved'] == 'pc_buddy_butterfly_flower_rambler'
         assert evidence['garden_base_guid'] != evidence['garden_evolved_guid']
         _validate_skin(audit, evidence['garden_base_guid'], 'butterfly', 1, 'stage1', 'base')
         _validate_skin(audit, evidence['garden_evolved_guid'], 'butterfly', 12, 'evolved', 'flower_rambler')
     if name.startswith('18_'):
         assert evidence['initial_work'] > 1 and evidence['strikes'] and set(evidence['strikes']) == {15}
         assert not evidence.get("desync") and evidence['contacts']['chop'] == len(evidence['strikes'])
-        assert any(p['animation'] == 'chop' and p.get('job') == 'chop' for p in pets)
+        validate_axe(evidence, foreman=True, complete=False)
+        poses = {'prepare': ('idle_loop', 4), 'core': ('pc_pigman_foreman_chop', 2), 'recover': ('idle_loop', 4)}
+        assert any(p['guid'] == evidence['axe_actor'] and p.get('job') == p.get('logical') == 'chop'
+                   and p['state'] == 'work' and p['form'] == 'forest_foreman'
+                   and p['render_build'] == p['skin'] == 'pc_pigman_forest_foreman_skin'
+                   and p.get('phase') in poses and (p['animation'], p['facings']) == poses[p['phase']]
+                   for p in pets)
     elif name.startswith('19_'):
         assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] in ('walk','run')
             and p['cargo_count'] == 12 and p['cargo_layer'] == 'slot_cargo' for p in pets)
@@ -124,8 +157,7 @@ def validate_capture(name, audit):
         assert evidence.get('recovered') and sum(p['sleeping'] for p in pets) == 3
     elif name.startswith('25_'):
         assert evidence['evolved'] is True
-        _validate_skin(audit, evidence['evolver_guid'], 'pigman', 12, 'evolved', 'forest_foreman',
-                       ritual_allowed=True)
+        _validate_skin(audit, evidence['evolver_guid'], 'pigman', 12, 'evolved', 'forest_foreman')
     elif name.startswith('26_'):
         assert len(pets) == 5 and any(p['gear_attached'] for p in audit['pets'])
         assert any(p['shiny'] for p in audit['pets']) and any(p['everstone'] and p['scale'] == .72 for p in audit['pets'])

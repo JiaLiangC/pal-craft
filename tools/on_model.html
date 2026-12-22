@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>宠伴同行 · 动作叠印台</title>
+<style>
+:root {
+  --ink: #1e352f; --deep: #162e29; --muted: #626e60; --line: #c6bda3;
+  --paper: #f8f3e5; --teal: #067974; --orange: #bd5127; --brass: #e8c379;
+  --serif: "Noto Serif CJK SC","Songti SC","SimSun",Georgia,serif;
+  --sans: "Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono: "IBM Plex Mono","SFMono-Regular",Consolas,monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); font: 15px/1.55 var(--sans);
+  background: radial-gradient(ellipse at top left,#faf3d9,transparent 67%),
+    repeating-linear-gradient(35deg,#79644d06 0 1px,transparent 1px 4px),#e9e2d1; min-height: 100vh }
+button, input, select { font: inherit; min-width: 0; color: inherit; accent-color: var(--teal) }
+button, select { border: 1px solid var(--line); background: #fffaf0; cursor: pointer;
+  min-height: 38px; border-radius: 6px; padding: 6px 11px; font-size: 14px; line-height: 1.4 }
+button:enabled:hover, select:hover { border-color: var(--teal); box-shadow: 0 1px 0 #0b665155 }
+button:disabled, input:disabled, select:disabled { opacity: .48; cursor: default }
+button[aria-pressed=true], .solid { color: #fcf4df; border-color: var(--ink); background: var(--ink) }
+:focus-visible { outline: 3px solid #b96723; outline-offset: 3px }
+[hidden] { display: none !important }
+h1, h2, p, dl, dd { margin: 0 }
+h1, h2 { font-family: var(--serif); font-weight: bold; line-height: 1.35 }
+h1 { font-size: clamp(21px,2.4vw,30px); letter-spacing: .04em }
+h2 { font-size: 18px }
+kbd, code, output { font: 13px/1.6 var(--mono); font-variant-numeric: tabular-nums }
+.wrap { width: min(1360px,94vw); margin: 0 auto }
+.mast { color: var(--paper); background: linear-gradient(105deg,#112521,#26483f);
+  border-bottom: 3px solid #bf9455 }
+.mast .wrap { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 16px 0 }
+.brand { display: flex; gap: 14px; align-items: center }
+.brand svg { width: 49px; height: 49px; color: var(--brass) }
+.brand small { display: block; color: var(--brass); letter-spacing: .16em; font-size: 11px }
+#pets { display: flex; flex-wrap: wrap; gap: 6px }
+#pets button { display: flex; align-items: center; gap: 7px; border-color: transparent;
+  color: #e7e3d4; background: #0a201d47; padding: 5px 13px }
+#pets button[aria-pressed=true] { background: var(--brass); color: var(--deep); font-weight: bold }
+#pets button:hover { border-color: var(--brass) }
+#pets img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 1px 3px #fff6d633) }
+#workbench { display: grid; grid-template-columns: minmax(0,1fr) 332px; gap: 18px; padding: 20px 0 12px; align-items: start }
+.easel, .desk { min-width: 0; background: var(--paper); border: 1px solid #b1a789;
+  border-radius: 12px; box-shadow: 0 4px 16px #37250f10, 0 1px 0 #fff inset }
+.easel { overflow: hidden }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.between { justify-content: space-between }
+.toolbar { padding: 12px 14px; border-bottom: 1px solid var(--line) }
+#reel { font-size: 17px; font-weight: 700; max-width: 100% }
+.switch { display: flex; gap: 3px; padding: 3px; border-radius: 8px; background: #e3dcc8 }
+.switch button { min-height: 33px; border: 0; background: none; padding: 6px 12px; white-space: nowrap }
+.switch [aria-pressed=true] { background: var(--ink); color: #fff9e7 }
+.stage { position: relative; height: clamp(335px,46vh,575px); overflow: hidden;
+  background-color: #ede6cf;
+  background-image: radial-gradient(ellipse at center,#fffcf0a6,transparent 70%),
+    linear-gradient(#695b4020 1px,transparent 1px),linear-gradient(90deg,#695b4020 1px,transparent 1px);
+  background-size: auto,28px 28px,28px 28px }
+#canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab }
+#canvas[data-action=pick] { cursor: crosshair }
+#canvas[data-action=pan] { cursor: grabbing }
+#canvas[data-action=only] { cursor: default; touch-action: pan-y }
+.corner { position: absolute; inset: 11px 12px auto; display: flex; gap: 5px;
+  justify-content: space-between; pointer-events: none; flex-wrap: wrap }
+.corner span { font: 13px/1.5 var(--mono); padding: 3px 8px; color: #475044;
+  border: 1px solid #7c735341; background: #f9f4e1dc; border-radius: 4px; overflow-wrap: anywhere }
+#tag.contact { background: var(--orange); color: white }
+#prompt { position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%);
+  max-width: 96%; width: max-content; background: var(--ink); color: white; font-size: 14px;
+  padding: 5px 11px; border-radius: 5px; text-align: center; pointer-events: none }
+.legend { border-top: 1px solid var(--line); padding: 7px 14px; color: #354e45; gap: 6px 16px; font-size: 13px }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; background: var(--tone);
+  margin-right: 6px; border-radius: 2px }
+.transport { padding: 10px 14px; background: var(--deep); color: var(--paper) }
+.transport button, .transport select { color: #fbf2d8; background: #fff1cd0c; border-color: #94a08b80; padding: 6px 10px }
+.transport select option { color: var(--deep); background: var(--paper) }
+.transport button:enabled:hover { border-color: var(--brass) }
+.transport #play { background: var(--brass); color: var(--ink); min-width: 74px; font-weight: bold }
+.transport output { margin-left: auto; color: #f9e9c3 }
+#scrub { margin: 7px 0 0; width: 100%; accent-color: var(--brass); height: 15px; cursor: pointer }
+#film { display: flex; gap: 4px; padding: 11px 10px; overflow-x: auto; scrollbar-width: thin;
+  scrollbar-color: #958360 #e3d8bd; overscroll-behavior-x: contain }
+#film button { min-width: 58px; position: relative; padding: 4px 3px 2px; background: #ece4cc; color: var(--ink) }
+#film button.is-splice { margin-left: 12px }
+#film button.is-splice::before { content: ""; position: absolute; height: 100%; width: 2px; top: 0;
+  left: -10px; background: repeating-linear-gradient(var(--ink) 0 5px, transparent 5px 9px) }
+#film button.is-contact { border-bottom: 4px solid var(--orange) }
+#film [aria-current=true] { background: #f6d58f; box-shadow: inset 0 0 0 2px #975527; border-color: #975527 }
+#film button.is-pin::after { content: ""; position: absolute; width: 8px; height: 8px;
+  background: var(--teal); border: 1px solid white; border-radius: 50%; top: 3px; left: 3px }
+#film canvas { display: block; width: 50px; height: 44px }
+#film small { font: 12px var(--mono) }
+.track-info { display: grid; gap: 6px; padding: 10px 15px; border-top: 1px solid var(--line) }
+#track-note { font-size: 13px; color: var(--muted) }
+#source { overflow-wrap: anywhere }
+.desk { padding: 0 17px }
+.desk section { padding: 14px 0; display: grid; gap: 11px }
+.desk section + section { border-top: 1px solid var(--line) }
+.desk h2 span { font-family: var(--mono); color: #917037; font-size: 13px; margin-right: 7px }
+.desk select { width: 100% }
+.desk input[type=range] { width: 100%; margin: 0; cursor: pointer }
+.desk output { color: var(--teal); font-weight: bold }
+.desk label { font-size: 14px }
+#reference { font-size: 13px }
+.spread { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+.toggles label { display: flex; gap: 6px; align-items: center; padding: 6px 0; cursor: pointer }
+.toggles input { margin: 0; width: 17px; height: 17px }
+.toggles input:disabled + span { opacity: .55 }
+.nudge label { display: flex; align-items: center; gap: 7px; font: 14px var(--mono) }
+.nudge input { color: var(--ink); border-radius: 5px; border: 1px solid var(--line); width: 100%;
+  font: 15px var(--mono); background: #fffaf0; height: 36px; padding: 5px 9px }
+.hint { font-size: 13px; color: var(--muted) }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+.stats > div { border-left: 3px solid var(--teal); padding-left: 11px }
+.stats > div + div { border-color: var(--orange) }
+.stats dt { font-size: 13px; color: var(--muted) }
+.stats dd { font: bold 24px/1.4 var(--mono); letter-spacing: -.04em }
+#marker { background: #d7e6dd; color: #16524a; border-radius: 4px; padding: 2px 7px; font-size: 13px }
+#marker.moved { background: #ffe0b4; color: #823616 }
+details { color: var(--muted); font-size: 13px; line-height: 1.6 }
+summary { cursor: pointer; color: var(--ink) }
+details p { margin-top: 6px }
+footer { color: #5f6557; font-size: 13px; padding-bottom: 16px }
+#status { max-width: 820px; padding: 36px 3vw; margin: auto; font-size: 17px }
+@media (max-width: 1080px) {
+  #workbench { grid-template-columns: minmax(0,1fr) 303px; gap: 12px }
+  .transport output { margin-left: 0 }
+  .desk { padding: 0 12px }
+  .toolbar { gap: 9px }
+}
+@media (max-width: 855px) {
+  #workbench { grid-template-columns: minmax(0,1fr) }
+  .desk { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 22px }
+  .desk section:last-child { grid-column: 1/-1 }
+  .desk section:nth-child(2) { border-top: 0 }
+  .stage { height: clamp(260px,43vh,430px) }
+}
+@media (max-width: 560px) {
+  .mast .wrap { padding: 11px 0; gap: 10px }
+  .brand svg { width: 38px; height: 38px }
+  #pets { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); width: 100% }
+  #pets button { font-size: 14px; padding: 4px; gap: 1px; justify-content: center; display: grid }
+  #pets img { width: 27px; height: 27px; justify-self: center }
+  #workbench { padding-top: 10px }
+  .toolbar { padding: 8px; gap: 7px }
+  #reel { font-size: 16px; width: 100% }
+  .switch { width: 100% }
+  .switch button { flex: 1; font-size: 13px; padding: 6px 3px }
+  .stage { height: clamp(232px,35vh,360px) }
+  .corner span { font-size: 11px }
+  .transport { padding: 9px 8px }
+  .transport .row { gap: 5px }
+  .transport button, .transport select { padding: 4px 7px; font-size: 13px }
+  .transport #play { min-width: 55px }
+  .transport output { width: 100%; font-size: 13px }
+  .desk { grid-template-columns: minmax(0,1fr); padding: 0 15px }
+  .desk section:nth-child(2) { border-top: 1px solid var(--line) }
+  #source { font-size: 12px }
+  .hint, details { font-size: 14px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .easel, .desk { animation: rise .28s ease-out both }
+  .desk { animation-delay: .07s }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px) } }
+}
+</style>
+</head>
+<body>
+<header class="mast"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 52 52" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M4 18V5h13m18 0h13v13m0 16v13H35m-18 0H4V34"/>
+      <path d="M22 41C6 32 8 17 9 15c8 1 18 5 18 17M24 41C19 21 32 13 42 10c1 18-7 28-18 31Z"/>
+      <path d="M24 41L37 18m-20 8 6 12m6-8 7-3m-4-3v-5" stroke-width="1.5"/>
+    </svg>
+    <div><small>PAL-CRAFT / 宠伴同行</small><h1>动作叠印台</h1></div>
+  </div>
+  <nav id="pets" aria-label="选择伙伴"></nav>
+</div></header>
+<p id="status" role="status">正在载入本地帧图。请使用已启用 JavaScript、支持 WebP 的浏览器打开。</p>
+<main class="wrap" id="workbench" hidden>
+  <section class="easel" aria-label="动画查看器">
+    <div class="toolbar row between">
+      <select id="reel" aria-label="选择动作"></select>
+      <div class="switch" role="group" aria-label="显示方式">
+        <button data-view="solo">单帧</button><button data-view="trace" aria-pressed="true">叠图</button>
+        <button data-view="diff">轮廓差</button><button data-view="split">并排</button>
+      </div>
+    </div>
+    <div class="stage">
+      <canvas id="canvas" tabindex="0" aria-label="动作画布，叠图或轮廓差模式可拖动参考层"></canvas>
+      <div class="corner"><span id="tag"></span><span id="clock"></span></div>
+      <p id="prompt" role="status" hidden></p>
+    </div>
+    <div id="legend" class="legend row"></div>
+    <div class="transport">
+      <div class="row">
+        <button id="prev" title="上一帧（←）" aria-label="上一帧">◀</button>
+        <button id="play" title="播放或暂停（空格）">播放</button>
+        <button id="next" title="下一帧（→）" aria-label="下一帧">▶</button>
+        <select id="speed" aria-label="播放倍率">
+          <option value="1">原速</option><option value="0.5">½ 倍速</option>
+          <option value="0.25">¼ 倍速</option><option value="0.1">⅒ 倍速</option>
+        </select>
+        <button id="splice">下个接缝</button><button id="impact">动作标记</button>
+        <output id="counter"></output>
+      </div>
+      <input id="scrub" type="range" min="0" value="0" aria-label="拖动时间轴逐帧查看">
+    </div>
+    <div id="film" aria-label="原始曝光顺序"></div>
+    <div class="track-info">
+      <code id="source"></code>
+      <p id="track-note"></p>
+    </div>
+  </section>
+  <aside class="desk" aria-label="叠图工具">
+    <section>
+      <h2><span>01</span>参考与洋葱皮</h2>
+      <select id="reference" aria-label="参考来源">
+        <option value="fixed">固定本段一帧</option>
+        <option value="previous">跟随上一帧</option>
+        <option value="before" id="old-option">修前 · 同一帧</option>
+      </select>
+      <select id="fixed" aria-label="固定参考帧"></select>
+      <button id="pin">用当前帧作参考</button>
+      <div class="spread toggles">
+        <label><input type="checkbox" id="onion-prev"><span>前一帧</span></label>
+        <label><input type="checkbox" id="onion-next"><span>后一帧</span></label>
+      </div>
+      <label for="alpha" class="row between">参考层与洋葱皮不透明度 <output id="opacity">45%</output></label>
+      <input id="alpha" type="range" min="0" max="100" value="45">
+    </section>
+    <section>
+      <div class="row between"><h2><span>02</span>临时对齐</h2><span id="marker">真实根原点</span></div>
+      <div class="spread">
+        <button id="align" class="solid">两点对齐</button>
+        <button id="reset">恢复原点</button>
+      </div>
+      <div class="nudge spread">
+        <label>X <input id="dx" type="number" value="0" step="1" aria-label="参考层横向平移像素"></label>
+        <label>Y <input id="dy" type="number" value="0" step="1" aria-label="参考层纵向平移像素"></label>
+      </div>
+      <p class="hint">依次点当前帧、参考帧的同一只眼或握点。也可以拖动参考层。只改预览，不写回资源。</p>
+    </section>
+    <section>
+      <h2><span>03</span>轮廓读数</h2>
+      <dl class="stats"><div><dt>遮罩重合度</dt><dd id="iou"></dd></div>
+        <div><dt>形心偏移 · px</dt><dd id="distance"></dd></div></dl>
+      <output id="delta"></output>
+      <p class="hint">按预览像素计算，含当前临时偏移。不同姿势本就不重合，不能据此判断是否通过。</p>
+      <details><summary>读数、时间轴和快捷键</summary>
+        <p>遮罩取 Alpha &gt; 55，重合度为交集面积除以并集面积。偏移是当前遮罩形心减去参考形心，右、下为正。这里只测轮廓，不检测握点是否松脱。</p>
+        <p>时间轴不丢弃停格。F 从 0 起，指片段内动画帧，不是原画格号。虚线为接缝，橙色下沿为动作标记，青点为固定参考帧。</p>
+        <p><kbd>← →</kbd> 逐帧，<kbd>空格</kbd> 播放或暂停，<kbd>R</kbd> 固定参考，<kbd>Esc</kbd> 退出选点。缩放浏览器不影响读数。</p>
+      </details>
+    </section>
+  </aside>
+</main>
+<footer class="wrap">项目外观包与本地动作布局的离线合成。保留原时钟与根坐标，不含游戏相机、寻路、独立特效或实际结算。</footer>
+<script>
+"use strict";
+const dataset = /*__REELS__*/null;
+(() => {
+  const $ = id => document.getElementById(id);
+  const canvas = $("canvas"), ctx = canvas.getContext("2d");
+  const film = $("film"), controls = [...document.querySelectorAll("[data-view]")];
+  const images = new Map(), masks = new Map(), tints = new Map();
+  const diff = document.createElement("canvas"), ink = diff.getContext("2d");
+  const green = "#067974", red = "#d76932";
+  const F = n => "F" + String(n).padStart(2, "0");
+  const signed = value => (value > 0 ? "+" : "") + value.toFixed(1);
+  const src = key => "data:image/webp;base64," + dataset.images[key];
+  const previous = () => (index + reel.frames.length - 1) % reel.frames.length;
+  const next = () => (index + 1) % reel.frames.length;
+  let reel, index = 0, fixed = 0, dx = 0, dy = 0;
+  let view = "trace", alignment = null, drag = null, camera;
+  let ready = false, version = 0, playing = false, lastTime, cursor, request;
+  let times, duration, frameButtons, lastReadout;
+
+  function fail(error) {
+    stop();
+    ready = false;
+    $("status").hidden = false;
+    $("status").textContent = "无法打开这组帧：" + error.message;
+    $("workbench").hidden = true;
+  }
+  function loadSprite(key) {
+    if (!images.has(key)) {
+      const image = new Image();
+      image.src = src(key);
+      images.set(key, image);
+    }
+    return images.get(key).decode();
+  }
+  function surface(sprite) {
+    const image = images.get(sprite), tile = document.createElement("canvas");
+    tile.width = image.naturalWidth;
+    tile.height = image.naturalHeight;
+    tile.getContext("2d").drawImage(image, 0, 0);
+    return tile;
+  }
+  function tint(frame, color) {
+    const key = frame.sprite + color;
+    if (!tints.has(key)) {
+      const tile = surface(frame.sprite), paint = tile.getContext("2d");
+      paint.globalCompositeOperation = "source-in";
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, tile.width, tile.height);
+      tints.set(key, tile);
+    }
+    return tints.get(key);
+  }
+  function silhouette(frame) {
+    if (!masks.has(frame.sprite)) {
+      const tile = surface(frame.sprite), w = tile.width, h = tile.height;
+      const rgba = tile.getContext("2d").getImageData(0, 0, w, h).data;
+      const pixels = new Uint8Array(w * h);
+      let count = 0, x = 0, y = 0;
+      for (let n = 0; n < pixels.length; n++) {
+        if (rgba[n * 4 + 3] <= 55) continue;
+        pixels[n] = 1;
+        count++;
+        x += n % w;
+        y += Math.floor(n / w);
+      }
+      if (!count) throw new Error("空白透明帧，请检查外观包。");
+      masks.set(frame.sprite, { w, h, pixels, x: x / count, y: y / count, count });
+    }
+    return masks.get(frame.sprite);
+  }
+
+  // Measure on the exported pixel lattice, not on a zoomed browser canvas.
+  function measure(a, b) {
+    if (lastReadout && lastReadout.a === a && lastReadout.b === b &&
+        lastReadout.dx === dx && lastReadout.dy === dy) return lastReadout;
+    const current = silhouette(a), ref = silhouette(b);
+    const ax = a.box[0], ay = a.box[1], bx = b.box[0] + dx, by = b.box[1] + dy;
+    const x0 = Math.min(ax, bx), y0 = Math.min(ay, by);
+    const w = Math.max(ax + current.w, bx + ref.w) - x0;
+    const h = Math.max(ay + current.h, by + ref.h) - y0;
+    const pixels = new Uint8Array(w*h);
+    function mark(mask, left, top, bit) {
+      for (let y = 0; y < mask.h; y++) {
+        const start = (y + top - y0) * w + left - x0;
+        for (let x = 0; x < mask.w; x++) {
+          if (mask.pixels[y * mask.w + x]) pixels[start + x] |= bit;
+        }
+      }
+    }
+    mark(ref, bx, by, 1);
+    mark(current, ax, ay, 2);
+    if (diff.width !== w || diff.height !== h) {
+      diff.width = w;
+      diff.height = h;
+    }
+    const rgb = [null, [6,121,116], [215,105,50], [78,68,55]];
+    const layer = ink.createImageData(w, h);
+    let intersection = 0;
+    for (let i = 0; i < pixels.length; i++) {
+      const code = pixels[i];
+      if (!code) continue;
+      if (code === 3) intersection++;
+      const j = i * 4, color = rgb[code];
+      layer.data[j] = color[0]; layer.data[j+1] = color[1];
+      layer.data[j+2] = color[2]; layer.data[j+3] = 255;
+    }
+    ink.putImageData(layer, 0, 0);
+    const x = ax + current.x - bx - ref.x, y = ay + current.y - by - ref.y;
+    $("iou").textContent = (100 * intersection / (current.count + ref.count - intersection)).toFixed(1) + "%";
+    $("distance").textContent = Math.hypot(x, y).toFixed(1);
+    $("delta").textContent = "ΔX " + signed(x) + "   ΔY " + signed(y) + " px";
+    lastReadout = { a, b, dx, dy, x0, y0 };
+    return lastReadout;
+  }
+  function reference() {
+    if ($("reference").value === "before") return reel.before[index];
+    return reel.frames[$("reference").value === "previous" ? previous() : fixed];
+  }
+  function position() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+    }
+    const box = reel.bounds;
+    const panel = view === "split" && !alignment ? w/2 : w;
+    const scale = Math.min((panel - 26) / (box[2]-box[0]), (h - 84) / (box[3]-box[1]));
+    camera = { w, h, panel, ratio, scale,
+      x: (panel - (box[0]+box[2])*scale)/2,
+      y: (h - (box[1]+box[3])*scale)/2 + 4 };
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+  }
+  function registration() {
+    const { w, h, panel, x, y } = camera;
+    ctx.save();
+    ctx.strokeStyle = "#776e5cb0"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    for (let p = 0; p < w; p += panel) {
+      ctx.beginPath(); ctx.moveTo(p+x, y-7); ctx.lineTo(p+x, y+7); ctx.stroke();
+    }
+    if (panel < w) {
+      ctx.setLineDash([4,4]); ctx.beginPath(); ctx.moveTo(panel, 0); ctx.lineTo(panel, h); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function paint(frame, alpha = 1, shift = false, tintColor = "", origin = 0) {
+    const { x, y, panel, h, scale } = camera, [left, top, right, bottom] = frame.box;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(origin, 0, panel, h); ctx.clip();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(tintColor ? tint(frame, tintColor) : images.get(frame.sprite),
+      origin + x + (left + (shift ? dx : 0))*scale, y + (top + (shift ? dy : 0))*scale,
+      (right-left)*scale, (bottom-top)*scale);
+    ctx.restore();
+  }
+  function draw() {
+    if (!ready || canvas.clientWidth < 10) return;
+    const a = reel.frames[index], b = reference(), alpha = Number($("alpha").value) / 100;
+    const result = measure(a,b);
+    position();
+    registration();
+    const { panel, x, y, scale } = camera;
+    if (alignment) {
+      const first = alignment.first;
+      paint(first ? b : a, 1, !!first);
+      if (first) {
+        ctx.save();
+        ctx.strokeStyle = red; ctx.lineWidth = 2;
+        ctx.beginPath();ctx.arc(x + first.x*scale, y + first.y*scale, 5, 0, Math.PI*2);ctx.stroke();
+        ctx.restore();
+      }
+    } else if (view === "diff") {
+      ctx.save(); ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(diff, x + result.x0*scale, y + result.y0*scale, diff.width*scale, diff.height*scale);
+      ctx.restore();
+    } else if (view === "split") {
+      paint(b, 1, true); paint(a, 1, false, "", panel);
+    } else {
+      paint(a);
+      if (view === "trace") {
+        paint(b, alpha, true);
+        if ($("onion-prev").checked) paint(reel.frames[previous()], alpha*.65, false, green);
+        if ($("onion-next").checked) paint(reel.frames[next()], alpha*.65, false, red);
+      }
+    }
+    $("opacity").textContent = Math.round(alpha * 100) + "%";
+    $("marker").textContent = dx || dy ? "手动偏移 · px" : "真实根原点";
+    $("marker").classList.toggle("moved", !!(dx || dy));
+    $("dx").value = dx; $("dy").value = dy;
+    $("prompt").hidden = !alignment;
+    $("prompt").textContent = alignment?.first ? "2 / 2　请点参考帧的同一位置" : "1 / 2　请点当前帧的眼睛或握点";
+    $("align").textContent = alignment ? "取消选点" : "两点对齐";
+    canvas.dataset.action = alignment ? "pick" : drag ? "pan" : view === "solo" ? "only" : "move";
+  }
+  function mode(name) {
+    view = name;
+    controls.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.view === view)));
+    $("alpha").disabled = view !== "trace";
+    const legend = $("legend");
+    legend.replaceChildren();
+    function label(text, color) {
+      const span = document.createElement("span");
+      span.style.setProperty("--tone", color);
+      span.textContent = text;
+      legend.append(span);
+    }
+    if (view === "diff") {
+      label("仅参考", green); label("仅当前", red); label("共有区域", "#4e4437");
+    } else if (view === "split") {
+      label("左：参考", green); label("右：当前", red);
+    } else {
+      label(view === "solo" ? "当前原帧" : "当前 + 参考", "#4e4437");
+      if (view === "trace" && $("onion-prev").checked) label("前一帧", green);
+      if (view === "trace" && $("onion-next").checked) label("后一帧", red);
+    }
+    const detail = document.createElement("small");
+    detail.id = "ref-label";
+    legend.append(detail);
+    refresh();
+  }
+  function stop() {
+    playing = false;
+    cancelAnimationFrame(request);
+    $("play").textContent = "播放";
+  }
+  function refresh() {
+    if (!ready) return;
+    const here = reel.frames[index], ref = reference();
+    const fixedMode = $("reference").value === "fixed";
+    $("fixed").disabled = !fixedMode;
+    $("fixed").selectedIndex = fixed;
+    $("scrub").value = index;
+    $("tag").textContent = here.clip + " / " + F(here.f) + (here.contact ? " · 动作标记" : "");
+    $("tag").classList.toggle("contact", here.contact);
+    $("clock").textContent = here.fps + " FPS · " + (times[index]/1000).toFixed(3) + " s";
+    $("counter").textContent = (index+1) + " / " + reel.frames.length + "　" + (duration/1000).toFixed(2) + " s";
+    $("source").textContent = "Bank: " + here.bank + "　Clip: " + here.clip + "　Build: " + here.source;
+    const modeName = $("reference").value === "before" ? "修前" : "参考";
+    $("ref-label").textContent = modeName + "：" + ref.clip + " / " + F(ref.f);
+    if (view === "solo") $("ref-label").textContent += "（仅读数）";
+    frameButtons.forEach((button, n) => {
+      if (index === n) button.setAttribute("aria-current","true");
+      else button.removeAttribute("aria-current");
+      button.classList.toggle("is-pin", fixedMode && n === fixed);
+    });
+    const tip = frameButtons[index].getBoundingClientRect(), strip = film.getBoundingClientRect();
+    if (tip.left < strip.left) film.scrollLeft += tip.left - strip.left - 12;
+    if (tip.right > strip.right) film.scrollLeft += tip.right - strip.right + 12;
+    draw();
+  }
+  function go(n) {
+    stop();
+    alignment = drag = null;
+    index = n;
+    refresh();
+  }
+  function tick(now) {
+    if (!playing) return;
+    cursor = (cursor + Math.max(0, now-lastTime) * Number($("speed").value)) % duration;
+    lastTime = now;
+    const n = times.findIndex((start,i) => cursor >= start && cursor < (times[i+1] ?? duration));
+    if (n >= 0 && n !== index) {
+      index = n;
+      refresh();
+    }
+    request = requestAnimationFrame(tick);
+  }
+  function toggle() {
+    if (!ready) return;
+    if (playing) { stop(); return; }
+    alignment = drag = null;
+    playing = true;
+    cursor = times[index];
+    lastTime = performance.now();
+    $("play").textContent = "暂停";
+    draw();
+    request = requestAnimationFrame(tick);
+  }
+  function nextCue(marks) {
+    if (!marks.length) return;
+    go(marks.find(i => i > index) ?? marks[0]);
+  }
+  function makeStrip() {
+    const sequence = reel.frames;
+    const cuts = [], hits = [];
+    const box = reel.bounds;
+    const scale = Math.min(88/(box[2]-box[0]), 78/(box[3]-box[1]));
+    const x = (100 - (box[0]+box[2])*scale)/2, y = (88 - (box[1]+box[3])*scale)/2;
+    film.replaceChildren();
+    $("fixed").replaceChildren();
+    frameButtons = sequence.map((frame, i) => {
+      const button = document.createElement("button");
+      const text = (i+1) + "　" + frame.clip + " · " + F(frame.f) + (frame.contact ? "　动作标记" : "");
+      if (i && frame.clip !== sequence[i-1].clip) {
+        button.classList.add("is-splice");
+        cuts.push(i);
+      }
+      if (frame.contact) {
+        button.classList.add("is-contact");
+        hits.push(i);
+      }
+      button.title = text;
+      button.setAttribute("aria-label", text);
+      button.addEventListener("click", () => go(i));
+      const pic = document.createElement("canvas");
+      pic.width = 100; pic.height = 88;
+      const [l,t,r,b] = frame.box;
+      pic.getContext("2d").drawImage(images.get(frame.sprite), x+l*scale,y+t*scale,(r-l)*scale,(b-t)*scale);
+      const small = document.createElement("small");
+      small.textContent = F(frame.f);
+      button.append(pic,small); film.append(button);
+      $("fixed").add(new Option(text, String(i)));
+      return button;
+    });
+    $("impact").disabled = !hits.length;
+    $("impact").onclick = () => nextCue(hits);
+    $("splice").disabled = !cuts.length;
+    $("splice").onclick = () => nextCue(cuts);
+    $("scrub").max = sequence.length-1;
+    $("track-note").textContent = reel.note || "片段按源帧率连续播放。";
+    if (reel.before) $("track-note").textContent += "　已包含修订前同帧对照。";
+  }
+
+  async function choose(current) {
+    stop();
+    const token = ++version;
+    ready = false;
+    alignment = drag = lastReadout = null;
+    dx = dy = 0;
+    $("status").textContent = "正在载入 " + current.title + "…";
+    $("status").hidden = false;
+    $("workbench").hidden = true;
+    tints.clear(); masks.clear();
+    const all = current.frames.concat(current.before || []);
+    await Promise.all([...new Set(all.map(frame => frame.sprite))].map(loadSprite));
+    if (version !== token) return;
+    reel = current;
+    reel.bounds = all.reduce(([l,t,r,b], {box}) =>
+      [Math.min(l,box[0]),Math.min(t,box[1]),Math.max(r,box[2]),Math.max(b,box[3])], [0,0,0,0]);
+    times = [];
+    duration = 0;
+    for (const frame of reel.frames) {
+      times.push(duration);
+      duration += 1000 / frame.fps;
+    }
+    const contact = reel.frames.findIndex(frame => frame.contact);
+    index = reel.before && contact > 0 ? contact-1 : Math.max(0, contact);
+    fixed = index ? index-1 : reel.frames.length-1;
+    $("old-option").disabled = !reel.before;
+    $("reference").value = reel.before ? "before" : "fixed";
+    $("onion-prev").checked = $("onion-next").checked = false;
+    makeStrip();
+    $("status").hidden = true;
+    $("workbench").hidden = false;
+    ready = true;
+    mode("trace");
+  }
+  function species(key) {
+    const items = dataset.reels.filter(row => row.kind === key);
+    $("reel").replaceChildren(...items.map((row, i) => new Option(row.title, String(i))));
+    const selected = Math.max(0, items.findIndex(row => row.before || row.frames.some(frame => frame.contact)));
+    $("reel").selectedIndex = selected;
+    $("reel").onchange = () => choose(items[$("reel").selectedIndex]).catch(fail);
+    for (const button of $("pets").children) {
+      button.setAttribute("aria-pressed", String(button.dataset.kind === key));
+    }
+    choose(items[selected]).catch(fail);
+  }
+
+  function clearOffset() {
+    alignment = drag = null;
+    dx = dy = 0;
+    draw();
+  }
+  function setReference(kind, n = fixed) {
+    fixed = n;
+    $("reference").value = kind;
+    dx = dy = 0;
+    alignment = drag = null;
+    mode(view === "solo" ? "trace" : view);
+  }
+  function shift(x,y) {
+    const limit = Math.max(...reel.bounds.map(Math.abs));
+    const clamp = v => Math.max(-limit, Math.min(limit, Math.round(v)));
+    dx = clamp(x);
+    dy = clamp(y);
+    draw();
+  }
+  function point(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: (event.clientX-rect.left-camera.x)/camera.scale, y: (event.clientY-rect.top-camera.y)/camera.scale };
+  }
+  function pin() {
+    stop();
+    setReference("fixed", index);
+  }
+  $("reset").onclick = clearOffset;
+  $("pin").onclick = pin;
+  $("reference").onchange = () => setReference($("reference").value);
+  $("fixed").onchange = () => setReference("fixed", $("fixed").selectedIndex);
+  $("play").onclick = toggle;
+  $("prev").onclick = () => go(previous());
+  $("next").onclick = () => go(next());
+  $("scrub").oninput = event => go(Number(event.target.value));
+  $("alpha").oninput = draw;
+  ["dx","dy"].forEach(id => $(id).onchange = () => {
+    if (view === "solo") mode("trace");
+    shift(Number($("dx").value), Number($("dy").value));
+  });
+  controls.forEach(button => button.onclick = () => {
+    alignment = drag = null;
+    mode(button.dataset.view);
+  });
+  ["onion-prev","onion-next"].forEach(id => $(id).onchange = () => {
+    alignment = null;
+    mode("trace");
+  });
+  $("align").onclick = () => {
+    stop();
+    drag = null;
+    alignment = alignment ? null : {first: null};
+    if (view === "solo") mode("trace");
+    else draw();
+  };
+  canvas.addEventListener("pointerdown", event => {
+    if (!ready || event.button !== 0 || !event.isPrimary || (view === "solo" && !alignment)) return;
+    stop();
+    const p = point(event);
+    if (alignment) {
+      if (!alignment.first) {
+        alignment.first = p;
+        draw();
+      } else {
+        const first = alignment.first;
+        alignment = null;
+        shift(dx + first.x - p.x, dy + first.y - p.y);
+      }
+      return;
+    }
+    if (view === "split" && event.clientX-canvas.getBoundingClientRect().left >= camera.panel) return;
+    drag = { id:event.pointerId, x:p.x-dx, y:p.y-dy };
+    canvas.setPointerCapture(event.pointerId);
+    draw();
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const p = point(event);
+    shift(p.x-drag.x,p.y-drag.y);
+  });
+  function release(event) {
+    if (drag?.id !== event.pointerId) return;
+    drag = null; draw();
+  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("lostpointercapture", release);
+  window.addEventListener("keydown", event => {
+    if (!ready || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
+    if (event.key === "Escape") { alignment = drag = null; draw(); return; }
+    if (event.target.closest("select,input,summary")) return;
+    if (event.key === "ArrowLeft") go(previous());
+    else if (event.key === "ArrowRight") go(next());
+    else if (event.code === "Space" && !event.target.closest("button")) toggle();
+    else if (event.key.toLowerCase() === "r") pin();
+    else return;
+    event.preventDefault();
+  });
+  window.addEventListener("resize", draw);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+  if (!dataset?.reels?.length) {
+    $("status").textContent = "这是工作台模板。请用 on_model.py 导出含帧图的单文件。";
+    return;
+  }
+  const pets = new Map();
+  for (const row of dataset.reels) {
+    if (pets.has(row.kind)) continue;
+    pets.set(row.kind, row);
+    const button = document.createElement("button");
+    const icon = new Image();
+    icon.src = src(row.frames[0].sprite);
+    icon.alt = "";
+    button.dataset.kind = row.kind;
+    button.append(icon, document.createTextNode(row.name));
+    button.onclick = () => species(row.kind);
+    $("pets").append(button);
+  }
+  species(pets.keys().next().value);
+})();
+</script>
+</body>
+</html>

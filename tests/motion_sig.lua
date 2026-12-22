@@ -4,6 +4,8 @@ local H, S = require("harness"), require("support")
 local timeline = require("palcraft/motion_timeline")
 local expressions = require("palcraft/motion_expressions")
 local catalog = require("palcraft/motion_catalog")
+local appearance = require("palcraft/appearance")
+local species = require("palcraft/species")
 local FRAME = 1 / 30
 
 local function noop() end
@@ -22,10 +24,14 @@ local graph = setfenv(assert(loadfile("scripts/stategraphs/SGpc_grassgekko.lua")
     math=math, ipairs=ipairs, type=type,
 })()
 
-local function actor(kind)
-    local inst = { pal_species={ id=kind or "pigman" }, listeners={}, tasks={}, cues={},
-        _pc_appearance={build="pc_buddy_" .. (kind or "pigman")}, valid=true }
-    local anim = { rate=1, at=0, visible={}, colour={.02,.03,.04,0}, scale={1,1}, available=true }
+local function actor(kind, state)
+    local def = species.Get(kind or "pigman")
+    state = state or {stage="stage1",form="base"}
+    local build, _, tint, painted = appearance.Resolve(def,state)
+    local style = {stage=state.stage,form=state.form,shiny=state.shiny,everstone=state.everstone,
+        build=build,painted=painted,skin=tint}
+    local inst = { pal_species=def, listeners={}, tasks={}, cues={}, _pc_appearance=style, valid=true }
+    local anim = { rate=1, at=0, visible={}, colour={.02,.03,.04,0}, scale={1,1} }
     local sg = { statemem={}, currentstate={name="idle"} }
     inst.AnimState, inst.sg = anim, sg
     inst.Transform = S.entity("signature-transform").Transform
@@ -64,7 +70,6 @@ local function actor(kind)
         self.clip, self.at = name, 0
         self.fps = catalog[inst.pal_species.id][name] and catalog[inst.pal_species.id][name].fps or 30
     end
-    function anim:HasAnimation() return self.available end
     function anim:PushAnimation(name) self.queued=name end
     function anim:GetBuild() return self.build or inst._pc_appearance.build end
     function anim:SetBuild(build) self.build=build end
@@ -186,43 +191,45 @@ H.test("Signatures: invalid clocks are rejected and external playback changes su
     H.equal(inst.sg.statemem.schedule,nil)
 end)
 
-H.test("Signatures: runtime requires matching skill, real bank/build and loaded clip", function()
-    local cases = { {"pigman","combo_slam","sig_cleave"},{"beefalo","horn_intercept","sig_charge"},
-        {"hound","pack_pounce","sig_pounce"},{"firehound","flame_combo","sig_pounce"},
-        {"icehound","ice_shatter","sig_pounce"},{"frostfirehound","shadow_fang","sig_pounce"} }
+H.test("Signatures: declared visible builds select performances without probing HasAnimation", function()
+    local cases = {
+        {"pigman","combo_slam","sig_cleave","performance"},
+        {"pigman","combo_slam","sig_cleave","performance",{stage="cub"}},
+        {"pigman","combo_slam","sig_cleave","performance",{stage="evolved",form="forest_foreman"}},
+        {"pigman","combo_slam","cast","painted",{stage="evolved",form="moon_pig"}},
+        {"pigman","combo_slam","cast","painted",{stage="stage1",shiny=true}},
+        {"pigman","combo_slam","sig_cleave","performance",{stage="evolved",form="moon_pig",everstone=true}},
+        {"pigman","cold_breath","cast","painted"},
+        {"pigman","rock_shell","guard","painted",nil,"guard"},
+        {"beefalo","horn_intercept","sig_charge","performance"},
+        {"beefalo","horn_intercept","sig_charge","performance",{stage="stage1",shiny=true}},
+        {"beefalo","horn_intercept","sig_charge","performance",{stage="evolved",form="caravan_leader"}},
+        {"beefalo","horn_intercept","bellow","native",{stage="evolved",form="iron_horn_guard"}},
+        {"hound","pack_pounce","jump","native"},
+        {"firehound","flame_combo","atk_pre","native"},
+        {"icehound","ice_shatter","atk_pre","native"},
+        {"frostfirehound","shadow_fang","atk_pre","native"},
+        {"hound","cold_breath","howl","native"},
+        {"hound","rock_shell","taunt","native",nil,"guard"},
+        {"rabbit","combo_slam","cast","painted",nil,"sig_cleave"},
+    }
     for _, row in ipairs(cases) do
-        for _, form in ipairs({"base","shiny","evolved","everstone","cub","stage1_shiny","unloaded","other_skill","guard","mismatch","no_api"}) do
-            local inst=actor(row[1])
-            expressions.Bind(inst)
-            local expected=row[3]
-            local data={skill=row[2],clip="cast",release=function() return true end}
-            if form == "shiny" or form == "evolved" then
-                inst._pc_appearance.build=inst._pc_appearance.build .. "_" .. form
-                expected="cast"
-            elseif form == "unloaded" then inst.AnimState.available=false expected="cast"
-            elseif form == "other_skill" then data.skill="cold_breath" expected="cast"
-            elseif form == "guard" then data.clip="guard" expected="guard"
-            elseif form == "mismatch" then inst.AnimState.GetBuild=function() return "other" end expected="cast"
-            elseif form == "no_api" then inst.AnimState.HasAnimation=nil expected="cast" end
-            if row[1] == "beefalo" then
-                if form == "shiny" or form == "evolved" or form == "mismatch" then expected=row[3] end
-                expected = require("palcraft/animations").Name(inst, expected)
-            elseif require("palcraft/appearance").IsHound(row[1]) then
-                expected = data.clip=="guard" and "taunt" or data.skill=="cold_breath" and "howl"
-                    or (data.skill=="flame_combo" or data.skill=="ice_shatter") and "atk_pre" or "jump"
-            end
-            inst.sg.currentstate=graph.pal_cast
-            graph.pal_cast.onenter(inst,data)
-            H.equal(inst.AnimState.clip,expected)
-            H.equal(inst.sg.statemem.skill,data.skill)
-            H.equal(inst._pc_expression.mood,"focus")
-            graph.pal_cast.onexit(inst)
-            H.equal(inst._pc_expression,nil)
-        end
+        local inst=actor(row[1],row[5])
+        expressions.Bind(inst)
+        local data={skill=row[2],clip=row[6] or "cast",release=function() return true end}
+        inst.sg.currentstate=graph.pal_cast
+        graph.pal_cast.onenter(inst,data)
+        local route=inst.sg.statemem.route
+        H.equal(inst.AnimState.clip,row[3])
+        H.equal(route.source,row[4])
+        H.equal(route.level,row[4]=="performance" and "L3" or "L1")
+        H.equal(inst.AnimState:GetBuild(),row[4]=="native" and inst._pc_appearance.build or inst._pc_appearance.painted)
+        H.equal(inst.sg.statemem.skill,data.skill)
+        H.equal(inst._pc_expression.mood,"focus")
+        graph.pal_cast.onexit(inst)
+        H.equal(inst._pc_expression,nil)
+        H.equal(inst.AnimState:GetBuild(),inst._pc_appearance.build)
     end
-    local inst=actor("rabbit")
-    graph.pal_cast.onenter(inst,{skill="combo_slam",clip="sig_cleave",release=function() return true end})
-    H.equal(inst.AnimState.clip,"cast")
 end)
 
 H.test("Expressions: state and cue transitions are idempotent and presentation only", function()

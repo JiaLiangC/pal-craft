@@ -233,7 +233,9 @@ end)
 
 H.test("Loadouts: shared combat cooldown blocks actual repeated hits in either preset", function()
     for _, row in ipairs({ { "rabbit", "instinct_strike" }, { "cave_bat", "echo_strike" } }) do
-        local pet = S.pet(row[1], S.player("KU_" .. row[1]))
+        local owner = S.player("KU_" .. row[1])
+        local pet = S.pet(row[1], owner)
+        pet.components.pal_companion:Bind(owner)
         local id = row[2]
         if not skills.IsEquipped(pet, id) then H.equal(skills.Learn(pet, id), true) end
         H.equal(skills.SetMode(pet, "combat"), true)
@@ -242,8 +244,19 @@ H.test("Loadouts: shared combat cooldown blocks actual repeated hits in either p
         target:AddComponent("health")
         target:AddComponent("combat")
         local health = target.components.health
+        local function hit()
+            local hp = health.currenthealth
+            local ok, dealt, deferred = skills.TriggerSkill(pet, id, target)
+            H.equal(ok, true)
+            H.equal(deferred, id == "echo_strike")
+            if deferred then
+                H.equal(dealt, 0) H.equal(health.currenthealth, hp)
+                S.advance(pet.events.pal_projectile_launched.duration)
+                S.runTasks(pet)
+            end
+        end
         local before = health.currenthealth
-        H.equal(skills.TriggerSkill(pet, id, target), true)
+        hit()
         H.equal(health.currenthealth < before, true)
         local after = health.currenthealth
         H.equal(skills.SetPreset(pet, "camp"), true)
@@ -252,8 +265,8 @@ H.test("Loadouts: shared combat cooldown blocks actual repeated hits in either p
         H.equal(ok, false)
         H.equal(why, "COOLDOWN")
         H.equal(health.currenthealth, after)
-        S.time = S.time + skills.Skills[id].cooldown
-        H.equal(skills.TriggerSkill(pet, id, target), true)
+        S.time = pet.components.pal_genetics.skill_cooldowns[id]
+        hit()
         H.equal(health.currenthealth < after, true)
     end
 end)

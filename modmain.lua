@@ -11,7 +11,7 @@ for _, path in ipairs(G.require("palcraft/fx_assets")) do Assets[#Assets + 1] = 
 for _, path in ipairs(G.require("palcraft/ui_myth_assets")) do Assets[#Assets + 1] = G.Asset(path:sub(-4) == ".xml" and "ATLAS" or "IMAGE", path) end
 for _, path in ipairs(G.require("palcraft/sig_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
 -- The journal can preview an animal before its first instance is spawned.
-for _, name in ipairs(G.require("palcraft/appearance").RigAssets) do
+for _, name in ipairs(G.require("palcraft/motion_assets").All()) do
     Assets[#Assets + 1] = G.Asset("ANIM", "anim/" .. name .. ".zip")
 end
 tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE

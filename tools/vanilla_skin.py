@@ -152,14 +152,19 @@ def cargo_bytes(raw):
         build = Build(archive.read("build.bin"))
         payload = [(n,archive.read(n)) for n in archive.namelist() if n != "build.bin"]
     entries = {"slot_cargo": [(f,build.vertices[f[6]:f[6]+f[7]]) for f in build.frames["slot_cargo"]]}
-    for name, index in (("native_cargo_half",1),("native_cargo_full",2)):
+    # Side walk and front share 0; side run uses 1; the rear saddle sits behind the coat.
+    offsets = ((-108, -238), (-280, -238), (-120, -324))
+    scale = 3.0
+    # The half-load straps end three source pixels lower than the full-load straps.
+    for name, index, strap in (("native_cargo_half", 1, 3), ("native_cargo_full", 2, 0)):
         frame = build.frames["slot_cargo"][index]
         entries[name] = []
-        for i in range(3):
-            dy = -330 if i==2 else -220
-            vertices = [(x*2.2-220,y*2.2+dy,z,u,v,s) for x,y,z,u,v,s in build.vertices[frame[6]:frame[6]+frame[7]]]
-            entries[name].append(((i,1,frame[2]*2.2-220,frame[3]*2.2+dy,
-                frame[4]*2.2,frame[5]*2.2,0,len(vertices)),vertices))
+        for i, (dx, dy) in enumerate(offsets):
+            dy -= strap * scale
+            vertices = [(x*scale+dx, y*scale+dy, z, u, v, s)
+                        for x,y,z,u,v,s in build.vertices[frame[6]:frame[6]+frame[7]]]
+            entries[name].append(((i,1,frame[2]*scale+dx,frame[3]*scale+dy,
+                frame[4]*scale,frame[5]*scale,0,len(vertices)),vertices))
     out = bytearray(pack("<4sIII",b"BILD",6,len(entries),sum(map(len,entries.values()))))
     out += string(build.name)+pack("<I",len(build.atlases))
     for atlas in build.atlases: out += string(atlas)

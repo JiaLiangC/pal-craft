@@ -1,5 +1,6 @@
 -- Only the world presentation waits for the crest. Growth, costs and records
 -- are authoritative before Play; none of these tasks perform gameplay work.
+local router = require("palcraft/motion_router")
 local M = {
     evolve = { reveal = 1.2, duration = 3.2 },
     rift = { reveal = .9, duration = 2.4 },
@@ -10,6 +11,7 @@ local colours = { evolve = { .32, .22, .08 }, rift_lunar = { .14, .26, .32 }, ri
 local function notify(inst, scene, event, interrupted)
     if inst.PushEvent then
         inst:PushEvent(event, { form = scene.form, stage = scene.stage, duration = scene.timing.duration,
+            level = scene.route.level, action = scene.route.action,
             reveal = scene.timing.reveal, learned = scene.learned, interrupted = interrupted == true })
     end
 end
@@ -19,7 +21,10 @@ local function reveal(inst, scene, interrupted)
     scene.revealed = true
     local genetics = inst.components.pal_genetics
     if genetics then genetics:RefreshAppearance() end
-    if not interrupted and scene.onreveal then scene.onreveal() end
+    if not interrupted and scene.onreveal then
+        local ok, err = pcall(scene.onreveal)
+        if not ok then print("[Pal-Craft] reveal FX: "..tostring(err)) end
+    end
     notify(inst, scene, "pal_evolution_revealed", interrupted)
 end
 
@@ -58,7 +63,7 @@ function M.Prepare(inst)
     M.Cancel(inst)
     local genetics = inst.components and inst.components.pal_genetics
     if not genetics or not genetics.RefreshAppearance or not inst.Transform or not inst.AnimState
-        or not inst.DoTaskInTime or not inst.ListenForEvent or not SpawnPrefab or not TheWorld or not TheWorld.ismastersim
+        or not inst.DoTaskInTime or not inst.ListenForEvent or not TheWorld or not TheWorld.ismastersim
         or inst.IsAsleep and inst:IsAsleep() or inst.IsInLimbo and inst:IsInLimbo()
         or inst.HasTag and (inst:HasTag("frozen") or inst:HasTag("sleeping"))
         or inst.components.pal_sanity and inst.components.pal_sanity.sleeping
@@ -89,7 +94,8 @@ function M.Play(inst, growth, form, learned)
     local scene = inst._pc_evolution or {}
     scene.form, scene.stage, scene.learned = form, growth.stage, learned
     scene.kind = growth.rift_affinity and "rift_" .. growth.rift_affinity or "evolve"
-    scene.timing = growth.rift_affinity and M.rift or M.evolve
+    scene.route = router.Ceremony(growth.rift_affinity and "rift" or "evolve")
+    scene.timing = M[scene.route.action]
     if inst._pc_evolution ~= scene then
         notify(inst, scene, "pal_evolution_started")
         notify(inst, scene, "pal_evolution_revealed")
@@ -103,12 +109,7 @@ function M.Play(inst, growth, form, learned)
     inst:ListenForEvent("onremove", scene.remove)
     notify(inst, scene, "pal_evolution_started")
     if inst._pc_evolution ~= scene then return end
-    local ok, pillar = pcall(function() return require("palcraft/motion_effects").PlayRitual(inst, scene.kind, scene) end)
-    if not ok or not pillar then
-        if not ok then print("[Pal-Craft] evolution FX: " .. tostring(pillar)) end
-        scene.cancel()
-        return
-    end
+    -- The reveal deadline is authoritative even without a visual carrier.
     scene.tasks.reveal = inst:DoTaskInTime(scene.timing.reveal, function()
         scene.tasks.reveal = nil
         if inst._pc_evolution == scene then reveal(inst, scene, false) end
@@ -117,6 +118,13 @@ function M.Play(inst, growth, form, learned)
         scene.tasks.finish = nil
         finish(inst, scene, false)
     end)
+    if SpawnPrefab then
+        local ok, err = pcall(function()
+            require("palcraft/motion_effects").PlayRitual(inst, scene.kind, scene)
+        end)
+        if not ok then print("[Pal-Craft] evolution FX: " .. tostring(err)) end
+    end
+    if inst._pc_evolution ~= scene then return end
     light(inst, scene)
 end
 

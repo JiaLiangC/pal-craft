@@ -23,6 +23,7 @@ from dxt5 import decode_ktex, validate_ktex
 from build_fx import PACKS, validate_fx
 from build_sig_anims import SIG_PACKS, validate_assets, validate_sig_anims
 from asset_contracts import extra_sources, native_skins, validate_native_skin, validate_native_cargo, validate_camp
+from asset_contracts import validate_companion_assets
 
 atlases, bundles = validate_assets(Path("."))
 root = Path("art_raw").resolve()
@@ -45,7 +46,7 @@ for key, out in extra_sources().items():
     ids.add(key)
     paths.add(path)
     print("source", key, out)
-assert len(ids) == len(paths) == 360
+assert len(ids) == len(paths) == 361
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -72,10 +73,15 @@ for xml in atlases:
 
 fx_builds, fx_animations = validate_fx(Path("."))
 signatures = validate_sig_anims(Path("."))
+companions = validate_companion_assets(Path("."))
 assert len(validate_camp(Path("."))) == 16
 assert validate_native_cargo(Path("."))
 for path in bundles:
     assert not path.match("pc_buddy_*_evolved.zip"), path
+    if path.stem in companions:
+        for clip in companions[path.stem]:
+            print("bundle", path.stem, clip)
+        continue
     if path.stem in native_skins():
         assert validate_native_skin(Path("."), path.stem) > 0
         print("bundle", path.stem, "build_only")
@@ -204,8 +210,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 360 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 360)
+H.test("Assets: 361 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 361)
     for _, name in ipairs({ "chimney_smoke", "chimney_smoke_2", "hearth_glow", "water_ripple",
         "spa_steam", "spa_steam_2", "spa_steam_3", "cool_mist",
         "rune_breath", "dust_settle", "mineral_glint", "transfer_glint", "work_debris", "water_splash", "sleep_zzz", "droplet" }) do
@@ -253,6 +259,8 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
         pet.pal_species = def
         local widget = Portrait({ species = id })
         local rig = native.Data[id]
+        local override = appearance.IsHound(id) or id == "beefalo"
+        local complete = not rig and not override
         local function check(state, suffix, key)
             local tint = state.shiny and appearance.Shiny[id] or white
             local bank, build, skin
@@ -263,32 +271,46 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
                 bank, build = "beefalo", "beefalo_build"
                 tint, skin = appearance.BeefaloStyle(state)
             else
-                bank, build = rig.bank, rig.skin
-                if suffix ~= "" then
-                    build = assert(rig.forms[suffix:sub(2)])
-                elseif state.shiny then
-                    build, key, suffix, tint = rig.shiny, "pet_"..id.."_shiny", "_shiny", white
+                if suffix == "" and state.shiny then
+                    key, suffix, tint = "pet_"..id.."_shiny", "_shiny", white
                 end
-                skin = build
+                if rig then
+                    bank = rig.bank
+                    skin = suffix == "" and rig.skin or suffix == "_shiny" and rig.shiny or rig.forms[suffix:sub(2)]
+                    build = "pc_"..id..suffix.."_skin"
+                    H.equal(skin,build)
+                else
+                    bank = "pc_buddy_"..id..suffix
+                    build = bank
+                    assert(not anim["pc_"..id..suffix.."_skin"], "unexpected unregistered native skin: "..id..suffix)
+                end
             end
             assert(anim[build], "Unregistered " .. build)
-            assert(anim[skin], "Unregistered " .. skin)
+            if skin then assert(anim[skin], "Unregistered " .. skin) end
             H.equal(appearance.Apply(pet, state), build)
             H.equal(pet.bank, bank)
             H.equal(pet.build, build)
             H.equal(pet._pc_native_skin, skin)
-            if not rig then H.equal(pet.override_builds[skin], true) end
+            if override then H.equal(pet.override_builds[skin], true) end
+            if complete then
+                H.equal(pet._pc_painted,true)
+                H.equal(pet._pc_rig_bank,bank)
+                H.equal(pet._pc_rig_build,build)
+                H.equal(pet._pc_appearance.painted,build)
+                H.equal(pet.facings,2)
+            end
             H.equal(pet._pc_appearance.shiny, state.shiny)
-            H.equal(#expressions.Eyelids(pet), 0)
+            H.equal(#expressions.Eyelids(pet)>0,complete and suffix~="")
             state.species = id
             widget:SetSpecies(state)
             local image = registeredPortrait(key)
             H.equal(widget.image.atlas, portraits)
             H.equal(widget.image.texture, image)
             for i = 1, 4 do
-                H.equal(pet.tint[i], tint[i])
+                H.equal(pet.tint[i], complete and white[i] or tint[i])
                 H.equal(widget.image.tint[i], tint[i])
                 if rig then H.equal(pet.symbol_tints.body[i], white[i]) end
+                if complete then H.equal(pet.symbol_tints.body[i], tint[i]) end
             end
             if rig then
                 local painted = "pc_buddy_" .. id .. suffix
@@ -312,7 +334,7 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
         local base = "pet_" .. (id == "frostfirehound" and "frostfire_hound" or id)
         if sources[base .. "_base"] then base = base .. "_base" end
         -- Cow and hound portraits keep the branch and use a shiny tint.
-        if not rig then registeredPortrait("pet_" .. id .. "_shiny") end
+        if override then registeredPortrait("pet_" .. id .. "_shiny") end
         check({ stage = "stage1" }, "", base)
         for _, stage in ipairs({ "cub", "stage1", "morphed", "ascended" }) do
             check({ stage = stage, shiny = true, everstone = stage == "ascended" }, "", base)
@@ -419,12 +441,18 @@ local function checkArchives(anim)
     for _, group in ipairs({ appearance.Beefalo.skins, appearance.Hound.skins }) do
         for _, skin in ipairs(group) do own(skin, "build_only") end
     end
+    for _, rig in pairs(require("palcraft/native_rig").Data) do
+        own(rig.skin, "build_only")
+        own(rig.shiny, "build_only")
+        for _, skin in pairs(rig.forms) do own(skin, "build_only") end
+    end
+    own("pc_pigman_chop_anim", "pc_pigman_chop pc_pigman_foreman_chop")
     own("pc_camp_ambient", "chimney_smoke chimney_smoke_2 hearth_glow water_ripple spa_steam spa_steam_2 spa_steam_3 cool_mist rune_breath mineral_glint transfer_glint dust_settle water_splash work_debris sleep_zzz")
     for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 196)
+    H.equal(count(owned), 211)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -444,6 +472,14 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
     local defaults = { pc_fx_ground_fx = "pc_fx_ground", pc_fx_glow_fx = "pc_fx_fire",
         pc_fx_slash_fx = "pc_fx_slash", pc_fx_projectile = "pc_fx_proj", pc_fx_ritual = "pc_fx_ritual" }
     local prefabs, placers = {}, {}
+    local motion = require("palcraft/motion_assets")
+    local rigs = require("palcraft/native_catalog")
+    local global = {}
+    for _, pack in ipairs(motion.All()) do
+        assert(not global[pack], "Duplicate global motion pack: "..pack)
+        assert(anim[pack], "Motion pack missing from UI preload: "..pack)
+        global[pack] = true
+    end
     for _, file in ipairs(env.PrefabFiles) do
         assert(files[file], "Unexpected or duplicate PrefabFile " .. file)
         files[file] = nil
@@ -451,6 +487,8 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
             assert(def.name ~= "pc_fx_afterimage", "Character afterimages must not be registered")
             local inst = def.fn and def.fn() or def
             local name = def.name:gsub("_placer$", "")
+            local id = companions[name]
+            local rig = rigs[id]
             if carriers[name] then
                 H.equal(inst.bank, nil) H.equal(inst.persists, false)
                 H.equal(inst:HasTag("FX"), true) H.equal(inst:HasTag("NOCLICK"), true)
@@ -459,6 +497,13 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
             elseif companions[name] and require("palcraft/appearance").IsHound(companions[name]) then
                 H.equal(inst.bank, "hound") H.equal(inst.build, require("palcraft/appearance").Hound.builds[companions[name]])
                 H.equal(inst.facings, 4)
+            elseif rig then
+                H.equal(inst.bank, rig.bank) H.equal(inst.build, rig.skin)
+                H.equal(inst._pc_native_skin, rig.skin) H.equal(inst.facings, rig.facings)
+            elseif id then
+                H.equal(inst.bank,"pc_buddy_"..id) H.equal(inst.build,inst.bank)
+                H.equal(inst.facings,2) H.equal(inst._pc_painted,true)
+                H.equal(inst._pc_native_skin,nil)
             else
                 bundle(inst.bank)
                 H.equal(inst.bank, defaults[name] or expected(name))
@@ -468,16 +513,40 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 assert(not prefabs[name], name)
                 prefabs[name] = inst
                 local localAnim = declared(def.assets)
-                if companions[name] == "beefalo" or companions[name] and require("palcraft/appearance").IsHound(companions[name]) then
-                    for _, asset in ipairs(require("palcraft/appearance").NativeAssets) do
-                        H.equal(localAnim[asset], true)
+                if id then
+                    local own = {}
+                    for _, pack in ipairs(motion.ForSpecies(Species.Get(id))) do
+                        assert(not own[pack], id.." duplicate motion pack: "..pack)
+                        assert(global[pack] and localAnim[pack], id.." missing motion pack: "..pack)
+                        own[pack] = true
+                    end
+                    for pack in pairs(localAnim) do
+                        assert(own[pack], id.." unexpected local motion pack: "..pack)
+                    end
+                    if id == "beefalo" then
+                        assert(own.beefalo_basic and own.beefalo_actions and own.pc_prop_cargo_logs)
+                        assert(own.pc_buddy_beefalo and own.pc_buddy_beefalo_caravan_leader)
+                    elseif appearance.IsHound(id) then
+                        assert(own.hound_basic and own[inst.build] and not own["pc_buddy_"..id])
+                        for pack in pairs(own) do
+                            assert(pack=="hound_basic" or pack==inst.build or pack:match("^pc_"..id.."_"),pack)
+                        end
+                    else
+                        local base = "pc_buddy_"..id
+                        assert(own[base] and own[base.."_shiny"])
+                        for _, form in ipairs(inst.pal_species.forms) do assert(own[base.."_"..form.id]) end
+                        if rig then
+                            for _, pack in ipairs(rig.assets) do assert(own[pack]) end
+                            assert(own[rig.skin] and own[rig.shiny])
+                            for _, pack in pairs(rig.forms) do assert(own[pack]) end
+                        end
                     end
                 elseif carriers[name] then H.equal(next(localAnim) ~= nil, true)
                 else assert(localAnim[inst.bank], name .. " missing local ANIM " .. tostring(inst.bank)) end
                 for bank in pairs(localAnim) do anim[bank] = true end
                 if companions[name] then
                     H.equal(inst.pal_species.id, companions[name])
-                    H.equal(inst.animation, companions[name] == "beefalo" and "idle_loop" or "idle")
+                    H.equal(inst.animation, (id=="beefalo" or id=="pigman") and "idle_loop" or "idle")
                 elseif file=="pc_garden_flowers" then
                     H.equal(inst.animation,"idle")
                     texture(inventory, name .. ".tex")

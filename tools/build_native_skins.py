@@ -1,8 +1,8 @@
-"""Compile Pal-Craft paintings to build-only outfits for native DST actors.
+"""Compile Pal-Craft outfits and original, same-bank motion inserts.
 
 The installed game supplies the animation bank. Only the slot address, hold
 range, registration and canvas size are needed. Pixels, mesh, atlas and UVs are
-new. This compiler never exports a game texture, an ANIM, or any world logic.
+new. No game texture or animation track is exported.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -15,8 +15,10 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from build_world import ident, string, symbols
 from coat_art import master
-from native_catalog import (ARCHIVES, NATIVE_OVERRIDE, HIDDEN, artwork, bank_tracks,
+from native_catalog import (ACTIVE_SKINS, NATIVE_OVERRIDE, HIDDEN, bank_tracks,
                             costumes, export_catalog, routed, skin_name, sockets, species, view)
+from native_inserts import CHOP_SOURCES, CHOP_SYMBOL, chop_insert, write_inserts
+from dxt5 import decode_ktex
 from native_paint import Painter
 from vanilla_skin import Build, ROOT, archive_bytes, composite, encode_ktex, load_build
 
@@ -62,6 +64,11 @@ def paint(key, source):
             size = tuple(max(12,round(axis*min(1.5,302/max(w,h)))) for axis in (w,h))
             im = artist.draw(symbol,index,size)
             if im is None: continue  # intentionally absent, e.g. a wild-only attachment
+            # Adjust only the authored plate within its socket, never the ANIM transform.
+            if hasattr(artist, "register"):
+                x, y, w, h = artist.register(x, y, w, h)
+                if not all(map(math.isfinite, (x, y, w, h))) or min(w, h) <= 0:
+                    raise ValueError(f"Invalid registration: {source}/{symbol}/{index}")
             box = im.getchannel("A").getbbox()
             if not box: raise ValueError(f"Empty paint: {source}/{symbol}/{index}")
             xscale,yscale = w/im.width, h/im.height
@@ -77,23 +84,31 @@ def paint(key, source):
     return bind, images
 
 
-def layout(key,name,source):
-    bind, images = paint(key,source)
-    sheet, boxes = arrange(images,TEXELS.get(key,512))
+def build_bytes(name, bind, atlases):
     count = sum(len(rows) for rows in bind.values())
     keys = sorted(bind,key=ident)
-    data = bytearray(pack("<4sIII",b"BILD",6,len(keys),count)+string(name)+pack("<I",1)+string(ATLAS))
+    data = bytearray(pack("<4sIII",b"BILD",6,len(keys),count)+string(name)+pack("<I",len(atlases)))
+    for i in range(len(atlases)):
+        data += string(f"atlas-{i}.tex")
     vertices=bytearray()
     for symbol in keys:
+        page = 1 if symbol == CHOP_SYMBOL else 0
+        sheet, boxes = atlases[page]
         data += pack("<II",ident(symbol),len(bind[symbol]))
         for index,hold,cx,cy,w,h,token in bind[symbol]:
             data += pack("<II4fII",index,hold,cx,cy,w,h,len(vertices)//24,len(QUAD))
             x,y,px,py=boxes[token]
             for u,v in QUAD:
                 vertices += pack("<6f",cx+(u-.5)*w,cy+(v-.5)*h,0,
-                                 (x+u*px)/sheet.width,1-(y+v*py)/sheet.height,0)
+                                 (x+u*px)/sheet.width,1-(y+v*py)/sheet.height,page)
     data += pack("<I",len(vertices)//24)+vertices+symbols(keys)
-    return bytes(data),sheet
+    return bytes(data)
+
+
+def layout(key,name,source):
+    bind, images = paint(key,source)
+    atlas = arrange(images,TEXELS.get(key,512))
+    return build_bytes(name, bind, [atlas]), atlas[0]
 
 
 def pose(key,action,facing=1,progress=.0):
@@ -121,27 +136,81 @@ def render(key,b,tex,action="idle",facing=1,progress=0):
                                  center=(box[0]+box[2])*.5-centre,bottom=box[3]-floor)
 
 
-def bake(key):
-    built={}
-    metrics = None
-    with TemporaryDirectory() as directory:
-        for name,source in costumes(key):
-            data, atlas = layout(key,name,source)
-            if not metrics:
-                _, metrics = render(key,Build(data),[atlas])
-            binary = archive_bytes([("build.bin",data),(ATLAS,encode_ktex(atlas))])
-            tmp = Path(directory)/(name+".zip")
-            tmp.write_bytes(binary)
-            built[tmp]=len(binary)
-        for path in built:
-            dest = ROOT/"anim"/path.name
-            if not dest.exists() or dest.read_bytes()!=path.read_bytes():
-                dest.write_bytes(path.read_bytes())
-    print(f"{key}: {len(built)} original outfits, {sum(built.values())} bytes",flush=True)
-    return key,metrics
+def planted_origin(key, build, textures):
+    """Measure each visible leg separately: the side view can hide one foot behind the other."""
+    bounds, rows = pose(key, "idle", 1, 0)
+    size = (int(bounds[2]+400), int(bounds[3]+2*abs(bounds[1])+280))
+    centre = size[0]/2 - bounds[0]
+    ground = size[1]-18-max(0, bounds[1]+bounds[3]/2)
+    soles = []
+    for row in rows:
+        if build.names.get(row[0]) != "pig_leg":
+            continue
+        foot = composite(build, textures, (bounds, [row]), size=size, scale=1)
+        alpha = foot.getchannel("A").point(lambda a: 255 if a >= 140 else 0)
+        box = alpha.getbbox()
+        if box:
+            bottom = box[3]
+            band = alpha.crop((0, max(box[1], bottom-5), alpha.width, bottom)).getbbox()
+            soles.append(((band[0]+band[2])/2-centre, bottom-ground))
+    if not soles:
+        raise ValueError(f"{build.name}: idle missing a planted leg")
+    return sum(x for x, _ in soles)/len(soles), max(y for _, y in soles)
 
 
-def preview(keys, out, from_atlas=False, forms=False):
+def bake(key, directory, revision=None):
+    inserts, metrics, total, count = {}, None, 0, 0
+    for name, source in costumes(key):
+        bind, images = paint(key, source)
+        pages = [arrange(images, TEXELS.get(key, 512))]
+        textures = [(ATLAS, encode_ktex(pages[0][0]))]
+        data = build_bytes(name, bind, pages)
+        # Use actual decoded opacity: layout-only bounds include hidden parts.
+        body = Build(data)
+        decoded = [decode_ktex(textures[0][1]).convert("RGBA")]
+        _, bounds = render(key, body, decoded)
+        if bounds is None:
+            raise ValueError(f"{name}: no visible idle portrait")
+        if name == skin_name(key):
+            metrics = bounds
+        if name in CHOP_SOURCES:
+            cels, anim, spec = chop_insert(name, bounds, planted_origin(key, body, decoded), revision)
+            inserts[name] = (anim, spec)
+            if CHOP_SYMBOL in bind:
+                raise ValueError(f"{name}: duplicate insert symbol")
+            bind[CHOP_SYMBOL] = [(i, 1, 0, 0, cel.width, cel.height, i) for i, cel in enumerate(cels)]
+            pages.append(arrange(dict(enumerate(cels)), 1024))
+            textures.append(("atlas-1.tex", encode_ktex(pages[1][0])))
+            data = build_bytes(name, bind, pages)
+        binary = archive_bytes([("build.bin", data), *textures])
+        (directory / (name + ".zip")).write_bytes(binary)
+        total += len(binary)
+        count += 1
+    routes = write_inserts(key, inserts, directory) if inserts else {}
+    print(f"{key}: {count} outfits, {len(routes)} inserts, {total} skin bytes", flush=True)
+    return key, (metrics, routes)
+
+
+def compile_roster(keys, output, jobs, revision=None):
+    """Finish every family in staging before activating any new runtime keys."""
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".pc-build-", dir=output) as tmp:
+        stage = Path(tmp)
+        banks = stage / "anim"
+        banks.mkdir()
+        with ProcessPoolExecutor(max_workers=jobs) as pool:
+            pending = [pool.submit(bake, key, banks, revision) for key in keys]
+            published = dict(job.result() for job in pending)
+        catalog = export_catalog(published, stage)
+        # Install the inventory last so an incomplete build is never advertised.
+        for source in [*sorted(banks.glob("*.zip")), catalog]:
+            target = output / source.relative_to(stage)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if not target.exists() or target.read_bytes() != source.read_bytes():
+                source.replace(target)
+
+
+def preview(keys, out, from_atlas=False, forms=False, root=ROOT):
     cols = [(a,f,t) for a,f,t in (("idle",1,0),("walk",1,.35),("walk",8,.7),
               ("run",2,.1),("attack",1,.42),("hit",1,.33),("sleep_loop",1,.25))]
     w,h=176,157
@@ -151,7 +220,7 @@ def preview(keys, out, from_atlas=False, forms=False):
     d=ImageDraw.Draw(sheet)
     for i,(key,name,src) in enumerate(rows):
         if from_atlas:
-            build,tex=load_build(ROOT/"anim"/(name+".zip"))
+            build,tex=load_build(root/"anim"/(name+".zip"))
         else:
             data,atlas=layout(key,name,src)
             build,tex=Build(data),[atlas]
@@ -171,19 +240,25 @@ def preview(keys, out, from_atlas=False, forms=False):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only",nargs="+",choices=sorted(species().keys()-NATIVE_OVERRIDE))
+    parser.add_argument("--output",type=Path,default=ROOT,help="mod root or isolated output tree")
+    parser.add_argument("--chop-review", type=Path, help="assemble an isolated pilot using a staged three-cel edit")
     parser.add_argument("--preview",type=Path)
     parser.add_argument("--preview-only",action="store_true")
     parser.add_argument("--forms",action="store_true")
     parser.add_argument("--jobs",type=int,default=3,choices=range(1,7))
     args=parser.parse_args()
-    keys=args.only or sorted(species().keys()-NATIVE_OVERRIDE)
+    keys=tuple(dict.fromkeys(args.only or ACTIVE_SKINS))
+    output=args.output.resolve()
+    if args.chop_review and (output == ROOT or args.preview_only or "pigman" not in keys):
+        parser.error("A chop candidate requires a separate --output directory and a pigman build")
     if not args.preview_only:
-        with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            metrics=dict(pool.map(bake,keys))
-        if not args.only:
-            export_catalog(metrics)
+        if output == ROOT and set(keys) != set(ACTIVE_SKINS):
+            parser.error("Partial or experimental rosters require a separate --output directory")
+        compile_roster(keys,output,args.jobs,args.chop_review)
+    elif not args.preview:
+        parser.error("--preview-only needs --preview")
     if args.preview:
-        preview(keys,args.preview,not args.preview_only,args.forms)
+        preview(keys,args.preview,not args.preview_only,args.forms,output)
 
 
 if __name__=="__main__": main()

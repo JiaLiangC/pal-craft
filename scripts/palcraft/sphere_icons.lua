@@ -22,24 +22,10 @@ function M.Install(env)
         env.RegisterInventoryItemAtlas(M.atlas, UI.tex(key))
         anim("pc_" .. key)
     end
-    local Species = require("palcraft/species")
-    local appearance = require("palcraft/appearance")
-    for _, name in ipairs(appearance.NativeAssets) do anim(name) end
-    for _, id in ipairs(Species.Ordered) do
-        local bank = "pc_buddy_" .. id
-        if id == "beefalo" then
-            anim(bank)
-            anim(bank .. "_caravan_leader")
-        elseif not appearance.IsHound(id) then
-            anim(bank)
-            anim(bank .. "_shiny")
-            for _, form in ipairs(Species.Get(id).forms) do anim(bank .. "_" .. form.id) end
-        end
-    end
     for _, id in ipairs(spheres) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_sphere_" .. id .. ".zip") end
     for _, id in ipairs(S.GearOrder) do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_gear_" .. S.GearArt[id] .. ".zip") end
     for level = 1, 5 do env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/pc_dark_terminal_lv" .. level .. ".zip") end
-    for _, id in ipairs({ "pc_motion_fx", "pc_pal_bed_upgraded", "pc_archive", "pc_prop_cargo_logs", "pc_prop_work_axe", "pc_prop_work_pickaxe", "pc_prop_work_trowel" }) do
+    for _, id in ipairs({ "pc_motion_fx", "pc_pal_bed_upgraded", "pc_archive", "pc_prop_work_axe", "pc_prop_work_pickaxe", "pc_prop_work_trowel" }) do
         env.Assets[#env.Assets + 1] = env.GLOBAL.Asset("ANIM", "anim/" .. id .. ".zip")
     end
 end

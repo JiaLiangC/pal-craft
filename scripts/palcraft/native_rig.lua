@@ -1,8 +1,9 @@
 -- One animated entity, two mutually exclusive presentations. A native rig
 -- uses the game's ANIM and our build-only skin; special moves use the original
 -- two-facing whole-body bank and never carry a native override into it.
-local catalog = require("palcraft/native_catalog")
-local M = { Data = catalog, Assets = {} }
+local bank = require("palcraft/motion_bank")
+local catalog = bank.Rigs
+local M = { Data = catalog }
 local white = { 1, 1, 1, 1 }
 
 -- Exact idle heights of the painted bodies; shared with the UI preview.
@@ -16,21 +17,6 @@ M.PaintHeight = {
     spider_warrior = 139.375, tallbird = 299.375,
 }
 
-local loaded = {}
-local function include(name)
-    if name and not loaded[name] then
-        loaded[name] = true
-        M.Assets[#M.Assets+1] = name
-    end
-end
-for _, rig in pairs(catalog) do
-    for _, name in ipairs(rig.assets) do include(name) end
-    include(rig.skin)
-    include(rig.shiny)
-    for _, name in pairs(rig.forms or {}) do include(name) end
-end
-table.sort(M.Assets)
-
 function M.Facing(transform, count)
     if count == 6 then transform:SetSixFaced()
     elseif count == 4 then transform:SetFourFaced()
@@ -43,13 +29,47 @@ function M.Layers(anim, rig, painted)
     end
 end
 
-function M.Clip(id, action)
-    local rig = catalog[id]
-    if not rig or not action then return end
-    -- A native pickup or bare-handed attack is not a woodcutter's stroke.
-    if id == "pigman" and (action == "chop" or action == "work") then return end
-    if action == "cast" or action == "guard" or action:sub(1,4) == "sig_" then return end
-    return rig.clips[action]
+-- Insert playback stays in the same bank. Its short-lived facing mode cannot
+-- be inferred from a painted-bank change, especially on a remote client.
+function M.InsertFacing(inst, insert)
+    if inst._pc_insert == insert then return end
+    inst._pc_insert = insert
+    local rig = catalog[inst.pal_species.id]
+    M.Facing(inst.Transform, insert and insert.facings or rig.facings)
+    if inst._pc_insert_net and (not TheWorld or TheWorld.ismastersim) then
+        inst._pc_insert_net:set(insert ~= nil)
+    end
+end
+
+-- Species outside the current native catalogue keep their shipped complete
+-- bank/build pair. On a new skin keep the current action and its phase.
+function M.Painted(inst, build, tint, spawn)
+    local anim = inst.AnimState
+    local old = inst._pc_rig_build
+    if old ~= build then
+        if spawn or not TheWorld or TheWorld.ismastersim then
+            local name = inst._pc_rig_action or "idle"
+            local frame = old and anim.GetCurrentAnimationFrame and anim.SetFrame
+                and anim:IsCurrentAnimation(name) and anim:GetCurrentAnimationFrame()
+            local loop = name == "idle" or name == "walk" or name == "run" or name == "sleep_loop"
+            if inst._pc_expression then require("palcraft/motion_expressions").Reset(inst) end
+            anim:SetBuild(build)
+            anim:SetBankAndPlayAnimation(build, name, loop)
+            if frame and frame > 0 then anim:SetFrame(frame) end
+        end
+        M.Facing(inst.Transform, 2)
+        inst._pc_rig_bank, inst._pc_rig_build, inst._pc_painted = build, build, true
+        inst._pc_native_skin = nil
+    end
+    if old ~= build or inst._pc_rig_tint ~= tint then
+        inst._pc_rig_tint = tint
+        if anim.SetSymbolMultColour then
+            anim:SetMultColour(1, 1, 1, 1)
+            anim:SetSymbolMultColour("body", unpack(tint or white))
+        else
+            anim:SetMultColour(unpack(tint or white))
+        end
+    end
 end
 
 function M.Switch(inst, painted, clip, spawn)
@@ -80,7 +100,7 @@ function M.Switch(inst, painted, clip, spawn)
         inst._pc_rig_bank, inst._pc_rig_build = bank, build
         inst._pc_painted = painted
         inst._pc_native_skin = not painted and build or nil
-        M.Facing(inst.Transform, painted and 2 or rig.facings)
+        M.Facing(inst.Transform, (painted or inst._pc_insert) and 2 or rig.facings)
         local scale = painted and rig.height * rig.scale / M.PaintHeight[id] or rig.scale
         anim:SetScale(scale, scale)
         if changed and master and inst._pc_painted_net then inst._pc_painted_net:set(painted) end
@@ -99,6 +119,11 @@ function M.Refresh(inst)
         painted = inst._pc_painted_net:value()
     end
     M.Switch(inst, painted == true)
+    if TheWorld and not TheWorld.ismastersim and inst._pc_insert_net then
+        local rig = catalog[inst.pal_species.id]
+        inst._pc_insert = inst._pc_insert_net:value() and bank.Insert(inst.pal_species.id,inst._pc_rig_build,"chop") or nil
+        M.Facing(inst.Transform, (painted or inst._pc_insert) and 2 or rig.facings)
+    end
 end
 
 local function currentState(inst)
@@ -106,7 +131,14 @@ local function currentState(inst)
 end
 
 function M.Restore(inst, action)
-    inst._pc_ritual_pose = nil
+    local rig = catalog[inst.pal_species.id]
+    if not rig then return end
+    if inst._pc_insert then
+        M.InsertFacing(inst, nil)
+        local clip = action and rig.clips[action] or rig.clips.idle
+        inst._pc_rig_action = action or "idle"
+        inst.AnimState:PlayAnimation(clip.name, clip == rig.clips.idle)
+    end
     if not inst._pc_painted then return end
     local state = currentState(inst)
     -- Never revive a corpse into idle. A species without native sleep poses
@@ -122,21 +154,6 @@ end
 
 function M.Bind(inst)
     if not catalog[inst.pal_species.id] then return end
-    -- The evolution scene owns the particles and reveal clock. Reuse the
-    -- painted stand on either side of the reveal, without interrupting jobs.
-    inst:ListenForEvent("pal_evolution_started", function()
-        local state = inst.sg and inst.sg.currentstate
-        if inst._pc_evolution and state and state.name == "idle" then
-            inst._pc_ritual_pose = true
-            M.Switch(inst, true, "idle")
-        end
-    end)
-    inst:ListenForEvent("pal_evolution_finished", function()
-        if inst._pc_ritual_pose then
-            inst._pc_ritual_pose = nil
-            M.Restore(inst)
-        end
-    end)
     for _, event in ipairs({"entitysleep","enterlimbo","onremove"}) do
         inst:ListenForEvent(event, function() M.Restore(inst) end)
     end
@@ -145,7 +162,7 @@ function M.Bind(inst)
     for event, action in pairs({death="death",freeze="frozen",gotosleep="sleep_pre"}) do
         local nextAction = action
         inst:ListenForEvent(event, function()
-            if inst._pc_painted and inst._pc_rig_action ~= nextAction
+            if (inst._pc_painted or inst._pc_insert) and inst._pc_rig_action ~= nextAction
                 and catalog[inst.pal_species.id].clips[nextAction] then
                 M.Restore(inst,nextAction)
             end

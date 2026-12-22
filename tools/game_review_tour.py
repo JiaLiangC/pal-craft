@@ -87,9 +87,32 @@ def native_rigs():
     rigs = {}
     for key, body in re.findall(r'^    (\w+) = \{\n(.*?)^    \},', text, re.M | re.S):
         bank = re.search(r'bank = "([^"]+)"', body).group(1)
-        clips = dict(re.findall(r'(\w+) = \{name="([^"]+)"', body))
-        rigs[key] = bank, clips
+        clips = dict(re.findall(r'^            (\w+) = \{name="([^"]+)"', body, re.M))
+        facings = int(re.search(r'facings = (\d+)', body).group(1))
+        inserts = {}
+        for build, name in re.findall(r'(\w+)=\{chop=\{name="([^"]+)"', body):
+            inserts[build] = name
+        rigs[key] = bank, clips, facings, inserts
     return rigs
+
+
+def appearance_build(sid, form):
+    if sid not in native_rigs() and sid != 'beefalo' and sid not in HOUNDS:
+        return f'pc_buddy_{sid}_{form}'
+    return f'pc_{sid}_{SKIN_ALIAS.get(form, form)}_skin'
+
+
+def verify_insert(stages, build, name):
+    idle = native_rigs()['pigman'][1]['idle']
+    if len(stages) != 3:
+        raise ValueError(f'{build}: missing axe transition {stages}')
+    for stage, (phase, clip, directions) in zip(stages, (
+            ('prepare', idle, 4), ('core', name, 2), ('recover', idle, 4))):
+        if ((stage.get('phase'), stage.get('clip'), stage.get('facings')) != (phase, clip, directions)
+                or stage.get('painted') is not False or stage.get('level') != 'L2' or stage.get('source') != 'insert'
+                or (stage.get('bank'), stage.get('build'), stage.get('skin')) != ('pigman', build, build)
+                or phase == 'core' and stage.get('frame') != 15):
+            raise ValueError(f'{build}: incorrect axe phase {stage}')
 
 
 def logical_clip(proof, sid, action):
@@ -108,21 +131,32 @@ def verify_rigs(proof, species, actions):
     for sid in species:
         if sid == 'beefalo' or sid in HOUNDS:
             continue  # Specialised signature and override checks live in verify_live.
-        rig_bank, native = native_rigs()[sid]
-        rows = proof.get('rigs', {}).get(sid, {}).get('clips', {})
+        rig_bank, native, directions, inserts = native_rigs().get(sid, (None, {}, 2, {}))
+        sample = proof.get('rigs', {}).get(sid, {})
+        rows = sample.get('clips', {})
         if set(rows) != set(actions):
             raise ValueError(f'{sid}: missing basic actions: {set(actions) - set(rows)}')
         for action, row in rows.items():
             logical = logical_clip(proof, sid, action)
-            painted = (logical not in native or logical in ('cast', 'guard')
-                       or sid == 'pigman' and logical in ('chop', 'work'))
+            core = inserts.get('pc_pigman_skin') if sid == 'pigman' and logical == 'chop' else None
+            painted = not core and (logical not in native or logical in ('cast', 'guard'))
             bank = 'pc_buddy_' + sid if painted else rig_bank
             build = bank if painted else 'pc_' + sid + '_skin'
-            clip = logical if painted else native[logical]
+            clip = logical if painted else core or native[logical]
+            level = 'L2' if sid == 'pigman' and logical == 'chop' else 'L1' if logical in ('cast','guard') else 'L0'
             if (row.get('expected') != logical or row.get('custom') is not painted
                     or (row.get('bank'), row.get('build'), row.get('clip')) != (bank, build, clip)
+                    or row.get('skin') != (None if painted else build)
+                    or row.get('facings') != (2 if core or painted else directions)
+                    or row.get('level') != level
+                    or row.get('source') != ('insert' if core else 'painted' if painted else 'native')
+                    or row.get('fallback') != ('painted' if painted else None)
                     or not row.get('length', 0) > 0):
                 raise ValueError(f'{sid}.{action} expected {logical}/{bank}/{build}/{clip}, saw {row}')
+            if core:
+                if core != 'pc_pigman_chop' or abs(row['length'] - 1) > .001:
+                    raise ValueError(f'Unexpected base axe insert: {row}')
+                verify_insert(sample.get('insert', []), build, core)
 
 
 def verify_tour(plan, evidence, species):
@@ -134,6 +168,9 @@ def verify_tour(plan, evidence, species):
             or [row['id'] for row in members] != species):
         raise ValueError(f'Incomplete growth/skill reel: {tour}')
     catalog = species_catalog()
+    actors = {row.get('guid') for row in members}
+    if len(actors) != len(members) or None in actors:
+        raise ValueError('Tour specimens must have distinct IDs')
     for i, row in enumerate(members):
         sid = row['id']
         forms = row['branches']
@@ -144,7 +181,7 @@ def verify_tour(plan, evidence, species):
                 or not 0 < row['reveal_time'] < row['finish_time']):
             raise ValueError(f'{sid}: incomplete progression: {row}')
         for form, skin in zip(forms, row['skins']):
-            expected = f'pc_{sid}_{SKIN_ALIAS.get(form, form)}_skin'
+            expected = appearance_build(sid, form)
             if skin != expected:
                 raise ValueError(f'{sid}.{form}: expected {expected}, got {skin}')
         if row.get('variant_skin') != row['skins'][0]:
@@ -152,12 +189,45 @@ def verify_tour(plan, evidence, species):
         for actual, chapter in zip(row['skills'], skills):
             target = chapter['lanes'][i]
             move = target.get('skill') or target.get('role')
+            healing = move in ('honey_aid', 'life_bloom', 'lunar_shelter')
             if (target['id'] != sid or actual['id'] != move or actual['mode'] != target['mode']
+                    or actual.get('actor') != row['guid'] or not actual.get('physical')
                     or actual['form'] != target['form'] or actual.get('prop') != target.get('prop')
                     or not actual.get('clip') or actual.get('frame', -1) < 0
                     or actual['mode'] == 'work' and (not actual.get('prop') or actual['clip'] != target['clip'])
                     or actual['mode'] == 'cast' and (sid == 'butterfly' or not evidence.get('skills', {}).get(move))):
                 raise ValueError(f'{sid}: unexpected action {actual}, wanted {target}')
+            if healing:
+                receipt = actual.get('receipt') or {}
+                if (receipt.get('source') != row['guid'] or receipt.get('target') not in actors - {row['guid']}
+                        or not receipt.get('actual', 0) > 0
+                        or abs(receipt['after']-receipt['before']-receipt['actual']) > .001
+                        or not any(hit.get('skill') == move and hit.get('source') == row['guid']
+                                   and hit.get('target') == receipt['target'] and hit.get('actual') == receipt['actual']
+                                   for hit in evidence.get('recipients', []))):
+                    raise ValueError(f'{sid}: missing actual ally healing {actual}')
+            if sid not in native_rigs() and sid not in HOUNDS and sid != 'beefalo':
+                bank = appearance_build(sid,actual['form']) if actual['form'] != 'base' else 'pc_buddy_' + sid
+                performance = actual['clip'].startswith('sig_')
+                if (actual.get('build') != bank or actual.get('bank') != bank or actual.get('skin')
+                        or actual.get('source') != ('performance' if performance else 'painted')
+                        or actual.get('fallback') != (None if performance else 'painted')):
+                    raise ValueError(f'{sid}: unexpected painted identity {actual}')
+            if sid == 'pigman' and target.get('role') == 'chop':
+                build, name = 'pc_pigman_forest_foreman_skin', 'pc_pigman_foreman_chop'
+                if (native_rigs()[sid][3].get(build) != name or actual['physical'] != name
+                        or actual.get('frame') != 15 or actual.get('level') != 'L2' or actual.get('source') != 'insert'
+                        or (actual.get('bank'), actual.get('build'), actual.get('skin')) != ('pigman', build, build)):
+                    raise ValueError(f'Incorrect foreman insert: {actual}')
+                verify_insert(actual.get('transitions', []), build, name)
+            if sid == 'bee':
+                build = appearance_build(sid, actual['form'])
+                motion = 'idle' if healing else 'work'
+                if ((actual.get('bank'), actual.get('build'), actual.get('skin')) != ('bee', build, build)
+                        or actual['physical'] != native_rigs()[sid][1][motion]
+                        or actual.get('source') != 'native'
+                        or actual.get('level') != ('L1' if healing else 'L0')):
+                    raise ValueError(f'Incorrect bee role or recipient pose: {actual}')
 
 
 def action_label(proof, sid, action):
@@ -299,5 +369,6 @@ def capture(encoder, key, species, zoom, seconds, folder, output, wait_for_cast,
     base['tour'] = evidence['tour']
     base['tour']['contacts'] = evidence.get('contacts', {})
     base['tour']['skill_cues'] = evidence.get('skills', {})
+    base['tour']['recipients'] = evidence.get('recipients', [])
     base['tour']['capture'] = parts
     return total, chapters, base

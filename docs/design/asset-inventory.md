@@ -12,7 +12,16 @@
 | 完整演出 | 已确认需要 L3 的独立动作或仪式 | 明确支持哪些形态、如何校准大小和退出；不能借用另一分支的本体 |
 | 世界、设施、物品、UI | 效果、营地、物品与图集各自清单 | 只改被引用的资源，不复制整只角色 |
 
-一项动作的登记示例：`猪人 / 林场领班 → chop → L2 目标 → pigman → 原生准备 + pc_pigman_chop_core + 合适的恢复 → 双手共柄、刃口接触 → 木屑、树响应 → 打断复原`。这是制作规格；只有在全部目标方向和分支已能实际播放后才标“可用”。本例中的 `pc_pigman_chop_core` 为拟用名，并不是可直接调用的片段。
+<a id="pigman-chop"></a>
+
+**已离线编译的登记例：猪人伐木（`chop`，L2）。** 在原生 `pigman` Bank 下追加项目片段，`pc_pigman_chop_anim.zip` 仅含 `anim.bin`。动作引用的 `pc_chop_body` 图像在各自的皮肤 Build 中，不在纯动作包里。
+
+| 可见形态 | 兼容 Build | 同库片段 |
+|---|---|---|
+| 基础猪人 | `pc_pigman_skin` | `pc_pigman_chop` |
+| 林场领班 | `pc_pigman_forest_foreman_skin` | `pc_pigman_foreman_chop` |
+
+两段均为左右两向、30 帧、30 fps，接触标记 `F15`（从零计，0.5 秒）。[编译器](../../tools/native_inserts.py)将获批的 `art_raw/pets_hd/pigman_base_chop_fix.png` 仅应用于基础猪人原表的第 7、8、9 格（从零计）；身份原画、原始整表和领班素材不改。原画格号不等于播放帧号。月光狂猪和特殊变异 Build 不在这份兼容表中。首尾接缝、挥空、命中与打断恢复待实机验收，画面接触不代表结算成功。
 
 单项交付用下表逐列检查。**目标等级**根据所需新增内容确定，**实际方案**必须由装载的资源和实拍证明，两者可以暂时不同。
 
@@ -37,7 +46,9 @@
 
 ### 1.2 九组角色登记
 
-分组顺序与巡礼对应。Bank 列是基础姿势的目标库，不是 prefab、Build 文件名或新建动作名。实际动作以 `species.lua` 的物种、`native_catalog.lua` 及牛犬的原生映射为依据；分支名由物种定义维护。表内的职业是检查场景，不授予额外能力。
+分组顺序与巡礼对应。Bank 列是基础姿势的目标库，不是 prefab、Build 文件名或新建动作名。分支名以[物种定义](../../scripts/palcraft/species.lua)为准。表内的职业是检查场景，不授予额外能力。
+
+**实际依赖与目标分开登记。** 牛与四种犬有专用皮肤映射，[运行目录](../../scripts/palcraft/native_catalog.lua)登记猪人和蜜蜂；其余 20 种仍使用既有 `pc_buddy_*` 成品，不据此表预载尚未交付的皮肤。[本轮四宠](../PLAN.md#motion-delivery)仅作离线编译和缩略图审阅，未运行测试、未实机验收、未发布。
 
 | 组 | 伙伴 | Bank | 正式进化分支 | 必看的部件与动作 |
 |---|---|---|---|---|
@@ -120,7 +131,7 @@
 
 ### 3.3 货舱与大世界携带物挂件
 
-牛搬运使用原生 `swap_saddle` 与 `SADDLE` 层，`pc_prop_cargo_logs` 半载、满载各覆盖三个方向索引。朝向改变、重新入场和卸空都要恢复实际库存对应的层，不能用不存在的 `slot_cargo` 冒充原生挂点。
+牛搬运使用原生 `swap_saddle` 与 `SADDLE` 层。`pc_prop_cargo_logs` 保留项目道具原有的 `slot_cargo`、动画、贴图和 UV；`native_cargo_half` 与 `native_cargo_full` 各适配三个鞍位索引（0 侧走及正面、1 侧跑、2 背面）。`slot_cargo` 不是原生鞍位。朝向改变、重新入场和卸空都要核对实际库存与显示层。
 - 运输牛的三档货堆使用定稿原木图：空载隐藏、1～11 件半载、12 件起满载。由库存事件而非工作计划或装备决定；不据此判断具体货物种类。
 - **猪王贡箱实体**：1 套大号绑绳木箱贴图（林木 / 料理 / 蜂蜜矿石 3 种简易贴纸标识），支持牛背扛运与地面摆放。
 
@@ -224,8 +235,8 @@
 | 变更 | 维护入口 | 提交前要留下的依据 |
 |---|---|---|
 | 身份原画与图标 | [原画与清单说明](../../tools/art/README.md)、`art_raw/{pets,gear,spheres,buildings,supplies,props,bosses,ui,flowers}/`、`tools/art_pipeline.py` | 原始定稿不改，派生文件独立；图标在小尺寸可辨、图集键与物品一致 |
-| 27 种皮肤 | `tools/build_beefalo_skin.py`、`tools/build_hound_skins.py`、`tools/build_native_skins.py` 与 `tools/native_catalog.py` | 目标 Bank、完整符号映射、前后层、方向、坐标、装备与异常状态；皮肤 ZIP 不含 `anim.bin`，原生 ANIM 由游戏提供 |
-| 同库增量 | 项目原创动作源、目标 Bank、命名空间及路由登记 | 清单列明可用形态；新增名无碰撞，原版不被重写。纯动作包只含 `anim.bin`，不附带任何图集 |
+| 原生兼容皮肤 | [四宠编译入口](../../tools/art/README.md#pilot-builds)与 `tools/native_catalog.py` | 核对目标 Bank、完整符号映射、前后层、方向、坐标、装备与异常状态；皮肤 ZIP 不含 `anim.bin`，原生 ANIM 由游戏提供 |
+| 同库增量 | 项目原创动作源、目标 Bank、命名空间及路由登记；见[猪人伐木](#pigman-chop) | 清单列明兼容形态；新增名无碰撞，原版不被重写。纯动作包只含 `anim.bin`，不附带任何图集 |
 | 独立手绘 | `art_raw/pets_hd/`、对应动作清单与专用编译器 | 保留已批准素材。确有独立演出需要再按正稿审批，校准首尾姿势和可见高度，禁止为换皮重新画全套基础动作 |
 | 独立 FX 与建筑 | `tools/build_fx.py`、`tools/build_camp_anims.py`、`tools/art/camp-anims.json` | 特效按真实片长、方向与去重策略检查；建筑静态基座、局部动画和独立烟雾不混包 |
 

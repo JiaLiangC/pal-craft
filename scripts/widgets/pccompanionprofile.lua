@@ -25,6 +25,10 @@ end
 -- Ordinary status refreshes need not destroy a playing UIAnim. All fields
 -- used for eligibility, rendering and the targeted book are compared first.
 local function sameSkillView(a,b)
+    if a.species_id == "beefalo" and a.cargo_count ~= b.cargo_count then
+        local slots = require("palcraft/motion_slots")
+        if slots.CargoSymbol(a.cargo_count) ~= slots.CargoSymbol(b.cargo_count) then return false end
+    end
     for _, key in ipairs({"species_id","stage","form","name","level","shiny","everstone","attribute","faction"}) do
         if a[key] ~= b[key] then return false end
     end

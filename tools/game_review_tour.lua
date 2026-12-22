@@ -230,22 +230,59 @@ local function props(t, lane, feature)
     return target
 end
 
-local function observed(lane, clip, frame)
+local function observed(lane, clip, frame, transitions)
     local shot, pet = lane.shot, lane.pet
     if not shot then return end
     local f = shot.feature
     local anim = pet.AnimState
-    if not anim:IsCurrentAnimation(animations.Name(pet,clip)) or anim:GetCurrentAnimationLength() <= 0 then return end
+    local route = animations.Route(pet,clip,f.mode=="cast" and f.skill or nil)
+    if not anim:IsCurrentAnimation(route.name) or anim:GetCurrentAnimationLength() <= 0 then return end
     if shot.target and not shot.target:IsValid() then return end
     if frame and anim:GetCurrentAnimationFrame() ~= frame then return end
     local rows = lane.proof.skills
     rows[#rows+1] = { id=f.skill or f.role, clip=clip, mode=f.mode, prop=f.prop,
+        physical=route.name, level=route.level, build=anim:GetBuild(), skin=pet._pc_native_skin,
+        source=route.source, fallback=route.fallback,
+        bank=pet._pc_rig_bank or pet._pc_beefalo_bank or route.bank,
+        actor=pet.GUID, receipt=shot.receipt, transitions=transitions,
         frame=anim:GetCurrentAnimationFrame(), name=f.name, form=growth.State(pet).form }
     lane.shot = nil
 end
 
 local function equipped(pet, id)
     return skills.Knows(pet,id) and skills.Compatible(pet,id) and skills.IsEquipped(pet,id)
+end
+
+local function healAlly(t, lane, shot, skill)
+    -- Only ever touch this offline scene's other disposable specimens.
+    -- No player health, account inventory, advancement or fake release.
+    assert(TheNet:IsDedicatedOfflineCluster() and TheNet:GetServerName()=="PalCraftScreenshotQA")
+    local actor, ally = lane.pet
+    local radius = skill.radius or 4
+    for _, other in ipairs(t.lanes) do
+        local candidate = other.pet
+        if candidate ~= actor and candidate:IsValid() and not candidate:IsInLimbo()
+            and actor:GetDistanceSqToInst(candidate) <= radius*radius then
+            ally = candidate
+            break
+        end
+    end
+    assert(ally, lane.id..": no nearby demonstration ally")
+    local worker, health = actor.components.pal_worker, ally.components.health
+    local saved, protected, standby = health:GetPercent(), health:IsInvincible(), worker.standby
+    later(t,1.9,function()
+        if ally:IsValid() then
+            health:SetPercent(saved)
+            health:SetInvincible(protected)
+        end
+        if actor:IsValid() then worker:SetStandby(standby) end
+    end)
+    assert(worker:SetStandby(false))
+    health:SetInvincible(false)
+    health:SetPercent(.4)
+    shot.patient, shot.before = ally, health.currenthealth
+    local issued, why = skills.RequestSkill(actor,skill.id,nil,{manual=true})
+    assert(issued,lane.id..": "..tostring(why))
 end
 
 local function perform(t, lane, number)
@@ -279,6 +316,11 @@ local function perform(t, lane, number)
         end
         if combat then
             assert(lane.def.can_fight and not lane.def.noncombatant and equipped(pet,f.skill))
+            local skill = skills.Skills[f.skill]
+            if skill.friendly and skill.heal then
+                healAlly(t,lane,shot,skill)
+                return
+            end
             if lane.id=="saladmander" then
                 if not pet._pal_heated then pet.components.pal_genetics:Tick() end
                 assert(pet._pal_heated, "missing real heat source")
@@ -301,6 +343,13 @@ local function perform(t, lane, number)
             end
         else
             local anim = pet.AnimState
+            local route = animations.Route(pet,f.clip)
+            if route.insert then
+                q.ShowInsert(pet,route,function(seconds,fn) later(t,seconds,fn) end,function(stages)
+                    if lane.shot==shot then observed(lane,f.clip,route.contact,stages) end
+                end)
+                return
+            end
             local clip = animations.Prepare(pet,f.clip)
             local spec = assert(animations.Clip(pet,f.clip),lane.id..": "..f.clip)
             if spec.pre then
@@ -311,7 +360,7 @@ local function perform(t, lane, number)
                 anim:PushAnimation(animations.Name(pet,"idle"),true)
             else
                 later(t,(spec.frames+.5)/(spec.fps or 30),function()
-                    if lane.shot==shot and pet:IsValid() and anim:IsCurrentAnimation(clip) then
+                    if pet:IsValid() and anim:IsCurrentAnimation(clip) then
                         anim:PlayAnimation(animations.Prepare(pet,"idle"),true)
                     end
                 end)
@@ -381,6 +430,8 @@ local function actor(t, id, index)
         else assert(def.can_fight and skills.Skills[f.skill].trigger ~= "passive") end
     end
     local pet = q.Pet(id,1,false,lane.x,0)
+    pet.persists = false
+    proof.guid = pet.GUID
     lane.pet, lane.initial = pet, assert(pet.components.pal_companion:GetRecord())
     local born = assert(record.New(id,q.player.userid,{origin="born"}))
     born.shiny = false
@@ -398,10 +449,20 @@ local function actor(t, id, index)
     end)
     pet:ListenForEvent("pal_motion_cue",function(_,cue)
         local shot = lane.shot
-        if shot and shot.feature.mode=="cast" and cue.id=="impact" and cue.skill==shot.feature.skill then
+        if shot and not shot.patient and shot.feature.mode=="cast" and cue.id=="impact" and cue.skill==shot.feature.skill then
             local clip = animations.Clip(pet,cue.clip)
             observed(lane, cue.clip, cue.frame-(clip and clip.preframes or 0))
         end
+    end)
+    pet:ListenForEvent("pal_skill_hit",function(_,hit)
+        local shot = lane.shot
+        if not shot or not shot.patient or not hit.healing or hit.skill ~= shot.feature.skill
+            or hit.target ~= shot.patient or hit.target == pet or not hit.target:IsValid() then return end
+        local after = hit.target.components.health.currenthealth
+        if type(hit.actual) ~= "number" or hit.actual <= 0 or after <= shot.before then return end
+        shot.receipt = { target=hit.target.GUID, source=pet.GUID,
+            before=shot.before, after=after, actual=hit.actual }
+        observed(lane,pet.sg.statemem.clip)
     end)
     t.lanes[index], t.proof.members[index] = lane, proof
 end

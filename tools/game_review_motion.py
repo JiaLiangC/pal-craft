@@ -14,10 +14,10 @@ import game_review_tour as tour
 RAW = qa.RAW / "motion"
 LIVE = {
     "pigman_fx": ("PigmanFX", "猪人和林场领班 · 重劈与昼夜特效样片（非额外招式）", 14, 31),
-    "logger": ("LoggerStage", "手绘逐帧基础猪人 · 走跑与五次第 15 帧伐木接触", 14, 11),
+    "logger": ("LoggerStage", "基础猪人 · 原生走跑与同库斧击核心第 15 帧接触", 14, 11),
     "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
-    "chop": ("ActionChop", "手绘逐帧森林领班 · 林场伐木", 14, 8),
+    "chop": ("ActionChop", "林场领班 · 原生站姿与同库伐木核心", 14, 8),
     "haul": ("ActionHaul", "负重运送原木", 18, 8),
     "farm": ("ActionFarm", "农田照料", 16, 7),
     "gather": ("ActionGather", "矿区采集", 17, 5),
@@ -84,10 +84,12 @@ def verify_live(key, proof):
     if key in JOBS and (not contacts or proof.get("desync")):
         raise ValueError(f"{key}: missing or mistimed contact: {proof}")
     if key in ("chop","logger"):
+        from publish_game_review import validate_axe
         strikes = proof.get("strikes", [])
         if (len(strikes) < 2 or any(i != 15 for i in strikes)
                 or contacts.get("chop") != len(strikes) or not proof.get("timber") or not proof.get("chop")):
             raise ValueError(f"Chop: expected real damage and collected timber: {proof}")
+        validate_axe(proof, foreman=key == "chop", complete=True)
     if key == "logger":
         path = proof["route"]
         if (not path.get("done") or path.get("rehearsal") or proof.get("desync")

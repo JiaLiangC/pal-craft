@@ -4,6 +4,41 @@ local skills = require("palcraft/pal_skills")
 local combat = require("palcraft/pal_combat")
 local rules = require("palcraft/rules")
 local M = {}
+local FRAME = 1/30
+
+-- Weights divide one action's allowance, never its cooldown. Invalid recipes
+-- fall back to the legacy hits/interval contract instead of losing damage.
+function M.HitBeats(skill)
+    local beats, total, previous = {}, 0, -1
+    if type(skill.hit_beats) == "table" then
+        for i, beat in ipairs(skill.hit_beats) do
+            if type(beat) ~= "table" or type(beat.delay) ~= "number" or beat.delay ~= beat.delay
+                or beat.delay < 0 or beat.delay == math.huge or type(beat.weight) ~= "number"
+                or beat.weight ~= beat.weight or beat.weight <= 0 or beat.weight == math.huge then
+                beats = {} break
+            end
+            local tick = math.floor(beat.delay / FRAME + .5)
+            if i == 1 and tick ~= 0 or tick <= previous then beats = {} break end
+            local intensity = beat.intensity
+            beats[i] = { delay = tick * FRAME, weight = beat.weight,
+                intensity = (intensity == "light" or intensity == "heavy") and intensity or "medium" }
+            total, previous = total + beat.weight, tick
+        end
+    end
+    if #beats > 0 and total > 0 and total < math.huge then
+        for _, beat in ipairs(beats) do beat.weight = beat.weight / total end
+        return beats
+    end
+    beats = {}
+    local hits = math.max(1, math.floor(skill.hits or 1))
+    for i = 1, hits do
+        -- Preserve the legacy scheduler's floor(delay/tick)+1 convention.
+        local tick = i == 1 and 0 or math.max(1, math.floor((i-1) * (skill.hit_interval or .18) / FRAME) + 1)
+        beats[i] = { delay = tick * FRAME,
+            weight = 1 / hits, intensity = "medium" }
+    end
+    return beats
+end
 
 local ranged = {
     web_ambush = true, cold_breath = true, echo_strike = true,
@@ -14,6 +49,46 @@ local ranged = {
 function M.IsProjectile(id)
     local d = skills.Skills[id]
     return ranged[id] == true and d and d.power ~= nil and not (d.radius or d.chain or d.beam or d.cone)
+end
+
+local flight_events = { "onremove", "enterlimbo", "entitysleep", "death" }
+
+-- A released shot has its own deadline. The optional visual entity has no
+-- callback, and starting the next state does not retract an airborne shot.
+function M.DispatchProjectile(inst, target, skill_id, on_arrive)
+    if TheWorld and not TheWorld.ismastersim or not target or not inst.DoTaskInTime then return false end
+    local distance = math.sqrt(math.max(0, inst:GetDistanceSqToInst(target)))
+    local duration = math.min(.32, .18 + .014*distance)
+    local listening = inst.ListenForEvent and inst.RemoveEventCallback
+    local task, closed
+    local function cancel()
+        if closed then return end
+        closed = true
+        if task then task:Cancel() task = nil end
+        if listening then
+            for _, name in ipairs(flight_events) do
+                inst:RemoveEventCallback(name, cancel)
+                inst:RemoveEventCallback(name, cancel, target)
+            end
+        end
+    end
+    if listening then
+        for _, name in ipairs(flight_events) do
+            inst:ListenForEvent(name, cancel)
+            inst:ListenForEvent(name, cancel, target)
+        end
+    end
+    task = inst:DoTaskInTime(duration, function()
+        if closed then return end
+        task = nil
+        cancel()
+        if not target:IsValid() or target:IsInLimbo() or target:IsAsleep() then return end
+        on_arrive()
+    end)
+    if inst.PushEvent then
+        inst:PushEvent("pal_projectile_launched", { skill=skill_id, target=target, duration=duration })
+    end
+    return true
 end
 
 function M.Continuation(inst)
@@ -81,8 +156,9 @@ local function valid(inst, cast)
 end
 
 local function settle(inst, cast)
-    local ok, result, projectile = skills.TriggerSkill(inst, cast.skill, cast.target, cast.manual)
+    local ok, result, projectile, primary_hit = skills.TriggerSkill(inst, cast.skill, cast.target, cast.manual)
     cast.projectile = projectile == true
+    cast.primary_hit = primary_hit
     if ok and cast.synergy then inst._pal_synergy_after = GetTime() + 8 end
     return ok, result
 end

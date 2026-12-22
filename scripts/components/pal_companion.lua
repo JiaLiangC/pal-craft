@@ -35,8 +35,10 @@ local PalCompanion = Class(function(self, inst)
     inst:ListenForEvent("killed", function(_, event)
         require("palcraft/pal_world_loop").ObserveBossDeath(event and event.victim, inst)
     end)
-    inst:ListenForEvent("pal_skill_used", function(_, event)
-        if event then require("palcraft/field_skills").OnSkillExecuted(inst, event.skill_id or event.skill, event.target) end
+    inst:ListenForEvent("pal_skill_hit", function(_, event)
+        if event and event.hit == 1 and not event.healing and (event.primary or event.projectile) then
+            require("palcraft/field_skills").OnSkillHit(inst, event.skill, event.target)
+        end
     end)
     inst:ListenForEvent("death", function()
         if inst.components.pal_worker then require("palcraft/pal_alife").Detach(inst) end

@@ -13,15 +13,17 @@ local garden = require("palcraft/gardening")
 local flowers = require("palcraft/flowers")
 local layout = require("palcraft/garden_layout")
 local items = require("palcraft/items")
-local rig = require("palcraft/native_rig").Data.butterfly
+local animations = require("palcraft/animations")
 
 local function checkButterfly(pet, stage, form, expected)
     local style = assert(pet._pc_appearance)
     assert(pet.pal_species.id == "butterfly" and style.stage == stage and style.form == form)
-    assert(style.shiny == false and not style.everstone and not pet._pc_painted)
-    assert(pet._pc_rig_bank == rig.bank and style.build == expected and pet._pc_native_skin == expected)
+    assert(style.shiny == false and not style.everstone and pet._pc_painted == true)
+    assert(style.build == expected and style.painted == expected and not pet._pc_native_skin)
+    local idle = animations.Route(pet,"idle")
+    assert(idle.painted and idle.bank == expected and pet._pc_rig_bank == expected)
     local mounted = pet.AnimState:GetBuild()
-    assert(mounted == expected and pet.AnimState:IsCurrentAnimation(rig.clips.idle.name))
+    assert(mounted == expected and idle.name == "idle" and pet.AnimState:IsCurrentAnimation(idle.name))
     return mounted
 end
 
@@ -39,8 +41,8 @@ function Q.GardenCompare()
     for _, inst in ipairs({ wild, first, evolved }) do inst:FacePoint(Q.x, 0, Q.z + 8) end
     Q.evidence.wild = wild.prefab
     Q.evidence.garden_base_guid, Q.evidence.garden_evolved_guid = first.GUID, evolved.GUID
-    Q.evidence.garden_base = checkButterfly(first, "stage1", "base", assert(rig.skin))
-    Q.evidence.garden_evolved = checkButterfly(evolved, "evolved", "flower_rambler", assert(rig.forms.flower_rambler))
+    Q.evidence.garden_base = checkButterfly(first, "stage1", "base", "pc_buddy_butterfly")
+    Q.evidence.garden_evolved = checkButterfly(evolved, "evolved", "flower_rambler", "pc_buddy_butterfly_flower_rambler")
     assert(Q.evidence.garden_base ~= Q.evidence.garden_evolved)
     print("SHOT_SCENE garden_compare", wild.GUID, first.GUID, evolved.GUID)
 end

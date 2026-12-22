@@ -134,6 +134,7 @@ function M.Pal(data, inst, player, base, gear_cache)
     if data.career and data.career.garden then row.garden_names = require("palcraft/flowers").Names(data.career.garden) end
     if not inst then return row end
     local worker = inst.components.pal_worker
+    if data.species == "beefalo" then row.cargo_count = worker:CargoCount() end
     row.following, row.status, row.plan, row.last_plan = worker.followonly, worker.status_text, copy(worker.plan), copy(worker.last_plan)
     row.state = worker.status
     row.stationed = worker.base ~= nil and not worker.followonly

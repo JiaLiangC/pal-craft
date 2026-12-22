@@ -15,6 +15,7 @@ def manifest(name):
 
 def extra_sources():
     result = {item["id"]: item["out"] for item in manifest("pigman-handdrawn")["items"]}
+    result["pigman_base_chop_fix"] = manifest("pigman-chop-repair")["approved"]["out"]
     for filename in ("flagship-handdrawn", *(f"batch{i}-handdrawn" for i in range(2, 7)),
                      "evolved-flagship-handdrawn"):
         data = manifest(filename)
@@ -50,6 +51,72 @@ def native_skins():
     from build_beefalo_skin import SKINS as beefalo
     from build_hound_skins import SKINS as hounds
     return {name: "beefalo_build" for name in beefalo} | {name: row[0] for name, row in hounds.items()}
+
+
+def companion_skins():
+    """Registered custom BILD plates, separate from geometry-preserving overrides."""
+    from native_catalog import ACTIVE_SKINS, costumes
+    return {name: kind for kind in ACTIVE_SKINS for name, _ in costumes(kind)}
+
+
+def validate_companion_assets(root):
+    """Audit frame addresses, not identical game meshes: our BILD geometry is custom."""
+    from build_handdrawn_pet import CHOP_HOLDS, held
+    from build_sig_anims import read_animation
+    from build_wave11b_sigs import animation_sections, assemble_animation
+    from dxt5 import validate_ktex
+    from native_catalog import INSERT_BANKS, sockets
+    from native_inserts import CHOP_SOURCES, CHOP_SYMBOL
+    from vanilla_skin import Build
+
+    directory = Path(root) / "anim"
+    result, inserts = {}, {}
+    for name, kind in companion_skins().items():
+        with ZipFile(directory / (name+".zip")) as archive:
+            build = Build(archive.read("build.bin"))
+            expected = ["atlas-0.tex"] + (["atlas-1.tex"] if name in CHOP_SOURCES else [])
+            if (build.name != name or build.atlases != expected or
+                    sorted(archive.namelist()) != sorted(["build.bin", *expected])):
+                raise ValueError(f"{name}: invalid build-only plate")
+            for atlas in expected:
+                validate_ktex(archive.read(atlas), atlas)
+        source = sockets(kind)
+        if not build.frames or (CHOP_SYMBOL in build.frames) != (name in CHOP_SOURCES):
+            raise ValueError(f"{name}: missing body or inappropriate chop symbol")
+        for symbol, rows in build.frames.items():
+            if symbol == CHOP_SYMBOL:
+                if [r[:2] for r in rows] != [(i,1) for i in range(16)]:
+                    raise ValueError(f"{name}: invalid chop cel range")
+                inserts[CHOP_SOURCES[name][1]] = [(r[4], r[5]) for r in rows]
+            else:
+                addresses = {r[:2] for r in source.frames.get(symbol, ())}
+                if not rows or any(r[:2] not in addresses for r in rows):
+                    raise ValueError(f"{name}: unknown symbol or hold for {symbol}")
+            page = 1 if symbol == CHOP_SYMBOL else 0
+            for row in rows:
+                vertices = build.vertices[row[6]:row[6]+row[7]]
+                if not vertices or any(not (0 <= u <= 1 and 0 <= v <= 1 and z == page)
+                                       for *_, u, v, z in vertices):
+                    raise ValueError(f"{name}/{symbol}: invalid UV or atlas page")
+        result[name] = ["build_only"]
+    name = INSERT_BANKS["pigman"]
+    with ZipFile(directory / (name+".zip")) as archive:
+        if archive.namelist() != ["anim.bin"]:
+            raise ValueError(f"{name}: expected a single ANIM payload")
+        sections, table = animation_sections(archive.read("anim.bin"))
+    if sections.keys() != inserts.keys():
+        raise ValueError(f"{name}: missing or unexpected action")
+    symbol = ident(CHOP_SYMBOL)
+    for clip, dimensions in inserts.items():
+        payload = assemble_animation({clip: sections[clip]}, table)
+        track, = read_animation(payload, "pigman", {symbol: dimensions}, {symbol: CHOP_SYMBOL})
+        if track[:3] != (clip, 5, 30) or len(track[3]) != 30:
+            raise ValueError(f"{name}/{clip}: wrong direction, rate or length")
+        for pose, index in zip(track[3], held(range(16), CHOP_HOLDS), strict=True):
+            if len(pose) != 1 or pose[0][:3] != (CHOP_SYMBOL, index, CHOP_SYMBOL):
+                raise ValueError(f"{name}/{clip}: altered order, layer or cel")
+    result[name] = sorted(inserts)
+    return result
 
 
 def validate_native_skin(root, name):

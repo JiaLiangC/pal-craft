@@ -54,6 +54,11 @@ H.test("T12: every registered asset and inventory atlas texture exists", functio
     local env = environment()
     local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_actions.zip"]=true, ["anim/beefalo_build.zip"]=true,
         ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
+    for _, rig in pairs(require("palcraft/native_catalog")) do
+        for _, bank in ipairs(rig.assets) do
+            if bank:sub(1,3) ~= "pc_" then native["anim/"..bank..".zip"] = true end
+        end
+    end
     local dst = os.getenv("DST_DIR") or "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"
     for _, asset in ipairs(env.Assets) do
         local path = native[asset.path] and dst .. "/data/" .. asset.path or asset.path
@@ -168,11 +173,24 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                         local beefalo = inst.pal_species.id == "beefalo"
                         local appearance = require("palcraft/appearance")
                         local hound = appearance.IsHound(inst)
-                        local rig = require("palcraft/native_rig").Data[inst.pal_species.id]
-                        H.equal(inst.facings, beefalo and 6 or hound and 4 or rig.facings)
-                        H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or rig.bank)
-                        H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[inst.pal_species.id] or rig.skin)
-                        H.equal(inst.animation, beefalo and "idle_loop" or hound and "idle" or rig.clips.idle.name)
+                        local id = inst.pal_species.id
+                        local rig = require("palcraft/native_catalog")[id]
+                        local painted = "pc_buddy_"..id
+                        local complete = not beefalo and not hound and not rig
+                        H.equal(inst.facings, beefalo and 6 or hound and 4 or rig and rig.facings or 2)
+                        H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or rig and rig.bank or painted)
+                        H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[id]
+                            or rig and rig.skin or painted)
+                        H.equal(inst.animation, beefalo and "idle_loop" or rig and rig.clips.idle.name or "idle")
+                        H.equal(inst._pc_painted == true, complete)
+                        H.equal(inst._pc_native_skin, rig and rig.skin or not complete and "pc_"..id.."_skin" or nil)
+                        H.equal(inst._pc_insert_net ~= nil, rig ~= nil and rig.inserts ~= nil)
+                        H.equal(inst._pc_charge_net ~= nil, beefalo)
+                        if complete then
+                            H.equal(inst._pc_rig_bank, painted)
+                            H.equal(inst._pc_rig_build, painted)
+                            H.equal(inst._pc_painted_net, nil)
+                        end
                         if not rig then
                             H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
                         end
@@ -180,7 +198,7 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                             H.equal(inst.layers.SADDLE, false)
                             H.equal(inst.layers.slot_cargo, nil) H.equal(inst.layers.slot_cargo_half, nil)
                         end
-                        if not master and rig then
+                        if not master and not complete then
                             inst._pal_gear:set("pc_large_pack") inst:RefreshPalGear()
                             H.equal(inst._pc_effect_gear,nil)
                             H.equal(inst.overrides.slot_pack,nil)
@@ -221,7 +239,9 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
 end)
 H.test("T12: standard woodcut clips resolve work overrides and common graph states", function()
     local resolve = require("palcraft/animations").Resolve
-    local pet = { sg = { currentstate = { name = "work" } } }
+    local pet = S.entity("pc_grassgekko")
+    pet.pal_species = require("palcraft/species").Get("grassgekko")
+    pet.sg = { currentstate = {name="work"} }
     H.equal(resolve(pet, "idle"), "work") H.equal(resolve(pet, "attack"), "work")
     pet.sg.currentstate.name = "attack"
     for state, pose in pairs({ attack="attack", walk="walk", run="run", sleep="sleep_pre", sleeping="sleep_loop",

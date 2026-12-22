@@ -25,6 +25,7 @@ LEGACY = ("belt", "brace", "ear", "far_arm", "far_foot", "far_leg", "far_thigh",
 WORLD_HEIGHT = 280
 CEL_HEIGHT = 216
 PAINT_TO_WORLD = WORLD_HEIGHT / CEL_HEIGHT
+CHOP_HOLDS = (2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3)
 
 # Coordinates in the original 256px cells, measured at the painted edge on
 # cel 10 (not the ends of the wood chips or the hammer's inked speed lines).
@@ -162,7 +163,7 @@ def held(indices, durations):
 def tracks(cels, groups):
     walk, chop, cleave, states = (groups[k] for k in ("walk", "chop", "cleave", "states"))
     idle = [0]*24
-    work = held(chop, [2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 2, 2, 3, 3, 3])
+    work = held(chop, CHOP_HOLDS)
     skill = held(cleave, [2]*6 + [1]*4 + [3] + [2, 2, 3, 3, 3])
     attack = held(cleave, [2, 2] + [1]*8 + [2]*6)
     haul = held(walk, [2]*14 + [1]*2)

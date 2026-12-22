@@ -78,9 +78,9 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 | `anim_only` | 仅 `anim.bin` | 给目标 Bank 增加独立命名的动作，或提供共享的效果轨道。不是每种皮肤一个动作包 |
 | `build+anim` | `build.bin`、`atlas-*.tex`、`anim.bin` | 独立特效、自带符号体系的专用演出等。与 L3 不一一对应 |
 
-**资产入口。** [资源清单](design/asset-inventory.md#motion-inventory)列出工种和制作项。`tools/native_catalog.py` 读取可用原生片段和挂点数据；`tools/build_native_skins.py` 生成独立皮肤及 `native_catalog.lua`。牛和猎犬走各自的 `build_beefalo_skin.py`、`build_hound_skins.py`，沿用项目中已登记的几何、UV 和符号索引，不复用原版像素。`appearance.NativeAssets` 与 `appearance.RigAssets` 是资源预载入口，不表示清单内每种素材都已完成实机验收。工具、资源、脚本的可用状态以[计划](PLAN.md#motion-rollout)为准。
+**资产入口。** [资源清单](design/asset-inventory.md#motion-inventory)列出工种和制作项。`tools/native_catalog.py` 读取可用原生片段和挂点数据；`tools/build_native_skins.py` 生成独立皮肤及 `native_catalog.lua`。牛和猎犬走各自的 `build_beefalo_skin.py`、`build_hound_skins.py`，沿用项目中已登记的几何、UV 和符号索引，不复用原版像素。[motion_assets.lua](../scripts/palcraft/motion_assets.lua) 的 `ForSpecies(def)` 给预制体列本物种的包，`All()` 去重后供模组入口和 UI 预载，两者共用同一套依赖，不表示清单内每种素材都已完成实机验收。工具、资源、脚本的可用状态以[计划](PLAN.md#motion-rollout)为准。
 
-**不要把布局数据当作可交付的外观。** `native_catalog.py --layout-only` 会写入运行时目录，使用的是原生姿势边界，没有经过项目皮肤成品校准。完整构建时，`build_native_skins.py` 从基础皮肤合成的待机图估算各物种 `height/width/center/bottom` 与 `scale`；这不是所有分支、方向或挥击的最大外包围盒。原生展示读这些参数，临时手绘倍率另参考 `native_rig.PaintHeight`。分支应额外核对不透明像素、足底、飞行高度和 UI 边缘。登记缺包会早于运行时降级，必须先满足[启动条件](PLAN.md#启动前的阻塞项)。
+**候选与成品分离。** `native_catalog.py --layout-only` 只打印布局草案。运行时目录由 `build_native_skins.py` 根据实际交付的物种生成：先在隔离目录编译所有皮肤、相关增量，再按解码后的不透明区域标定 `height/width/center/bottom` 和 `scale`。全部来源配对后最后安装目录。基础待机边界不等于所有分支的最大包围盒；详情页把增量范围和待机范围合并，避免挥斧时放大缩小。其他物种继续读已有的独立成品，不预载未生成的外观。见[当前交付清单](PLAN.md#motion-delivery)。
 
 **注册边界。** 用 `SetBuild` 选整套外观；需要保留特定底层时用 `AddOverrideBuild` 分层覆盖；只替换工具、鞍包或少数部位用 `OverrideSymbol`。换装先清本功能原有覆盖，最后重绑当前挂件，不能把覆盖层摆错顺序。首播、跨库与池复用用 `SetBankAndPlayAnimation` 原子设置 Bank 和片段。同库换皮不从第零帧重播；同库同素材的重复快照不得触发卸载重挂。仅用 `SetMultColour` 调色不能作为一套原创皮肤。
 
@@ -111,10 +111,14 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 |---|---|---|
 | AI 行为 | `brains/pc_grassgekkobrain.lua`、`pal_worker`、`skill_cast`、`gardening` | 决定做什么、对谁做、何时改令。不得写死某张皮肤或某段动画 |
 | 动作状态图 SG | `SGpc_grassgekko`、`motion_timeline`、`motion_dash` | 持有这次动作、有效目标、节拍与未提交回调；接触委托玩法组件，负责恢复控制和清场 |
-| 动作选择 Motion Router | `animations.lua`、`native_rig.lua`、`appearance.lua` | `Name/Clip/Timing` 区分物理片段、播放规格和逻辑时钟；`Signature/CastAction` 限定技能与形态；`Prepare/Restore` 是有副作用的边界，查询不应构造实体 |
-| 动作资源 Bank | 游戏本地 ANIM、项目增量 ANIM、`native_catalog`、`motion_catalog` | 唯一识别片段、朝向、预备段与有效帧。只编译项目原创增量，不导出原版姿势或素材 |
-| 外观资源 Build | `appearance.VisualForm/Resolve`、`motion_slots`、`companion_factory` | 解析可见分支、皮肤、倍率、层显隐和挂件；同一解析服务世界、头像、C01 与画廊 |
-| 表现 FX | `motion_effects`、`evolution_scene`、`pc_fx_myth`、`audio` | 只负责可见与可听反馈，按持有者和阶段回收。地面半径、命中目标取自玩法数据，不反向修改玩法 |
+| 动作选择 Motion Router | [motion_router.lua](../scripts/palcraft/motion_router.lua) | 按可见形态、技能、逻辑意图和在库资源选择动作。`Work`、`CastAction`、`TradeAction` 和 `Resolve` 只读数据，不触碰实体、计时器或库存。`animations.lua` 适配调用与实际播放 |
+| 动作资源 Bank | [motion_bank.lua](../scripts/palcraft/motion_bank.lua)、`native_catalog`、`motion_catalog` | 只提供原生片段、增量、完整演出的片段名、朝向、有效帧、前后段和时钟。按当前 Build 查可用增量，不按动作名猜测 |
+| 外观资源 Build | `appearance.VisualForm/Resolve`、`native_rig`、`motion_slots`、`motion_assets` | 解析可见分支、皮肤、倍率、层显隐和挂件；同一解析服务世界、头像、C01 与画廊 |
+| 表现 FX | `motion_effects`、`evolution_scene`、`pc_fx_myth`、`fx_lifecycle`、`audio` | 只负责可见与可听反馈，按持有者和阶段回收。地面半径、命中目标取自玩法数据，不反向修改玩法 |
+
+**共用路线。** `animations.Route(inst, action, skill)` 把当前意图交给 Router；返回 `action/name`（逻辑动作和播放名）、`bank/build/facings`、`clip/clock`（显示和结算节拍）、`pre/post`、`prepare/recover`、`level/source/fallback` 及目标和效果语义。进入操作时解析一次并交给 SG；输入改变时中断旧操作，不按当前画面反推工作。UI 与巡礼沿用相同查询，不写入技能资格。原生和临时两向状态由 `Prepare/Play/Restore` 与外观适配器装配，纯查询不能切 Bank。
+
+`level` 只表示 L0–L3 制作选择。实际 `source` 记录原生片段、已登记增量、完整演出或现有手绘成品。未接入的形态写明 `fallback="painted"`，不按目标分级冒充已交付。L3 进化复用当前身体，揭幕时只切换当时可见的外观；光效不可用也不能提前或重复结算。
 
 ### 选择与回退
 
@@ -136,10 +140,10 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 Bank 是动作命名空间，不等于某个 ZIP。Build 是符号和图集的对应关系，不等于动作。**同 Bank 不代表同一套部件天然兼容。**
 
 1. 先确定原生 Bank、逻辑动作、原生朝向和所有拟支持的 Build。从本机只读参考中核对部件名、帧索引及持续范围、局部原点、层名、方向和工具锚点。新建原创 RGBA 部件，不把官方图像、其他模组代码、动画或贴图打进发行包。
-2. 只为缺失部分编写动作。新名采用 `pc_<物种或共享族>_<动作>_<阶段>`，例如 `pc_pigman_chop_core`。同一 Bank 内不得与原版、其它模组或自身已有名字和方向冲突。不要重定义 `atk`、`walk_loop`、`idle`；不同 Bank 不能仅靠同名互换片段。 **片段名和符号名必须分开处理**：复用原生部件时保留其实际符号名与索引，例如 `beefalo_body`，否则动画找不到它。新增的局部工具、特效挂点和整身演出使用项目专属符号，例如 `pc_pigman_axe`、`pc_pigman_cleave_body`，不得借用通用 `body/head` 覆盖其他角色。已有合法挂点（如 `swap_saddle`）仍按协议挂接，不改名。
-3. 将兼容的补充轨道编为 `anim_only`，根 Bank 指向要扩展的原生库，动作只引用现有部件或明确新增的独立工具符号。皮肤独立编为 `build_only`。把依赖注册给模组与伙伴预制体，确保服务端、客户端、洞穴和未生成该物种时的 UI 都能访问。**不对野生同物种全局替换 Build 或 SG。**
+2. 只为缺失部分编写动作。新名采用 `pc_<物种或共享族>_<动作>`，按需添加分支或阶段。本轮为 `pc_pigman_chop`、`pc_pigman_foreman_chop`。同一 Bank 内不得与原版、其它模组或自身已有名字和方向冲突。不要重定义 `atk`、`walk_loop`、`idle`；不同 Bank 不能仅靠同名互换片段。 **片段名和符号名必须分开处理**：复用原生部件时保留其实际符号名与索引，例如 `beefalo_body`，否则动画找不到它。新增的局部工具、特效挂点和整身演出使用项目专属符号，例如 `pc_chop_body`，不得借用通用 `body/head` 覆盖其他角色。已有合法挂点（如 `swap_saddle`）仍按协议挂接，不改名。
+3. 将兼容的补充轨道编为 `anim_only`，根 Bank 指向要扩展的原生库，动作只引用现有部件或明确登记的独立工具、核心姿势符号。皮肤独立编为 `build_only`。把依赖注册给模组与伙伴预制体，确保服务端、客户端、洞穴和未生成该物种时的 UI 都能访问。**不对野生同物种全局替换 Build 或 SG。**
 4. 由 SG 经路由衔接 `原生准备 → pc_* 核心 → 原生恢复`。用单段完成事件处理单段，用队列完成事件或明确的阶段标记处理多段；不要在准备段刚播完时误判整招结束。起手末帧与核心首帧、核心末帧与收招首帧都要核对脚底、身体朝向、工具握点、遮挡和速度。同库但需要在段间重绑外观的动作也不能盲目排队。
-5. **部件增量与整身增量是两种制作方式，不是第五个等级。** 方式 A 优先直接驱动现有部件，新增核心属于 L2，完整原创长动作也可以属于 L3。方式 B 只用于有必要的完整手绘演出：用专属符号引用对应外观的原创帧，切换时仅接管本角色的指定层，核准第一帧、最后一帧、方向与可见高度。重命名 Bank 无法把单张主体变成有头、角、四肢和尾针的原生结构。无法同库兼容时才使用已批准的临时独立 Bank，明确中断恢复。两种方式都不复制角色叠在原实体上。
+5. **部件增量与整身增量是两种制作方式，不是第五个等级。** 方式 A 优先直接驱动现有部件，新增核心属于 L2，完整原创长动作也可以属于 L3。方式 B 用于确需重画剪影的局部核心或完整手绘演出：用专属符号引用对应外观的原创帧，切换时仅接管本角色的指定层，核准第一帧、最后一帧、方向与可见高度。重命名 Bank 无法把单张主体变成有头、角、四肢和尾针的原生结构。无法同库兼容时才使用已批准的临时独立 Bank，明确中断恢复。两种方式都不复制角色叠在原实体上。 本轮[猪人伐木](design/asset-inventory.md#pigman-chop)复用原生准备和恢复，在同一 Bank 的中段使用既有完整姿势画格。独立修订条只改基础猪的第 7–9 格（从零计）。核心 30 帧、30 FPS，首次接触 F15；准备和恢复从本次工期预算中等额划出，不另加工时。
 6. 分层变更的最小重建范围：改外观只重编相关 Build；改发力只重编相应增量并核对标记；改元素只重编对应 FX；改 AI 不编图。只有部件协议本身变化时才联动检查引用它的所有形态、片段和附件。
 
 ### 生命周期与结算
@@ -152,13 +156,13 @@ Bank 是动作命名空间，不等于某个 ZIP。Build 是符号和图集的�
 | 恢复 | 显式标记可移动、可接下一指令。未完成的合法后续击由本次动作持有；禁止因释放控制重复提交 | 人物可先回待机，已经产生的合法余辉等自身播完，不为装饰锁住玩家 |
 | 中断 / 离场 | 取消未提交的延迟击、预约与突进，清速度覆盖，恢复临时状态。已提交的击次不撤销、不补发 | 撤预警、停循环音，解绑监听和临时附件；恢复当前应有的朝向、倍率、皮肤与货物，不能复活死亡姿势 |
 
-**时间只换算一次。** 服务端 SG 使用游戏时钟，物理动画按自身 FPS 播放。逻辑接触前后分别映射到可见片段的接触点与收招点；累计帧包括已经入队的前摇，切入主片时扣掉前摇帧数。例：名义 40 FPS 的第 16 个帧间隔是 0.4 秒，在 30 Hz 下对应 12 个游戏时钟间隔，不是同一编号的第 16 个游戏 tick。变速、慢动作回看和录屏采样不改变判定。不能把所有物种的命中统一写死在第 12 帧，也不能用 `animover` 代替业务接触。 `motion_timeline.HitBeats` 优先使用有效的 `hit_beats`；炽焰连袭第二拍取显式延迟 0.20 秒，而非备用的 `hit_interval`。多段技能的权重分配同一次技能的伤害预算，不生成多份冷却。
+**时间只换算一次。** 服务端 SG 使用游戏时钟，物理动画按自身 FPS 播放。逻辑接触前后分别映射到可见片段的接触点与收招点；累计帧包括已经入队的前摇，切入主片时扣掉前摇帧数。例：名义 40 FPS 的第 16 个帧间隔是 0.4 秒，在 30 Hz 下对应 12 个游戏时钟间隔，不是同一编号的第 16 个游戏 tick。变速、慢动作回看和录屏采样不改变判定。不能把所有物种的命中统一写死在第 12 帧，也不能用 `animover` 代替业务接触。 `skill_cast.HitBeats` 优先使用有效的 `hit_beats`；炽焰连袭第二拍取显式延迟 0.20 秒，而非备用的 `hit_interval`。多段技能的权重分配同一次技能的伤害预算，不生成多份冷却。
 
 **多次进入和退出必须幂等。** 迟到回调先确认实体有效且仍属于本次动作；不能只依赖 `onexit`，收球或隐藏可能直接停止状态图。处理改令、受击、死亡、冰冻、入睡、实体休眠、`enterlimbo`、移除及重新出现。恢复依据最新外观和库存重新解析，而非回写进场时的陈旧快照。受击闪色、进化亮色和阵营底色各用独立具名层；卸载只清自己持有的层。装备、岗位工具和背货互不覆盖。
 
 **区分提交点。** 预备提示不付费。一次有效施放只提交一次冷却，伤害、治疗、强化或物资产出按各自规则发生。发射不等于命中：到达时还要检查目标，同一击不在两处扣血；多击技能按动作、对象和击次去重，不因中断重复扣费或无条件退还已提交的冷却。持续治疗不按画面每帧重选目标。进化按服务器成功提交的记录揭幕，离屏生产只由账本提交。回营只恢复姿态和库存对应的货物。详情页、技能排演、静态合成都不能给玩家存档授招或装卸物品，独立演示存档内的真实操作应另行标明。
 
-**尚未解耦：投射物。** 目前 [技能入口](../scripts/palcraft/pal_skills.lua) 先提交冷却，调用 [motion_effects.LaunchProjectile](../scripts/palcraft/motion_effects.lua) 创建 `pc_fx_projectile`。[服务端飞行载体](../scripts/prefabs/pc_fx_myth.lua) 更新位置，到达或兜底时先防重、核对有效性，再调用 `on_arrive`；最终扣血在技能回调内。发射创建失败时当前仍可能走即时命中路径，和“飞行时机独立于显示资源”的目标有差距。目标实现应让服务端战技持有飞行、到达和失效处理，纯表现只取其事件与位置。客户端隐藏或回收尾迹时，服务器的到达时点、目标和次数必须不变。
+**投射物与命中反馈。** [技能入口](../scripts/palcraft/pal_skills.lua)提交一次冷却后，由 [skill_cast.DispatchProjectile](../scripts/palcraft/skill_cast.lua)按释放时距离安排服务端到达任务（0.18 秒 + 每单位 0.014 秒，最高 0.32 秒）。`pal_projectile_launched` 只驱动飞行装饰，`pc_fx_projectile` 不持有结算回调。施法者或目标死亡、休眠、收起、移除时撤销任务；到达时复核目标、归属、装备和施法资格。仅真实命中的 `pal_skill_hit` 可触发命中反馈、蛛网协作与冰雷追踪。`pal_skill_used` 只表示已释放，主目标拒绝攻击不产生成功冲击。多击技能仍按每一击单独核验。视觉缺失和提前回收不得改变结算。
 
 ## 原生 2D 解耦与 40 FPS 世界 FX
 
@@ -285,7 +289,7 @@ QA 客户端用 `client_audio_null.c` 选择 FMOD 的无设备混音后端，启
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 
-满足[启动条件](PLAN.md#启动前的阻塞项)并获准录制后，使用 `python3 tools/game_review_refresh.py --output <新目录>` 为正式画廊采集。不要覆盖旧原片。`tools/game_review_motion.lua` 组织基础动作，`tools/game_review_tour.lua` 编排成长、分支、特殊变异和技能；字幕和章节来自真实时间表。九组巡礼覆盖 27 种伙伴，每组三个位置与物种标签一致。每组必须保留片段、Bank、Build、朝向、可见姿势和实际演示动作的采集记录。对应工具接入与成片发布是两个不同的状态。
+按[当前交付清单](PLAN.md#motion-delivery)确认加载条件并获准录制后，使用 `python3 tools/game_review_refresh.py --output <新目录>` 为正式画廊采集。不要覆盖旧原片。`tools/game_review_motion.lua` 组织基础动作，`tools/game_review_tour.lua` 编排成长、分支、特殊变异和技能；字幕和章节来自真实时间表。九组巡礼覆盖 27 种伙伴，每组三个位置与物种标签一致。每组必须保留片段、Bank、Build、朝向、可见姿势和实际演示动作的采集记录。对应工具接入与成片发布是两个不同的状态。
 
 战斗和生活实录须保留真实位移、目标接触、收货或受术证据。训练靶、技能排演、独立元素样片及互斥分支并列展示须注明用途，不声称实际伤害、额外领悟或重复进化。基础动作与成长可分段录制，按原速合成。中途失败保留已录原片和上一版线上内容；旧录像不得作为新资源的验收结果。
 

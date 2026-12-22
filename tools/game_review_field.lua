@@ -4,6 +4,7 @@ assert(TheWorld and TheWorld.ismastersim and TheNet:GetServerName() == "PalCraft
 local q = assert(PCShots)
 assert(q.Park and q.Clear and q.Pet and q.Spawn, "load the scene and motion helpers first")
 local catalog = require("palcraft/motion_catalog")
+local animations = require("palcraft/animations")
 
 -- Clip, stationary prop, desired centre-to-centre gap in world units.
 local scenes = {
@@ -68,7 +69,7 @@ local function observeLogging(s, state)
             s.nextStep = GetTime() + .5
             worker:Step(.5)
         end
-    elseif state == "idle" and pet.AnimState:IsCurrentAnimation("idle") then
+    elseif state == "idle" and pet.AnimState:IsCurrentAnimation(s.idle) then
         worker:SetStandby(true)
         p.logs = require("palcraft/items").Count(pet.components.inventory, "log")
         p.felled = not s.prop:IsValid() or s.prop:HasTag("stump")
@@ -100,8 +101,8 @@ local function drive(s)
     if p.phase == "walk" or p.phase == "run" then
         -- Count observed travel during the actual loops, not elapsed time,
         -- a requested speed, or the penguin's entrance into its slide.
-        if state == "walk" and anim:IsCurrentAnimation("walk") then p.walk = p.walk + distance
-        elseif state == "run" and anim:IsCurrentAnimation("run") then p.run = p.run + distance end
+        if state == "walk" and anim:IsCurrentAnimation(s.walk) then p.walk = p.walk + distance
+        elseif state == "run" and anim:IsCurrentAnimation(s.run) then p.run = p.run + distance end
         if p.phase == "walk" and p.walk >= 4.1 and p.advance >= 4 then
             p.phase, p.turn = "run", p.x
             move:GoToPoint(s.goal, nil, true)
@@ -112,21 +113,22 @@ local function drive(s)
     elseif p.phase == "settle" then
         if p.walk < 4 or p.run < 3 or p.advance < 7 then return finish(s, "short_route") end
         s.quiet = distance < .006 and s.quiet + 1 or 0
-        if s.quiet >= 4 and state == "idle" and anim:IsCurrentAnimation("idle") then
+        if s.quiet >= 4 and state == "idle" and anim:IsCurrentAnimation(s.idle) then
             pet:ForceFacePoint(prop:GetPosition())
             if s.logger then
                 p.stop = p.x
                 return beginLogging(s)
             end
             p.phase, p.stop = "pose", p.x
-            anim:PlayAnimation(p.clip, false)
-            anim:PushAnimation("idle", true)
+            local action = animations.Prepare(pet,p.clip)
+            p.physical = action
+            anim:PlayAnimation(action, false)
         end
     elseif p.phase == "logging" then
         observeLogging(s, state)
     elseif p.phase == "pose" then
         if state ~= "idle" or math.abs(p.x - p.stop) > .05 then return finish(s, "pose_moved") end
-        if anim:IsCurrentAnimation(p.clip) then
+        if anim:IsCurrentAnimation(p.physical) then
             local frame = anim:GetCurrentAnimationFrame()
             if p.contact < 0 and frame >= p.expected then
                 p.contact, p.contact_time = frame, p.elapsed
@@ -134,13 +136,16 @@ local function drive(s)
                 if p.contact ~= p.expected then return finish(s, "missed_frame") end
                 if math.abs(p.gap - p.reach) > .35 then return finish(s, "out_of_reach") end
             end
-        elseif anim:IsCurrentAnimation("idle") and p.contact >= 0 then
-            p.phase, s.rest = "recover", GetTime()
+            if anim:AnimDone() and p.contact >= 0 then
+                animations.Restore(pet)
+                anim:PlayAnimation(animations.Prepare(pet,"idle"),true)
+                p.phase, s.rest = "recover", GetTime()
+            end
         else
             return finish(s, "pose_interrupted")
         end
     elseif p.phase == "recover" and GetTime() - s.rest >= .32 then
-        if state ~= "idle" or not anim:IsCurrentAnimation("idle") then return finish(s, "unstable") end
+        if state ~= "idle" or not anim:IsCurrentAnimation(s.idle) or pet._pc_insert then return finish(s, "unstable") end
         finish(s)
     end
 end
@@ -166,12 +171,16 @@ function q.LoggerStage()
     pig:ForceFacePoint(tree:GetPosition())
     q.Track(pig)
     local tool, e = tree.components.workable, q.evidence
+    local route = animations.Route(pig, "chop")
+    assert(route.level=="L2" and route.insert and route.name=="pc_pigman_chop")
+    assert(route.build=="pc_pigman_skin" and route.bank=="pigman" and route.contact==15)
+    e.axe_target, e.axe_actor = tree.GUID, pig.GUID
     e.initial_work, e.strikes, e.contacts, e.desync = tool:GetWorkLeft(), {}, {}, 0
     assert(e.initial_work > 0 and tool:GetWorkAction() == ACTIONS.CHOP)
     local reach = math.max(1.2, pig:GetPhysicsRadius(.5) + tree:GetPhysicsRadius(.25) + .1)
     local p = { id = "pigman", rehearsal = false, phase = "ready", done = false,
         walk = 0, run = 0, lateral = 0, advance = 0, elapsed = 0, clip = "chop",
-        prop = tree.prefab, reach = reach, expected = catalog.pigman.chop.impact,
+        prop = tree.prefab, reach = reach, expected = route.contact, physical = route.name,
         contact = -1, gap = -1, initial_work = e.initial_work, strikes = e.strikes }
     local s = { logger = true, lane = lane, pet = pig, prop = tree, proof = p,
         goal = Vector3(q.x + treeX - math.sqrt(reach*reach - lane*lane), 0, q.z + lane) }
@@ -196,7 +205,8 @@ function q.LoggerStage()
         if actor == pig and component:GetWorkAction() == ACTIONS.CHOP then
             local frame = pig.AnimState:GetCurrentAnimationFrame()
             e.strikes[#e.strikes+1] = frame
-            if frame ~= p.expected or not pig.AnimState:IsCurrentAnimation("chop") then
+            if frame ~= p.expected or not pig.AnimState:IsCurrentAnimation(p.physical)
+                or pig.AnimState:GetBuild() ~= route.build or pig._pc_insert ~= route.insert then
                 e.desync = e.desync + 1
             end
             if p.contact < 0 then
@@ -238,6 +248,7 @@ function q.FieldGo()
     local s = assert(q.field, "FieldStage must run first")
     if s.proof.phase ~= "ready" then return false end
     local x, _, z = s.pet.Transform:GetWorldPosition()
+    s.walk, s.run, s.idle = animations.Name(s.pet,"walk"), animations.Name(s.pet,"run"), animations.Name(s.pet,"idle")
     s.x, s.z, s.origin, s.started = x, z, x, GetTime()
     s.proof.phase = "walk"
     s.pet.components.locomotor:GoToPoint(s.goal, nil, false)

@@ -11,19 +11,11 @@ local M = {}
 
 function M.Make(data)
     local build = "pc_buddy_" .. data.id
-    local native = data.id == "beefalo" or appearance.IsHound(data.id)
     local assets = {}
-    if not appearance.IsHound(data.id) then assets[#assets+1] = Asset("ANIM", "anim/" .. build .. ".zip") end
-    if native then
-        for _, name in ipairs(appearance.NativeAssets) do
-            assets[#assets + 1] = Asset("ANIM", "anim/" .. name .. ".zip")
-        end
+    for _, name in ipairs(require("palcraft/motion_assets").ForSpecies(data)) do
+        assets[#assets+1] = Asset("ANIM", "anim/"..name..".zip")
     end
-    if data.ability ~= nil and data.ability.cargo then assets[#assets + 1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
-    if data.id == "beefalo" then
-        assets[#assets+1] = Asset("ANIM", "anim/pc_buddy_beefalo_caravan_leader.zip")
-        assets[#assets+1] = Asset("ANIM", "anim/pc_prop_cargo_logs.zip")
-    end
+    if data.ability and data.ability.cargo then assets[#assets+1] = Asset("ANIM", "anim/ui_chest_3x3.zip") end
     local function fn()
         local inst = CreateEntity()
         inst.entity:AddTransform()
@@ -47,11 +39,7 @@ function M.Make(data)
         if data.id == "beefalo" then appearance.BeefaloBank(inst)
         elseif appearance.IsHound(data.id) then appearance.HoundBank(inst)
         elseif rigs.Data[data.id] then rigs.Switch(inst, false, nil, true)
-        else
-            rigs.Facing(inst.Transform, 2)
-            inst.AnimState:SetBuild(build)
-            inst.AnimState:SetBankAndPlayAnimation(build, "idle", true)
-        end
+        else rigs.Painted(inst, build, nil, true) end
         slots.Init(inst)
         inst:AddTag("animal")
         inst:AddTag("pal_companion")
@@ -73,8 +61,14 @@ function M.Make(data)
         inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
         inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
         inst._pal_gear = net_string(inst.GUID, data.prefab .. ".gear", "pc_gear_dirty")
+        if data.id == "beefalo" then
+            inst._pc_charge_net = net_bool(inst.GUID, data.prefab .. ".charge", "pc_gear_dirty")
+        end
         if rigs.Data[data.id] then
             inst._pc_painted_net = net_bool(inst.GUID, data.prefab .. ".painted", "pc_gear_dirty")
+            if rigs.Data[data.id].inserts then
+                inst._pc_insert_net = net_bool(inst.GUID, data.prefab .. ".insert", "pc_gear_dirty")
+            end
         end
         inst._pal_nature = net_string(inst.GUID, data.prefab .. ".nature", "pal_dirty")
         inst._pal_stage = net_string(inst.GUID, data.prefab .. ".stage", "pc_gear_dirty")
@@ -189,6 +183,13 @@ function M.Make(data)
         MakeSmallBurnableCharacter(inst)
         MakeSmallFreezableCharacter(inst)
         inst:SetStateGraph("SGpc_grassgekko")
+        local function withdraw(item)
+            local mem = item.sg and item.sg.statemem
+            if mem and mem.cancel_motion then mem.cancel_motion(item) end
+        end
+        inst:ListenForEvent("enterlimbo", withdraw)
+        inst:ListenForEvent("entitysleep", withdraw)
+        inst:ListenForEvent("onremove", withdraw)
         inst:SetBrain(brain)
         local activity = require("palcraft/activity_log")
         inst:ListenForEvent("attacked", activity.Attacked)

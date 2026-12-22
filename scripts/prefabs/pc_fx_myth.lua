@@ -1,6 +1,7 @@
 -- Native replicated presentation. Render setup belongs before SetPristine.
 local assets = {}
 local budget = require("palcraft/fx_budget")
+local lifetime = require("palcraft/fx_lifecycle")
 local preview = require("palcraft/area_preview")
 for _, path in ipairs(require("palcraft/fx_assets")) do
     assets[#assets + 1] = Asset("ANIM", path)
@@ -367,7 +368,7 @@ local function configure(inst, bank, build, clip, opts, prefix)
     inst._pc_timeout = inst:DoTaskInTime(looping and 6 or (length or 2.4)+.1, inst.Remove)
     if looping then
         inst._pc_autofinish = inst:DoTaskInTime(bounded(opts.duration, 5.4, .3, 5.4),
-            function() inst:FinishFX() end)
+            lifetime.Finish)
     end
     return true
 end
@@ -636,7 +637,7 @@ local function scatterFn()
         self._pc_timeout = self:DoTaskInTime(looping and 6 or scatter_lengths[clip] + .25, self.Remove)
         if looping then
             self._pc_autofinish = self:DoTaskInTime(bounded(opts.duration, 5.4, .3, 5.4),
-                function() self:FinishFX() end)
+                lifetime.Finish)
         end
         return true
     end
@@ -646,7 +647,6 @@ end
 local projectile_elements = { fire = true, ice = true, bolt = true, shadow = true, lunar = true }
 local projectile_particles = { fire = "ember", ice = "frost", bolt = "spark",
     shadow = "shadow_wisp", lunar = "frost" }
-local projectile_scatter = { fire = "trail", ice = "snow_fall", bolt = "side_sparks", shadow = "vortex", lunar = "pollen" }
 local function validPosition(entity)
     return entity and entity.Transform and (not entity.IsValid or entity:IsValid())
 end
@@ -758,51 +758,17 @@ local function projectileFn()
         local sx, sy, sz = attacker.Transform:GetWorldPosition()
         local tx, ty, tz = target.Transform:GetWorldPosition()
         sy, ty = sy + 1, ty + .35
-        local distance = math.sqrt((tx-sx)^2 + (tz-sz)^2)
-        local duration = bounded(opts.duration, .18 + distance*.014, .18, .32)
+        local duration = bounded(opts.duration, .24, .18, .32)
         local start = GetTime()
         self._pc_target, self._pc_target_cleanup = target, function(source)
-            if self:IsValid() and self._pc_target == source and not self._pc_arrived then self:Remove() end
+            if self:IsValid() and self._pc_target == source then self:Remove() end
         end
         for _, event in ipairs(owner_events) do self:ListenForEvent(event, self._pc_target_cleanup, target) end
         self.Transform:SetPosition(sx, sy, sz)
         self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
-        local function effect(prefab, build, clip, x, y, z, size)
-            local fx = SpawnPrefab(prefab)
-            if not fx then return end
-            fx.Transform:SetPosition(x, y, z)
-            local lit = prefab == "pc_fx_glow_fx" and element ~= nil
-            local config = { scale = size, element = element, bloom = lit, light = lit,
-                directional = prefab == "pc_fx_scatter_fx", rotation = self.Transform:GetRotation() }
-            local ok
-            if prefab == "pc_fx_glow_fx" then ok = fx:ConfigureFX(build, build, clip, config)
-            else ok = fx:ConfigureFX(build, clip, config) end
-            if not ok then fx:Remove() end
-        end
-        local function arrive()
-            if self._pc_arrived then return end
-            self._pc_arrived = true
-            cancel(self, "_pc_flight_task")
-            cancel(self, "_pc_timeout")
-            if not awake(attacker) or not awake(target) then self:Remove() return end
-            -- The callback settles damage once, before any successful-hit FX.
-            if type(opts.on_arrive) == "function" and opts.on_arrive(self, target) == false then
-                self:Remove()
-                return
-            end
-            if not self:IsValid() then return end
-            self.Transform:SetPosition(tx, ty, tz)
-            local x, y, z = tx, ty, tz
-            if validPosition(target) and type(opts.contact_position) == "function" then
-                x, y, z = opts.contact_position(target)
-            end
-            effect("pc_fx_ground_fx", "pc_fx_ground" .. (element and "_" .. element or ""),
-                "shock", tx, 0, tz, scale*.8)
-            effect("pc_fx_glow_fx", element and "pc_fx_" .. element or "pc_fx_burst",
-                "burst", x, y, z, scale)
-            effect("pc_fx_scatter_fx", "pc_fx_" .. (projectile_particles[element] or "chips"),
-                projectile_scatter[element] or "burst1", x, y, z, scale*.5)
-            self:Remove()
+        -- This entity owns the trail only. The cast clock emits confirmed hits.
+        local function retire()
+            if self:IsValid() then self:Remove() end
         end
         local function advance()
             if not awake(target) then self:Remove() return end
@@ -814,10 +780,10 @@ local function projectileFn()
             self.Transform:SetRotation(math.deg(math.atan2(sz-tz, tx-sx)))
             local x, y, z = sx+(tx-sx)*t, sy+(ty-sy)*t+.35*math.sin(math.pi*t), sz+(tz-sz)*t
             self.Transform:SetPosition(x, y, z)
-            if t >= 1 then arrive() end
+            if t >= 1 then retire() end
         end
         cancel(self, "_pc_timeout")
-        self._pc_timeout = self:DoTaskInTime(duration+.2, arrive)
+        self._pc_timeout = self:DoTaskInTime(duration+.2, retire)
         self._pc_flight_task = self:DoPeriodicTask(FRAMES or 1/30, advance)
         return true
     end

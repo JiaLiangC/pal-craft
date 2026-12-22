@@ -1,6 +1,7 @@
 -- Presentation only: body cues plus independent native 40 FPS world FX.
 local trees = require("palcraft/tree_response")
 local budget = require("palcraft/fx_budget")
+local lifetime = require("palcraft/fx_lifecycle")
 local audio_ok, audio = pcall(require, "palcraft/audio")
 local M = {}
 local layer = { windup = "slot_charge", impact = "slot_impact", hit = "slot_impact" }
@@ -142,14 +143,16 @@ end
 
 function M.Finish(inst, include_guards)
     local active = inst._pc_motion_auras
+    if not active then return end
     -- Removing an aim marker synchronously fires its onremove listener.
     -- Detach the list before iterating so the following aura is not skipped.
     inst._pc_motion_auras = nil
     local keep = {}
-    for _, fx in ipairs(active or {}) do
-        if (not fx.IsValid or fx:IsValid()) and fx.FinishFX then
-            if include_guards == true or fx._pc_aura_kind ~= "guard" then fx:FinishFX()
-            else keep[#keep+1] = fx end
+    for _, fx in ipairs(active) do
+        if include_guards ~= true and fx._pc_aura_kind == "guard" and (not fx.IsValid or fx:IsValid()) then
+            keep[#keep+1] = fx
+        else
+            lifetime.Finish(fx)
         end
     end
     inst._pc_motion_auras = #keep > 0 and keep or nil
@@ -438,23 +441,19 @@ function M.ImpactPosition(inst, target)
     return x, y, z
 end
 
-function M.LaunchProjectile(inst, target, skill_id, on_arrive)
+local function projectileLaunched(inst, shot)
     if not SpawnPrefab or not TheWorld or not TheWorld.ismastersim then return false end
+    local skill_id, target = shot.skill, shot.target
     local skill = require("palcraft/pal_skills").Skills[skill_id]
-    local element = skill and elemental[skill.faction or skill.element]
+    if not skill or not valid(target) then return end
+    local element = elemental[skill.faction or skill.element]
     local fx = SpawnPrefab("pc_fx_projectile")
     if not fx then return false end
     local cue = { id = "impact", clip = "cast", skill = skill_id, target = target }
     local scale = M.Size(inst)
-    if not fx.Launch or not fx:Launch(inst, target, { element = element, scale = scale*.8,
-        contact_position = function(victim) return M.ImpactPosition(inst, victim) end,
-        on_arrive = function(_, victim)
-            if not on_arrive() then return false end
-            cue = contactCue(inst, cue)
-            feedback(inst, valid(victim) and victim or nil, cue)
-            shake(valid(victim) and victim or inst, cue)
-            return true
-        end }) then fx:Remove() return false end
+    local ok, launched = pcall(fx.Launch, fx, inst, target, {
+        element=element, scale=scale*.8, duration=shot.duration })
+    if not ok or not launched then fx:Remove() return end
     local sounds = M.Sounds[soundKind(cue)]
     playSound(inst, sounds.windup, .45)
     local x, y, z = inst.Transform:GetWorldPosition()
@@ -544,9 +543,9 @@ local function worldFX(inst, cue, symbol)
     if not TheWorld or not TheWorld.ismastersim or not SpawnPrefab or not inst.Transform
         or (inst.IsValid and not inst:IsValid()) or (inst.IsAsleep and inst:IsAsleep()) then return end
     local selections = resolve(cue, symbol)
-    if cue.id == "impact" and cue.projectile then M.Finish(inst) return end
     local guard = cue.id == "impact" and selections[1] and selections[1].opts.loop == true
-    M.Finish(inst, guard == true)
+    -- A previous shot arriving cannot cut short a later cast's telegraph.
+    if not cue.arrived then M.Finish(inst, guard == true) end
     local target = cue.target
     if target and (not target.Transform or (target.IsValid and not target:IsValid())) then target = nil end
     local ax, ay, az = inst.Transform:GetWorldPosition()
@@ -725,7 +724,12 @@ function M.SkillHit(inst, hit)
                 elemental[skill.faction or skill.element])
         end
     end
-    if hit.primary or hit.projectile then
+    if hit.projectile then
+        local cue = { id="impact", clip="cast", skill=hit.skill, target=hit.target,
+            arrived=true, intensity=hit.intensity, interrupted=hit.interrupted }
+        return worldFX(inst, cue, M.Symbol(cue))
+    end
+    if hit.primary then
         inst._pc_skill_contact = { skill = hit.skill, target = hit.target, intensity = hit.intensity,
             interrupted = hit.interrupted, time = GetTime() }
         return
@@ -786,6 +790,11 @@ end
 function M.OnCue(inst, cue)
     if not inst or type(cue) ~= "table" then return end
     if not layer[cue.id] or cue.success == false then return end
+    if cue.id == "impact" and cue.projectile then
+        reset(inst)
+        M.Finish(inst)
+        return
+    end
     cue = contactCue(inst, cue)
     if basic(cue) then
         reset(inst)
@@ -812,9 +821,19 @@ function M.OnCue(inst, cue)
     else worldFX(inst, cue, symbol) end
 end
 
+-- Do not propagate a renderer failure through the gameplay event dispatcher.
+local function visual(handler)
+    return function(inst, data)
+        local ok, err = pcall(handler, inst, data)
+        if not ok then print("[Pal-Craft] presentation: "..tostring(err)) end
+    end
+end
+
+local cueEvent, hitEvent, flightEvent = visual(M.OnCue), visual(M.SkillHit), visual(projectileLaunched)
 function M.Bind(inst)
-    inst:ListenForEvent("pal_motion_cue", M.OnCue)
-    inst:ListenForEvent("pal_skill_hit", M.SkillHit)
+    inst:ListenForEvent("pal_motion_cue", cueEvent)
+    inst:ListenForEvent("pal_skill_hit", hitEvent)
+    inst:ListenForEvent("pal_projectile_launched", flightEvent)
     -- A subsequent miss must not inherit a previous success on the same clip.
     inst:ListenForEvent("newstate", reset)
     inst:ListenForEvent("newstate", M.Finish)

@@ -135,7 +135,7 @@ end
 function M.Trigger(pet, skill_id, target)
     return skills.RequestSkill(pet, skill_id, target, { manual = true })
 end
-function M.OnSkillExecuted(pet, id, target)
+function M.OnSkillHit(pet, id, target)
     if not target or not target.IsValid or not target:IsValid() then return end
     -- SkillEffects has already resolved freezing and interruption on each hit.
     if id == "cold_breath" or id == "ice_shatter" then traceElement(pet, target, "ice")

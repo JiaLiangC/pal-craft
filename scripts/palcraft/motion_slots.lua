@@ -18,7 +18,9 @@ function M.RefreshGear(inst, rebind)
     local id, old, anim = inst._pal_gear:value(), inst._pc_effect_gear, inst.AnimState
     -- These game rigs have no authored slot_gear/pack/head. Keep the actual
     -- equipment in its net field and rebind only in a bank that has sockets.
-    if rigs.Data[inst.pal_species.id] and not inst._pc_painted then
+    local species = inst.pal_species.id
+    if rigs.Data[species] and not inst._pc_painted or appearance.IsHound(species)
+        or species == "beefalo" and not inst._pc_beefalo_signature then
         if old then
             anim:ClearOverrideSymbol(old.slot)
             inst._pc_effect_gear = nil
@@ -46,6 +48,21 @@ end
 
 -- Layer visibility is replicated by AnimState. Never derive it from an
 -- empty client inventory or from a transport job's requested quantity.
+function M.CargoSymbol(count, signature)
+    if signature or type(count) ~= "number" or count <= 0 then return end
+    return count >= 12 and "native_cargo_full" or "native_cargo_half"
+end
+
+function M.BindSaddle(anim, symbol)
+    if symbol then
+        anim:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", symbol)
+        anim:Show("SADDLE")
+    else
+        anim:Hide("SADDLE")
+        anim:ClearOverrideSymbol("swap_saddle")
+    end
+end
+
 function M.RefreshCargo(pet, rebind)
     if not pet or not pet.pal_species or pet.pal_species.id ~= "beefalo" then return end
     local worker = pet.components.pal_worker
@@ -54,17 +71,10 @@ function M.RefreshCargo(pet, rebind)
     local layer = count >= 12 and FULL or count > 0 and HALF or nil
     -- FULL/HALF are load markers only. During a painted charge the load
     -- remains real, but there is no native saddle on which to draw it.
-    local native = layer and not pet._pc_beefalo_signature
-        and (layer == FULL and "native_cargo_full" or "native_cargo_half") or nil
+    local native = M.CargoSymbol(count, pet._pc_beefalo_signature)
     if not rebind and layer == pet._pc_cargo_layer and native == pet._pc_native_cargo then return end
     pet._pc_cargo_layer = layer
-    if native then
-        pet.AnimState:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", native)
-        pet.AnimState:Show("SADDLE")
-    else
-        pet.AnimState:Hide("SADDLE")
-        pet.AnimState:ClearOverrideSymbol("swap_saddle")
-    end
+    M.BindSaddle(pet.AnimState, native)
     pet._pc_native_cargo = native
 end
 
@@ -121,8 +131,7 @@ function M.UnbindCargo(pet)
     end
     pet._pc_cargo_stacks = nil
     pet._pc_cargo_layer = nil
-    pet.AnimState:Hide("SADDLE")
-    pet.AnimState:ClearOverrideSymbol("swap_saddle")
+    M.BindSaddle(pet.AnimState, nil)
     pet._pc_native_cargo = nil
 end
 

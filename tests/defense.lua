@@ -405,6 +405,18 @@ H.test("Supply: changing a hard floor or another order during extraction cannot 
     end
 end)
 
+local function webImpact(pet, target)
+    pet.components.pal_companion:RefreshOwner()
+    local before = target.components.health.currenthealth
+    local ok, dealt, deferred = skills.TriggerSkill(pet, "web_ambush", target)
+    H.equal(ok, true) H.equal(dealt, 0) H.equal(deferred, true)
+    H.equal(target.components.health.currenthealth, before)
+    local shot = assert(pet.events.pal_projectile_launched)
+    H.equal(shot.target, target) H.equal(shot.skill, "web_ambush")
+    S.advance(shot.duration)
+    S.runTasks(pet)
+end
+
 H.test("Supply: a new guard reserve supersedes tentative adventure use, not a committed effect", function()
     local p, b = camp()
     local spider = S.pet("spider_warrior", p)
@@ -417,7 +429,7 @@ H.test("Supply: a new guard reserve supersedes tentative adventure use, not a co
         return get(self, n)
     end
     local primary, extra = enemy(p), enemy(p, 3)
-    assert(skills.TriggerSkill(spider, "web_ambush", primary))
+    webImpact(spider, primary)
     H.equal(primary._pal_slow_until > GetTime(), true)
     H.equal(extra._pal_slow_until, nil)
     H.equal(supply.Snapshot(b, box).adventure.left, 2)
@@ -470,7 +482,7 @@ H.test("Supply: immediate hit callbacks cannot reclassify a guard cast as advent
             assert(w:SetFollowOnly(true))
         end
     end)
-    assert(skills.TriggerSkill(pet, "web_ambush", first))
+    webImpact(pet, first)
     H.equal(w.followonly, true)
     H.equal(first._pal_slow_until > GetTime(), true)
     H.equal(extra._pal_slow_until, nil)
@@ -478,7 +490,7 @@ H.test("Supply: immediate hit callbacks cannot reclassify a guard cast as advent
     H.equal(supply.Snapshot(b, box).adventure.left, 2)
     assert(supply.Configure(b, p, box, "guard", "auto", 2))
     S.advance(10)
-    assert(skills.TriggerSkill(pet, "web_ambush", first))
+    webImpact(pet, first)
     H.equal(w.followonly, false)
     H.equal(pet._pal_defense.kind, "intercept")
     H.equal(extra._pal_slow_until, nil)
@@ -493,7 +505,7 @@ H.test("Supply: retreat during extraction cancels an adventure boost but not the
     assert(supply.Configure(b, p, box, "adventure", "manual", 1))
     local first, extra = enemy(p), enemy(p, 3)
     box:ListenForEvent("itemlose", function() assert(combat.ApplyOrder(p.userid, "retreat")) end)
-    assert(skills.TriggerSkill(spider, "web_ambush", first))
+    webImpact(spider, first)
     H.equal(spider.pal_combat_order.type, "retreat")
     H.equal(first._pal_slow_until > GetTime(), true)
     H.equal(extra._pal_slow_until, nil)
@@ -682,7 +694,7 @@ H.test("Supply: extra web requires a successful hit and a second legal controlla
     assert(supply.Configure(b, p, box, "guard", "auto", 3))
     local target, bystander = enemy(p), enemy(nil)
     b:Dispatch()
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 4)
     H.equal(bystander._pal_slow_until, nil)
     local second = enemy(p, 3)
@@ -690,12 +702,12 @@ H.test("Supply: extra web requires a successful hit and a second legal controlla
     b:Dispatch()
     local hit = target.components.combat.GetAttacked
     target.components.combat.GetAttacked = function() return true end
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 4)
     H.equal(second._pal_slow_until, nil)
     target.components.combat.GetAttacked = hit
     S.advance(10)
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 3)
     H.equal(second._pal_slow_until > GetTime(), true)
     H.equal(bystander._pal_slow_until, nil)
@@ -708,16 +720,16 @@ H.test("Supply: guard and adventure permissions are independent and never withdr
     local box = stock(p, b, "silk", 5)
     local target, second = enemy(p), enemy(p, 3)
     assert(supply.Configure(b, p, box, "guard", "auto", 2))
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 5)
     assert(supply.Configure(b, p, box, "adventure", "auto", 3))
     box.x = 20
     S.advance(10)
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 5)
     box.x = 0
     S.advance(10)
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     H.equal(items.Count(box.components.container, "silk"), 4)
     H.equal(second._pal_slow_until > GetTime(), true)
     H.equal(supply.Snapshot(b, box).adventure.left, 2)
@@ -732,7 +744,7 @@ H.test("Supply: enemy re-entry, policy toggles, storage reload and guard rotatio
     local target, second = enemy(p), enemy(p, 3)
     assert(supply.Configure(b, p, box, "guard", "auto", 1))
     b:Dispatch()
-    assert(skills.TriggerSkill(spider, "web_ambush", target))
+    webImpact(spider, target)
     assert(defense.Assign(b, p, spider, false))
     local reserve = worker(p, b, "spider_warrior", true)
     target.x, second.x = b.radius + 2, b.radius + 4
@@ -750,7 +762,7 @@ H.test("Supply: enemy re-entry, policy toggles, storage reload and guard rotatio
     S.advance(100)
     target.x, second.x = 2, 3
     b:Dispatch()
-    assert(skills.TriggerSkill(reserve, "web_ambush", target))
+    webImpact(reserve, target)
     H.equal(items.Count(box.components.container, "silk"), 7)
     target:Remove()
     second:Remove()
@@ -758,7 +770,7 @@ H.test("Supply: enemy re-entry, policy toggles, storage reload and guard rotatio
     S.advance(100)
     local fresh, extra = enemy(p), enemy(p, 3)
     b:Dispatch()
-    assert(skills.TriggerSkill(reserve, "web_ambush", fresh))
+    webImpact(reserve, fresh)
     H.equal(items.Count(box.components.container, "silk"), 6)
     fresh:Remove()
     extra:Remove()
@@ -768,7 +780,7 @@ H.test("Supply: enemy re-entry, policy toggles, storage reload and guard rotatio
     enemy(p, 3)
     b:Dispatch()
     H.equal(supply.Snapshot(b, box).guard.rolling_left, 0)
-    assert(skills.TriggerSkill(reserve, "web_ambush", next_target))
+    webImpact(reserve, next_target)
     H.equal(items.Count(box.components.container, "silk"), 6)
 end)
 

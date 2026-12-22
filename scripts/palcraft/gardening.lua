@@ -328,13 +328,8 @@ local function step(pet, dt, impact)
         worker:SetStatus("working", "栽种" .. flowers.ByID[point.flower].name)
         local speed = growth.WorkSpeed(growth.GetStats(pet, "flower"))
         if sg and sg.SetTimeout then
-            local animations = require("palcraft/animations")
-            local action = animations.Resolve(pet, "work")
-            local clip = animations.Clip(pet, action)
-            if clip and clip.impact then
-                sg:GoToState("work", { garden = job, point = point, action = action, period = math.max(.5, 2 / speed) })
-                return true
-            end
+            sg:GoToState("work", { garden = job, point = point, period = math.max(.5, 2 / speed) })
+            return true
         end
         if sg and sg.currentstate.name ~= "work" then sg:GoToState("work") end
         job.elapsed = (job.elapsed or 0) + dt * speed

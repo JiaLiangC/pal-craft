@@ -57,6 +57,54 @@ H.test("Skill cast: an active request pays and hits once at contact, not on entr
     H.equal(hits, 1)
 end)
 
+H.test("Skill cast: only an accepted first direct hit activates both web partners", function()
+    for _, accepted in ipairs({ false, true }) do
+        S.reset()
+        local pet, target, _, owner = setup("hound", "pack_pounce")
+        local partner = S.pet("spider_warrior", owner)
+        target._pal_web_partner, target._pal_web_until = partner, GetTime() + 4
+        local dog, spider = pet.components.pal_worker, partner.components.pal_worker
+        local oldDog, oldSpider = dog.activity_serial or 0, spider.activity_serial or 0
+        for _, event in ipairs({
+            { hit=1, primary=false }, { hit=2, primary=true }, { hit=2, projectile=true },
+            { hit=1, primary=true, healing=true },
+        }) do
+            event.skill, event.target = "pack_pounce", target
+            pet:PushEvent("pal_skill_hit", event)
+        end
+        H.equal(dog.activity_serial or 0, oldDog)
+        H.equal(spider.activity_serial or 0, oldSpider)
+        if not accepted then target.components.combat.GetAttacked = function() return false end end
+        local ok, damage, projectile, landed = skills.TriggerSkill(pet, "pack_pounce", target, true)
+        H.equal(ok, true) H.equal(projectile, false) H.equal(landed, accepted)
+        H.equal(damage > 0, accepted) H.equal(ready(pet, "pack_pounce"), false)
+        H.equal((dog.activity_serial or 0) - oldDog, accepted and 1 or 0)
+        H.equal((spider.activity_serial or 0) - oldSpider, accepted and 1 or 0)
+        if accepted then
+            H.equal(dog.last_activity.kind, "combat") H.equal(spider.last_activity.site, target.GUID)
+        end
+    end
+end)
+
+H.test("Skill cast: a rejected direct hit pays once without a successful SG impact", function()
+    local pet, target, sg = setup("hound", "pack_pounce")
+    local attempts, uses, hits, impacts = 0, 0, 0, 0
+    target.components.combat.GetAttacked = function() attempts = attempts + 1 return false end
+    pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
+    pet:ListenForEvent("pal_skill_hit", function() hits = hits + 1 end)
+    pet:ListenForEvent("pal_motion_cue", function(_, cue)
+        if cue.id == "impact" then impacts = impacts + 1 end
+    end)
+    assert(skills.RequestSkill(pet, "pack_pounce", target))
+    local cast = sg.statemem.cast
+    finish(sg)
+    H.equal(cast.released, true) H.equal(cast.primary_hit, false)
+    H.equal(attempts, 1) H.equal(uses, 1) H.equal(hits, 0) H.equal(impacts, 0)
+    H.equal(target.components.health.currenthealth, 100)
+    H.equal(ready(pet, cast.skill), false)
+    H.equal(cast.release(pet, cast), false)
+end)
+
 H.test("Skill cast: changes during wind-up cannot claim a hit, cooldown or saved callback", function()
     for _, invalidate in ipairs({
         function(p) p.sg:GoToState("hit") end,
@@ -203,16 +251,69 @@ H.test("Skill cast: healing re-selects eligible patients; a full group costs not
     H.equal(owner.components.health.currenthealth > 20, true)
 end)
 
-H.test("Skill cast: ranged damage, auras and shields use actions; escapes stay immediate", function()
+H.test("Skill cast: release starts a server shot and pays the cooldown before impact", function()
     local pet, enemy, sg = setup("spider_warrior", "web_ambush")
     enemy.x = 6.1
     H.equal(skills.RequestSkill(pet, "web_ambush", enemy), false)
+    local shot, firedAt, hits = nil, nil, 0
+    pet:ListenForEvent("pal_projectile_launched", function(_, data)
+        H.equal(shot, nil)
+        shot, firedAt = data, GetTime()
+    end)
+    pet:ListenForEvent("pal_skill_hit", function(_, data)
+        hits = hits + 1
+        H.equal(data.projectile, true) H.equal(data.target, enemy)
+    end)
     enemy.x = 6
     assert(skills.RequestSkill(pet, "web_ambush", enemy))
+    local cast = sg.statemem.cast
+    H.equal(shot, nil) H.equal(ready(pet, "web_ambush"), true)
+    while sg.currentstate.name == "pal_cast" and sg.wait and not shot do sg:Advance() end
+    H.equal(cast.projectile, true) H.equal(shot.skill, "web_ambush")
+    H.near(shot.duration, .264)
+    local deadline = pet.components.pal_genetics.skill_cooldowns.web_ambush
+    H.near(deadline, firedAt + skills.Skills.web_ambush.cooldown)
+    H.equal(cast.release(pet, cast), false)
+    H.equal(hits, 0) H.equal(enemy.components.health.currenthealth, 100)
+    H.equal(enemy._pal_web_partner, nil) H.equal(enemy._pal_web_until, nil)
     finish(sg)
+    -- The SG clock advances independently of the caster's scheduled tasks.
+    S.time = math.max(S.time, firedAt + shot.duration)
+    S.runTasks(pet)
+    H.equal(hits, 1)
     H.equal(enemy.components.health.currenthealth < 100, true)
-    S.reset()
-    pet, enemy, sg = setup("beefalo", "rock_shell")
+    H.equal(enemy._pal_slow_until > GetTime(), true)
+    H.equal(enemy._pal_web_partner, pet) H.near(enemy._pal_web_until, GetTime() + 4)
+    H.equal(pet.components.pal_genetics.skill_cooldowns.web_ambush, deadline)
+end)
+
+H.test("Skill cast: web launch and rejected arrival cannot mark a cooperation target", function()
+    local pet, target = setup("spider_warrior", "web_ambush")
+    local attempts = 0
+    target.components.combat.GetAttacked = function() attempts = attempts + 1 return false end
+    local ok, damage, deferred = skills.TriggerSkill(pet, "web_ambush", target)
+    H.equal(ok, true) H.equal(deferred, true) H.equal(damage, 0)
+    H.equal(pet.events.pal_skill_used.skill, "web_ambush")
+    H.equal(target._pal_web_partner, nil)
+    S.advance(pet.events.pal_projectile_launched.duration) S.runTasks(pet)
+    H.equal(attempts, 1) H.equal(target._pal_slow_until, nil)
+    H.equal(target._pal_web_partner, nil) H.equal(target._pal_web_until, nil)
+    H.equal(ready(pet, "web_ambush"), false)
+end)
+
+H.test("Skill cast: no server clock rejects a projectile without spending cooldown", function()
+    local pet, enemy = setup("cave_bat", "echo_strike")
+    pet.DoTaskInTime = nil
+    local ok, why = skills.TriggerSkill(pet, "echo_strike", enemy, true)
+    H.equal(ok, false) H.equal(why, "NO_CLOCK")
+    H.equal(ready(pet, "echo_strike"), true)
+    H.equal(enemy.components.health.currenthealth, 100)
+    H.equal(pet.events and pet.events.pal_projectile_launched, nil)
+    H.equal(pet.events and pet.events.pal_skill_used, nil)
+end)
+
+H.test("Skill cast: auras and shields use actions; escapes stay immediate", function()
+    local pet, enemy, sg = setup("beefalo", "rock_shell")
     assert(skills.RequestSkill(pet, "rock_shell"))
     H.equal(sg.statemem.cast.clip, "guard")
     finish(sg)

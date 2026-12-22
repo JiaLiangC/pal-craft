@@ -422,16 +422,45 @@ local function startBrain(pet)
     if Q.starts then table.insert(Q.starts, start) else start() end
 end
 function Q.Track(pet)
+    local animations = require("palcraft/animations")
+    if pet.pal_species.id == "pigman" then
+        local previous, phase
+        Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(FRAMES,function()
+            local mem, anim = pet.sg.statemem, pet.AnimState
+            local route = mem.route
+            if not route or not route.insert then return end
+            local step = mem.preparing and "prepare" or mem.settling and "recover" or "core"
+            if previous == mem and phase == step then return end
+            local clip = step == "core" and route.name or route[step]
+            if not anim:IsCurrentAnimation(clip) then return end
+            previous, phase = mem, step
+            local proof = Q.evidence
+            proof.strokes = proof.strokes or {}
+            proof.strokes[#proof.strokes+1] = {
+                id=pet.GUID, phase=step, clip=clip, level=route.level, source=route.source,
+                bank=pet._pc_rig_bank, build=anim:GetBuild(), skin=pet._pc_native_skin,
+                facings=animations.Facings(pet), painted=pet._pc_painted == true,
+            }
+        end)
+    end
     pet:ListenForEvent("pal_motion_cue", function(_, cue)
         if cue.id ~= "impact" then return end
         local e, anim = Q.evidence, pet.AnimState
         e.contacts = e.contacts or {}
         e.contacts[cue.clip] = (e.contacts[cue.clip] or 0) + 1
-        local animations = require("palcraft/animations")
         local spec = animations.Clip(pet,cue.clip)
         local physical_frame = cue.frame-(spec and spec.preframes or 0)
         if not anim:IsCurrentAnimation(animations.Name(pet,cue.clip)) or anim:GetCurrentAnimationFrame() ~= physical_frame then
             e.desync = (e.desync or 0)+1
+        end
+        if cue.clip == "chop" and pet.pal_species.id == "pigman" then
+            local route = pet.sg.statemem.route
+            e.axe = e.axe or {}
+            e.axe[#e.axe+1] = {id=pet.GUID, target=cue.target and cue.target.GUID,
+                bank=pet._pc_rig_bank, build=anim:GetBuild(), skin=pet._pc_native_skin,
+                clip=route and anim:IsCurrentAnimation(route.name) and route.name or nil,
+                level=route and route.level, source=route and route.source, frame=anim:GetCurrentAnimationFrame(),
+                facings=animations.Facings(pet), painted=pet._pc_painted == true}
         end
         if cue.skill then
             e.skills = e.skills or {}
@@ -439,6 +468,16 @@ function Q.Track(pet)
             e.skill_clips = e.skill_clips or {}
             e.skill_clips[cue.skill] = cue.clip
         end
+    end)
+    pet:ListenForEvent("pal_skill_hit", function(_, hit)
+        if not hit.healing or not hit.target or hit.target == pet or not hit.target:IsValid()
+            or type(hit.actual) ~= "number" or hit.actual <= 0 then return end
+        local e = Q.evidence
+        e.skills, e.recipients = e.skills or {}, e.recipients or {}
+        e.skills[hit.skill] = (e.skills[hit.skill] or 0) + 1
+        e.recipients[#e.recipients+1] = {
+            skill=hit.skill,source=pet.GUID,target=hit.target.GUID,actual=hit.actual,
+        }
     end)
     pet:ListenForEvent("pal_work_completed", function(_, event)
         local kind = event.kind
@@ -482,10 +521,11 @@ function Q.ActionChop()
     tree.components.growable:SetStage(3)
     local tool = tree.components.workable
     Q.evidence.initial_work = tool:GetWorkLeft()
+    Q.evidence.axe_target, Q.evidence.axe_actor = tree.GUID, pig.GUID
     Q.evidence.strikes = {}
     local worked = tool.WorkedBy_Internal
     tool.WorkedBy_Internal = function(self, worker, ...)
-        if worker == pig then
+        if worker == pig and self:GetWorkAction() == ACTIONS.CHOP then
             table.insert(Q.evidence.strikes, pig.AnimState:GetCurrentAnimationFrame())
         end
         return worked(self, worker, ...)
@@ -725,6 +765,7 @@ function Q.Compare()
     end
 end
 function Q.Audit(name)
+    local animations = require("palcraft/animations")
     if name:match("^22_") then
         assert(Q.enemy:IsValid() and not Q.enemy.components.health:IsDead())
     end
@@ -740,15 +781,25 @@ function Q.Audit(name)
         if pet:IsValid() then
             local w=pet.components.pal_worker
             local cargo=w:Cargo()
-            local animation
+            local animation, phase
+            local mem = pet.sg.statemem
+            local route = mem.route
+            if route and route.insert then
+                phase = mem.preparing and "prepare" or mem.settling and "recover" or "core"
+                local clip = phase=="core" and route.name or route[phase]
+                if pet.AnimState:IsCurrentAnimation(clip) then animation = clip end
+            end
             for _,clip in ipairs({"work","chop","mine","pick","dig","tend","haul","fish","fish_wait","cast","guard","walk","run","attack","sleep_loop","idle"}) do
-                if pet.AnimState:IsCurrentAnimation(clip) then animation=clip break end
+                if animation then break end
+                local physical = animations.Name(pet,clip)
+                if pet.AnimState:IsCurrentAnimation(physical) then animation=physical break end
             end
             local style = pet._pc_appearance
             pets[#pets+1]={guid=pet.GUID,species=pet.pal_species.id,state=pet.sg.currentstate.name,animation=animation,
                 level=pet._pal_level:value(),stage=style.stage,form=style.form,shiny=style.shiny,everstone=style.everstone,
+                phase=phase,logical=route and route.action,facings=animations.Facings(pet),
                 render_build=pet.AnimState:GetBuild(),skin=pet._pc_native_skin,bank=pet._pc_rig_bank,
-                painted=pet._pc_painted == true,ritual=pet._pc_ritual_pose == true and pet._pc_evolution ~= nil,
+                painted=pet._pc_painted == true,ritual=pet._pc_evolution ~= nil,
                 frame=pet.AnimState:GetCurrentAnimationFrame(),cargo_count=w:CargoCount(),cargo_layer=pet._pc_cargo_layer,
                 job=w.job and w.job.kind,cargo=cargo and cargo.prefab,build=style.build,
                 health=pet.components.health:GetPercent(),sleeping=pet._pal_sleeping==true}

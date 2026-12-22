@@ -12,40 +12,6 @@ local function canAct(inst)
         and not (c.sleeper and c.sleeper:IsAsleep())
 end
 
--- Weights divide one action's allowance, never its cooldown. Invalid recipes
--- fall back to the legacy hits/interval contract instead of losing damage.
-function M.HitBeats(skill)
-    local beats, total, previous = {}, 0, -1
-    if type(skill.hit_beats) == "table" then
-        for i, beat in ipairs(skill.hit_beats) do
-            if type(beat) ~= "table" or type(beat.delay) ~= "number" or beat.delay ~= beat.delay
-                or beat.delay < 0 or beat.delay == math.huge or type(beat.weight) ~= "number"
-                or beat.weight ~= beat.weight or beat.weight <= 0 or beat.weight == math.huge then
-                beats = {} break
-            end
-            local tick = math.floor(beat.delay / FRAME + .5)
-            if i == 1 and tick ~= 0 or tick <= previous then beats = {} break end
-            local intensity = beat.intensity
-            beats[i] = { delay = tick * FRAME, weight = beat.weight,
-                intensity = (intensity == "light" or intensity == "heavy") and intensity or "medium" }
-            total, previous = total + beat.weight, tick
-        end
-    end
-    if #beats > 0 and total > 0 and total < math.huge then
-        for _, beat in ipairs(beats) do beat.weight = beat.weight / total end
-        return beats
-    end
-    beats = {}
-    local hits = math.max(1, math.floor(skill.hits or 1))
-    for i = 1, hits do
-        -- Preserve the legacy scheduler's floor(delay/tick)+1 convention.
-        local tick = i == 1 and 0 or math.max(1, math.floor((i-1) * (skill.hit_interval or .18) / FRAME) + 1)
-        beats[i] = { delay = tick * FRAME,
-            weight = 1 / hits, intensity = "medium" }
-    end
-    return beats
-end
-
 function M.HasPendingHits(inst)
     return inst._pc_hit_beats ~= nil and next(inst._pc_hit_beats) ~= nil
 end
@@ -134,17 +100,23 @@ function M.SetRate(inst, rate)
     end
 end
 
-function M.Exit(inst)
+function M.RestoreRate(inst)
     local anim, mem = inst.AnimState, inst.sg.statemem
-    M.CancelHits(inst)
-    require("palcraft/audio").Cancel(inst)
-    mem.schedule, mem.apply = nil, nil
     if mem.rate and (not anim.GetDeltaTimeMultiplier or math.abs(anim:GetDeltaTimeMultiplier() - mem.rate) < .0001) then
         anim:SetDeltaTimeMultiplier(mem.oldrate)
     end
-    -- Consecutive strokes share a bank; inserting native idle between them
-    -- would reset the facing, equipment and role pose for a single tick.
-    if not mem.repeat_work then animations.Restore(inst) end
+    mem.rate, mem.oldrate = nil, nil
+end
+
+function M.Exit(inst)
+    local mem = inst.sg.statemem
+    M.CancelHits(inst)
+    require("palcraft/audio").Cancel(inst)
+    mem.schedule, mem.apply = nil, nil
+    M.RestoreRate(inst)
+    -- A same-bank insert still owns a temporary facing mode. Restore even
+    -- between consecutive strokes; only painted loops may skip rebinding.
+    if not mem.repeat_work or inst._pc_insert then animations.Restore(inst) end
 end
 
 local function due(mem, row)
@@ -197,7 +169,7 @@ function M.Advance(inst)
             frame = frame - mem.preframes
             if anim:IsCurrentAnimation(mem.pre) then anim:PlayAnimation(mem.animation, false) end
         end
-        if anim:GetCurrentAnimationFrame() ~= frame then anim:SetFrame(frame) end
+        if not mem.route.loop and anim:GetCurrentAnimationFrame() ~= frame then anim:SetFrame(frame) end
         if row.id == "impact" then
             if mem.recovery_rate then M.SetRate(inst, mem.recovery_rate) end
             mem.hit = true
@@ -215,9 +187,13 @@ function M.Advance(inst)
                 time = mem.started + due(mem, row) * FRAME, target = mem.target, skill = mem.skill })
             if not active(inst, mem) then return end
         end
-        inst:PushEvent("pal_motion_cue", { clip = mem.clip, id = row.id, frame = shown, logical_frame = row.frame,
-            target = mem.target, skill = mem.skill, projectile = mem.cast and mem.cast.projectile,
-            material = mem.material, native_chop = mem.native_chop, native_pick = mem.native_pick })
+        -- Support uses pal_skill_hit on each actual recipient (including
+        -- delayed ticks). Do not also start a targetless caster impact.
+        if mem.route.fx ~= "recipient" or row.id == "recover" then
+            inst:PushEvent("pal_motion_cue", { clip = mem.clip, id = row.id, frame = shown, logical_frame = row.frame,
+                target = mem.target, skill = mem.skill, projectile = mem.cast and mem.cast.projectile,
+                material = mem.material, native_chop = mem.native_chop, native_pick = mem.native_pick })
+        end
         if not active(inst, mem) then return end
         row = mem.schedule[mem.cursor]
     end
@@ -260,11 +236,12 @@ local function actionRhythm(rows, clip, skill)
     return result
 end
 
-function M.Play(inst, name, apply, duration, rate, rhythm)
+function M.Play(inst, name, apply, duration, rate, rhythm, route)
     -- Workers resolve a playable clip first; cues retain their logical action.
-    name = animations.Action(inst, name)
-    local clip, mem = animations.Timing(inst, name), inst.sg.statemem
-    local visual = animations.Clip(inst, name)
+    local mem = inst.sg.statemem
+    route = route or animations.Route(inst, name, mem.skill)
+    local clip, visual = route.clock, route.clip
+    name = route.action
     if type(clip) ~= "table" or not clip.frames or clip.frames < 2
         or type(visual) ~= "table" or type(apply) ~= "function" then return false end
     rate = rate or 1
@@ -275,23 +252,19 @@ function M.Play(inst, name, apply, duration, rate, rhythm)
     local rows = schedule(clip)
     if not rows then return false end
     if rhythm then rows = actionRhythm(rows, clip, mem.skill) end
-    mem.clip, mem.schedule, mem.apply, mem.cursor = name, rows, apply, 1
+    mem.route, mem.clip, mem.schedule, mem.apply, mem.cursor = route, name, rows, apply, 1
     mem.ticks = math.max(2, math.floor((duration and duration / FRAME or clip.frames / (clip_fps * rate / 30)) + .5))
     mem.frames = clip.frames
     mem.hit_end_tick = nil
     mem.started, mem.nexttick = GetTime(), 0
-    mem.animation = animations.Prepare(inst, name, visual.pre)
-    mem.pre, mem.preframes = visual.pre, visual.preframes or 0
-    if mem.pre then
-        inst.AnimState:PlayAnimation(mem.pre, false)
-        inst.AnimState:PushAnimation(mem.animation, false)
-    else
-        inst.AnimState:PlayAnimation(mem.animation, false)
-    end
+    mem.animation = animations.Play(inst, route, route.loop)
+    mem.pre, mem.preframes = route.pre, visual.preframes or 0
     -- ANIM already advances at its encoded FPS. Only apply the quantised
     -- duration correction here; multiplying by 40/30 would speed it up twice.
     mem.visual, mem.contact, mem.recovery_rate = nil, nil, nil
-    if visual ~= clip and visual.impact and visual.impact > 0 and clip.impact and clip.impact > 0 then
+    if route.loop then
+        M.SetRate(inst, 1)
+    elseif visual ~= clip and visual.impact and visual.impact > 0 and clip.impact and clip.impact > 0 then
         local tick = due(mem, {frame=clip.impact})
         local ratio = 30 / (visual.fps or 30)
         mem.visual, mem.contact = visual, clip.impact

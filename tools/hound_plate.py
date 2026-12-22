@@ -53,6 +53,7 @@ class HoundPlate:
         self.study = STUDIES[style]
         self.coat, self.light = self.study.coat, self.study.sheen
         self.dark = mix(self.coat, INK, .53)
+        self.pack = style in ("base", "alpha")
         self.wolf = style in ("flame", "lunar", "shadow", "ash", "fang", "keeper")
         self.bicolor = style in ("split", "keeper")
         self.frost = style in ("warden", "ice", "fang", "lunar")
@@ -118,10 +119,26 @@ class HoundPlate:
             self.tuft(c, 24, 24, 18, 13, mix(back, self.coat, .35))
         for x, y in ((34, 12), (49, 6), (62, 10)):
             self.tuft(c, x, y, 16, 13, mix(back, self.coat, .64))
+        if self.pack:
+            # The crest flows backwards, separate from the moving ear sockets.
+            for x, y in ((37, 20), (50, 13), (63, 9)):
+                c.poly([(x+9,y+5), (x+3,y-2), (x-12,y-5), (x-4,y+1),
+                        (x-9,y+2), (x-2,y+5), (x+6,y+7)],
+                       mix(self.light, self.coat, .32), INK, 1.25)
+                c.line([(x-5,y-2), (x+2,y), (x+6,y+4)], self.light, .9)
+            if not facing:
+                for x, y in ((26,43), (18,52), (31,56), (47,76), (60,81)):
+                    self.tuft(c,x,y,13,16,mix(self.coat, self.light, .43 if x<36 else .1))
         if facing:
             c.inlay(self.art, self.study.braid, (12, 6, 87, 24), cut=rim)
         else:
             c.inlay(self.art, self.study.braid, (36, 5, 100, 23), cut=rim)
+        if self.pack:
+            l = 29 if facing else 52
+            for offset, colour in ((-18, GOLD), (-9, JADE)):
+                c.poly([(l,22), (l+offset,19), (l+offset-4,14 if offset<-10 else 7),
+                        (l-3,16), (l+4,23)], colour, INK, 1.05)
+            c.oval((l-3,20,l+4,25), GOLD, INK, 1.3)
         self.tuft(c, 17, 41, 9, 16, mix(back, self.coat, .28))
         for x, y in ((34, 80), (57, 79), (70, 78)):
             self.tuft(c, x, y, 10, 14, mix(self.coat, self.dark, .35))
@@ -148,6 +165,15 @@ class HoundPlate:
             c.arc((5, 15, 95, 75), 15, 165, INK, 14)
             c.arc((10, 23, 90, 82), 30, 150, IVORY, 6)
             return
+        if self.pack:
+            c.oval((17, 28, 83, 87), self.dark, None)
+            c.oval((25, 34, 73, 79), "#fff8e5", INK, 4.5)
+            c.oval((42, 40, 67, 66), "#bc8546", INK, 3)
+            c.oval((46, 43, 65, 63), INK, None)
+            c.oval((47, 43, 55, 51), "#fff9ed", None)
+            c.arc((11, 23, 82, 71), 189, 325, INK, 7)
+            c.arc((12, 18, 83, 66), 196, 316, mix(self.light,self.coat,.38), 3)
+            return
         c.oval((13, 26, 76, 87), "#fff8e5", INK, 5.6)
         iris = "#7ab8be" if self.frost else "#d49b45"
         c.oval((34, 40, 65, 71), iris, INK, 3)
@@ -157,6 +183,14 @@ class HoundPlate:
         c.arc((8, 9, 76, 56), 212, 316, self.light, 2.7)
 
     def ear(self, c, i):
+        if self.pack:
+            # Low, swept silver guard hairs instead of a tall pink inner ear.
+            edge = [(7,44),(34,55),(53,59),(47,51),(68,61),(88,76),(92,95),
+                    (59,88),(61,97),(22,89),(26,78),(11,63),(28,69)]
+            c.vignette(edge, self.light, self.dark, INK, 4)
+            c.line([(19,52),(39,65),(74,80)], mix(self.light,IVORY,.48), 3.8)
+            c.line([(28,69),(39,78),(66,87)], self.dark, 4)
+            return
         edge = [(17, 98), (10, 66), (4, 50), (13, 27), (9, 3), (48, 19),
                 (76, 40), (92, 66), (87, 95), (68, 88), (47, 97), (42, 86)]
         c.vignette(edge, self.light, self.dark, INK, 7)
@@ -213,7 +247,9 @@ class HoundPlate:
                 y = 53 if x in (28, 72) else 57
                 c.oval((x-1, y-1.5, x+1, y+1.5), self.dark, None)
             if i == 1:
-                for x, h in ((22, 26), (32, 16), (42, 12), (56, 13), (66, 19), (79, 11)):
+                teeth = ((28,13),(72,13)) if self.pack else (
+                    (22,26),(32,16),(42,12),(56,13),(66,19),(79,11))
+                for x, h in teeth:
                     self.tooth(c, x, 61, 4.7, h)
                 c.line([(16, 66), (22, 61), (47, 60), (52, 60), (78, 61), (85, 65)], INK, 3)
             return
@@ -230,6 +266,22 @@ class HoundPlate:
         c.printed(self.art, self.study.locks, rim, self.coat, INK, 2.6)
         l, t, r, d = self.study.braid
         c.inlay(self.art, (l+(r-l)*.59, t, r, d), (1, 2, 54, 20), cut=rim)
+        if self.pack and i == 0:
+            # This socket spans the resting muzzle AND the attack prelude.
+            # Preserve the joint; close the resting silhouette with the ruff.
+            beard = [(3,37),(29,39),(58,44),(92,51),(89,62),(76,72),(72,86),
+                     (64,82),(57,98),(53,92),(43,99),(38,93),(26,99),
+                     (20,95),(7,99),(10,85),(2,90)]
+            c.printed(self.art, self.study.locks, beard, self.dark, INK, 2.4)
+            c.line([(18,55),(31,63),(47,67),(72,66),(87,61)], INK, 3)
+            c.line([(32,53),(43,55),(54,54)], mix(self.light,self.coat,.35), 2)
+            c.line([(22,59),(32,69),(33,77),(29,87)], self.light, 1.4)
+            c.line([(36,66),(44,73),(45,80),(41,91)], self.coat, 2.4)
+            c.line([(46,66),(57,71),(56,80),(51,88)], self.dark, 2.2)
+            self.tooth(c, 70, 65, 5, 12 if self.style=="base" else 19)
+            if self.style=="alpha":
+                self.tooth(c, 53, 67, 4, 13)
+            return
         c.poly([(21, 64), (43, 51), (56, 43), (82, 39), (92, 56),
                 (80, 64), (53, 63), (37, 67), (18, 80), (25, 67)],
                mix(self.coat, self.light, .45), None)
@@ -246,6 +298,29 @@ class HoundPlate:
             c.oval((x-1, y-1, x+1, y+1), INK, None)
 
     def lowerjaw(self, c, i):
+        if self.pack and i in (0,1):
+            # The biting jaw (index 2) has a separate, extended attack silhouette.
+            if i == 0:
+                # In idle and run the far foreleg meets the hinge, not the
+                # torso. Bridge it with the chest ruff, not a second muzzle.
+                rim = [(2,22),(14,18),(27,23),(36,18),(46,33),(56,41),
+                       (72,49),(66,47),(77,58),
+                       (65,58),(65,69),(53,66),(52,89),(40,77),(39,96),
+                       (29,73),(18,85),(12,78),(4,88),(7,63),(1,60)]
+                c.vignette(rim,self.coat,self.dark,INK,1.3)
+                c.inlay(self.art,self.study.locks,(2,0,76,97),cut=rim)
+                c.line([(5,35),(15,47),(18,61),(14,77)], self.coat, 1.5)
+                c.line([(22,50),(31,66),(37,89)], INK, 1.7)
+                c.line([(40,32),(47,47),(44,69),(50,82)], self.dark, 2.1)
+                c.line([(43,39),(53,48),(62,54)], self.coat, 1.5)
+                c.line(rim[3:14], INK, 1.7)
+                return
+            rim = [(3,44),(18,49),(31,54),(47,62),(55,57),(75,54),(96,39),
+                   (89,61),(77,67),(74,80),(63,68),(50,87),(45,79),
+                   (29,85),(31,75),(16,82),(19,69),(5,78)]
+            c.printed(self.art, self.study.locks, rim, self.dark, INK, 2.5)
+            c.line([(7,50),(23,56),(48,64),(77,56),(94,44)], self.dark, 2.3)
+            return
         if i in (1, 3):
             rim = [(2, 42), (10, 50), (22, 56), (52, 57), (81, 56), (98, 42),
                    (95, 72), (84, 70), (85, 89), (66, 81), (58, 93), (49, 86),
@@ -282,6 +357,25 @@ class HoundPlate:
             self.bell(c, 50, 66, 8, 29)
 
     def maw(self, c, i):
+        if self.pack and i == 0:
+            rim = [(1,4),(42,9),(85,24),(97,29),(96,67),(82,75),
+                   (69,83),(59,79),(49,92),(23,80),(3,67)]
+            c.printed(self.art,self.study.locks,rim,self.dark,INK,1.8)
+            return
+        if self.pack and i == 1:
+            rim = [(7,15),(26,8),(73,7),(95,15),(93,57),(83,76),(66,83),
+                   (57,92),(52,88),(38,95),(14,81),(6,65)]
+            c.printed(self.art, self.study.locks, rim, self.dark, INK, 2)
+            c.line([(19,49),(36,57),(62,57),(81,49)], INK, 3)
+            return
+        if self.pack and i == 2:
+            rim = [(5,7),(38,4),(68,21),(45,50),(50,67),(83,77),
+                   (97,87),(56,89),(26,78),(8,65)]
+            c.vignette(rim, self.dark, "#572f2b", INK, 4)
+            c.poly([(10,31),(31,54),(44,64),(71,73),(62,77),
+                    (31,70),(19,58)], "#944e44", INK, 2)
+            self.tooth(c, 83, 78, 8, -9)
+            return
         if i == 1:
             rim = [(12, 23), (25, 9), (80, 11), (90, 26), (95, 52), (92, 67),
                    (81, 82), (50, 92), (17, 81), (8, 67), (6, 52)]
@@ -360,6 +454,8 @@ class HoundPlate:
                     (94, 91), (36, 92), (26, 68), (13, 72), (16, 54), (4, 46)]
             toe, foot, step, sign = 41, 77, 18, 1
         rear = self.bicolor and i in (2, 3)
+        if self.pack and i == 1:
+            edge[:2] = [(1,1),(66,2)]
         shared = self.bicolor and i in (5, 6, 7)
         fur = "#a0bac8" if rear else self.coat
         shade = mix(fur, INK, .37 if i in (1, 3) else .14)
@@ -376,7 +472,9 @@ class HoundPlate:
             c.inlay(self.art, (20, 53, 32, 76), cut=seam)
             c.line(seam[1:], INK, 1.5)
         c.line([*edge, edge[0]], INK, 3.9)
-        claw = IVORY if self.wolf or self.style == "alpha" else mix(self.study.nose, IVORY, .18)
+        claw = IVORY if self.wolf else mix(self.study.nose, IVORY, .18)
+        if self.pack:
+            claw = mix(self.coat, self.light, .18)
         for j in range(3):
             x, y = toe+step*j, foot-3*(j == 1)
             c.oval((x-13, y-13, x+13, y+15), shade, INK, 2.7)

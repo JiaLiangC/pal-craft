@@ -350,35 +350,169 @@ H.test("Native FX: staggered camp wisps share the two-layer ambient budget and s
     end
 end)
 
-H.test("Native FX: real projectile callbacks defer damage, revalidate and settle only once", function()
-    for _, outcome in ipairs({ "hit", "target_removed", "equipment_changed" }) do
+H.test("Native FX: broken explicit and timed exits retire only the faulty layer", function()
+    local created, actor = rendering(), S.entity("caster")
+    local function aura(scatter, duration)
+        local fx = SpawnPrefab(scatter and "pc_fx_scatter_fx" or "pc_fx_ground_fx")
+        assert(fx:ConfigureFX(scatter and "pc_fx_ember" or "pc_fx_ground",
+            scatter and "orbit_loop" or "rune_loop", { owner=actor, loop=true, duration=duration }))
+        return fx
+    end
+    local calls = 0
+    local function fail()
+        calls = calls + 1
+        error("simulated failed exit")
+    end
+    local broken, healthy, guard = aura(false, .3), aura(false, 4), aura(false, 4)
+    broken.FinishFX = fail
+    guard._pc_aura_kind = "guard"
+    actor._pc_motion_auras = { broken, healthy, guard }
+    effects.Finish(actor)
+    H.equal(calls, 1) H.equal(broken:IsValid(), false)
+    H.equal(healthy.animation, "rune_pst") H.equal(guard.animation, "rune_loop")
+    H.equal(#actor._pc_motion_auras, 1) H.equal(actor._pc_motion_auras[1], guard)
+
+    local ring, scatter = aura(false, .3), aura(true, .3)
+    ring.FinishFX, scatter.FinishFX = fail, fail
+    flush(created)
+    local child = assert(scatter._pc_visual)
+    S.advance(.31) flush(created)
+    H.equal(calls, 3) H.equal(ring:IsValid(), false) H.equal(scatter:IsValid(), false)
+    H.equal(child.hidden, true) H.equal(child.parent, nil)
+    H.equal(guard:IsValid(), true)
+    effects.Finish(actor, true)
+    H.equal(guard.animation, "rune_pst") H.equal(actor._pc_motion_auras, nil)
+    S.advance(.71) flush(created)
+    H.equal(healthy:IsValid(), false) H.equal(guard:IsValid(), false)
+    H.equal(#actor.listeners.death, 0) H.equal(calls, 3)
+end)
+
+H.test("Projectiles: only the server schedules bounded one-shot arrivals without presentation", function()
+    local casting = require("palcraft/skill_cast")
+    local actor = S.entity("caster")
+    local target = S.entity("enemy")
+    local hits = 0
+    local function arrive() hits = hits + 1 end
+    SpawnPrefab, Prefabs = nil, nil
+    TheWorld.ismastersim = false
+    H.equal(casting.DispatchProjectile(actor, target, "echo_strike", arrive), false)
+    H.equal(#actor.tasks, 0) H.equal(actor.events, nil)
+    TheWorld.ismastersim = true
+    for i, row in ipairs({ {0, 0, .18}, {3, 4, .25}, {20, 0, .32} }) do
+        target.Transform:SetPosition(row[1], 0, row[2])
+        local start = GetTime()
+        assert(casting.DispatchProjectile(actor, target, "echo_strike", arrive))
+        local shot, task = actor.events.pal_projectile_launched, actor.tasks[1]
+        H.equal(shot.target, target) H.equal(shot.skill, "echo_strike")
+        H.near(shot.duration, row[3]) H.near(task.at, start + row[3])
+        target.x = 8 -- A tracking visual may move, but cannot change the deadline.
+        S.advance(row[3] - .001) S.runTasks(actor) H.equal(hits, i - 1)
+        S.advance(.002) S.runTasks(actor) H.equal(hits, i)
+        task.fn(actor) H.equal(hits, i)
+        for _, event in ipairs({ "death", "onremove", "entitysleep", "enterlimbo" }) do
+            H.equal(#actor.listeners[event], 0) H.equal(#target.listeners[event], 0)
+        end
+    end
+end)
+
+H.test("Projectiles: either endpoint can cancel a flight even if a queued timer fires later", function()
+    local casting = require("palcraft/skill_cast")
+    for _, event in ipairs({ "death", "onremove", "entitysleep", "enterlimbo" }) do
+        for _, fromActor in ipairs({ true, false }) do
+            local actor, target = S.entity("caster"), S.entity("enemy", 2)
+            local hits = 0
+            assert(casting.DispatchProjectile(actor, target, "echo_strike", function() hits = hits + 1 end))
+            local task = actor.tasks[1]
+            local endpoint = fromActor and actor or target
+            endpoint:PushEvent(event)
+            S.advance(.33) S.runTasks(actor)
+            task.fn(actor)
+            H.equal(hits, 0)
+            H.equal(#actor.listeners[event], 0) H.equal(#target.listeners[event], 0)
+        end
+    end
+end)
+
+H.test("Native FX: visual flight has no authority over hits, cooldowns or arrival feedback", function()
+    local skills = require("palcraft/pal_skills")
+    local success = { normal=true, unbound=true, disabled=true, rejected=true, removed=true }
+    for _, outcome in ipairs({ "normal", "unbound", "disabled", "rejected", "removed",
+            "target_removed", "target_limbo", "equipment_changed", "dead", "sleep" }) do
         S.reset()
         local created = rendering()
         local player = S.player()
         local pet, enemy = S.pet("cave_bat", player, 20), S.entity("spider", 2)
-        local skills = require("palcraft/pal_skills")
         pet.components.pal_companion:Bind(player)
         assert(skills.SetMode(pet, "combat"))
         pet.components.pal_genetics.skills = { "echo_strike" }
         enemy:AddComponent("health") enemy:AddComponent("combat")
         pet.components.combat.target = enemy
-        local hits, uses = 0, 0
-        pet:ListenForEvent("pal_skill_hit", function() hits = hits + 1 end)
+        if outcome ~= "unbound" then effects.Bind(pet) end
+        local flight, spawn = nil, SpawnPrefab
+        SpawnPrefab = function(name)
+            local fx = spawn(name)
+            if name == "pc_fx_projectile" then
+                flight = fx
+                if outcome == "rejected" then fx.Launch = function() return false end end
+            end
+            return fx
+        end
+        if outcome == "disabled" then SpawnPrefab = nil end
+        local function impacts()
+            local count = 0
+            for _, fx in ipairs(created) do
+                if fx.bank == "pc_fx_shadow" and fx.animation == "burst" then count = count + 1 end
+            end
+            return count
+        end
+        local hits, uses, launches = 0, 0, 0
+        pet:ListenForEvent("pal_projectile_launched", function(_, shot)
+            launches = launches + 1
+            H.equal(shot.target, enemy) H.equal(shot.skill, "echo_strike") H.near(shot.duration, .208)
+        end)
+        pet:ListenForEvent("pal_skill_hit", function(_, hit)
+            hits = hits + 1
+            H.equal(hit.projectile, true) H.equal(hit.target, enemy)
+            H.equal(hit.skill, "echo_strike") H.equal(hit.hit, 1) H.equal(hit.actual > 0, true)
+        end)
         pet:ListenForEvent("pal_skill_used", function() uses = uses + 1 end)
         local ok, dealt, deferred = skills.TriggerSkill(pet, "echo_strike", enemy, true)
         H.equal(ok, true) H.equal(dealt, 0) H.equal(deferred, true)
         H.equal(enemy.components.health.currenthealth, 100) H.equal(hits, 0) H.equal(uses, 1)
+        H.equal(launches, 1) H.equal(impacts(), 0)
         local deadline = pet.components.pal_genetics.skill_cooldowns.echo_strike
-        if outcome == "target_removed" then enemy:Remove()
-        elseif outcome == "equipment_changed" then pet.components.pal_genetics.gear = "pc_gear_fang_badge" end
-        S.advance(.1) flush(created)
+        H.near(deadline, GetTime() + skills.Skills.echo_strike.cooldown)
+        local again, why = skills.TriggerSkill(pet, "echo_strike", enemy, true)
+        H.equal(again, false) H.equal(why, "COOLDOWN")
+        if outcome == "unbound" or outcome == "disabled" then H.equal(flight, nil)
+        elseif outcome == "rejected" then H.equal(flight:IsValid(), false)
+        else H.equal(flight:IsValid(), true) end
+        if outcome == "removed" then flight:Remove()
+        elseif outcome == "normal" then pet:PushEvent("newstate", { statename="idle" })
+        elseif outcome == "target_removed" then enemy:Remove()
+        elseif outcome == "target_limbo" then enemy.limbo = true
+        elseif outcome == "equipment_changed" then pet.components.pal_genetics.gear = "pc_gear_fang_badge"
+        elseif outcome == "dead" then pet.components.health:SetPercent(0)
+        elseif outcome == "sleep" then
+            pet.asleep = true
+            pet:PushEvent("entitysleep")
+            pet.asleep = false
+        end
+        S.advance(.207) S.runTasks(pet)
         H.equal(enemy.components.health.currenthealth, 100) H.equal(hits, 0)
-        S.advance(.3) flush(created)
-        H.equal(hits, outcome == "hit" and 1 or 0)
-        H.equal(enemy.components.health.currenthealth < 100, outcome == "hit")
+        -- The projectile can finish a whole frame before the server processes its own timer.
+        S.advance(.002) flush(created)
+        if flight then H.equal(flight:IsValid(), false) end
+        H.equal(enemy.components.health.currenthealth, 100) H.equal(hits, 0) H.equal(impacts(), 0)
+        S.runTasks(pet)
+        H.equal(hits, success[outcome] and 1 or 0)
+        H.equal(enemy.components.health.currenthealth < 100, success[outcome] == true)
+        local shown = success[outcome] and outcome ~= "unbound" and outcome ~= "disabled"
+        H.equal(impacts(), shown and 1 or 0)
         local health = enemy.components.health.currenthealth
-        S.advance(1) flush(created)
-        H.equal(enemy.components.health.currenthealth, health) H.equal(uses, 1)
+        S.advance(1) S.runTasks(pet) flush(created)
+        H.equal(enemy.components.health.currenthealth, health)
+        H.equal(hits, success[outcome] and 1 or 0) H.equal(uses, 1) H.equal(launches, 1)
         H.equal(pet.components.pal_genetics.skill_cooldowns.echo_strike, deadline)
     end
 end)

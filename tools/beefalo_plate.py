@@ -26,52 +26,72 @@ FUR = [(7,32),(8,19),(16,10),(14,8),(27,6),(38,4),(53,4),(52,3),(69,6),
        (12,92),(14,85),(6,90),(8,81),(3,83),(6,69),(6,51)]
 
 
+def leaf_knot(c, tone):
+    # The visible knot belongs on the head, not on either independently moving horn.
+    c.poly([(27,26),(20,22),(16,15),(16,6),(24,10),(29,17),(29,23)],
+           JADE, INK, 1.3)
+    c.line([(17,8),(23,15),(27,24)], INK, .95)
+    c.line([(20,17),(25,20),(25,13)], "#7f9970", .9)
+    c.poly([(27,26),(19,28),(12,25),(7,18),(15,17),(22,20)], GOLD, INK, 1.4)
+    c.line([(9,19),(17,22),(25,26)], EDGE, .9)
+    for x in (15,19):
+        c.line([(x-2,24),(x+1,22),(x,20)], EDGE, .77)
+    c.oval((23,22,32,32), INK, None)
+    c.oval((24,23,31,30), JADE, None)
+    c.arc((25,23,31,31), 175, 299, mix(tone,IVORY,.55), .89)
+
+
 def forelock(c,p,im,side,style):
     c.printed(im,p["fringe"],SHAG,p["tone"])
-    # Two outer cascades protect the print below the braids when the face
-    # stretches. The smaller moving face is responsible for the expressions.
-    left = [(4,48),(11,29),(25,18),(33,20),(22,38),(17,60),(20,79),(12,68),(12,74),(7,63),(9,64)]
-    for sign in (1,-1):
-        def reflect(x,y): return (x if sign==1 else 100-x,y)
-        shape=[reflect(*pt) for pt in left]
-        c.poly(shape,p["cream"],EDGE,1.1)
-        for j in range(3):
-            c.line([reflect(20+j*3,24),reflect(11+j*3,40),reflect(10+j*2,53),reflect(14+j*2,69)],
-                   mix(p["tone"],p["cream"],.2*j),1.6)
-    c.inlay(im,p["fleece"],cut=[(10,42),(20,18),(39,11),(57,14),(68,10),(78,16),
-                       (89,37),(87,54),(80,72),(66,80),(35,80),(17,61)])
-    # Keep painted eyes from the print out of the animated face socket.
-    c.oval((19,29,83,79),"#694c38",None)
+    # Only the face socket supplies the eyes and expression.
+    c.oval((16,23,84,82),"#694c38",None)
+    locks = [(3,55),(6,38),(11,28),(22,18),(32,18),(26,28),(22,42),
+             (21,57),(26,70),(34,84),(26,81),(30,90),(17,80),(17,86),
+             (8,75),(5,67),(5,72),(2,59)]
+    for mirror in (False,True):
+        def sweep(points):
+            return [(100-x if mirror else x,y) for x,y in points]
+        c.vignette(sweep(locks),p["cream"],mix(p["tone"],IVORY,.27),INK,1.45)
+        c.poly(sweep([(5,51),(11,34),(20,26),(15,40),(12,57),(17,73),
+                      (12,69),(14,75),(8,65)]), mix(p["cream"], IVORY,.7), None)
+        for j in range(7):
+            x = 5+j*2.1
+            y = 75 + (j*7+int(mirror)*3)%10
+            line = [(x+10,23),(x+2,38),(x,51),(x+1,62),(x+4,70),(x+10,y)]
+            c.poly(sweep(line[2:] + [(x+6,73),(x+2,70)]),
+                   mix(p["tone"],IVORY,.52 if j%2 else .12),None)
+            c.line(sweep(line),mix(p["tone"],IVORY,.8 if j%2 else .18),1.1)
+            c.line(sweep([(x+2,60),(x+4,69),(x+10,y)]),EDGE,.86)
+        c.line(sweep([(8,46),(11,34),(20,26)]),IVORY,1.5)
     w,h=c.image.size
-    braid(c.draw,(w*.16,h*.17,w*.84,h*.263),ornate=style=="caravan",iron=style=="iron")
+    braid(c.draw,(w*.14,h*.215,w*.86,h*.305),ornate=style=="caravan",iron=style=="iron")
+    leaf_knot(c,p["tone"])
     if side:
         c.line([(18,27),(11,40),(7,48)],EDGE,1.6)
     if style=="iron":
         for x in (16,84):
             c.line([(x,25),(x-1,32),(x+1,38)],GOLD,1.1)
             c.poly([(x-3,38),(x,34),(x+3,38),(x+2,46),(x-2,44)],JADE,EDGE,.8)
-    for dx in (0, 1):
-        for i in range(6):
-            x = 9+i*1.7
-            pts = [(x+6,28),(x+1,41),(x+2,54),(x+6,69),(x+13,78-i*1.6)]
-            if dx: pts = [(100-a,b) for a,b in pts]
-            c.line(pts,mix(p["tone"],IVORY,(i*7%11)/12),1.25)
 
 
 def mantle(c,p,im):
     # The wide front and back share a print. The flank carries the moon;
     # propagate only the colours of the undercoat across this central panel.
     c.vignette(FUR,p["tone"],"#533626")
-    for j in range(27):
-        x=9+j*3.08
-        bend=sin(1+j*.76)*3.1
-        base=76+sin(1.13*j)*7+(1-abs(x-50)/50)*6
-        top=21+sin(j*.77)*8
-        c.poly([(x,top),(x+2+bend,40),(x+4+bend,60),(x-1,base),(x-2,65),(x,50)],
-               mix("#39251e",p["tone"],.35+.64*(j*19%29)/29),None)
-        c.line([(x+2,top+15),(x+1+bend,51),(x+2+bend,61),(x,base-8)],
-               mix(p["tone"],p["cream"],.65*(j*7%19)/19),.62)
-        c.line([(x-1,base-17),(x-2,base-7),(x-3,base+4)],EDGE,.62)
+    for j in range(14):
+        x = 10+j*6
+        bend = 5*sin(.89*j) - 4
+        top, tip = 22 + 8*sin(j*1.9), 81 + 6*sin(j*1.72)
+        c.poly([(x,top),(x+6,top+14),(x+8+bend,51),(x+6+bend,66),
+                (x+bend,tip),(x+bend,tip-9),(x+bend-3,tip-4),(x-2,61),(x,43)],
+               mix(EDGE,p["tone"],.52+.26*sin(2.5*j)),None)
+        c.line([(x+2,top+9),(x+4,46),(x+5+bend,58),(x+2+bend,tip-9)],
+               mix(p["tone"],p["cream"],.58-.21*sin(j)),1.35)
+        c.line([(x+6+bend,61),(x+4+bend,72),(x+bend,tip)],INK,1)
+    c.poly([(17,66),(22,79),(32,88),(33,76),(42,92),(49,79),(54,90),
+            (61,76),(64,88),(74,75),(76,84),(87,65),(83,80),(72,89),
+            (62,87),(57,93),(44,88),(39,92),(29,86),(20,88)],
+           mix(INK,p["tone"],.32),None)
     c.inlay(im,p["topline"],(8,0,92,38),[(10,28),(12,12),(39,3),(58,4),(84,11),(91,29),(73,26),
                                           (78,31),(68,27),(62,32),(55,25),(44,28),(28,24),(22,29)])
     c.line(FUR+[FUR[0]],INK,1.5)
@@ -94,25 +114,29 @@ def body(c,p,im,i,style):
               (94,93),(86,88),(82,95),(72,91),(69,94),(59,79),(37,68),(26,59),(13,54)]
     c.printed(im,(7,63,29,89) if style=="base" else p["flank"],edge,p["tone"])
     w,h=c.image.size
-    x,y=w*.205,h*.51
+    x,y=w*.192,h*.51
     if style == "caravan":
         c.inlay(im,(13,23,33,79),(16,26,58,79),[(29,28),(55,28),(53,71),(40,78),(18,65),(17,42)])
-    moon(c.draw,(x,y),min(w,h)*.112,JADE if style!="caravan" else "#f1c470",style!="base")
+    moon(c.draw,(x,y),min(w,h)*.102,JADE if style!="caravan" else "#f1c470",style!="base")
     if style=="iron":
         for flip in (-1,1):
             leaf(c.draw,x+flip*w*.086,y+h*.074,w*.078,flip)
 
 
 def antler(c,p,im,index,style):
-    path=[(18,6),(25,23),(29,38),(28,29),(37,48),(44,64),(56,72),(66,70),(60,64),
-          (78,74),(94,84),(89,94),(73,93),(57,88),(36,77),(23,68),(15,53),(10,39),(13,20)]
+    # Mirrored UV footprints do not have identical clearance at the tip
+    # or the inside bend. Keep both outlines within their shared extent.
+    path=[(22,16),(24,32),(32,48),(32,40),(35,52),(46,62),(58,69),
+          (54,63),(70,71),(86,80),(94,84),(94,91),(82,95),(64,92),(43,84),
+          (28,73),(19,60),(13,43),(17,31)]
     if index==2:
         path=[(37,5),(39,21),(49,38),(54,58),(67,76),(87,83),(84,94),(49,88),
               (27,71),(17,52),(20,24)]
-    c.vignette(path,"#fff3d9","#c2a181",INK,2.1)
-    c.line([(19,22),(19,39),(27,54),(37,65)],"#f6ead0",2)
+    c.vignette(path,"#fff9e5","#c8af8c",INK,2.5)
     if index!=2:
-        c.line([(31,60),(47,75),(64,81)],"#ae9275",1.2)
+        c.poly([(21,24),(24,41),(31,58),(45,71),(72,83),(59,82),
+                (36,72),(23,57),(18,40)], "#fff5dd",None)
+        c.line([(17,44),(23,59),(36,71),(55,81)],"#8b745b",1.3)
         for j in range(4):
             c.line([(39+j*4,75+j*1.6),(44+j*3,70+j*2)],"#79614e",.7)
         if style=="caravan":
@@ -140,8 +164,8 @@ def mouth(c,index,p,im):
     if index<12:
         shape=[(23,30),(39,25),(67,29),(84,39),(91,48),(81,63),(68,73),(74,91),
                (58,85),(53,78),(49,91),(35,79),(18,61),(13,47)]
-        if index==0: shape=[(26,29),(41,25),(66,28),(81,41),(82,49),(77,58),(68,66),
-                            (62,76),(55,70),(45,63),(31,56),(20,49),(19,40)]
+        if index==0: shape=[(25,29),(45,26),(68,30),(85,41),(75,53),(70,68),(72,77),
+                            (65,72),(59,90),(50,76),(47,78),(40,66),(28,58),(18,46)]
         if index==11: shape=[(38,27),(60,31),(78,42),(74,55),(66,70),(75,88),
                              (53,83),(35,63),(23,53),(24,37)]
         c.vignette(shape,"#735644","#402a22",INK,2.3)
@@ -153,10 +177,16 @@ def mouth(c,index,p,im):
             c.oval((19,34,76,61),"#281b18",INK,1.5)
             c.oval((26,50,73,61),"#a35549",EDGE,1.5)
             if index==9: c.poly([(25,38),(63,38),(76,44),(61,48),(46,45),(33,48)],IVORY,INK,1.6)
+        nose(c,(24 if index in (8,9) else 13,6,88,34))
     else:
-        c.oval((9,33,87,73),"#291b16",INK,2)
-        c.poly([(20,37),(74,37),(81,46),(57,60),(40,55),(27,59)],IVORY,INK,2)
-    nose(c,(24 if index in (8,9) else 13,6,88,34 if index<12 else 38))
+        # The lowered running head has a wider, shorter muzzle socket.
+        c.vignette([(19,35),(34,26),(69,26),(81,46),(71,61),(74,72),(63,68),
+                    (56,92),(49,81),(43,85),(36,72),(30,72),(23,57)],
+                   "#805b42","#372522",INK,2.4)
+        c.line([(27,41),(46,46),(68,43),(77,49)], INK, 2.6)
+        for x in (31,38,43,49,55):
+            c.line([(x,51),(x+3,59),(x+7,65)],"#b38d6c",1.1)
+        nose(c,(29,15,72,42))
 
 
 def nose(c,b):

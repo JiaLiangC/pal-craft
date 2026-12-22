@@ -243,9 +243,7 @@ function M.ApplyTo(inst, data)
         if inst._pal_identity then inst._pal_identity:set(clean.id) end
         if inst._pal_nickname then inst._pal_nickname:set(clean.nickname) end
     end
-    if inst.AnimState then
-        if clean.tail then inst.AnimState:Show("tail") else inst.AnimState:Hide("tail") end
-    end
+    require("palcraft/appearance").Tail(inst, clean.tail)
     if c.health then c.health:SetPercent(clean.health) end
     if c.pal_companion then c.pal_companion:RefreshOwner() end
     return true

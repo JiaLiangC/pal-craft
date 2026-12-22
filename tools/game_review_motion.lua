@@ -70,6 +70,39 @@ local function preview(pet, clip)
     return clip
 end
 
+-- Pose sampling only: no workable call or material cue. LoggerStage owns
+-- evidence of actual tree contact. Both samplers use the registered build.
+function q.ShowInsert(pet, route, schedule, contact)
+    local anim, stages = pet.AnimState, {}
+    local function sample(phase, clip)
+        assert(pet:IsValid() and anim:IsCurrentAnimation(clip) and anim:GetCurrentAnimationLength()>0)
+        stages[#stages+1] = {phase=phase,clip=clip,bank=pet._pc_rig_bank,build=anim:GetBuild(),
+            skin=pet._pc_native_skin,facings=animations.Facings(pet),level=route.level,
+            source=route.source,painted=pet._pc_painted==true,frame=anim:GetCurrentAnimationFrame()}
+    end
+    local idle = animations.Prepare(pet,"idle")
+    assert(route.insert and idle == route.prepare and route.recover == idle)
+    anim:PlayAnimation(idle,true)
+    sample("prepare",idle)
+    schedule((route.stance_ticks-.25)*FRAMES,function()
+        assert(anim:IsCurrentAnimation(idle) and anim:GetBuild()==route.build)
+        local core = animations.Prepare(pet,route.action,nil,route)
+        anim:PlayAnimation(core,false)
+        local spec = route.insert
+        schedule(spec.impact/spec.fps-.25*FRAMES,function()
+            sample("core",core)
+            assert(anim:GetCurrentAnimationFrame()==spec.impact,"missed registered contact")
+            if contact then contact(stages) end
+        end)
+        schedule(spec.frames/spec.fps-.25*FRAMES,function()
+            assert(anim:IsCurrentAnimation(core) and pet._pc_insert == spec)
+            animations.Restore(pet)
+            sample("recover",idle)
+        end)
+    end)
+    return stages
+end
+
 function q.Demonstrate()
     q.evidence.beefalo_facings = {}
     for i, angle in ipairs({0,90,180,270}) do
@@ -94,21 +127,28 @@ function q.Demonstrate()
             local sample = (clip=="run" or clip=="primary") and .34 or .1
             for _,pet in ipairs(q.pets) do
                 local logical = preview(pet,clip)
-                local action = animations.Prepare(pet,logical)
-                local turn = animations.Facings(pet,logical) > 2
+                local route = animations.Route(pet,logical)
+                local turn = route.facings > 2
                 pet.Transform:SetRotation(turn and (clip=="secondary" and 270 or clip=="work" and 90) or 0)
-                local loop = clip=="idle" or clip=="walk" or clip=="run" or clip=="sleep_loop"
-                local run = animations.Clip(pet,"run")
-                local motion = animations.Clip(pet, preview(pet,clip))
-                local bridge = clip=="walk" and animations.Clip(pet,"walk").enter
-                    or clip=="primary" and animations.SameBank(pet,"run",logical) and run.leave
-                    or clip=="attack" and motion and motion.pre
-                if bridge then
-                    pet.AnimState:PlayAnimation(bridge)
-                    sample = math.max(sample, pet.AnimState:GetCurrentAnimationLength()+.1)
-                    pet.AnimState:PushAnimation(action,loop)
+                if route.insert then
+                    local proof = assert(q.evidence.rigs[pet.pal_species.id])
+                    proof.insert = q.ShowInsert(pet,route,function(delay,fn)
+                        q.tasks[#q.tasks+1] = q.player:DoTaskInTime(delay,fn)
+                    end)
                 else
-                    pet.AnimState:PlayAnimation(action, loop)
+                    local action = animations.Prepare(pet,logical,nil,route)
+                    local loop = clip=="idle" or clip=="walk" or clip=="run" or clip=="sleep_loop"
+                    local run = animations.Clip(pet,"run")
+                    local bridge = clip=="walk" and animations.Clip(pet,"walk").enter
+                        or clip=="primary" and animations.SameBank(pet,"run",logical) and run.leave
+                        or clip=="attack" and route.pre
+                    if bridge then
+                        pet.AnimState:PlayAnimation(bridge)
+                        sample = math.max(sample, pet.AnimState:GetCurrentAnimationLength()+.1)
+                        pet.AnimState:PushAnimation(action,loop)
+                    else
+                        pet.AnimState:PlayAnimation(action, loop)
+                    end
                 end
             end
             q.tasks[#q.tasks+1] = q.player:DoTaskInTime(sample, function()
@@ -135,9 +175,11 @@ function q.Demonstrate()
                         local id = pet.pal_species.id
                         local rig = q.evidence.rigs[id] or {clips={}}
                         local logical = preview(pet,clip)
-                        rig.clips[clip] = {expected=logical, clip=animations.Name(pet,logical),
+                        local route = animations.Route(pet, logical)
+                        rig.clips[clip] = {expected=logical, clip=route.name, level=route.level,
                             bank=pet._pc_rig_bank, build=anim:GetBuild(), length=anim:GetCurrentAnimationLength(),
-                            custom=pet._pc_painted == true}
+                            source=route.source, fallback=route.fallback,
+                            skin=pet._pc_native_skin, facings=animations.Facings(pet), custom=pet._pc_painted == true}
                         q.evidence.rigs[id] = rig
                     end
                 end
