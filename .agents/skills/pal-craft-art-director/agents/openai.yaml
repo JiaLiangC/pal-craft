@@ -1,0 +1,7 @@
+interface:
+  display_name: "Pal-Craft 美术导演"
+  short_description: "先分析六层与四级复用，再为伙伴、技能和特效规划连续画格与局部返修"
+  default_prompt: "用 $pal-craft-art-director 先盘点指定伙伴和动作的可复用资产，说明 L0–L3 选择，再为缺失部分写导演分镜与独立提示词。"
+
+policy:
+  allow_implicit_invocation: true
