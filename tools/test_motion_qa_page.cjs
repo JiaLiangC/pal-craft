@@ -39,7 +39,7 @@ function checkPage(smoke) {
   }
 
   const nav = [...document.querySelectorAll("nav a")].map(a => a.getAttribute("href"));
-  check(["./#motion","overlay.html","tuner.html"].every(href => nav.includes(href)),"Missing cross-links");
+  check(nav.length === 2 && nav.includes("./") && nav.includes("animations.html#lineups"),"Invalid gallery links");
   check(document.images.length === 1 && window.initialSources.length === 1 &&
     window.initialSources[0] === first.thumb && src() === first.thumb, "Initial view must request only the active thumbnail");
   check(document.documentElement.scrollWidth <= innerWidth,"Overflow outside scrollable viewer");

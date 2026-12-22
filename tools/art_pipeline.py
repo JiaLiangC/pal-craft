@@ -2,6 +2,7 @@
 
 Usage: python3 tools/art_pipeline.py [--art-raw DIR] [--output DIR]
        python3 tools/art_pipeline.py --check-only
+       python3 tools/art_pipeline.py --skill-glyphs-only [--skill-preview FILE.webp]
 Check-only validates inputs, derived canvases and encoders in disposable staging.
 No artwork or binary payload is ever printed.
 """
@@ -14,8 +15,10 @@ from pathlib import Path
 import random
 import re
 import shutil
+from struct import pack_into, unpack_from
 import subprocess
 import tempfile
+from xml.etree import ElementTree
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from build_world import ROOT, atlas, power_of_two
@@ -24,8 +27,11 @@ import build_pets
 import build_flowers
 import build_sphere_icons
 import dxt5
+import skill_glyphs
 
 MANIFESTS = ("mvp-0.8.json", "pack-0.9.json", "pack-0.10.json", "pack-tierc.json", "flowers.json")
+
+
 INK = "#1D1B18"
 ATTRIBUTES = dict(fire="#B85038", ice="#4E8AA3", thunder="#B8963A", grass="#5E8549",
                   rock="#827564", dark="#6A528C", lunar="#83B8CC", shadow="#7E55A3")
@@ -50,6 +56,14 @@ class Asset:
     size: tuple
     pivot: tuple
     padding: float
+
+
+def companion_banks(assets=None):
+    """Use approved IDs: a missing ZIP must never shrink the expected roster."""
+    if assets is None:
+        assets = {item["id"] for filename in MANIFESTS
+                  for item in json.loads((ROOT / "tools/art" / filename).read_text(encoding="utf-8"))["items"]}
+    return tuple(build_pets.appearances(assets))
 
 
 def raw_directory():
@@ -310,7 +324,7 @@ def icon(source, size=128, pad=4):
     return tile
 
 
-def seal(art, color, medal=False):
+def seal(art, color, medal=False, *, ink_inset=0):
     tile = Image.new("RGBA", (128, 128))
     pen = ImageDraw.Draw(tile)
     if medal:
@@ -324,7 +338,7 @@ def seal(art, color, medal=False):
         pen.ellipse((64-r, y-r, 64+r, y+r), fill=fill)
     for angle in range(5, 360, 15):
         pen.arc((68-radius, 6, 60+radius, 2*y-6), angle, angle+6, fill="#E0D4B2", width=2)
-    tile.alpha_composite(icon(art, 128, 64-radius+17), (0, y-64))
+    tile.alpha_composite(icon(art, 128, 64-radius+17+ink_inset), (0, y-64))
     return tile.resize((64, 64), Image.Resampling.LANCZOS)
 
 
@@ -384,6 +398,92 @@ def silk_glyph():
     return art
 
 
+def skill_seals():
+    return {"skill_" + key: seal(art, "#A47870", ink_inset=inset)
+            for key, art, inset in skill_glyphs.drawings()}
+
+
+def _shared_block(data, offset, block, bounds):
+    """A BC3 block shared with another icon must retain its two palettes.
+    Only change the selectors of pixels strictly belonging to the new seal.
+    """
+    left, top, right, bottom = bounds
+    a, b, packed, c0, c1, colour_bits = unpack_from("<BB6sHHI", data, offset)
+    alpha_bits = int.from_bytes(packed, "little")
+    alphas, colours = dxt5._alphas(a, b), dxt5._colors(c0, c1)
+    for y in range(top, bottom):
+        for x in range(left, right):
+            r, g, blue, alpha = block.getpixel((x,y))
+            ai = min(range(8), key=lambda i: abs(alphas[i]-alpha))
+            ci = min(range(4), key=lambda i: (colours[i][0]-r)**2 + (colours[i][1]-g)**2
+                     + (colours[i][2]-blue)**2)
+            n = y*4+x
+            alpha_bits = (alpha_bits & ~(7 << (3*n))) | (ai << (3*n))
+            colour_bits = (colour_bits & ~(3 << (2*n))) | (ci << (2*n))
+    pack_into("<6s", data, offset+2, alpha_bits.to_bytes(6, "little"))
+    pack_into("<I", data, offset+12, colour_bits)
+
+
+def _skill_atlas(path, tiles):
+    """Re-use the installed atlas layout and keep all unrelated BC3 texels."""
+    data = bytearray(path.read_bytes())
+    levels = dxt5.validate_ktex(data, path.name)
+    width, height, _ = levels[0]
+    entries = {e.get("name"): e for e in ElementTree.parse(path.with_suffix(".xml")).iter("Element")}
+    sheet = Image.new("RGBa", (width, height))
+    boxes = {}
+    for name, tile in tiles.items():
+        e = entries[name + ".tex"]
+        # Undo build_world.atlas's half-texel inset, in KTEX bottom-up order.
+        x = round(float(e.get("u1"))*width-.5)
+        y = round(float(e.get("v1"))*height-.5)
+        r = round(float(e.get("u2"))*width+.5)
+        b = round(float(e.get("v2"))*height+.5)
+        if (r-x,b-y) != tile.size or not (0 <= x < r <= width and 0 <= y < b <= height):
+            raise ValueError(f"{name}: unexpected icon bounds in {path}")
+        sheet.paste(tile.convert("RGBa").transpose(Image.Transpose.FLIP_TOP_BOTTOM), (x,y))
+        boxes[name] = x,y,r,b
+
+    for w,h,start in levels:
+        sx, sy = width//w, height//h
+        if sx > 64 or sy > 64:
+            break  # no longer any pixels exclusive to a single seal
+        if (w,h) != sheet.size:
+            sheet = sheet.resize((w,h), Image.Resampling.BOX)
+        for x,y,r,b in boxes.values():
+            left, top = (x+sx-1)//sx, (y+sy-1)//sy
+            right, bottom = r//sx, b//sy
+            if right <= left or bottom <= top:
+                continue
+            for v in range(top//4*4, bottom, 4):
+                for u in range(left//4*4, right, 4):
+                    offset = start + (v//4*((w+3)//4)+u//4)*16
+                    block = sheet.crop((u,v,u+4,v+4))
+                    if left <= u and top <= v and u+4 <= right and v+4 <= bottom:
+                        data[offset:offset+16] = dxt5._encode_level(block)
+                    else:
+                        _shared_block(data, offset, block,
+                                      (max(0,left-u), max(0,top-v), min(4,right-u), min(4,bottom-v)))
+    return data, boxes
+
+
+def pack_skill_seals(output, preview):
+    icons = skill_seals()
+    forge = output_path(output, "images/pc_forge.tex")
+    items = output_path(output, "images/inventoryimages/pc_items.tex")
+    books = {"pc_skillbook_" + key[6:]: tile for key,tile in icons.items() if key != "skill_instinct_strike"}
+    forge_data, boxes = _skill_atlas(forge, {"pc_" + key: tile for key,tile in icons.items()})
+    items_data, _ = _skill_atlas(items, books)
+    if preview:
+        sheet = dxt5.decode_ktex(forge_data)
+        skill_glyphs.preview({name.removeprefix("pc_skill_"):
+                              sheet.crop((x,sheet.height-b,r,sheet.height-y)).convert("RGBA")
+                              for name,(x,y,r,b) in boxes.items()}, preview)
+    forge.write_bytes(forge_data)
+    items.write_bytes(items_data)
+    print(f"Packed {len(icons)} skill seals and {len(books)} book icons into existing atlas slots.")
+
+
 def derive(images):
     derived = interface(images)
     derived["hold"] = seal(derived["workpost"], "#BD8A36")
@@ -426,7 +526,7 @@ def derive(images):
                           ("flower_design","rose"), ("pollen_mist","dandelion"),
                           ("fragrant_company","lavender"), ("farm_care","tulip")):
         derived["skill_" + skill] = seal(images["flower_" + flower], "#6E8260")
-    derived["skill_instinct_strike"] = seal(derived["paw"], "#A47870")
+    derived.update(skill_seals())
     derived["skill_web_ambush"] = seal(silk_glyph(), "#667E80")
     derived["skill_echo_strike"] = seal(images["pet_cave_bat"], "#73968F")
     panel = images["ui_parchment_panel"]
@@ -456,20 +556,30 @@ def publish(stage, output):
     for path in sorted(stage.rglob("*")):
         if path.is_file():
             destination = output_path(output, path.relative_to(stage))
+            if (destination.parent.resolve() == ROOT / "anim" and path.suffix == ".zip"
+                    and (path.stem.startswith("pc_buddy_") or path.stem in build_world.HANDDRAWN_PACKS)):
+                # These are inputs, not products. Never replace them with a stale stage copy.
+                continue
             destination.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryDirectory(dir=destination.parent) as pending_dir:
                 pending = Path(pending_dir) / destination.name
                 shutil.copyfile(path, pending)
                 pending.replace(destination)
-    # Replacing individual files leaves obsolete files from previous builds intact.
-    dxt5.validate_assets(output)
+    # A complete checkout also contains separate skin, signature and FX packs.
+    if output.resolve() == ROOT:
+        from build_sig_anims import validate_assets
+        validate_assets(output.resolve())
+    else:
+        dxt5.validate_assets(output)
 
 
 def run(args):
-    motion = build_pets.motion_options(args)
-    requested = getattr(args, "metrics_dir", None)
-    if requested or not args.check_only:
-        motion["metrics_dir"] = build_pets.production_metrics(args.output, requested)
+    if getattr(args, "skill_glyphs_only", False):
+        if args.check_only or args.webp_dir:
+            raise ValueError("Use --skill-preview with --skill-glyphs-only, not --check-only or --webp-dir")
+        return pack_skill_seals(args.output, args.skill_preview)
+    if getattr(args, "skill_preview", None):
+        raise ValueError("--skill-preview requires --skill-glyphs-only")
     raw = args.art_raw or raw_directory()
     assets = load_assets(raw)
     style = json.loads((ROOT / "tools/art/style-bible.json").read_text(encoding="utf-8"))
@@ -498,11 +608,8 @@ def run(args):
     # Check-only exercises encoders in a disposable staging directory, then deletes
     # it. It never changes the destination or produces preview/binary stdout.
     with tempfile.TemporaryDirectory(prefix="palcraft-art-") as temporary:
-        # publish() copies every file in the stage. Even a check-only report
-        # gets a separate, disposable sibling directory, never a mod asset.
         stage = Path(temporary) / "assets"
         stage.mkdir()
-        motion.setdefault("metrics_dir", Path(temporary) / "reports")
         portraits = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("pet_")}
         bosses = {"pc_" + k: im.resize((256, 256), Image.Resampling.LANCZOS) for k, im in images.items() if k.startswith("boss_")}
         ui = {"pc_" + k: im for k, im in derived.items() if not k.startswith("boss_")}
@@ -518,8 +625,8 @@ def run(args):
         atlas(ui, stage / "images/pc_forge", 2048)
         build_sphere_icons.build(images, stage)
         build_sphere_icons.validate(stage)
-        build_pets.build(images, pivots, stage, **motion)
-        build_world.build(images, pivots, stage)
+        build_pets.build(images, companion_banks(assets), stage)
+        build_world.build(stage)
         build_flowers.build(images, pivots, stage)
         dxt5.validate_assets(stage)
         if not args.check_only:
@@ -540,9 +647,9 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT, help="DST output root")
     parser.add_argument("--webp-dir", type=Path, help="Optional preview export directory")
     parser.add_argument("--check-only", action="store_true", help="Validate without changing output assets")
-    build_pets.motion_arguments(parser, metrics_help=(
-        "diagnostic JSON/CSV outside the publish tree "
-        "(default: .tmp/pet-motion; temporary for --check-only)"))
+    parser.add_argument("--skill-glyphs-only", action="store_true",
+                        help="Only replace the eight authored skill seals and their existing book icons")
+    parser.add_argument("--skill-preview", type=Path, help="Small WEBP of the packed skill seals")
     args = parser.parse_args()
     try:
         run(args)

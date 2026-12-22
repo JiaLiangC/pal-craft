@@ -7,45 +7,16 @@ const elements = {
   岩: "#9A8A76",
   暗: "#7C60A6",
 };
-const species = Object.fromEntries(
-  [
-    ["猪人", "草", "pigman", "伐木", "林场领班", "月光狂猪"],
-    ["兔子", "草", "rabbit", "采集", "灌丛斥候"],
-    ["草蜥蜴", "草", "grassgekko", "播种", "育苗师"],
-    ["水獭", "冰", "otter", "收割", "水田收割手", "塘边渔夫"],
-    [
-      "猎犬",
-      "暗",
-      "hound",
-      "强攻",
-      "群猎头犬",
-      "炽焰狼王",
-      "寒霜雪狼",
-      "暗影冥犬",
-    ],
-    ["火猎犬", "火", "firehound", "烹饪", "灶火大厨", "灰烬猎犬"],
-    ["冰猎犬", "冰", "icehound", "消防", "冰霜巡查员", "霜牙猎犬"],
-    ["冰企鹅", "冰", "penguin", "冷藏", "冰窖看守"],
-    ["石虾", "岩", "rocky", "采矿", "破岩矿工", "岩盾卫士"],
-    ["发条战车", "岩", "rook", "伐木", "重装开路机", "铁壁战车"],
-    ["蜘蛛战士", "暗", "spider_warrior", "牵制", "织网伏兵"],
-    ["高脚鸟", "岩", "tallbird", "强攻", "瞭望卫士", "田间巡守"],
-    ["迷你树精", "草", "leif", "园丁", "古木守林者"],
-    ["小火龙蝇", "火", "lavae", "冶炼", "熔炉大师", "炽翼龙蝇"],
-    ["冰火变种猎犬", "火", "frostfirehound", "温控", "双温看守"],
-    ["兔人", "草", "bunnyman", "收割", "月下园丁"],
-    ["皮弗娄牛", "岩", "beefalo", "运输", "商队头牛", "铁角护卫"],
-    ["鼹鼠", "岩", "mole", "采矿", "探脉者"],
-    ["乌鸦", "暗", "crow", "轻运", "营地信使"],
-    ["蝴蝶", "草", "butterfly", "照料", "花田巡游者"],
-    ["蜜蜂", "草", "bee", "养蜂", "蜂场管家", "圣蜜医蜂"],
-    ["伏特羊", "雷", "lightninggoat", "牵制", "苍雷羊王", "山地驮手"],
-    ["浣猫", "草", "catcoon", "理货", "仓库管家"],
-  ].map(([name, element, art, job, ...routes]) => [
-    name,
-    { element, art, job, routes },
-  ]),
-);
+// Keep the short job labels used by dispatch; compatibility comes from Lua, not the label.
+const jobLabel = (def) => ({
+  haul: "运输", gather: "采集", tend: "园丁", kindle: "烹饪",
+  cool: "冷藏", extinguish: "消防", apiary: "养蜂",
+}[def.role] || def.job);
+const species = Object.fromEntries(companionCatalog.species.map((def, index) => [
+  def.name,
+  { ...def, number: index + 1, art: def.faction ? null : def.id, job: jobLabel(def),
+    forms: def.forms.map(form => ({ ...form, job: jobLabel(form) })) },
+]));
 const traits = Object.fromEntries(
   [
     ["老林工", "白", "伐木与采矿效率 +15%"],
@@ -98,260 +69,37 @@ const combos = Object.fromEntries([
   ["林间双影", "猪人 + 迷你树精"],
   ["仓库双管家", "浣猫 + 兔子"],
 ]);
-const moves = Object.fromEntries(
-  [
-    [
-      "干劲号子",
-      "生活自动",
-      "lumber",
-      "自动",
-      "砍树提速 18%，顺带鼓舞周边同伴",
-      "伐木",
-    ],
-    [
-      "连斧破木",
-      "生活自动",
-      "chop",
-      "自动",
-      "砍大树少挥 2 刀，顺手劈开树根",
-      "伐木",
-    ],
-    [
-      "顺手补种",
-      "生活自动",
-      "plant",
-      "树种 ×1",
-      "砍完或收完，把种子种回原地",
-      "伐木/播种/收割/园丁",
-    ],
-    [
-      "重锤碎石",
-      "生活自动",
-      "mine",
-      "自动",
-      "采矿提速 20%，高阶矿也能稳稳凿开",
-      "采矿",
-    ],
-    [
-      "矿脉嗅觉",
-      "生活自动",
-      "search",
-      "自动",
-      "优先找高产矿点，15% 几率多掉 1 块",
-      "采矿",
-    ],
-    [
-      "大宗驮运",
-      "生活自动",
-      "haul",
-      "自动",
-      "多箱顺路合运，装卸快 25%",
-      "运输/轻运",
-    ],
-    [
-      "急单飞奔",
-      "生活自动",
-      "cargo",
-      "自动",
-      "送药品和口粮时，跑得快 25%",
-      "运输/轻运",
-    ],
-    [
-      "保鲜鞍囊",
-      "生活自动",
-      "cool",
-      "随身生效",
-      "背着的易腐食物，变质速度减半",
-      "运输/轻运/采集",
-    ],
-    [
-      "顺手归拢",
-      "生活自动",
-      "gather",
-      "自动",
-      "吸拢身边 4 格散落物，少弯腰",
-      "生活",
-    ],
-    [
-      "灶火掌勺",
-      "生活自动",
-      "kindle",
-      "自动",
-      "做饭冶炼快 20%，更易做出招牌菜",
-      "烹饪/冶炼",
-    ],
-    [
-      "精打细算",
-      "生活自动",
-      "smelt",
-      "自动",
-      "20% 几率省下 1 份配料或燃料",
-      "烹饪/冶炼",
-    ],
-    [
-      "冰霜灭火",
-      "生活自动",
-      "extinguish",
-      "自动",
-      "发现火点连着扑灭，平日看护冰箱",
-      "消防/冷藏",
-    ],
-    [
-      "蜜香照料",
-      "生活自动",
-      "tend",
-      "自动",
-      "照料作物，催熟花草，采蜜不惊蜂",
-      "养蜂/照料/播种/园丁",
-    ],
-    [
-      "样品整理",
-      "生活自动",
-      "storage",
-      "自动",
-      "照箱内样品，把物资分门别类放好",
-      "理货/采集",
-    ],
-    [
-      "群猎扑击",
-      "战斗主动",
-      "hound",
-      "6 秒",
-      "扑向威胁主人的目标，留下追击标记",
-      "强攻",
-    ],
-    [
-      "影牙破甲",
-      "战斗主动",
-      "shadow_medal",
-      "8 秒",
-      "对高防或标记敌人打出 135% 破甲伤害",
-      "强攻",
-    ],
-    [
-      "炽焰连袭",
-      "战斗主动",
-      "fire",
-      "7 秒",
-      "连续两次火焰咬击，烧蛛网不烧家",
-      "强攻",
-    ],
-    [
-      "烈焰风暴",
-      "战斗主动",
-      "fire",
-      "14 秒",
-      "高热范围爆发，同时融化冻结",
-      "强攻",
-      "夏季首领",
-    ],
-    [
-      "寒流吐息",
-      "战斗主动",
-      "ice",
-      "8 秒",
-      "扇形减速 30%，潮湿普通怪直接冻结",
-      "牵制",
-    ],
-    [
-      "碎冰重击",
-      "战斗主动",
-      "ice",
-      "9 秒",
-      "对减速或冻结敌人打出 150% 重击",
-      "强攻/牵制",
-      "独眼巨鹿",
-    ],
-    [
-      "雷鸣打断",
-      "战斗主动",
-      "lightninggoat",
-      "8 秒",
-      "打断普通怪蓄力，雨天连锁 3 名敌人",
-      "牵制",
-    ],
-    [
-      "苍雷降临",
-      "战斗主动",
-      "lightninggoat",
-      "14 秒",
-      "落雷麻痹并削弱一小片敌人的速度",
-      "牵制",
-      "鹿鸭",
-    ],
-    [
-      "铁角截击",
-      "战斗主动",
-      "guard",
-      "8 秒",
-      "吸引身边敌人，替低血队友分伤",
-      "守护",
-    ],
-    [
-      "岩盾缩壳",
-      "战斗主动",
-      "rocky",
-      "12 秒",
-      "缩壳 4 秒，减伤 60%，挡住身后队友",
-      "守护",
-    ],
-    [
-      "反震荆棘",
-      "团队光环",
-      "guard",
-      "受击生效",
-      "反弹 20% 伤害，轻轻减速近身敌人",
-      "守护",
-      "蚁狮",
-    ],
-    [
-      "战阵守护",
-      "团队光环",
-      "guard",
-      "16 秒",
-      "为身边队友撑起 8 秒的 15% 减伤盾",
-      "战斗",
-    ],
-    [
-      "织网伏击",
-      "战斗主动",
-      "spider_warrior",
-      "9 秒",
-      "在敌人退路洒网，减速 4 秒",
-      "牵制",
-    ],
-    [
-      "蜂蜜急救",
-      "战斗主动",
-      "honey",
-      "6 秒 / 蜂蜜 ×1",
-      "回复低血友军 45% 生命，清除减速",
-      "支援",
-    ],
-    [
-      "生命绽放",
-      "团队光环",
-      "heart",
-      "16 秒 / 蜂蜜 ×2",
-      "让身边所有友军持续回血 6 秒",
-      "支援",
-    ],
-    [
-      "灵动脱身",
-      "战斗主动",
-      "paw",
-      "20 秒",
-      "血量低于 35% 时轻跃后退，减伤 3 秒",
-      "战斗",
-    ],
-  ].map(([name, kind, art, cost, effect, jobs, boss]) => [
-    name,
-    { kind, art, cost, effect, jobs, boss },
-  ]),
-);
+const moveIcons = {
+  work_chant: "lumber", timber_combo: "chop", replant: "plant", rock_smash: "mine", ore_scent: "vein",
+  bulk_haul: "haul", rush_delivery: "arrow", fresh_saddle: "cool", tidy_pickup: "gather",
+  hearth_cook: "kindle", frugal_recipe: "ration", frost_firefight: "extinguish", honey_tend: "honey",
+  sample_sort: "storage", flower_sow: "plant", flower_maintain: "tend", flower_design: "butterfly",
+  pollen_mist: "butterfly", fragrant_company: "heart", farm_care: "water",
+  instinct_strike: "paw", echo_strike: "alert", pack_pounce: "hound", shadow_fang: "shadow_medal",
+  flame_combo: "firehound", firestorm: "fire", cold_breath: "icehound", ice_shatter: "ice",
+  thunder_interrupt: "lightninggoat", thunder_descent: "star", horn_intercept: "beefalo",
+  rock_shell: "rocky", thorn_aura: "guard", combo_slam: "rook", web_ambush: "spider_warrior",
+  honey_aid: "honey", life_bloom: "heart", agile_escape: "paw", shadow_curtain: "shadow_medal",
+  despair_hammer: "mine", void_raid: "shadow_medal", abyss_devour: "ancient_full",
+  enlightened_beam: "star", crystal_burst: "ice", lunar_stomp: "guard", lunar_shelter: "heart",
+};
+const moves = Object.fromEntries(companionCatalog.moves.map(move => [
+  move.name,
+  { ...move, art: moveIcons[move.id] || "book",
+    cost: move.cooldown ? move.cooldown + " 秒" : "自动" },
+]));
+function bookRequirement(key, level = 0) {
+  const move = moves[key];
+  if (!move?.bookTier) return "这招没有技能书";
+  if (level >= move.levelAlternative) return "";
+  if (move.source === "ancient" && !S.ancient) return "需探索远古遗迹或升至 Lv." + move.levelAlternative;
+  const missing = move.bosses.filter(name => !S.bosses[name]);
+  if (!missing.length || (move.any && missing.length < move.bosses.length)) return "";
+  return "先击败" + missing.join(move.any ? "或" : "、");
+}
 const districts = {
   黄金林场: ["forest", "木牌 + 授权中转箱 + 真实采运交接", "装卸快 25%"],
-  人气厨房: ["kindle", "锅 + 冰箱 + 食材箱 + 厨师出锅", "招牌菜带营地香气"],
+  香气厨房: ["kindle", "锅 + 冰箱 + 食材箱 + 厨师出锅", "招牌菜带营地香气"],
   蜜蜂花园: ["apiary", "蜂箱 + 4 株花 + 2 块田 + 养蜂", "每 3 次扩繁一朵花"],
   康复庭院: ["spa", "温泉 + 改善窝 + 医蜂接待伤员", "休养恢复 +25%"],
   物流中心: ["storage", "主仓旁 3 类授权箱 + 理货运转", "急单移速 +20%"],
@@ -366,10 +114,9 @@ const gears = {
   幸运四叶草: ["plant", "12% 几率多掉一份材料"],
 };
 const balls = ["暗影球", "诱饵球", "夜行球", "重锤球"],
-  caps = [4, 8, 12, 16, 20],
-  fameSteps = [0, 80, 200, 380, 600];
+  caps = [4, 8, 12, 16, 20];
 const followCap = (level = S.level) =>
-  [1, 1, 2, 2, 3][Math.max(0, Math.min(4, level - 1))];
+  [1, 1, 2, 3, 3][Math.max(0, Math.min(4, level - 1))];
 const followers = () => S.pets.filter((p) => p.place === "随行");
 const residents = () => S.pets.filter((p) => p.place === "营地");
 const combat = (p) => ["强攻", "守护", "牵制", "支援"].includes(p.job);
@@ -377,30 +124,45 @@ const titleOf = (p) => (p.shiny ? "★ " : "") + p.name;
 const elementOf = (p) => p.element || species[p.type].element;
 const badge = (p) =>
   `<span class="element" style="--element:${elements[elementOf(p)]}"><i></i>${elementOf(p)}</span>`;
-const avatar = (p, cls = "portrait") =>
-  `<span class="avatar ${p.shiny ? "shiny" : ""} ${cls}" data-stone="${!!p.stone}" data-evolved="${p.evolved}">${art(species[p.type].art, "pet-image", p.type)}${p.shiny ? '<b class="sparkle">✦</b>' : ""}${p.gear && ["hero", "wheel-pet"].includes(cls) ? art(gears[p.gear][0], "worn-gear", p.gear) : ""}</span>`;
+// The contact sheet is shared by the handbook and the unlocked C01 previews.
+const portraitIndex = new Map(companionCatalog.portraits.map((name, i) => [name, i]));
+const portraitSide = Math.ceil(Math.sqrt(portraitIndex.size));
+const basePaintings = {
+  frostfirehound: "frostfire_hound_base", moonmoth: "moonmoth_lunar",
+  saladmander: "saladmander_lunar", shadow_monkey: "shadow_monkey", cave_bat: "cave_bat_shadow",
+};
+const branchPaintings = {
+  forest_foreman: "pigman_foreman", caravan_leader: "beefalo_caravan",
+  pack_leader: "hound_alpha", hearth_chef: "firehound_chef",
+  frost_inspector: "icehound_warden", holy_honey_healer: "bee_medic",
+};
+function specimenArt(def, form, shiny = false, label = "") {
+  const initial = basePaintings[def.id] || def.id + "_base";
+  const branch = form && (branchPaintings[form.id] || "evo_" + def.id + "_" + form.id);
+  const special = shiny && ("shiny_" + def.id);
+  const name = [shiny && branch && branch + "_shiny", branch, special, initial]
+    .find(key => key && portraitIndex.has(key));
+  if (!name) return art("lock", "pet-image", "暂无立绘");
+  const index = portraitIndex.get(name), step = 100 / (portraitSide - 1);
+  const xy = (index % portraitSide) * step + "% " + Math.floor(index / portraitSide) * step + "%";
+  return `<span class="pet-image" role="img" aria-label="${html(label)}" style="display:block;background:url(art/specimens.webp) ${xy}/${portraitSide * 100}% auto no-repeat"></span>`;
+}
+function avatar(p, cls = "portrait") {
+  if (cls !== "evo-art" && v.id === "C01" && p.id === v.flashPet && v.revealAt > Date.now())
+    p = v.flashBefore;
+  const def = species[p.type];
+  const branch = p.evolved && !p.stone && def.forms.find(f => f.name === (p.riftForm || p.form));
+  const image = branch || !def.art ? specimenArt(def, branch, p.shiny, p.type) : art(def.art, "pet-image", p.type);
+  return `<span class="avatar ${p.shiny ? "shiny" : ""} ${cls}" data-stone="${!!p.stone}" data-evolved="${!!p.evolved}">${image}${p.shiny ? '<b class="sparkle">✦</b>' : ""}${p.gear && ["hero", "wheel-pet"].includes(cls) ? art(gears[p.gear][0], "worn-gear", p.gear) : ""}</span>`;
+}
 function makePet(name, type, level = 1, opts = {}) {
   const base = species[type];
-  const starts = {
-    伐木: ["干劲号子", "连斧破木", "顺手补种"],
-    运输: ["大宗驮运", "急单飞奔", "保鲜鞍囊"],
-    强攻: ["群猎扑击", "灵动脱身", "影牙破甲"],
-    支援: ["蜂蜜急救", "灵动脱身", "生命绽放"],
-    烹饪: ["灶火掌勺", "顺手归拢", "精打细算"],
-    消防: ["冰霜灭火", "顺手归拢"],
-    采矿: ["重锤碎石", "顺手归拢", "矿脉嗅觉"],
-    牵制: ["雷鸣打断", "灵动脱身", "苍雷降临"],
-    守护: ["岩盾缩壳", "灵动脱身", "战阵守护"],
-    采集: ["样品整理", "顺手归拢"],
-  };
-  const job = opts.job || base.job;
-  const list =
-    type === "火猎犬" && job === "强攻"
-      ? ["炽焰连袭", "灵动脱身", "影牙破甲"]
-      : type === "冰猎犬" && job === "牵制"
-        ? ["寒流吐息", "灵动脱身"]
-        : starts[job] || ["蜜香照料", "顺手归拢"];
-  const learned = list.slice(0, level >= 12 ? 3 : level >= 5 ? 2 : 1);
+  const evolved = opts.evolved ?? level >= 12;
+  const form = evolved && (base.forms.find(f => opts.form ? f.name === opts.form : f.job === opts.job) || base.forms[0]);
+  const job = opts.job || form?.job || base.job;
+  const learned = base.defaults.slice(0, level >= 5 ? 2 : 1);
+  if (form && form.skill && !learned.includes(form.skill)) learned.push(form.skill);
+  const allowed = form?.allowed || base.allowed;
   return {
     id: 0,
     name,
@@ -412,12 +174,14 @@ function makePet(name, type, level = 1, opts = {}) {
     hunger: 78,
     mood: 92,
     bond: 25,
-    xp: Math.round(1600 * Math.pow((level - 1) / 19, 1.4)),
+    xp: companionCatalog.xp[level - 1],
     dayXP: 86,
     traits: ["老林工"],
     personality: "勤勉",
     learned,
-    skills: [...learned],
+    skills: learned.filter(key => allowed.includes(key)),
+    preset: ["强攻", "守护", "支援", "牵制"].includes(job) ? "adventure" : "camp",
+    reserveSkills: null,
     gear: "",
     place: "收藏",
     working: false,
@@ -426,8 +190,9 @@ function makePet(name, type, level = 1, opts = {}) {
     revision: 0,
     cargo: 0,
     pack: {},
-    evolved: level >= 12,
-    form: level >= 12 ? base.routes[0] : "",
+    evolved,
+    form: form?.name || "",
+    affinity: form?.faction,
     baby: false,
     ...opts,
   };
@@ -483,11 +248,7 @@ function initial() {
       traits: ["飞毛腿"],
     }),
     makePet("小灰", "兔子", 3, { hp: 0, traits: ["顺手拾遗"] }),
-    makePet("火花", "火猎犬", 12, {
-      job: "强攻",
-      learned: ["炽焰连袭", "灵动脱身", "影牙破甲"],
-      skills: ["炽焰连袭", "灵动脱身", "影牙破甲"],
-    }),
+    makePet("火花", "火猎犬", 12, { job: "强攻" }),
   ];
   pets.forEach((p, id) => {
     p.id = id;
@@ -496,10 +257,10 @@ function initial() {
     pets,
     bag: [0, 1, 2, 3],
     level: 3,
-    fame: 215,
+    technology: { alchemy: true, magic: false },
+    industryProof: { level: 3, outputs: ["农业", "林业"], processed: false },
     winter: 5,
     member: false,
-    direction: "林业营地",
     quiet: 0,
     stock: {
       暗影球: 4,
@@ -518,6 +279,8 @@ function initial() {
       大理石: 8,
       齿轮: 8,
       木板: 20,
+      金块: 12,
+      绳子: 8,
       牛毛: 20,
       石砖: 20,
       木炭: 24,
@@ -639,7 +402,7 @@ function initial() {
         area: "北部林场",
       },
     ],
-    districts: ["黄金林场", "人气厨房"],
+    districts: ["黄金林场", "香气厨房"],
     combos: ["黄金伐木队"],
     buildings: [],
     safe: false,
@@ -660,14 +423,10 @@ function initial() {
     parentOut: false,
     durability: 70,
     autoMine: false,
-    tickets: 0,
-    week: 1,
-    orders: [],
-    orderFame: 30,
+    tributeCrates: [],
     bosses: {},
-    contest: false,
-    awardUntil: 0,
-    seen: ["猪人", "冰猎犬", "火猎犬", "皮弗娄牛", "蜜蜂", "猎犬"],
+    seen: ["草蜥蜴", "乌鸦", "蝴蝶", ...new Set(pets.filter(isOwnedPet).map(p => p.type))],
+    collection: pets.reduce(recordSpecimen, {}),
     recruited: false,
     wish: false,
     sanity: 100,
@@ -706,9 +465,30 @@ function pay(cost, fn, validate = () => "") {
   for (const [k, n] of Object.entries(cost)) S.stock[k] -= n;
   fn();
 }
+function isOwnedPet(p) {
+  return p.owner !== "队友" && p.owned !== false;
+}
+// Record acquisitions, never page visits. Keep history when a pet leaves or ascends.
+function recordSpecimen(records, p) {
+  if (!isOwnedPet(p)) return records;
+  const entry = (records[p.type] ??= { forms: [] });
+  if (p.evolved && p.form && !entry.forms.includes(p.form)) entry.forms.push(p.form);
+  if (p.ascended && p.riftForm && !entry.forms.includes(p.riftForm)) entry.forms.push(p.riftForm);
+  if (p.shiny) {
+    entry.shiny = true;
+    if (p.evolved) entry.shinyForm = p.form;
+  }
+  return records;
+}
+function rememberPet(p) {
+  if (!isOwnedPet(p)) return;
+  if (!S.seen.includes(p.type)) S.seen.push(p.type);
+  recordSpecimen(S.collection, p);
+}
 function addPet(p, bag = true) {
   p.id = S.pets.length;
   S.pets.push(p);
+  rememberPet(p);
   if (bag) S.bag.push(p.id);
   return p;
 }
@@ -732,7 +512,7 @@ function moveReason(p, place) {
               : place === "营地" &&
                   p.place !== "营地" &&
                   residents().length >= caps[S.level - 1]
-                ? "驻守已满，请先升星或换人"
+                ? "驻守已满，请先升级营地或换人"
                 : "";
 }
 function movePet(p, place) {

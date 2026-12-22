@@ -358,16 +358,31 @@ function Q.Winter()
         print("SHOT_FASTFORWARD", before, TheWorld.state.cycles, Q.feeder.components.pal_feeder.food_count)
     end)
 end
-function Q.ProfileEvolution()
+function Q.ProfileEvolution(level)
     local p = Q.profile
     p:StopBrain()
     p.components.pal_worker:CancelJob()
     local d = assert(record.New("pigman", Q.player.userid))
-    d.level, d.xp, d.stage, d.bond, d.gear = 20, growth.XpThresholds[20], "morphed", 92, "pc_precision_gear"
+    level = level or 20
+    d.level, d.xp, d.stage, d.bond, d.gear = level, growth.XpThresholds[level], "morphed", 92, "pc_precision_gear"
+    d.shiny = false
     skills.UnlockDefaults(d)
     assert(p.components.pal_companion:ApplyRecord(d))
     assert(growth.CanEvolve(p))
     Q.Open()
+end
+function Q.GrowthDesk()
+    Q.Clear()
+    Q.base = Q.Spawn("pc_dark_terminal", 0, 0, true)
+    Q.profile = Q.Pet("pigman",5,false,-2,0,nil,true)
+    local ice = Q.Pet("icehound",12,false,2,0,nil,true,{branch=2,move="cold_breath"})
+    assert(skills.SetPreset(ice,"adventure"))
+    if not skills.IsEquipped(ice,"cold_breath") then assert(skills.EquipSkill(ice,1,"cold_breath")) end
+    Q.study = assert(SpawnPrefab("pc_skill_book"))
+    assert(Q.study:SetSkillBook("tidy_pickup",1,"tribute"))
+    assert(Q.player.components.inventory:GiveItem(Q.study))
+    Q.base.components.pal_base_terminal:Scan()
+    Q.ProfileEvolution(12)
 end
 function Q.Incubate()
     Q.player.Physics:Teleport(Q.nursery.Transform:GetWorldPosition())
@@ -586,32 +601,52 @@ function Q.ActionFish()
     end)
     Q.Work(pet,"fish",pond,"deliver",bin)
 end
-function Q.ActionCombat(baseForms)
+local function countAttack(_, event)
+    local attacker = event.attacker
+    if attacker and attacker.pal_species and (event.damageresolved or event.damage or 0) > 0 then
+        Q.evidence.hits=(Q.evidence.hits or 0)+1
+        Q.evidence.attackers[attacker.pal_species.id] = true
+    end
+end
+function Q.ActionCombat(baseForms, lanes)
     Q.ActionBase()
-    Q.enemy = Q.Spawn("tallbird", 0, -1)
-    Q.enemy:StopBrain()
-    Q.enemy:FacePoint(Q.x, 0, Q.z + 1)
-    Q.enemy.components.health:SetMaxHealth(100000)
+    local function opponent(id,x,z)
+        local enemy = Q.Spawn(id,x,z)
+        enemy:StopBrain()
+        enemy:FacePoint(Q.x+x+2,0,Q.z+z)
+        enemy.components.health:SetMaxHealth(100000)
+        enemy:ListenForEvent("attacked", countAttack)
+        return enemy
+    end
+    Q.evidence.attackers = {}
+    Q.enemy = not lanes and opponent("tallbird",0,-1) or nil
     local moves = { "pack_pounce", "flame_combo", "cold_breath" }
     for i,id in ipairs({"hound","firehound","icehound"}) do
-        local pet = Q.Pet(id, 12, false, (i-2)*2.1, i == 2 and 1 or 0, nil, false,
+        local x = (i-2)*(lanes and 4.3 or 2.1)
+        local z = lanes and (i==2 and -.65 or .45) or (i == 2 and 1 or 0)
+        local pet = Q.Pet(id, 12, false, lanes and x+1.2 or x, z, nil, false,
             {branch = i == 1 and 1 or 2, move = moves[i], base = baseForms and i == 1})
         assert(skills.SetMode(pet, "combat"))
         assert(skills.IsEquipped(pet, moves[i]))
-        pet:FacePoint(Q.enemy.Transform:GetWorldPosition())
+        local enemy = Q.enemy or opponent("spider",x-1.35,z)
+        pet:FacePoint(enemy.Transform:GetWorldPosition())
         Q.Track(pet)
-        pet.components.combat:SetTarget(Q.enemy)
-        startBrain(pet)
-    end
-    Q.evidence.attackers = {}
-    Q.enemy:ListenForEvent("attacked", function(_, event)
-        local attacker = event.attacker
-        if attacker and attacker.pal_species and (event.damageresolved or event.damage or 0) > 0 then
-            Q.evidence.hits=(Q.evidence.hits or 0)+1
-            Q.evidence.attackers[attacker.pal_species.id] = true
+        if lanes then
+            -- Stagger the actual aggro event, never the skills or their clocks.
+            local delay = .5 + (i-1)*1.35
+            Q.starts[#Q.starts+1] = function()
+                Q.tasks[#Q.tasks+1] = Q.player:DoTaskInTime(delay, function()
+                    enemy.components.combat:SetTarget(pet)
+                    pet.components.combat:SetTarget(enemy)
+                    startBrain(pet)
+                end)
+            end
+        else
+            pet.components.combat:SetTarget(enemy)
+            startBrain(pet)
         end
-    end)
-    Q.enemy.components.combat:SetTarget(Q.pets[2])
+    end
+    if Q.enemy then Q.enemy.components.combat:SetTarget(Q.pets[2]) end
 end
 function Q.ActionSleep()
     Q.ActionBase()
@@ -660,22 +695,25 @@ function Q.ActionEvolve()
     d.level,d.xp,d.stage,d.bond=12,growth.XpThresholds[12],"morphed",92
     skills.UnlockDefaults(d)
     assert(pet.components.pal_companion:ApplyRecord(d))
-    pet:ListenForEvent("pal_evolution_started",function() Q.evidence.evolved=true end)
+    pet:ListenForEvent("pal_evolution_revealed",function(_, data)
+        if data.interrupted then return end
+        assert(data.stage == "evolved" and data.form == "forest_foreman")
+        assert(pet._pc_appearance.form == "forest_foreman" and pet._pc_appearance.shiny == false)
+        Q.evidence.evolver_guid = pet.GUID
+        Q.evidence.evolved=true
+        print("SHOT_EVOLUTION_REVEALED", pet.GUID)
+        pet.components.talker:Say("Lv.12 正式进化 · 林场领班！")
+    end)
     Q.evolver=pet
     Q.Pet("pigman",1,false,-4,0)
     Q.Spawn("pc_pal_bed",4,-1,true)
 end
 function Q.TriggerEvolution()
     assert(growth.Evolve(Q.evolver))
-    Q.evolver.components.talker:Say("Lv.12 正式进化 · 林场领班！")
-end
-function Q.EvolutionFlash()
-    local fx = Q.Spawn("chester_transform_fx")
-    fx.Transform:SetPosition(Q.evolver.Transform:GetWorldPosition())
 end
 function Q.Compare()
     Q.ActionBase()
-    local specs={{"裸装一阶",1,false,nil},{"二阶进化",12,false,nil},{"闪光异色",12,true,nil},
+    local specs={{"裸装一阶",1,false,nil},{"二阶进化",12,false,nil},{"特殊变异",12,true,nil},
         {"随身装备",12,false,"pc_queen_crown"},{"不变石幼崽",12,false,nil}}
     for i,row in ipairs(specs) do
         local pet=Q.Pet("pigman",row[2],row[3],(i-3)*3,0,row[4])
@@ -706,9 +744,13 @@ function Q.Audit(name)
             for _,clip in ipairs({"work","chop","mine","pick","dig","tend","haul","fish","fish_wait","cast","guard","walk","run","attack","sleep_loop","idle"}) do
                 if pet.AnimState:IsCurrentAnimation(clip) then animation=clip break end
             end
-            pets[#pets+1]={species=pet.pal_species.id,state=pet.sg.currentstate.name,animation=animation,
+            local style = pet._pc_appearance
+            pets[#pets+1]={guid=pet.GUID,species=pet.pal_species.id,state=pet.sg.currentstate.name,animation=animation,
+                level=pet._pal_level:value(),stage=style.stage,form=style.form,shiny=style.shiny,everstone=style.everstone,
+                render_build=pet.AnimState:GetBuild(),skin=pet._pc_native_skin,bank=pet._pc_rig_bank,
+                painted=pet._pc_painted == true,ritual=pet._pc_ritual_pose == true and pet._pc_evolution ~= nil,
                 frame=pet.AnimState:GetCurrentAnimationFrame(),cargo_count=w:CargoCount(),cargo_layer=pet._pc_cargo_layer,
-                job=w.job and w.job.kind,cargo=cargo and cargo.prefab,build=pet._pc_appearance.build,
+                job=w.job and w.job.kind,cargo=cargo and cargo.prefab,build=style.build,
                 health=pet.components.health:GetPercent(),sleeping=pet._pal_sleeping==true}
         end
     end

@@ -11,6 +11,13 @@ local recipes = {
     cold_breath = { species = "icehound", prefab = "ice", cost = 1 },
     frost_firefight = { species = "icehound", prefab = "ice", cost = 1 },
 }
+
+-- Describe a possible upgrade, never a reservation or permission to spend.
+function M.RecipeFor(id)
+    local recipe = recipes[id]
+    if recipe then return recipe.species, recipe.prefab, recipe.cost end
+end
+
 local LOCAL_RANGE, ONCE = 12, 60
 M.QUIET = 90
 local function window() return TUNING and TUNING.TOTAL_DAY_TIME or 480 end

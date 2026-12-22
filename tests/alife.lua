@@ -78,7 +78,10 @@ H.test("AL02: both couriers materialize walking at 50, latch until 68",function(
         H.equal(pet.sg.currentstate.name,"walk")
         H.equal(pet._pal_gear:value(),"")
         H.equal(pet._pc_cargo_layer,kind=="beefalo" and "slot_cargo_half" or nil)
-        if kind=="beefalo" then H.equal(pet.layers.slot_cargo_half,true) end
+        if kind=="beefalo" then
+            H.equal(pet.layers.SADDLE,true)
+            H.equal(pet.overrides.swap_saddle.source,"native_cargo_half")
+        end
         H.equal(w:Cargo().prefab,"log")
         for _,d in ipairs({52,65,52,65,67,68,65,52}) do
             p.x = 200-d

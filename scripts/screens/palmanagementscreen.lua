@@ -30,6 +30,24 @@ local Management = Class(Screen, function(self, snapshot, page)
     self:UpdateSnapshot(snapshot)
     network.Subscribe(self, function(result)
         if result.message then self.notice = result.message end
+        local request = self.staff_request
+        if request and request.id == result.request_id then
+            self.staff_request = nil
+            if result.ok and request.draft == self.work_plan and request.draft.repair == request.repair then
+                local draft = request.draft
+                for _, relay in ipairs(self.snapshot.relays or {}) do
+                    if relay.area_id == draft.area_id and relay.box_id == request.box_id and
+                        relay.carrier_id == request.carrier_id and not relay.reason then
+                        draft.step, draft.transport, draft.box_id = 4, "relay", request.box_id
+                        draft.carrier_id, draft.repair = request.carrier_id, nil
+                        self.notice = "运输伙伴已到岗。请核对原草稿，再确认开工。"
+                        self.job_focus = "startWork"
+                        break
+                    end
+                end
+                if draft.repair then self.notice = "未确认原路线的运输岗位，请检查区域与中转箱。" end
+            end
+        end
         if self.waiting == result.request_id then
             if result.ok == false then UI.PlayUI("deny") end
             self.waiting = nil
@@ -99,6 +117,7 @@ function Management:Button(key, caption, x, y, w, h, action, active, _, tip, tex
     -- Rebinding keeps focused controls alive across incoming snapshots.
     control:Resize(w,h)
     control.pc_action = action
+    if self.job_buttons and action then self.job_buttons[#self.job_buttons+1] = "b"..key end
     UI.Style(control, caption, active, texture)
     if texture == "tab" or key:find("Tab", 1, true) or key:find("Filter", 1, true)
         or key:find("Prev", 1, true) or key:find("Next", 1, true) or key == "back" then control.pc_sound = "tab" end
@@ -133,13 +152,26 @@ function Management:FocusKey()
         focus = focus.parent
     end
 end
-function Management:Navigate(page, pal)
+function Management:Navigate(page, pal, context)
     if self.page ~= page then
         self.history[#self.history + 1] = { page = self.page, pal = self.selected_pal, focus = self:FocusKey() }
     end
     self.page, self.pending = page, nil
     if pal then self.selected_pal = pal.id end
-    if page == "jobs" and pal then self.work_plan = { id = pal.id, step = 2 } end
+    if page == "jobs" and pal then
+        local draft = { id=pal.id, step=context and context.step or 2, role=context and context.role }
+        self.plan_relay_page, self.plan_role_page, self.plan_area_page = nil, 1, 1
+        self.job_focus = draft.step == 3 and "planBase" or "planRole1"
+        local area = context and find(self.snapshot.routes, context.area_id)
+        if area then
+            draft.area_id, draft.source_id, draft.destination_id = area.id, area.source, area.destination
+            if context.box_id then
+                draft.transport, draft.box_id = "relay", context.box_id
+                self.job_focus = "repairRelay"
+            end
+        end
+        self.work_plan = draft
+    end
     self:Render()
 end
 function Management:Send(action, palid, args)
@@ -149,6 +181,10 @@ function Management:Send(action, palid, args)
     if action == "refresh" then return ok end
     if not ok then UI.PlayUI("deny") end
     if ok and action ~= "refresh" then self.waiting, self.waiting_since = request, GetTime() end
+    if ok and action == "work_plan" and args and args.transport == "staff" then
+        self.staff_request = {id=request, draft=self.work_plan, repair=self.work_plan.repair,
+            carrier_id=palid, box_id=args.box_id}
+    end
     self.notice = ok and "指令已送出，等伙伴回话。" or "现在无法提交这条指令。"
     self.pending = nil
     return ok
@@ -160,6 +196,10 @@ function Management:Confirm(message, operation, palid, args)
     for key, value in pairs(args or {}) do frozen[key] = value end
     self.pending = { message = message, operation = operation, palid = palid, args = frozen,
         facility = self.snapshot.facility_id }
+    if self.page == "jobs" then
+        local key = self:FocusKey()
+        self.pending.focus = key and key:sub(2)
+    end
     self:Render()
 end
 function Management:InvalidateConfirmation(operation)
@@ -174,7 +214,7 @@ function Management:UpdateSnapshot(data)
     local first = (data.pals or {})[1]
     if not find(data.pals, self.selected_pal) then self.selected_pal = first and first.id end
     if data.message then self.notice = data.message end
-    self.waiting = nil
+    if self.page ~= "jobs" and not self.staff_request then self.waiting = nil end
     self:Render()
 end
 function Management:Render()
@@ -184,6 +224,7 @@ function Management:Render()
     local switched = self.render_view ~= nil and (self.render_view ~= view or self.switch_content)
     if switched then Motion.Cancel(self.content) end
     local data = self.snapshot
+    self.job_buttons = self.page == "jobs" and {} or nil
     self.generation = (self.generation or 0) + 1
     self:Image("clasp", "journal_knot", -406, 262, 60)
     local title = titles[self.page] or data.name or "我的营地"
@@ -210,7 +251,7 @@ function Management:Render()
         self:Card("confirm", 0, -232, 866, 44, "strip")
         self:Label("confirm", pending.message, 17, -90, -232, 630, C.red, 38)
         self:Button("confirmYes", "确认", 276, -232, 80, 31, function() self:Send(pending.operation, pending.palid, pending.args) self:Render() end, false, nil, nil, "primary")
-        self:Button("confirmNo", "取消", 369, -232, 80, 31, function() self.pending = nil self:Render() end)
+        self:Button("confirmNo", "取消", 369, -232, 80, 31, function() self:Back() end)
     end
     self:Label("notice", self.notice or "Esc 逐层返回 · 打开卷轴时世界继续运转", 16, 0, -266, 850, C.ink)
     for key, control in pairs(self.controls) do
@@ -230,16 +271,42 @@ function Management:Render()
         end
     end
     if self.content.pc_content_active then self.content:SetFadeAlpha(self.content.pc_content_alpha) end
+    if self.page == "jobs" and self.job_focus then
+        local focus = self.controls["b"..self.job_focus]
+        if not focus or not focus.pc_action then
+            focus = self.controls.bback
+            for _, key in ipairs(self.job_buttons) do
+                if key:find("^bcrew") or key:find("^bchoosePal") or key:find("^bplan") then
+                    focus = self.controls[key]
+                    break
+                end
+            end
+        end
+        if focus then focus:SetFocus() end
+        self.job_focus = nil
+    end
     self.render_view, self.switch_content = self:ViewKey(), nil
 end
 function Management:Back()
-    if self.pending then self.pending = nil self:Render() return end
+    if self.pending then
+        if self.page=="jobs" then self.job_focus=self.pending.focus end
+        self.pending = nil self:Render() return
+    end
     local profile = self.controls.profile
     if profile and profile:Back() then return end
     if self.work_plan and self.page == "jobs" then
-        if self.work_plan.step > 1 then self.work_plan.step = self.work_plan.step - 1 else self.work_plan = nil end
-        self:Render()
-        return
+        if self.work_plan.repair then
+            self.work_plan.repair, self.job_focus = nil, "repairRelay"
+            self:Render()
+            return
+        end
+        if self.work_plan.step > 1 then
+            self.work_plan.step = self.work_plan.step - 1
+            self.job_focus = ({"choosePal1","planRole1","planBase"})[self.work_plan.step]
+            self:Render()
+            return
+        end
+        self.work_plan = nil
     end
     local previous = table.remove(self.history)
     if previous then
@@ -252,6 +319,18 @@ end
 function Management:OnControl(control, down)
     if self.closing then return true end
     if not down and (control == CONTROL_CANCEL or control == CONTROL_PAUSE) then self:Back() return true end
+    if self.job_buttons and #self.job_buttons > 0 then
+        local previous = control == CONTROL_MOVE_UP or control == CONTROL_MOVE_LEFT
+        if previous or control == CONTROL_MOVE_DOWN or control == CONTROL_MOVE_RIGHT then
+            if not down then
+                local focus, current = self:FocusKey(), 0
+                for i, key in ipairs(self.job_buttons) do if key==focus then current=i break end end
+                local index = (current-1+(previous and -1 or 1)) % #self.job_buttons + 1
+                self.controls[self.job_buttons[index]]:SetFocus()
+            end
+            return true
+        end
+    end
     if self.pending then return Management._base.OnControl(self, control, down) end
     if self.page == "pals" and not down and (control == CONTROL_MOVE_UP or control == CONTROL_MOVE_DOWN) then
         local list = self.snapshot.pals or {}
@@ -268,7 +347,7 @@ end
 function Management:OnUpdate(dt)
     if self.closing or self.cleaned then return end
     if self.waiting and GetTime() - self.waiting_since > 8 then
-        self.waiting = nil
+        self.waiting, self.staff_request = nil, nil
         self.notice = "暂未收到回话，刷新查看实际结果后再操作。"
         self:Render()
     end

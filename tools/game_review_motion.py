@@ -9,10 +9,11 @@ import subprocess
 import time
 
 import game_review_qa as qa
+import game_review_tour as tour
 
 RAW = qa.RAW / "motion"
 LIVE = {
-    "pigman_fx": ("PigmanFX", "手绘逐帧猪人 + 森林领班 · 昼夜 40 FPS 重劈与三层特效", 14, 23),
+    "pigman_fx": ("PigmanFX", "猪人和林场领班 · 重劈与昼夜特效样片（非额外招式）", 14, 31),
     "logger": ("LoggerStage", "手绘逐帧基础猪人 · 走跑与五次第 15 帧伐木接触", 14, 11),
     "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
@@ -21,10 +22,10 @@ LIVE = {
     "farm": ("ActionFarm", "农田照料", 16, 7),
     "gather": ("ActionGather", "矿区采集", 17, 5),
     "fish": ("ActionFish", "水獭垂钓与活鱼入仓", 15, 12),
-    "combat": ("ActionCombat", "三犬协同迎战", 15, 9),
+    "combat": ("ActionCombat", "三犬实战 · 群猎扑击、炽焰连袭、寒流吐息", 16, 12),
     "sleep": ("ActionSleep", "营火夜宿", 16, 5),
     "spa": ("ActionSpa", "温泉休息", 14, 5),
-    "evolve": ("ActionEvolve", "猪人进化", 14, 5),
+    "evolve": ("ActionEvolve", "猪人进化 · 蓄光、换形与余辉", 14, 6),
 }
 LINEUPS = [
     ("pigman beefalo hound", "猪人 · 皮弗娄牛 · 猎犬"),
@@ -37,6 +38,7 @@ LINEUPS = [
     ("lightninggoat catcoon moonmoth", "伏特羊 · 浣猫 · 月蛾"),
     ("saladmander shadow_monkey cave_bat", "沙拉蝾螈 · 暗影猴 · 洞穴蝙蝠"),
 ]
+LINEUP_SECONDS = 22
 CLIPS = "idle walk run primary secondary work attack cast guard hit frozen sleep_pre sleep_loop sleep_pst death".split()
 LENS = {"cast2":1.13,"cast3":2.02,"cast4":1.22,"cast5":1.16,
         "cast6":1.17,"cast8":1.43,"cast9":1.5}
@@ -49,6 +51,8 @@ def verify_live(key, proof):
         routing=proof.get('beefalo',{})
         expected=dict(zip(CLIPS, ('idle_loop','walk_loop','run_loop','walk_loop','idle_loop','graze_loop',
             'atk','sig_charge','alert_idle','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
+        if proof.get('roles', {}).get('beefalo') and proof['roles']['beefalo'] != ['haul']:
+            raise ValueError(f'Unexpected native beefalo roles: {proof["roles"]["beefalo"]}')
         if set(routing)!=set(expected) or proof.get('beefalo_facings')!=[0,90,180,270]:
             raise ValueError(f'Beefalo: incomplete native playback/facing evidence: {proof}')
         for action,clip in expected.items():
@@ -63,6 +67,10 @@ def verify_live(key, proof):
         expected=dict(zip(CLIPS, ('idle','run_loop','run_loop','eat_loop','idle','eat_loop',
             'atk','howl','taunt','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
         for id in species:
+            roles = proof.get('roles', {}).get(id, ['pick'])
+            if not roles or any(role not in ('pick', 'tend', 'haul', 'work') for role in roles):
+                raise ValueError(f'{id}: unexpected native role(s): {roles}')
+            expected['secondary'] = 'eat_loop' if len(roles) > 1 else 'idle'
             routing=proof.get('hounds',{}).get(id,{})
             clips=routing.get('clips',{})
             if set(clips)!=set(expected): raise ValueError(f'{id}: incomplete native clips: {routing}')
@@ -122,7 +130,7 @@ def encoder():
     return get_ffmpeg_exe()
 
 
-def wait_for_cast():
+def wait_for_cast(*, cubs=False):
     # A server-side spawn does not imply that the previous scene has left
     # the renderer. Compare the replicated species multiset before recording.
     qa.server('local ids={};for _,p in ipairs(PCShots.pets) do ids[#ids+1]=p.pal_species.id end;'
@@ -130,15 +138,46 @@ def wait_for_cast():
     lines = (qa.QA / 'Master-output.log').read_text(errors='replace').splitlines()
     expected = next(line.split('SHOT_REEL\t')[1].strip() for line in reversed(lines) if ']: SHOT_REEL\t' in line)
     assert re.fullmatch('[a-z_,]+',expected)
+    # The two halves of a tour feature exactly the same three species.
+    # Do not accept the previous lineup while its replacements replicate.
+    condition = ' and p._pal_stage:value()=="cub"' if cubs else ''
     deadline = time.monotonic() + 6
     while time.monotonic() < deadline:
-        qa.client('local ids={};for _,p in pairs(Ents) do if p.pal_species and p:HasTag("pal_companion") then '
+        qa.client('local ids={};for _,p in pairs(Ents) do if p.pal_species and p:HasTag("pal_companion")' + condition + ' then '
                   'ids[#ids+1]=p.pal_species.id end end;table.sort(ids);print("SHOT_FRAME",table.concat(ids,","))')
         lines = (qa.QA / 'client-output.log').read_text(errors='replace').splitlines()
         actual = next(line.split('SHOT_FRAME\t')[1].strip() for line in reversed(lines) if ']: SHOT_FRAME\t' in line)
         if actual == expected:
             return
     raise RuntimeError(f'Cast did not reach the client: {expected} vs {actual}')
+
+
+def verify_basic(key, proof):
+    members = LINEUPS[int(key[4:])-1][0].split()
+    if proof.get("clips") != CLIPS or "butterfly" in members and not proof.get("butterfly_no_attack"):
+        raise RuntimeError(f"{key}: incomplete playback {proof}")
+    verify_live(key, proof)
+    tour.verify_rigs(proof, members, CLIPS)
+
+
+def finish_record(key, title, duration, species, video, proof, *, chapters=None):
+    poster = video.with_suffix(".webp")
+    poster_time = {"garden":"9", "evolve":"2.65", "pigman_fx":"3.45", "logger":"6"}.get(key,"1.5" if chapters else "1")
+    subprocess.run([encoder(), "-loglevel","error","-y","-ss",poster_time,"-i",str(video),
+                    "-frames:v","1","-vf","scale=512:-2","-quality","78",str(poster)],check=True)
+    digest = hashlib.sha256(video.read_bytes()).hexdigest()[:12]
+    result = dict(id=key, title=title, duration=duration, species=species, evidence=proof, renderer=qa.renderer(),
+                  fps=40 if key == "pigman_fx" else tour.FPS,
+                  video=f"{key}-{digest}.mp4", poster=f"{key}-{digest}.webp")
+    if chapters:
+        result['chapters'] = chapters
+    video.replace(RAW / result["video"])
+    poster.replace(RAW / result["poster"])
+    tour.save_json(RAW / (key+".json"), result)
+    if chapters:
+        tour.save_json(video.parent / "record.json", result)
+    print(key, title, result['video'], f"{duration:g}s", flush=True)
+    return result
 
 
 def record(key, title, distance, duration, scene, species, origin):
@@ -161,6 +200,12 @@ def record(key, title, distance, duration, scene, species, origin):
         qa.server(scene+'; PCShots.Park()')
     wait_for_cast()
     time.sleep(3.5 if key == "spa" else .3)
+    if species:
+        folder = RAW / 'tour-sources' / key / str(time.time_ns())
+        video = folder / 'joined.mp4'
+        total, chapters, proof = tour.capture(encoder(), key, species, LENS.get(key, 1), duration,
+                                              folder, video, wait_for_cast, verify_basic)
+        return finish_record(key, title, total, species, video, proof, chapters=chapters)
     if key == "pigman_fx":
         qa.client('local seen={};local task;task=ThePlayer:DoPeriodicTask(.1,function() '
                   'local phase=TheWorld.state.phase;'
@@ -171,19 +216,17 @@ def record(key, title, distance, duration, scene, species, origin):
                   'print("SHOT_MYTH_CLIENT "..json.encode({phase=phase,build=build,clip="sig_cleave",'
                   'frame=p.AnimState:GetCurrentAnimationFrame(),length=p.AnimState:GetCurrentAnimationLength()}));'
                   f'end end end end);ThePlayer:DoTaskInTime({duration+1},function() task:Cancel() end)')
-    if species:
-        qa.server("PCShots.Demonstrate()")
-    elif key == "logger":
+    if key == "logger":
         qa.server("PCShots.player:DoTaskInTime(.5,PCShots.LoggerGo)")
     elif key == "pigman_fx":
         qa.server("PCShots.player:DoTaskInTime(.5,PCShots.PigmanFXGo)")
     elif key in JOBS:
         qa.server("PCShots.player:DoTaskInTime(.35, PCShots.Release)")
     elif key == "evolve":
-        qa.server("PCShots.player:DoTaskInTime(1.7,PCShots.TriggerEvolution)")
+        qa.server("PCShots.player:DoTaskInTime(1.1,PCShots.TriggerEvolution)")
     video = RAW / (key + ".pending.mp4")
-    framing = "crop=960:540:160:130" if species else "scale=1024:640"
-    if key in ("chop","combat","sleep","spa"):
+    framing = "scale=1024:640"
+    if key in ("chop","sleep","spa") or key == "combat" and "ShowcaseCombat" in scene:
         framing = "crop=832:520:224:140"
     if key == "logger":
         framing = "crop=1088:680:96:60"
@@ -200,10 +243,9 @@ def record(key, title, distance, duration, scene, species, origin):
         qa.server("PCShots.DefenseFinish()")
     elif key == "logger":
         qa.server("PCShots.FieldReport();PCShots.evidence.route=PCShots.field.proof")
-    qa.server(f'PCShots.Audit("motion_{key}")')
-    lines = (qa.QA / "Master-output.log").read_text(errors="replace").splitlines()
-    audit = next(json.loads(x.split("SHOT_SERVER_AUDIT ",1)[1]) for x in reversed(lines)
-                 if "SHOT_SERVER_AUDIT " in x and f'"motion_{key}"' in x)
+    audit = tour.read_reply(f'PCShots.Audit("motion_{key}")', 'SHOT_SERVER_AUDIT ')
+    if audit.get('name') != "motion_" + key:
+        raise RuntimeError(f"{key}: unexpected scene audit {audit.get('name')}")
     proof = audit["evidence"]
     verify_live(key, proof)
     if key == "pigman_fx":
@@ -218,10 +260,7 @@ def record(key, title, distance, duration, scene, species, origin):
             raise RuntimeError("Both hand-drawn signatures must reach the day/night client renderer")
     checks = {"logger":"chop", "chop":"chop", "haul":"loaded", "fish":"fish_stored", "combat":"hits", "spa":"recovered",
               "sleep":"fed", "gather":"mine", "farm":"plant", "evolve":"evolved"}
-    if species:
-        if proof.get("clips") != CLIPS or "butterfly" in species and not proof.get("butterfly_no_attack"):
-            raise RuntimeError(f"{key}: incomplete playback {proof}")
-    elif key == "garden":
+    if key == "garden":
         if proof.get("garden_plants") != 8 or proof.get("garden_seeds") != 8 or proof.get("garden_petals") != 8:
             raise RuntimeError("Garden: incorrect material audit")
     elif key == "guard":
@@ -229,29 +268,19 @@ def record(key, title, distance, duration, scene, species, origin):
             raise RuntimeError("Guard duty or silk charge was not restored correctly")
     elif key != "pigman_fx" and not proof.get(checks[key]):
         raise RuntimeError(f"{key}: missing action evidence {proof}")
-    poster = RAW / (key + ".pending.webp")
-    subprocess.run([encoder(), "-loglevel","error","-y","-ss","9" if key=="garden" else "1","-i",str(video),
-                    "-frames:v","1","-vf","scale=512:-2","-quality","78",str(poster)],check=True)
-    digest = hashlib.sha256(video.read_bytes()).hexdigest()[:12]
-    result = dict(id=key, title=title, duration=duration, species=species, evidence=proof, renderer=qa.renderer(),
-                  fps=40 if key == "pigman_fx" else 30,
-                  video=f"{key}-{digest}.mp4", poster=f"{key}-{digest}.webp")
-    video.replace(RAW / result["video"])
-    poster.replace(RAW / result["poster"])
-    (RAW / (key+".json")).write_text(json.dumps(result,ensure_ascii=False))
-    print(key, title, proof, flush=True)
+    return finish_record(key, title, duration, species, video, proof)
 
 
 @qa.exclusive
 def main():
     scenes = {k:(title,dist,secs,f"PCShots.{name}()",[]) for k,(name,title,dist,secs) in LIVE.items()}
     title, dist, secs, _, ids = scenes["combat"]
-    scenes["combat"] = title, dist, secs, "PCShots.ActionCombat(true)", ids
+    scenes["combat"] = title, dist, secs, "PCShots.ActionCombat(true,true)", ids
     for i,(names,title) in enumerate(LINEUPS,1):
         ids=names.split()
         listing=",".join(json.dumps(name) for name in ids)
         key=f"cast{i}"
-        scenes[key]=(title,14,15,"PCShots.Lineup({"+listing+"},"+str(LENS.get(key,1))+")",ids)
+        scenes[key]=(title,14,LINEUP_SECONDS,"PCShots.Lineup({"+listing+"},"+str(LENS.get(key,1))+")",ids)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenes",nargs="*")
     args=parser.parse_args()
@@ -261,6 +290,7 @@ def main():
     qa.audio()
     subprocess.run(['xdotool','mousemove','16','24'],env=qa.ENV,check=True)
     qa.server(f'dofile("{qa.REPO}/tools/game_review_motion.lua")')
+    qa.server(f'dofile("{qa.REPO}/tools/game_review_tour.lua")')
     qa.server(f'dofile("{qa.REPO}/tools/game_review_garden.lua");dofile("{qa.REPO}/tools/game_review_defense.lua")')
     log=(qa.QA / "Master-output.log").read_text(errors="replace")
     origins=re.findall(r'SHOT_SCENES_READY\s+\S+\s+([-\d.]+)\s+([-\d.]+)',log)

@@ -129,7 +129,7 @@ function M.SetRate(inst, rate)
     local anim, mem = inst.AnimState, inst.sg.statemem
     local old = anim.GetDeltaTimeMultiplier and anim:GetDeltaTimeMultiplier() or 1
     if old ~= rate then
-        mem.oldrate, mem.rate = old, rate
+        mem.oldrate, mem.rate = mem.oldrate or old, rate
         anim:SetDeltaTimeMultiplier(rate)
     end
 end
@@ -142,7 +142,9 @@ function M.Exit(inst)
     if mem.rate and (not anim.GetDeltaTimeMultiplier or math.abs(anim:GetDeltaTimeMultiplier() - mem.rate) < .0001) then
         anim:SetDeltaTimeMultiplier(mem.oldrate)
     end
-    if animations.IsBeefalo(inst) then require("palcraft/appearance").BeefaloBank(inst) end
+    -- Consecutive strokes share a bank; inserting native idle between them
+    -- would reset the facing, equipment and role pose for a single tick.
+    if not mem.repeat_work then animations.Restore(inst) end
 end
 
 local function due(mem, row)
@@ -163,6 +165,18 @@ local function active(inst, mem)
     return canAct(inst) and inst.sg and inst.sg.statemem == mem and mem.schedule ~= nil
 end
 
+-- The event time stays on the gameplay clock. The two visual spans meet at
+-- the actual native contact, including any queued prelude in both counts.
+local function displayFrame(mem, frame)
+    local visual = mem.visual
+    if not visual then return frame end
+    if frame <= mem.contact then
+        return math.floor(frame * visual.impact / mem.contact + .5)
+    end
+    local span = (visual.frames-visual.impact)/(mem.frames-mem.contact)
+    return math.min(visual.frames-1, visual.impact + math.floor((frame-mem.contact)*span + .5))
+end
+
 -- nil: still pending or a callback changed state; false: interrupted;
 -- true: the clip has completed. The owning state chooses what comes next.
 function M.Advance(inst)
@@ -177,13 +191,15 @@ function M.Advance(inst)
     local row = mem.schedule[mem.cursor]
     while row and due(mem, row) <= elapsed do
         mem.cursor = mem.cursor + 1
-        local frame = row.frame
+        local shown = displayFrame(mem, row.frame)
+        local frame = shown
         if mem.pre and frame >= mem.preframes then
             frame = frame - mem.preframes
             if anim:IsCurrentAnimation(mem.pre) then anim:PlayAnimation(mem.animation, false) end
         end
         if anim:GetCurrentAnimationFrame() ~= frame then anim:SetFrame(frame) end
         if row.id == "impact" then
+            if mem.recovery_rate then M.SetRate(inst, mem.recovery_rate) end
             mem.hit = true
             mem.impact_time = mem.started + due(mem, row) * FRAME
             local landed = mem.apply(inst, mem)
@@ -195,11 +211,11 @@ function M.Advance(inst)
             end
         end
         if row.beat then
-            inst:PushEvent("pal_action_beat", { beat = row.beat, clip = mem.clip, frame = row.frame,
+            inst:PushEvent("pal_action_beat", { beat = row.beat, clip = mem.clip, frame = shown, logical_frame = row.frame,
                 time = mem.started + due(mem, row) * FRAME, target = mem.target, skill = mem.skill })
             if not active(inst, mem) then return end
         end
-        inst:PushEvent("pal_motion_cue", { clip = mem.clip, id = row.id, frame = row.frame,
+        inst:PushEvent("pal_motion_cue", { clip = mem.clip, id = row.id, frame = shown, logical_frame = row.frame,
             target = mem.target, skill = mem.skill, projectile = mem.cast and mem.cast.projectile,
             material = mem.material, native_chop = mem.native_chop, native_pick = mem.native_pick })
         if not active(inst, mem) then return end
@@ -213,7 +229,7 @@ function M.Advance(inst)
     inst.sg:SetTimeout((mem.nexttick - elapsed - .25) * FRAME)
 end
 
-local function actionRhythm(rows, clip)
+local function actionRhythm(rows, clip, skill)
     local result, anticipation, impact, recovery = {}, nil, nil, nil
     for i, row in ipairs(rows) do
         result[i] = { frame = row.frame, id = row.id, order = row.order }
@@ -226,7 +242,10 @@ local function actionRhythm(rows, clip)
     -- sparse accents never retime contact or derive deadlines from SetFrame.
     result[#result+1] = { frame = 0, id = "lockon", order = -2, beat = "lockon" }
     if not anticipation or anticipation.frame <= 0 or anticipation.frame >= impact.frame then
-        anticipation = { frame = math.max(1, math.floor(impact.frame * .35)), id = "anticipate", order = -1 }
+        -- Native banks omit our custom markers. Only a cast without its own
+        -- windup should promote a synthetic beat to the visual/audio cue.
+        local id = skill and not anticipation and "windup" or "anticipate"
+        anticipation = { frame = math.max(1, math.floor(impact.frame * .35)), id = id, order = -1 }
         result[#result+1] = anticipation
     end
     anticipation.beat = "anticipation"
@@ -244,8 +263,10 @@ end
 function M.Play(inst, name, apply, duration, rate, rhythm)
     -- Workers resolve a playable clip first; cues retain their logical action.
     name = animations.Action(inst, name)
-    local clip, mem = animations.Clip(inst, name), inst.sg.statemem
-    if type(clip) ~= "table" or not clip.frames or clip.frames < 2 or type(apply) ~= "function" then return false end
+    local clip, mem = animations.Timing(inst, name), inst.sg.statemem
+    local visual = animations.Clip(inst, name)
+    if type(clip) ~= "table" or not clip.frames or clip.frames < 2
+        or type(visual) ~= "table" or type(apply) ~= "function" then return false end
     rate = rate or 1
     if type(rate) ~= "number" or rate <= 0 or rate ~= rate or rate == math.huge then return false end
     local clip_fps = clip.fps or 30
@@ -253,14 +274,14 @@ function M.Play(inst, name, apply, duration, rate, rhythm)
     if duration and (type(duration) ~= "number" or duration <= 0 or duration ~= duration or duration == math.huge) then return false end
     local rows = schedule(clip)
     if not rows then return false end
-    if rhythm then rows = actionRhythm(rows, clip) end
+    if rhythm then rows = actionRhythm(rows, clip, mem.skill) end
     mem.clip, mem.schedule, mem.apply, mem.cursor = name, rows, apply, 1
     mem.ticks = math.max(2, math.floor((duration and duration / FRAME or clip.frames / (clip_fps * rate / 30)) + .5))
     mem.frames = clip.frames
     mem.hit_end_tick = nil
     mem.started, mem.nexttick = GetTime(), 0
-    mem.animation = animations.Prepare(inst, name)
-    mem.pre, mem.preframes = clip.pre, clip.preframes or 0
+    mem.animation = animations.Prepare(inst, name, visual.pre)
+    mem.pre, mem.preframes = visual.pre, visual.preframes or 0
     if mem.pre then
         inst.AnimState:PlayAnimation(mem.pre, false)
         inst.AnimState:PushAnimation(mem.animation, false)
@@ -269,7 +290,16 @@ function M.Play(inst, name, apply, duration, rate, rhythm)
     end
     -- ANIM already advances at its encoded FPS. Only apply the quantised
     -- duration correction here; multiplying by 40/30 would speed it up twice.
-    M.SetRate(inst, clip.frames * 30 / (clip_fps * mem.ticks))
+    mem.visual, mem.contact, mem.recovery_rate = nil, nil, nil
+    if visual ~= clip and visual.impact and visual.impact > 0 and clip.impact and clip.impact > 0 then
+        local tick = due(mem, {frame=clip.impact})
+        local ratio = 30 / (visual.fps or 30)
+        mem.visual, mem.contact = visual, clip.impact
+        mem.recovery_rate = (visual.frames-visual.impact)*ratio/(mem.ticks-tick)
+        M.SetRate(inst,visual.impact*ratio/tick)
+    else
+        M.SetRate(inst, clip.frames * 30 / (clip_fps * mem.ticks))
+    end
     return M.Advance(inst) ~= false
 end
 

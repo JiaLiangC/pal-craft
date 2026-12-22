@@ -10,15 +10,10 @@ import subprocess
 import tempfile
 
 from PIL import Image
-from PIL.PngImagePlugin import PngInfo
+from generate_flagship import CLI, MODEL, ROOT, approved_walk, save_sheet, separation, staging_directory
 
-from generate_flagship import separation
-
-ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "tools/art/batch3-handdrawn.json"
-CLI = Path("/root/.agents/skills/sub2api-image/scripts/sub2api_image.py")
-KINDS = ("frostfirehound", "spider_warrior", "leif", "moonmoth")
-MODEL = "gpt-image-2.6-flare"
+KINDS = ("spider_warrior", "leif", "moonmoth")
 
 
 def register_sheet(source, output, action, character, metadata):
@@ -59,18 +54,17 @@ def register_sheet(source, output, action, character, metadata):
         registered.paste(cell, (index % 4*256+(256-cell.width)//2,
                                 index // 4*256+216-cell.height))
         scales.append(ratio)
-    info = PngInfo()
-    for key, value in {**metadata, "pc_registration_scales": json.dumps(scales)}.items():
-        info.add_text(key, value)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    registered.save(output, pnginfo=info)
+    save_sheet(registered, output, {**metadata, "pc_registration_scales": json.dumps(scales)})
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("walk", "followup"), required=True,
                         help="Inspect the walk contact sheet before starting followup")
+    parser.add_argument("--output", type=Path, required=True, help="review directory outside assets")
     parser.add_argument("--characters", nargs="+", choices=KINDS)
+    parser.add_argument("--approved-walk-sha256", nargs="+", metavar="HASH",
+                        help="followup: one approved staged walk hash per character, in selection order")
     parser.add_argument("--actions", nargs="+", choices=("skill", "states"))
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--extra-prompt", default="")
@@ -83,11 +77,23 @@ def main():
                     background="transparent", trim=False, square=False)
     if any(defaults.get(key) != value for key, value in required.items()):
         raise ValueError("Manifest violated model/quality/style/transparency lock")
-    tasks = [(kind, action) for kind in args.characters or KINDS
-             for action in (("walk",) if args.phase == "walk" else ("skill", "states"))
-             if not args.actions or action in args.actions]
-    if not tasks:
-        parser.error("No matching character/action requests")
+    kinds = tuple(dict.fromkeys(args.characters or KINDS))
+    if args.phase == "walk" and (args.approved_walk_sha256 or args.actions):
+        parser.error("Walk reference hashes and --actions apply only to followup")
+    if args.phase == "followup" and len(args.approved_walk_sha256 or ()) != len(kinds):
+        parser.error("Supply exactly one approved walk SHA-256 per selected character")
+    try:
+        output_dir = staging_directory(args.output)
+        anchors = {}
+        if args.phase == "followup":
+            for kind, expected in zip(kinds, args.approved_walk_sha256, strict=True):
+                path = output_dir / f"{kind}_walk.png"
+                digest = approved_walk(path, expected, manifest["characters"][kind]["master_sha256"])
+                anchors[kind] = path, digest
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    actions = ("walk",) if args.phase == "walk" else tuple(dict.fromkeys(args.actions or ("skill", "states")))
+    tasks = [(kind, action) for kind in kinds for action in actions]
 
     def generate(task):
         kind, action = task
@@ -96,20 +102,13 @@ def main():
         master_hash = sha256(master.read_bytes()).hexdigest()
         if master_hash != character["master_sha256"]:
             raise ValueError(f"{kind}: canonical original changed")
-        walk = ROOT / f"art_raw/pets_hd/{kind}_walk.png"
         refs = [master]
         metadata = dict(pc_model=MODEL, pc_quality="high", pc_style="dst-woodcut",
                         pc_master_sha256=master_hash, pc_action=action)
         if action != "walk":
-            with Image.open(walk) as anchor:
-                if (anchor.info.get("pc_model") != MODEL
-                        or anchor.info.get("pc_quality") != "high"
-                        or anchor.info.get("pc_style") != "dst-woodcut"
-                        or anchor.info.get("pc_master_sha256") != master_hash):
-                    raise ValueError(f"{kind}: stale or differently modeled walk anchor")
+            walk, metadata["pc_walk_sha256"] = anchors[kind]
             refs.append(walk)
-            metadata["pc_walk_sha256"] = sha256(walk.read_bytes()).hexdigest()
-        output = ROOT / f"art_raw/pets_hd/{kind}_{action}.png"
+        output = output_dir / f"{kind}_{action}.png"
         raw = Path(f"/tmp/batch3-{kind}-{action}-raw.png")
         provenance = raw.with_suffix(".json")
         size = "1024x512" if action == "states" else "1024x1024"
@@ -129,7 +128,8 @@ def main():
             with tempfile.TemporaryDirectory(prefix=f"pc-batch3-{kind}-{action}-") as folder:
                 staged, request = Path(folder)/"sheet.png", Path(folder)/"request.json"
                 item = dict(id=f"{kind}_{action}", out=str(staged), prompt=prompt,
-                            refs=[str(ref) for ref in refs], model=MODEL, size=size, resize=size)
+                            refs=[str(ref) for ref in refs], model=MODEL, complexity="high",
+                            size=size, resize=size)
                 request.write_text(json.dumps(dict(defaults=defaults, items=[item])))
                 print(f"REQUEST {kind}/{action} {MODEL} high refs={len(refs)}", flush=True)
                 log = Path(f"/tmp/batch3-{kind}-{action}.log")
@@ -142,7 +142,7 @@ def main():
                 metadata["pc_raw_sha256"] = sha256(raw.read_bytes()).hexdigest()
                 provenance.write_text(json.dumps(metadata, indent=2)+"\n")
         register_sheet(raw, output, action, character, metadata)
-        print(f"GENERATED {kind}/{action} {size} {output.stat().st_size} bytes", flush=True)
+        print(f"STAGED {kind}/{action} {size} {output.stat().st_size} bytes", flush=True)
 
     failures = []
     with ThreadPoolExecutor(max_workers=max(1, min(args.jobs, 4))) as pool:

@@ -66,6 +66,29 @@ local function send(pet, kind, text, group)
         group and group.count or 1, pet.GUID)
 end
 
+function M.Learned(pet, event)
+    local genes = pet.components.pal_genetics
+    local skills = require("palcraft/pal_skills")
+    local skill = event and skills.Skills[event.skill]
+    if not genes or not skill or not skills.Knows(pet, skill.id) then return end
+    local status = "当前未装"
+    for i, id in ipairs(genes.skills or {}) do
+        if id == skill.id then
+            status = (skills.ActivePreset(pet) == "camp" and "营地" or "冒险") .. "第" .. i .. "槽"
+            break
+        end
+    end
+    send(pet, "learned", "学会" .. skill.name .. " · " .. status)
+end
+
+function M.Transformed(pet, event)
+    if not event then return end
+    if event.learned then return M.Learned(pet, { skill = event.learned }) end
+    local form = require("palcraft/species").Form(pet.pal_species.id, event.form)
+    local name = form and form.name or (event.stage == "ascended" and "裂隙升华" or "正式进化")
+    send(pet, "growth", name .. " · 已学招式保留")
+end
+
 function M.Defense(base, player, text, active)
     local rpc = namespace and CLIENT_MOD_RPC and CLIENT_MOD_RPC[namespace] and CLIENT_MOD_RPC[namespace].PC_ACTIVITY
     if not rpc or not TheWorld.ismastersim or not player:IsValid() or not base:IsMember(player.userid) then return false end

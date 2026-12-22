@@ -1,25 +1,35 @@
 -- Presentation only. Layer visibility never changes the baked pose or hit clock.
-local skin = require("palcraft/motion_skin")
 local M = {}
-local eyelids = { lids=true, lid=true, eyelids=true, lid_half=true, lid0=true, lid1=true }
+local none, lid, lids, half = {}, { "lid" }, { "lids" }, { "lid", "lid_half" }
+local variant_lids = {
+    bunnyman=lids, butterfly=lid, catcoon=lid, cave_bat=lids, crow=lid, grassgekko=lid,
+    lavae={ "lid0", "lid1" }, leif=lids, lightninggoat={ "eyelids" }, mole=lid,
+    moonmoth=lid, otter=lid, penguin=half, pigman=lids, rabbit=lid, rocky=lids,
+    rook=lids, saladmander=lid, shadow_monkey=lids, spider_warrior=lids, tallbird=half,
+}
+local tones = { wince={ .14, .035, .025, 0 }, happy={ .045, .055, .015, 0 }, focus={ .045, .022, .008, 0 } }
 local moods = { neutral=true, focus=true, wince=true, sleep=true, happy=true }
 local states = { attack="focus", cast="focus", pal_cast="focus", guard="focus",
     hit="wince", hurt="wince", sleep="sleep", sleeping="sleep", sleep_pre="sleep", sleep_loop="sleep",
     celebrate="happy", petted="happy", feed="happy", death="sleep" }
 
-local function call(anim, method, ...)
-    if anim and anim[method] then return anim[method](anim, ...) end
+-- Native eyes belong to their ANIM; whole-body cels have no separate expression ink.
+function M.Eyelids(inst)
+    local id = inst.pal_species and inst.pal_species.id
+    local build = inst._pc_rig_build
+    if not inst._pc_painted or not variant_lids[id] or not build
+        or build == "pc_buddy_pigman_forest_foreman" or build == "pc_buddy_bee_holy_honey_healer"
+        or build:find("pc_buddy_" .. id .. "_", 1, true) ~= 1 then return none end
+    return variant_lids[id]
 end
 
-local function layers(inst, closed, half)
+local function layers(inst, mem, closed, focused)
     local anim = inst.AnimState
-    local id = inst.pal_species and inst.pal_species.id
-    for _, name in ipairs(skin[id] or {}) do
-        if eyelids[name] then
-            -- Show restores the authored blink when the current ANIM frame
-            -- omits a lid. It never manufactures a missing face symbol.
-            call(anim, (half and name == "lid_half" or closed and name ~= "lid_half") and "Show" or "Hide", name)
-        end
+    if not anim or mem.build ~= inst._pc_rig_build then return end
+    for _, name in ipairs(mem.lids) do
+        local visible = closed == nil or focused and name == "lid_half" or closed and name ~= "lid_half"
+        local method = visible and "Show" or "Hide"
+        if anim[method] then anim[method](anim, name) end
     end
 end
 
@@ -36,49 +46,40 @@ local function later(inst, mem, delay, fn)
     if task then mem.tasks[#mem.tasks+1] = task end
 end
 
-local function restore(inst, mem)
-    local anim = inst.AnimState
-    if mem.tint then call(anim, "SetAddColour", unpack(mem.tint)) mem.tint = nil end
-    if mem.scale then call(anim, "SetScale", unpack(mem.scale)) mem.scale = nil end
+local function clearTone(inst, mem)
+    local colour = inst.components and inst.components.colouradder
+    if mem.tinted and colour and colour.PopColour then colour:PopColour("pc_expression") end
+    mem.tinted = nil
 end
 
 function M.Reset(inst)
     local mem = inst._pc_expression
-    if mem then cancel(mem) restore(inst, mem) end
-    local id = inst.pal_species and inst.pal_species.id
-    for _, name in ipairs(skin[id] or {}) do
-        if eyelids[name] then call(inst.AnimState, "Show", name) end
-    end
+    if not mem then return end
     inst._pc_expression = nil
+    cancel(mem)
+    clearTone(inst, mem)
+    layers(inst, mem, nil)
 end
 
 function M.Apply(inst, mood)
     if not moods[mood] then return false end
     M.Reset(inst)
     if mood == "neutral" then return true end
-    local anim = inst.AnimState
-    local mem = { mood=mood, tasks={} }
+    local mem = { mood=mood, tasks={}, lids=M.Eyelids(inst), build=inst._pc_rig_build }
     inst._pc_expression = mem
-    layers(inst, mood == "sleep" or mood == "wince" or mood == "happy", mood == "focus")
-    if mood ~= "sleep" and anim and anim.SetAddColour then
-        local r, g, b, a = call(anim, "GetAddColour")
-        mem.tint = { r or 0, g or 0, b or 0, a or 0 }
-        local tint = mood == "wince" and { .14, .035, .025, 0 }
-            or mood == "happy" and { .045, .055, .015, 0 } or { .045, .022, .008, 0 }
-        call(anim, "SetAddColour", mem.tint[1]+tint[1], mem.tint[2]+tint[2], mem.tint[3]+tint[3], mem.tint[4])
-        later(inst, mem, mood == "wince" and .10 or .18, function() restore(inst, mem) end)
+    layers(inst, mem, mood ~= "focus", mood == "focus")
+    local colour = inst.components and inst.components.colouradder
+    if tones[mood] and colour and colour.PushColour and colour.PopColour and inst.DoTaskInTime then
+        colour:PushColour("pc_expression", unpack(tones[mood]))
+        mem.tinted = true
+        later(inst, mem, mood == "wince" and .10 or mood == "happy" and .12 or .18,
+            function() clearTone(inst, mem) end)
     end
     if mood == "happy" then
-        -- Sprite scale only: never bounce the physics Transform or its range.
-        if anim and anim.GetScale and anim.SetScale then
-            local x, y = anim:GetScale()
-            if type(x) == "number" and type(y) == "number" then
-                mem.scale = { x, y }
-                anim:SetScale(x*.99, y*1.025)
-            end
+        if #mem.lids > 0 then
+            later(inst, mem, .12, function() layers(inst, mem, false, false) end)
+            later(inst, mem, .24, function() layers(inst, mem, true, false) end)
         end
-        later(inst, mem, .12, function() layers(inst, false, false) restore(inst, mem) end)
-        later(inst, mem, .24, function() layers(inst, true, false) end)
         later(inst, mem, .34, function() M.Reset(inst) end)
     elseif mood == "wince" then
         later(inst, mem, .20, function() M.Reset(inst) end)
@@ -106,7 +107,9 @@ function M.Bind(inst)
     for _, event in ipairs({ "celebrate", "petted", "feed" }) do
         inst:ListenForEvent(event, function() M.Apply(inst, "happy") end)
     end
-    inst:ListenForEvent("onremove", function() M.Reset(inst) end)
+    for _, event in ipairs({ "enterlimbo", "entitysleep", "onremove" }) do
+        inst:ListenForEvent(event, M.Reset)
+    end
 end
 
 return M

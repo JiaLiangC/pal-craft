@@ -665,20 +665,25 @@
   margin: 15px 0;
 }
 .evolving .evo-node.final-node {
-  animation: evolve 1.5s ease-out;
+  animation: evolve var(--duration, 3.2s) ease-in-out var(--elapsed, 0ms) both;
+}
+.evolving .evo-node.final-node .evo-art {
+  animation: unveil-form var(--duration, 3.2s) linear var(--elapsed, 0ms) both;
+}
+@keyframes unveil-form {
+  0%, 31% { opacity: 0; }
+  39%, 100% { opacity: 1; }
 }
 @keyframes evolve {
-  0%,
-  40%,
-  80% {
-    filter: brightness(1.8);
-    box-shadow: 0 0 35px #fff5ba;
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow: 0 0 0 #ffdd8600;
   }
-  20%,
-  60%,
-  100% {
-    filter: none;
+  37.5% {
+    filter: brightness(1.18);
+    box-shadow: 0 0 26px #e9ad4c99, inset 0 0 24px #fff4b799;
   }
+  53% { filter: brightness(1.08); }
 }
 @media (max-width: 1050px) and (min-width: 701px) {
   .companion-layout {
@@ -1161,4 +1166,88 @@
     padding: 6px 4px;
     font-size: 9px;
   }
+}
+
+/* C01: keep the skill type, cooldown and optional supply on separate lines. */
+.roster-duty {
+  margin: 14px 6px;
+  padding: 14px;
+  border: 1px solid #bbab82;
+  background: #e5dcbc;
+  border-radius: 7px;
+}
+.roster-duty h3, .roster-duty p {
+  margin: 0 0 9px;
+  font-size: 14px;
+}
+.roster-duty strong {
+  display: block;
+  margin: 7px 0;
+  color: #356152;
+}
+.roster-duty .vital { margin-top: 10px; }
+.pet-tabs .tabs button, .roster .tabs button { font-size: 14px; }
+.roster-info > b { font-size: 15px; }
+.roster-info small, .roster-info > span, .roster-tip { font-size: 13px; }
+.skill-grid .btn.skill-card {
+  display: block;
+  white-space: normal;
+  text-align: left;
+  color: #463725;
+  line-height: 1.5;
+  padding: 12px;
+}
+.skill-grid .btn.skill-card:hover { border-color: #5d775d; }
+.skill-card .skill-type { font-size: 13px; }
+.skill-card .skill-cost {
+  position: static;
+  display: inline-block;
+  margin: 3px 0 0 5px;
+  max-width: none;
+  min-height: 0;
+  font-size: 13px;
+  color: #604931;
+}
+.skill-card > b { display: block; font-size: 18px; }
+.skill-description, .skill-extra, .skill-card.locked p, .c01-readonly {
+  display: block;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #5b4a32;
+}
+.skill-extra { color: #31584b; font-weight: bold; }
+.c01-readonly { margin: 12px 0 18px; }
+.c01-drawer {
+  display: grid;
+  grid-template-columns: minmax(145px, .85fr) minmax(196px, 1.5fr);
+  gap: 14px;
+  font-size: 15px;
+}
+.c01-drawer > div:first-child { text-align: center; }
+.c01-drawer small { display: block; font-size: 13px; }
+.c01-drawer article, #c01-rehearsal {
+  padding: 12px;
+  border: 1px solid #b4a47a;
+  background: #ede5ca;
+  border-radius: 7px;
+  margin-bottom: 9px;
+}
+#c01-rehearsal { background: #dce0c2; }
+.c01-drawer p { margin: 6px 0; line-height: 1.5; }
+.c01-drawer .btn { font-size: 15px; white-space: normal; }
+.c01-choice-name, .rehearsal-art {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rehearsal-art { justify-content: center; }
+.rehearsal-art .roster-avatar { width: 72px; height: 72px; }
+.rehearsal-art .skill-art { width: 42px; height: 42px; margin: 0; }
+@media (max-width: 700px) {
+  .skill-grid { grid-template-columns: 1fr; }
+  .skill-grid .skill-card { min-height: 0; }
+  .skill-grid .skill-art { float: left; margin: 0 12px 4px 0; }
+  .c01-drawer { grid-template-columns: 1fr; }
+  .pet-tabs .tabs button { font-size: 13px; }
 }

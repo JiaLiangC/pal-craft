@@ -1,4 +1,4 @@
-"""Tier 1 leaderboard. Read the same poses as the native baker; never render a video."""
+"""Tier 1 leaderboard from the published companion ZIPs, without starting the game."""
 import argparse
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -10,11 +10,9 @@ import multiprocessing
 from pathlib import Path
 import sys
 
-from build_pets import check_take, motion_arguments, motion_options
-from motion_report import subjects
 from petanim import catalog
 from petanim.qa_audit import WEIGHTS, audit_view, compact, signature
-from pose_preview import prepare
+from pose_preview import prepare, subjects, views_for
 
 
 def identity(row):
@@ -25,9 +23,11 @@ def encode(value):
     return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(",",":"))
 
 
-def inspect_view(job, inputs, actions, options, details):
+def inspect_view(job, inputs, actions, details):
     key,view = job
-    draw = prepare(key,view,directory=inputs,**options)
+    draw = prepare(key,view,directory=inputs)
+    if actions and not set(actions) <= draw.clips.keys():
+        raise ValueError(f"{key}/{view}: unknown clips {sorted(set(actions)-draw.clips.keys())}")
     samples = audit_view(draw,actions)
     if details:
         for clip in samples:
@@ -82,12 +82,13 @@ def report(rows):
     rules = hashlib.sha256()
     source = Path(__file__)
     modules = source.parent/"petanim"
-    for p in [source, modules/"metrics.py", modules/"support.py", modules/"catalog.py",
+    for p in [source, source.parent/"pose_preview.py", modules/"core.py",
+              modules/"metrics.py", modules/"catalog.py",
               *sorted(modules.glob("qa_*.py"))]:
         rules.update(p.name.encode())
         rules.update(p.read_bytes())
-    return dict(schema=1,rules=rules.hexdigest(),weights=WEIGHTS,
-                units="bind px; frames zero-based; ratios in [0,1] for alpha tests",
+    return dict(schema=2,rules=rules.hexdigest(),weights=WEIGHTS,
+                units="normalized bank px; frames zero-based; ratios in [0,1] for alpha tests",
                 **aggregate(rows),ranked=rows)
 
 
@@ -117,10 +118,9 @@ def regressions(before,after):
                  if current.get(k) != previous.get(k)}
         if clock:
             changes.append(dict(clip=key, reason="clock", fields=clock))
-        # Counts for optional layers, particular IK locks or grounded poses
-        # legitimately change when the animation is corrected.
+        # Optional layers can change, but required coverage cannot shrink.
         lost = {k: [previous["checks"].get(k,0), current["checks"].get(k,0)]
-                for k in ("required_parts","expected_parts","contact_points","blade_lock","hitstop")
+                for k in ("required_parts","expected_parts","impact_times","moving_clips")
                 if current["checks"].get(k,0) < previous["checks"].get(k,0)}
         if lost:
             changes.append(dict(clip=key, reason="coverage", fields=lost))
@@ -147,19 +147,14 @@ def failed(book, strict=False, strict_family=None):
 
 
 def run(args):
-    options = motion_options(args)
     selected = subjects(args.keys,args.species or (None if args.keys else "all"))
     actions = args.action.split(",") if args.action!="all" else None
     views = args.view.split(",") if args.view!="all" else None
-    if args.take:
-        check_take(options["script"].take,[kind for kind,key in selected],actions,views)
     jobs = []
     for kind,key in selected:
-        available = catalog.FACING[catalog.author(kind).facings(kind)]
+        available = views_for(key)
         if views and not set(views)<=available.keys():
             raise ValueError(f"{kind}: unknown facing")
-        if actions and not set(actions)<=catalog.timing(kind).keys():
-            raise ValueError(f"{kind}: unknown action")
         jobs.extend((key,view) for view in (views or available))
     if not jobs or len(jobs)!=len(set(jobs)) or not 1<=args.jobs<=32:
         raise ValueError("expected non-empty unique subjects and 1..32 workers")
@@ -167,11 +162,10 @@ def run(args):
     if args.baseline and file.resolve()==args.baseline.resolve():
         raise ValueError("never write over the baseline")
     args.out.mkdir(parents=True,exist_ok=True)
-    collect = partial(inspect_view,inputs=args.inputs,actions=actions,options=options,details=args.details)
+    collect = partial(inspect_view,inputs=args.inputs,actions=actions,details=args.details)
     rows = []
     pool = None
     if args.jobs>1:
-        # Do not inherit pipes to a parent's JS solver.
         pool = ProcessPoolExecutor(max_workers=args.jobs,mp_context=multiprocessing.get_context("spawn"))
     try:
         results = pool.map(collect,jobs) if pool else map(collect,jobs)
@@ -201,7 +195,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("keys",nargs="*",help="species for base only, or appearance identifiers")
     cli.add_argument("--species",choices=["all",*catalog.FAMILY],help="all appearances of one species")
-    cli.add_argument("--inputs",type=Path,help="normalised PNG cache, or use checked-in artwork")
+    cli.add_argument("--inputs",type=Path,help="directory containing published pc_buddy_*.zip banks")
     cli.add_argument("--view",default="all")
     cli.add_argument("--action",default="all")
     cli.add_argument("--jobs",type=int,default=1)
@@ -211,7 +205,6 @@ def main():
                      help="fail on existing hard violations in this family, plus any A/B regression")
     cli.add_argument("--baseline",type=Path,help="fail on new or worse issues, not on existing debt")
     cli.add_argument("--out",type=Path,required=True)
-    motion_arguments(cli)
     try:
         return run(cli.parse_args())
     except (ValueError,OSError) as error:

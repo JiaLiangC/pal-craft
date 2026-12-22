@@ -40,7 +40,8 @@ return function(factories)
             screen.studio_id = id
             return
         end
-        local data = copy(id=="growth" and q.savedGrowth or id=="upgrade" and q.savedUpgrade
+        local data = copy((id=="growth" or id=="branches") and assert(q.savedGrowth, "Missing pre-evolution snapshot")
+            or id=="upgrade" and q.savedUpgrade
             or (id=="young" or id=="skills" or id=="mentor" or id=="gear_store")
                 and assert(q.studyCamp, "Missing real comparison pair")
             or (id=="defense_active" or id=="battle_stock") and assert(q.guardCamp, "Missing native alarm snapshot")
@@ -106,6 +107,20 @@ return function(factories)
     local function verify(id)
         local s = TheFrontEnd:GetActiveScreen()
         assert(s.studio_id == id, "Unexpected screen: "..tostring(s.name))
+        if s.page == "pals" then
+            local card = assert(s.controls.profile, "Missing C01 profile")
+            assert(cache["palcraft/ui_motion"] and cache["widgets/pc_live_pet"]
+                and card.Render == cache["widgets/pccompanionprofile"].Render, "Stale C01 UI modules")
+            if id == "branches" then
+                assert(card.drawer == "evolution" and card.pal.stage == "morphed", "Missing pre-evolution choices")
+            end
+            if id == "profile" or id == "young" or id == "growth" or id == "evolved" or id == "skills" then
+                local face = assert(card.live_preview, "Missing C01 preview")
+                assert(face.SetSpecies == cache["widgets/pc_live_pet"].SetSpecies and face.live and face.anim
+                    and face.species == card.pal.species_id and face.anim:GetCurrentAnimationLength() > 0,
+                    "C01 preview is stale or using the static fallback")
+            end
+        end
         local w,h = TheSim:GetScreenSize()
         assert(w == 1280 and h == 800, "Unexpected viewport")
     end

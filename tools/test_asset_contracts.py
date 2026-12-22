@@ -17,7 +17,7 @@ class PaintedAssets(unittest.TestCase):
         from asset_contracts import native_skins
         from vanilla_skin import Build, DEFAULT_DST, validate
         from build_handdrawn_batch2 import archive_bytes
-        self.assertEqual(len(native_skins()), 10)
+        self.assertEqual(len(native_skins()), 16)
         for name, source in native_skins().items():
             with self.subTest(name=name):
                 with ZipFile(DEFAULT_DST / "data/anim" / (source+".zip")) as z:
@@ -39,10 +39,15 @@ class PaintedAssets(unittest.TestCase):
 
     def test_explicit_registry_covers_all_new_sources_without_directory_wildcards(self):
         sources = extra_sources()
-        self.assertEqual(len(sources), 176)
-        self.assertEqual(len(set(sources.values())), 176)
-        self.assertEqual(len(HANDDRAWN_PACKS), 33)
-        for directory, count in (("pets_hd", 110), ("buildings_hd", 42), ("ui_myth", 8), ("camp_fx", 16)):
+        self.assertEqual(len(sources), 147)
+        self.assertEqual(len(set(sources.values())), 147)
+        self.assertEqual(len(HANDDRAWN_PACKS), 26)
+        self.assertTrue(catalog.NATIVE_HOUNDS.isdisjoint(catalog.SIGNATURES))
+        self.assertTrue(catalog.NATIVE_HOUNDS.isdisjoint(catalog.SIGNATURE_FORMS))
+        self.assertEqual(catalog.SIGNATURES["spider_warrior"]["clip"], "sig_pounce")
+        self.assertEqual({name for name in sources.values() if name.startswith("pets_hd/") and "beefalo" in name},
+                         {"pets_hd/beefalo_charge.png", "pets_hd/evo_beefalo_caravan_leader_sig_charge.png"})
+        for directory, count in (("pets_hd", 81), ("buildings_hd", 42), ("ui_myth", 8), ("camp_fx", 16)):
             declared = {ROOT / "art_raw" / path for path in sources.values() if path.startswith(directory + "/")}
             self.assertEqual(len(declared), count)
             self.assertEqual(declared, set((ROOT / "art_raw" / directory).glob("*.png")))
@@ -74,7 +79,7 @@ class PaintedAssets(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pose/clock"):
             read_painted(clock, self.bank, self.symbols, self.names)
 
-    def test_painted_runtime_clocks_do_not_retime_legacy_authoring(self):
+    def test_painted_runtime_clocks_do_not_retime_frozen_variants(self):
         self.assertEqual(catalog.timing("pigman")["run"], (18, 30))
         self.assertEqual(catalog.timing("pigman")["idle"], (50, 30))
         self.assertEqual(catalog.runtime_timing("pigman")["run"], (16, 30))

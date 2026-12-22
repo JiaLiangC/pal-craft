@@ -29,7 +29,20 @@ function M.Declare(inst, prefix)
 end
 
 local function setchanged(var, value)
-    if var:value() ~= value then var:set(value) end
+    if var:value() == value then return false end
+    var:set(value)
+    return true
+end
+
+local function duration(skill)
+    return math.max(skill.cooldown or 0, skill.power and tuning.DIRECT_SKILL_INTERVAL or 0, .001)
+end
+
+local function notifyHost(inst, changed)
+    -- A listen server does not receive a network echo of its own netvars.
+    if changed and TheWorld and TheWorld.ismastersim and TheNet and TheNet.IsDedicated and not TheNet:IsDedicated() then
+        inst:PushEvent("pc_combat_dirty")
+    end
 end
 
 local function statusmask(inst, now)
@@ -58,7 +71,18 @@ function M.Update(inst)
     if M.IsPaused() then return end
     local follower = inst.components.follower
     local leader = follower and follower.leader
-    if not leader or not leader:IsValid() or not leader:HasTag("player") then return end
+    local changed = false
+    if not leader or not leader:IsValid() or not leader:HasTag("player") then
+        if inst._pc_combat_published then
+            inst._pc_combat_published = nil
+            for slot = 1, 3 do changed = setchanged(inst["_pc_combat_slot" .. slot], 0) or changed end
+            changed = setchanged(inst._pc_skill_cooldowns, 0) or changed
+            changed = setchanged(inst._pc_combat_status, 0) or changed
+            notifyHost(inst, changed)
+        end
+        return
+    end
+    inst._pc_combat_published = true
     local state = inst.components.pal_genetics or inst
     local now, shared = GetTime(), 0
     -- CanUseSkill also gates direct damage on every recent direct move,
@@ -78,15 +102,15 @@ function M.Update(inst)
             local deadline = (state.skill_cooldowns or {})[id] or 0
             if skill.power then deadline = math.max(deadline, shared) end
             local remaining = math.max(0, deadline - now)
-            local duration = math.max(skill.cooldown or 0, skill.power and tuning.DIRECT_SKILL_INTERVAL or 0, .001)
-            code = remaining <= 1e-7 and 31 or math.max(1, math.min(30, math.ceil(remaining / duration * 30)))
+            code = remaining <= 1e-7 and 31 or math.max(1, math.min(30, math.ceil(remaining / duration(skill) * 30)))
             identity = codes[id] + 64 * ((inst._pc_hud_casts or {})[id] or 0)
         end
         packed = packed + code * powers[slot]
-        setchanged(inst["_pc_combat_slot" .. slot], identity)
+        changed = setchanged(inst["_pc_combat_slot" .. slot], identity) or changed
     end
-    setchanged(inst._pc_skill_cooldowns, packed)
-    setchanged(inst._pc_combat_status, statusmask(inst, now))
+    changed = setchanged(inst._pc_skill_cooldowns, packed) or changed
+    changed = setchanged(inst._pc_combat_status, statusmask(inst, now)) or changed
+    notifyHost(inst, changed)
 end
 
 function M.Bind(inst)
@@ -110,7 +134,9 @@ function M.ReadSlot(inst, slot)
     local packed = inst._pc_skill_cooldowns
     local code = math.floor((packed and packed:value() or 0) / powers[slot]) % 32
     if not id or code == 0 then return nil end
-    return id, code == 31, code == 31 and 0 or code / 30, math.floor(identity / 64)
+    -- 31 means the cooldown gate alone is clear, not that the cast is legal.
+    local ratio = code == 31 and 0 or code / 30
+    return id, code == 31, ratio, math.floor(identity / 64), math.ceil(ratio * duration(skills.Skills[id]))
 end
 
 function M.HasStatus(mask, bit)

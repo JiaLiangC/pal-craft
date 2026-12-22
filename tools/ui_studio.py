@@ -19,7 +19,8 @@ ROOT = qa.REPO
 TOOLS = ROOT / 'tools'
 DEST = Path('/srv/pal-craft-preview/game-review/studio')
 MODULES = (
-    'palcraft/forgeui', 'widgets/pcportrait', 'widgets/pccompanionprofile',
+    'palcraft/ui_motion', 'palcraft/forgeui', 'widgets/pcportrait',
+    'widgets/pc_live_pet', 'widgets/pccompanionprofile',
     'screens/palmanagementscreen', 'screens/pc_managementpages',
     'screens/pc_operationpages', 'screens/pcworkplan', 'screens/pcarchivescreen',
     'screens/pc_defensepages', 'screens/pcgarden',
@@ -297,8 +298,11 @@ def affected(changes):
             pages.add('garden')
         elif path.stem == 'pc_defensepages':
             pages.update(('defense','battle_stock'))
-        elif path.stem == 'pccompanionprofile':
+        elif path.stem in ('pccompanionprofile', 'pc_live_pet'):
             pages.add('pals')
+        elif path.stem == 'ui_motion':
+            # ForgeUI also uses the shared tweens on non-profile screens.
+            return list(SCENES)
         elif path.stem == 'pcworkplan':
             pages.add('jobs')
         elif path.stem == 'pc_operationpages':

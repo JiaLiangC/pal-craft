@@ -26,6 +26,15 @@ WORLD_HEIGHT = 280
 CEL_HEIGHT = 216
 PAINT_TO_WORLD = WORLD_HEIGHT / CEL_HEIGHT
 
+# Coordinates in the original 256px cells, measured at the painted edge on
+# cel 10 (not the ends of the wood chips or the hammer's inked speed lines).
+CONTACTS = {
+    "base": {"chop": (176, 192), "cleave": (172, 191)},
+    "foreman": {"chop": (184, 166), "cleave": (188, 179)},
+}
+STRIKES = {"chop": "chop", "work": "chop", "primary": "chop",
+           "attack": "cleave", "cast": "cleave", "sig_cleave": "cleave"}
+
 
 def opaque_crop(image):
     # Discard imperceptible relay noise before measuring the planted baseline.
@@ -62,26 +71,64 @@ def resize(cel, scale):
                       Image.Resampling.LANCZOS)
 
 
+def sole_axis(cel):
+    """Midpoint of the two soles relative to the BILD cel centre."""
+    band = cel.getchannel("A").crop((0, cel.height-5, cel.width, cel.height))
+    columns, _ = band.point(lambda a: 255 if a >= 140 else 0).getprojection()
+    spans = []
+    for x, covered in enumerate(columns):
+        if covered:
+            if spans and x <= spans[-1][1]+1:
+                spans[-1][1] = x+1
+            else:
+                spans.append([x, x+1])
+    # The hem fringe and impact chips sometimes enter the contact band.
+    left, right = sorted(spans, key=lambda p: p[1]-p[0], reverse=True)[:2]
+    return (sum(left)+sum(right)) / 4 - cel.width / 2
+
+
+def register_strike(kind, action, cels, indices, boxes, scale):
+    """Keep one ink scale per take and leave the painted lean relative to the feet."""
+    axis = sole_axis(cels[0]) * PAINT_TO_WORLD
+    matrices = {}
+    for index, (l,t,r,b) in zip(indices, boxes, strict=True):
+        cel = cels[index]
+        # The skirt at y=192 stays nearly constant in the raw cells. Use the
+        # neutral poses as the ruler, undoing the old overhead-weapon allowance
+        # without resampling the atlas or constraining the head and waist.
+        size = PAINT_TO_WORLD * scale * (b-t) / cel.height
+        x = axis - sole_axis(cel)*size
+        matrices[index] = (size, 0, 0, size, x, -cel.height*size/2)
+    hit = indices[10]
+    u, v = CONTACTS[kind][action]
+    l, t, r, b = boxes[10]
+    size, _, _, _, x, _ = matrices[hit]
+    contact = (x + ((u-l)/(r-l)-.5)*cels[hit].width*size,
+               (v-b)/(b-t)*cels[hit].height*size)
+    return matrices, contact
+
+
 def load_character(kind):
     original_path = ROOT / f"art_raw/pets/pigman_{kind}.png"
     original, _ = opaque_crop(Image.open(original_path))
     original = resize(original, CEL_HEIGHT / original.height)
     cels, registration = [original], {}
-    groups = {}
+    groups = {"strikes": {}}
     for action in ("walk", "chop", "cleave", "states"):
         path = ROOT / f"art_raw/pets_hd/pigman_{kind}_{action}.png"
         cells, boxes = sheet_cells(path, 8 if action == "states" else 16)
         # Red-tier sheets face right. Only the legacy prone states face left.
         cells = [ImageOps.mirror(cell) if action == "states" and i >= 5 else cell
                  for i, cell in enumerate(cells)]
-        # Use one scale for all low/supine states, preserving their lower height.
+        # Standing reference for low poses and weapon arcs alike.
         scale = CEL_HEIGHT / median(c.height for c in cells[:3] if c.height)
         indices = []
         for i, cell in enumerate(cells):
             if action == "walk":
                 ratio = CEL_HEIGHT / median(c.height for c in cells)
             elif action in ("chop", "cleave"):
-                # Only overhead weapons extend the standing silhouette.
+                # Preserve all existing BILD/texture sizes. These are storage
+                # dimensions, not the displayed scale of the animal.
                 heights = ((1, 1, 1, 1, 1.08, 1.14, 1.18, 1.08,
                             1, .99, .99, .99, 1, 1, 1, 1)
                            if action == "chop" else
@@ -98,6 +145,11 @@ def load_character(kind):
             source_size=[1024, len(indices)//4*256], unique_cels=len(indices),
             min_margin=min(min(l, t, 256-r, 256-b) for l, t, r, b in boxes),
             registered_sizes=[cels[i].size for i in indices], baseline=0)
+        if action in CONTACTS[kind]:
+            poses, contact = register_strike(kind, action, cels, indices, boxes, scale)
+            groups["strikes"][action] = poses, contact
+            registration[action].update(sole_axis=sole_axis(original)*PAINT_TO_WORLD,
+                                        source_to_world=scale*PAINT_TO_WORLD, impact=contact)
     return cels, groups, registration, sha256(original_path.read_bytes()).hexdigest()
 
 
@@ -141,6 +193,7 @@ def tracks(cels, groups):
     clips, timing = [], {}
     for name, (fps, indices) in definitions.items():
         frames = []
+        poses, impact = groups["strikes"].get(STRIKES.get(name), ({}, (105, -40)))
         for frame, index in enumerate(indices):
             cel = cels[index]
             phase = frame / len(indices) * 2*pi
@@ -148,10 +201,9 @@ def tracks(cels, groups):
             if name == "sleep_loop":
                 sy += .006 * (1-sin(phase+pi/2)) / 2
             a, d = PAINT_TO_WORLD*sx, PAINT_TO_WORLD*sy
-            # Centre cropped alpha horizontally; bottom is exactly the ground.
-            body = ("body", index, "body", (a, 0, 0, d, 0, -cel.height*d/2))
+            body = ("body", index, "body", poses.get(index, (a, 0, 0, d, 0, -cel.height*d/2)))
             positions = ((0, -160), (65, -145), (0, -WORLD_HEIGHT),
-                         (65, -165), (105, -40))
+                         (65, -165), impact)
             elements = [(slot, 0, slot, (.65, 0, 0, .65, x, y))
                         for slot, (x, y) in zip(SLOTS, positions)]
             elements.append(body)
@@ -187,12 +239,16 @@ def contact_sheet(characters, output):
             original = cels[0].copy()
             original.thumbnail((135, 115), Image.Resampling.LANCZOS)
             canvas.paste(original, ((label_width-original.width)//2, top+135-original.height), original)
+            poses, _ = groups["strikes"].get(action, ({}, None))
+            sizes = []
+            for index in groups[action]:
+                size, _, _, _, dx, _ = poses.get(index, (PAINT_TO_WORLD, 0, 0, PAINT_TO_WORLD, 0, 0))
+                sizes.append((size, dx, cels[index].width*size + 2*abs(dx), cels[index].height*size))
+            zoom = min(120/max(s[3] for s in sizes), (width-6)/max(s[2] for s in sizes))
             for col, index in enumerate(groups[action]):
-                cel = cels[index].copy()
-                # One review scale preserves standing/weapon height across the row.
-                cel = resize(cel, min(120/max(cels[i].height for i in groups[action]),
-                                      (width-6)/max(cels[i].width for i in groups[action])))
-                x, bottom = label_width+col*width+(width-cel.width)//2, top+135
+                size, dx, _, _ = sizes[col]
+                cel = resize(cels[index], size*zoom)
+                x, bottom = label_width+col*width+round((width-cel.width)/2+dx*zoom), top+135
                 draw.text((label_width+col*width+4, top), f"{col:02d}" + (" HIT" if action != "walk" and col == 10 else ""), font=font, fill="#34281e")
                 canvas.paste(cel, (x, bottom-cel.height), cel)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -202,13 +258,65 @@ def contact_sheet(characters, output):
         canvas.save(output, "WEBP", quality=70, method=6)
 
 
+def bank_name(kind):
+    return "pc_buddy_pigman" + ("_forest_foreman" if kind == "foreman" else "")
+
+
+def symbol_images(cels):
+    tiny = Image.new("RGBA", (1, 1), (0, 0, 0, 1))
+    return {"body": cels, **{name: [tiny] for name in (*SLOTS, *LEGACY)}}
+
+
+def register_existing(output):
+    """Replace just the two weapon takes, preserving BILD, KTEX and other ANIM records."""
+    from zipfile import ZipFile
+    from build_handdrawn_batch2 import archive_bytes, read_build
+    from build_wave11b_sigs import animation_sections, assemble_animation
+    from build_world import ident
+    from petanim.encoder import _animation
+
+    with tempfile.TemporaryDirectory(prefix="pc-pig-registration-", dir=output) as folder:
+        pending = []
+        for kind in KINDS:
+            name = bank_name(kind)
+            cels, groups, *_ = load_character(kind)
+            clips, _ = tracks(cels, groups)
+            takes = [c for c in clips if c[0] in STRIKES]
+            anim, *_ = _animation(name, symbol_images(cels), takes, snap_bounds=True)
+            updates, _ = animation_sections(anim)
+            targets = {name: updates}
+            if kind == "base":
+                targets["pc_sig_pigman"] = {"sig_cleave": updates["sig_cleave"]}
+            for pack, changes in targets.items():
+                target = output / (pack + ".zip")
+                with ZipFile(target) as archive:
+                    payload = {key: archive.read(key) for key in archive.namelist()}
+                if pack == name:
+                    built, symbols, _ = read_build(payload["build.bin"])
+                    frames = symbols[ident("body")]
+                    if built != name or any((frames[i]["width"], frames[i]["height"]) != cels[i].size
+                                            for action in CONTACTS[kind] for i in groups[action]):
+                        raise ValueError(f"{name}: existing BILD does not match the painted cels")
+                original, names = animation_sections(payload["anim.bin"])
+                for key, section in changes.items():
+                    if key not in original or original[key][1] != section[1]:
+                        raise ValueError(f"{pack}/{key}: cannot replace a missing or retimed clip")
+                    original[key] = section
+                payload["anim.bin"] = assemble_animation(original, names)
+                temporary = Path(folder) / target.name
+                temporary.write_bytes(archive_bytes(payload.items()))
+                pending.append((temporary, target))
+        for temporary, target in pending:
+            temporary.replace(target)
+            print("Registered strikes:", target)
+
+
 def compile_character(kind, output):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    name = "pc_buddy_pigman" + ("_forest_foreman" if kind == "foreman" else "")
+    name = bank_name(kind)
     cels, groups, registration, original_hash = load_character(kind)
-    tiny = Image.new("RGBA", (1, 1), (0, 0, 0, 1))
-    images = {"body": cels, **{name: [tiny] for name in (*SLOTS, *LEGACY)}}
+    images = symbol_images(cels)
     clips, timing = tracks(cels, groups)
     signature = None
     with tempfile.TemporaryDirectory(prefix="pc-handdrawn-build-", dir=output) as folder:
@@ -242,7 +350,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sheet", type=Path, default=Path("/tmp/pigman-16cel-sheet.webp"))
     parser.add_argument("--output", type=Path, default=ROOT / "anim")
+    parser.add_argument("--registration-only", action="store_true",
+                        help="update weapon registration in the three existing Pigman packages")
     args = parser.parse_args()
+    if args.registration_only:
+        register_existing(args.output)
+        return
     args.output.mkdir(parents=True, exist_ok=True)
     reports, characters = {}, []
     for kind in KINDS:

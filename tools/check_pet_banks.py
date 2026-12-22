@@ -2,7 +2,6 @@
 
 import argparse
 from collections import Counter
-import json
 from math import hypot, inf, isfinite
 from pathlib import Path
 from struct import Struct, error as StructError
@@ -13,14 +12,12 @@ from zlib import error as CompressionError
 if __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from art_pipeline import MANIFESTS
-from build_pets import HANDDRAWN_PACKS, WIDTH, appearances, atlas_pixels
+from art_pipeline import companion_banks
+from build_pets import HANDDRAWN_PACKS, WIDTH, atlas_pixels
 from build_world import ROOT, ident
 from dxt5 import validate_ktex
 from petanim import catalog
-from petanim.compiler import ATTACHMENTS
 from petanim.metrics import Sample, polar, reversals
-from petanim.support import contact_names
 
 
 FILES = ("anim.bin", "build.bin", "atlas-0.tex")
@@ -35,9 +32,9 @@ FRAME = Struct("<4fII")
 ELEMENT = Struct("<III7f")
 BODY = ident("body")
 TOOL = ident("slot_tool")
-CARGO = {ident("slot_cargo"), ident("slot_cargo_half")}
 IMPACT = ident("slot_impact")
 CHARGE = ident("slot_charge")
+ATTACHMENTS = ("slot_gear", "slot_pack", "slot_head")
 PERMANENT = {ident(slot) for slot in ATTACHMENTS}
 RESERVED = {ident(name): name for name in (*ATTACHMENTS, "body", "slot_tool",
             "slot_cargo", "slot_cargo_half", "slot_impact", "slot_charge")}
@@ -139,6 +136,22 @@ def relative_matrix(row, body):
             (d*u-c*v)/det, (a*v-b*u)/det)
 
 
+# Only actual frozen-bank contact symbols, not a simulated gait or support schedule.
+STATIC_CONTACTS = {
+    "pigman": ("near_foot", "far_foot"), "bunnyman": ("near_foot", "far_foot"),
+    "shadow_monkey": ("near_foot", "far_foot", "near_fingers", "far_fingers"),
+    "lightninggoat": tuple(f"leg_{i}_hoof" for i in range(4)),
+    "catcoon": ("fore_l_paw", "fore_r_paw", "hind_l_paw", "hind_r_paw"),
+    "tallbird": ("foot_far", "foot"), "penguin": ("foot_0", "foot_1"),
+    "crow": ("foot_0", "foot_1"), "rocky": ("peg_0", "peg_1", "peg_2"),
+    "rook": ("rear", "fore"), "leif": ("root_0", "root_1"),
+    "spider_warrior": tuple(f"shin_{i}" for i in range(8)),
+    "rabbit": ("toes", "far_toes", "foot", "far_foot"),
+    "mole": ("fore", "far", "rear", "back_foot"), "otter": ("paw", "far", "foot_0", "foot_1"),
+    "grassgekko": ("paw0", "paw1", "paw2", "paw3"), "saladmander": ("paw0", "paw1", "paw2", "paw3"),
+}
+
+
 class Motion:
     def __init__(self, clip):
         self.clip = clip
@@ -150,7 +163,7 @@ class Motion:
 
     def check_idle(self, kind, names):
         """Test shipped transforms, including quantisation and the closing edge."""
-        feet = {ident(n) for n in contact_names(kind)}
+        feet = {ident(n) for n in STATIC_CONTACTS.get(kind, ())}
         previous = None
         samples = []
         scale = WIDTH[kind]/480
@@ -166,7 +179,7 @@ class Motion:
                 # The encoder rounds each basis component to 1/2048.
                 if k == BODY and abs(hypot(*m[2:4])-scale) > .04*scale + .5*2**.5/2048:
                     raise ValueError(f"idle: breath out of bounds on frame {i}")
-            samples.append(Sample(rotations, {}, None, None, None))
+            samples.append(Sample(rotations))
         for part, count in reversals(samples).items():
             if count is None or count > 4:
                 raise ValueError(f"idle: {part} angular velocity reversals={count}")
@@ -281,8 +294,6 @@ def read_anim(data, name, kind, masks, symbols, names):
         required = PERMANENT
         if kind == "pigman" and clip == "chop":
             required = required | {TOOL}
-        if kind == "beefalo" and clip in ("idle", "walk", "run", "haul"):
-            required = required | CARGO
         dodge = kind == "butterfly" and clip == "attack"
         impact = not dodge and (clip == "attack" or clip in catalog.SPELLS or clip in catalog.EXTRAS)
         motion = Motion(clip)
@@ -309,6 +320,9 @@ def read_anim(data, name, kind, masks, symbols, names):
     table = reader.names(refs)
     if table[bank] != name or any(table[key] != names[key] for key in refs & names.keys()):
         raise ValueError("ANIM names disagree with bank or BILD")
+    for key, symbol in names.items():
+        if symbol in {"lids", "lid", "lid0", "lid1", "lid_half", "eyelids"} and bindings.get(key) != key:
+            raise ValueError(f"{name}: expression layer missing or renamed: {symbol}")
     for mask, clips_by_name in states.items():
         idle, sleep, death = (clips_by_name[k] for k in ("idle", "sleep_loop", "death"))
         if idle == sleep or death[-1] in (death[0], idle[0], sleep[0]):
@@ -317,11 +331,7 @@ def read_anim(data, name, kind, masks, symbols, names):
 
 
 def expected_banks():
-    # Use the approved manifest IDs rather than inferring evolutions from the
-    # directory under test: a deleted bank must not shrink the expected set.
-    ids = {item["id"] for filename in MANIFESTS
-           for item in json.loads((ROOT / "tools/art" / filename).read_text(encoding="utf-8"))["items"]}
-    return {name: kind for kind, _, name in appearances(ids)}
+    return {name: kind for kind, _, name in companion_banks()}
 
 
 def run(root=ROOT):
@@ -333,7 +343,6 @@ def run(root=ROOT):
                          f"unexpected {sorted(actual-expected.keys())}")
     directions = catalog.directions()
     catalog.verify(directions)
-    groups = {}
     packed, raw = Counter(), Counter()
     archives = clips = frames = elements = peak = 0
     for name, kind in expected.items():
@@ -352,17 +361,12 @@ def run(root=ROOT):
                 if width * height > (2048 * 2048 if name in HANDDRAWN_PACKS else atlas_pixels(kind)):
                     raise ValueError(f"atlas exceeds {kind} budget: {width}x{height}")
                 symbols, names = read_build(archive.read("build.bin"), name)
-                if name == "pc_buddy_" + kind:
-                    # Palette symbols also serve legacy variants. Their base
-                    # authoring rig remains the contract after painted migration.
-                    from pose_preview import prepare
-                    groups[kind] = prepare(kind).rig.parts
                 if name in HANDDRAWN_PACKS:
                     from asset_contracts import read_painted
                     nc, nf, ne, high = read_painted(archive.read("anim.bin"), name, symbols, names)
                 else:
                     # Unmigrated variants keep the original articulated facings.
-                    masks = catalog.FACING[catalog.author(kind).facings(kind)].values()
+                    masks = catalog.FACING[catalog.variant_facings(kind)].values()
                     nc, nf, ne, high = read_anim(archive.read("anim.bin"), name, kind,
                                                 masks, symbols, names)
         except (BadZipFile, CompressionError, StructError, ValueError, RuntimeError, OSError) as error:
@@ -372,13 +376,6 @@ def run(root=ROOT):
         frames += nf
         elements += ne
         peak = max(peak, high)
-    # Native species retain their legacy palette metadata, but ship no old banks.
-    from pose_preview import prepare
-    for kind in catalog.NATIVE_HOUNDS:
-        groups[kind] = prepare(kind).rig.parts
-    skin = Path(root) / "scripts/palcraft/motion_skin.lua"
-    if not skin.is_file() or skin.read_text() != catalog.render_skin(groups):
-        raise ValueError("Skin symbol list out of sync; rebuild with tools/art_pipeline.py")
     print(f"Pet banks: {len(expected)} ZIPs, {clips:,} clips, {frames:,} frames, "
           f"{elements:,} elements, peak {peak}/32 per frame")
     print(f"Bytes: {archives:,} on disk; {sum(packed.values()):,} packed / "

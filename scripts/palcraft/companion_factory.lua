@@ -6,6 +6,7 @@ local slots = require("palcraft/motion_slots")
 local gear = require("palcraft/pal_gear")
 local combat_replication = require("palcraft/combat_replication")
 local appearance = require("palcraft/appearance")
+local rigs = require("palcraft/native_rig")
 local M = {}
 
 function M.Make(data)
@@ -45,12 +46,13 @@ function M.Make(data)
         inst.pal_species = data
         if data.id == "beefalo" then appearance.BeefaloBank(inst)
         elseif appearance.IsHound(data.id) then appearance.HoundBank(inst)
+        elseif rigs.Data[data.id] then rigs.Switch(inst, false, nil, true)
         else
+            rigs.Facing(inst.Transform, 2)
             inst.AnimState:SetBuild(build)
             inst.AnimState:SetBankAndPlayAnimation(build, "idle", true)
         end
         slots.Init(inst)
-        inst.AnimState:PlayAnimation(require("palcraft/animations").Resolve(inst, "idle"), true)
         inst:AddTag("animal")
         inst:AddTag("pal_companion")
         inst:AddTag("companion")
@@ -71,6 +73,9 @@ function M.Make(data)
         inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
         inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
         inst._pal_gear = net_string(inst.GUID, data.prefab .. ".gear", "pc_gear_dirty")
+        if rigs.Data[data.id] then
+            inst._pc_painted_net = net_bool(inst.GUID, data.prefab .. ".painted", "pc_gear_dirty")
+        end
         inst._pal_nature = net_string(inst.GUID, data.prefab .. ".nature", "pal_dirty")
         inst._pal_stage = net_string(inst.GUID, data.prefab .. ".stage", "pc_gear_dirty")
         inst._pal_form = net_string(inst.GUID, data.prefab .. ".form", "pc_gear_dirty")
@@ -85,6 +90,12 @@ function M.Make(data)
         inst._pc_bubble = net_string(inst.GUID, data.prefab .. ".bubble", "pal_dirty")
         inst._pal_level = net_byte(inst.GUID, data.prefab .. ".level", "pc_gear_dirty")
         combat_replication.Declare(inst, data.prefab)
+        inst:AddComponent("colouraddersync")
+        if not TheWorld.ismastersim then
+            inst.components.colouraddersync:SetColourChangedFn(function(item, r, g, b, a)
+                item.AnimState:SetAddColour(r, g, b, a)
+            end)
+        end
         inst.displaynamefn = function(item)
             local name = item._pal_nickname:value()
             local prefix = item._pal_shiny:value() and "★ " or ""
@@ -93,6 +104,7 @@ function M.Make(data)
         end
         inst.entity:SetPristine()
         inst.ApplyPalAppearance = slots.ApplyAppearance
+        if data.id == "beefalo" then appearance.BindBeefalo(inst) end
         if TheNet ~= nil and not TheNet:IsDedicated() then
             require("widgets/pccompanionmark").Attach(inst)
             inst.RefreshPalGear = slots.RefreshGear
@@ -109,6 +121,8 @@ function M.Make(data)
             inst:DoTaskInTime(0, refreshappearance)
         end
         if not TheWorld.ismastersim then return inst end
+        rigs.Bind(inst)
+        inst:AddComponent("colouradder")
         require("palcraft/motion_effects").Bind(inst)
         require("palcraft/motion_expressions").Bind(inst)
 
@@ -176,11 +190,10 @@ function M.Make(data)
         MakeSmallFreezableCharacter(inst)
         inst:SetStateGraph("SGpc_grassgekko")
         inst:SetBrain(brain)
-        inst:ListenForEvent("attacked", function(_, event) require("palcraft/activity_log").Attacked(inst, event) end)
-        inst:ListenForEvent("pal_evolution_started", function()
-            local fx = SpawnPrefab("shadow_despawn")
-            if fx then fx.Transform:SetPosition(inst.Transform:GetWorldPosition()) end
-        end)
+        local activity = require("palcraft/activity_log")
+        inst:ListenForEvent("attacked", activity.Attacked)
+        inst:ListenForEvent("pal_skill_learned", activity.Learned)
+        inst:ListenForEvent("pal_evolution_revealed", activity.Transformed)
         inst:DoTaskInTime(0, function()
             inst.components.pal_genetics:RefreshStats()
         end)
@@ -197,7 +210,7 @@ function M.Make(data)
         end)
         return inst
     end
-    local dependencies = { "shadow_despawn", "kelp", "fishmeat_small" }
+    local dependencies = { "kelp", "fishmeat_small" }
     for _, id in ipairs(gear.Ordered) do dependencies[#dependencies + 1] = id end
     return Prefab(data.prefab, fn, assets, dependencies)
 end

@@ -1,13 +1,18 @@
 local Widget = require("widgets/widget")
 local Portrait = require("widgets/pcportrait")
 local UI = require("palcraft/forgeui")
+local Motion = require("palcraft/ui_motion")
+local timing = Motion.Timing
+local trail_end = timing.hp_hold + timing.hp_trail
 local Species = require("palcraft/species")
 local Combat = require("palcraft/combat_replication")
-local skills = require("palcraft/pal_skills").Skills
+local Skills = require("palcraft/pal_skills")
 local json = require("json")
 local roles = require("palcraft/career_data").RoleNames
 local C = UI.colors
 local WIDTH, HEIGHT, STEP = 176, 52, 57
+local DISCOVERY_SECONDS, REFRESH_SECONDS = 1.5, 1
+local TIP_WIDTH, TIP_HEIGHT = 360, 144
 local PREFS_KEY = "pc_party_hud_prefs"
 local latest_prefs, pending_prefs, writing_prefs
 local function flushPreferences()
@@ -24,19 +29,19 @@ local element_colors = { fire = { 1, .57, .28 }, ice = { .57, .84, 1 },
     dark = { .80, .58, .68 }, shadow = { .80, .58, .68 }, lunar = { .71, .88, 1 } }
 local status_styles = {
     slow = { "缓", { .48, .77, .94, 1 }, "减速：移动速度降低" },
-    shred = { "破", { .96, .57, .30, 1 }, "破甲：防御降低，更易受伤" },
+    shred = { "破", { .96, .57, .30, 1 }, "易伤：受到的伤害增加" },
     mark = { "印", { .87, .55, .65, 1 }, "标记：被技能标记，留意后续攻击" },
     regen = { "愈", { .34, .85, .57, 1 }, "持续治疗：逐步恢复生命" },
-    shield = { "盾", { .81, .83, .62, 1 }, "护盾：暂时吸收伤害" },
+    shield = { "盾", { .81, .83, .62, 1 }, "防护：减伤、抗击退或伙伴守护" },
 }
 local function sizeHealth(bar, hp)
     bar:SetSize(math.max(.01, 66*hp/100), 7)
     bar:SetPosition(-5+33*(hp/100-1), -5)
 end
 local function resetHealth(row, hp)
-    row.hp, row.hp_target, row.hp_from, row.hp_elapsed = hp, hp, hp, .14
-    row.trail, row.trail_from, row.trail_elapsed = hp, hp, .60
-    row.hp_pulse, row.warning_time = 0, 0
+    row.hp, row.hp_target, row.hp_from, row.hp_elapsed = hp, hp, hp, timing.hp
+    row.trail, row.trail_from, row.trail_elapsed = hp, hp, trail_end
+    row.hp_pulse, row.warning_time, row.healing = 0, 0, false
     sizeHealth(row.health, hp)
     sizeHealth(row.damage, hp)
 end
@@ -45,7 +50,7 @@ local function hideStatusTip(badge)
 end
 local function setStatus(badge, active, reset)
     if reset then
-        badge.active, badge.phase, badge.age = false, nil, 0
+        badge.active, badge.phase, badge.age, badge.alpha = false, nil, 0, 0
         badge:SetScale(1)
         badge:SetFadeAlpha(1)
         badge:SetClickable(false)
@@ -54,9 +59,10 @@ local function setStatus(badge, active, reset)
     end
     if badge.active == active then return end
     badge.active, badge.age = active, 0
-    badge.phase, badge.from = active and "in" or "out", badge:GetScale().x
+    badge.phase, badge.from = active and "in" or "out", badge.shown and badge:GetScale().x or .89
+    badge.from_alpha = badge.alpha or 0
     badge:SetClickable(active)
-    if active then badge:SetScale(.6) badge:SetFadeAlpha(0) end
+    if active then badge:SetScale(badge.from) badge:SetFadeAlpha(badge.from_alpha) end
     badge:Show()
     if not active then hideStatusTip(badge) end
 end
@@ -112,6 +118,24 @@ local function tooltipOverlap(hover, x, y, bottom, scale)
     return false
 end
 
+local function skillTip(hud)
+    local tip = hud:AddChild(Widget("PartyCombatSkills"))
+    tip:SetClickable(false)
+    UI.Card(tip, 0, 0, TIP_WIDTH, TIP_HEIGHT, "dark")
+    tip.title = UI.Label(tip, "", 18, 0, 49, 336, 24, C.gold)
+    tip.lines = {}
+    for i = 1, 3 do
+        local y = 49-i*24
+        tip.lines[i] = {
+            name = UI.Label(tip, "", 17, -71, y, 188, 24, C.cream_light, { align = ANCHOR_LEFT }),
+            status = UI.Label(tip, "", 17, 100, y, 134, 24, C.cream_light, { align = ANCHOR_RIGHT }),
+        }
+    end
+    tip.note = UI.Label(tip, "", 16, 0, -50, 340, 24, C.cream_light)
+    tip:Hide()
+    return tip
+end
+
 local PartyHUD = Class(Widget, function(self)
     Widget._ctor(self, "MythCompanionPartyHUD")
     self.rows, self.pets, self.count = {}, {}, 0
@@ -147,6 +171,25 @@ local PartyHUD = Class(Widget, function(self)
     for i = 1, 3 do
         local row = self:AddChild(Widget("PartyCompanion" .. i))
         row:SetClickable(false)
+        row.invalidate = function(source)
+            if not hud.destroyed and row.pet == source then
+                row.dirty, hud.rows_dirty = true, true
+            end
+        end
+        row.membership = function(source)
+            if row.pet ~= source or hud.destroyed then return end
+            row.invalidate(source)
+            if not ThePlayer or not source:IsValid() or source:IsInLimbo()
+                or net(source,"_pal_owner","") ~= ThePlayer.userid or not follower(source, ThePlayer) then
+                hud.scan_after = nil
+            end
+        end
+        row.removed = function(source)
+            if row.pet == source then
+                hud:SetPet(row, nil)
+                hud.scan_after = nil
+            end
+        end
         row.frame = UI.Card(row, 0, 0, WIDTH, HEIGHT, "card")
         row.border = {
             UI.Rect(row, 0, HEIGHT/2-2, WIDTH-8, 1, C.gold),
@@ -178,8 +221,6 @@ local PartyHUD = Class(Widget, function(self)
             pip:SetClickable(true)
             local label = UI.Label(pip, style[1], 16, 0, 0, 18, 27, style[2],
                 { font = UI.fonts.body, wrap = false })
-            label:SetSize(12)
-            label.pc_size = 12
             label:SetRegionSize(18, 18)
             pip:SetHoverText(style[3], { font = UI.fonts.body, font_size = 18,
                 attach_to_parent = self, offset_x = 88, offset_y = 26 })
@@ -191,6 +232,7 @@ local PartyHUD = Class(Widget, function(self)
         row:Hide()
         self.rows[i] = row
     end
+    self.skill_tip = skillTip(self)
     self:Hide()
     self:LoadPreferences()
     self:StartUpdating()
@@ -240,6 +282,7 @@ function PartyHUD:SavePreferences()
 end
 
 function PartyHUD:Layout()
+    if self.collapsed then self:HideSkills() end
     UI.Style(self.toggle, "伙伴 " .. self.count .. (self.collapsed and "  ›" or "  ‹"), false, "dark")
     for i, row in ipairs(self.rows) do
         if i <= self.count and not self.collapsed then row:Show()
@@ -248,6 +291,39 @@ function PartyHUD:Layout()
             for _, badge in ipairs(row.statuses) do hideStatusTip(badge) end
         end
     end
+end
+
+local row_events = {
+    pc_combat_dirty = "invalidate", pc_gear_dirty = "invalidate", healthdelta = "invalidate",
+    pal_dirty = "membership", leaderchanged = "membership", onremove = "removed",
+}
+
+function PartyHUD:SetPet(row, pet)
+    if row.pet == pet then return end
+    local old = row.pet
+    row.pet, row.pet_guid, row.look, row.status_mask = pet, nil, nil, nil
+    if old then
+        for event, callback in pairs(row_events) do
+            self.inst:RemoveEventCallback(event, row[callback], old)
+        end
+    end
+    if self.skill_row == row then self:HideSkills() end
+    for _, badge in ipairs(row.statuses) do setStatus(badge, false, true) end
+    if pet then
+        for event, callback in pairs(row_events) do
+            self.inst:ListenForEvent(event, row[callback], pet)
+        end
+        row.dirty, self.rows_dirty = true, true
+    else
+        row:Hide()
+    end
+    self.roster_revision = (self.roster_revision or 0) + 1
+end
+
+function PartyHUD:ClearParty()
+    for _, row in ipairs(self.rows) do self:SetPet(row, nil) end
+    self.pets, self.count, self.player_guid = {}, 0, nil
+    self.scan_after, self.labels_after, self.reset_health = nil, nil, true
 end
 
 function PartyHUD:Discover(player)
@@ -265,18 +341,28 @@ function PartyHUD:Discover(player)
         if ai ~= bi then return ai < bi end
         return a.GUID < b.GUID
     end)
+    local old_count = self.count
     self.pets = {}
-    for i = 1, math.min(3, #found) do self.pets[i] = found[i] end
+    for i, row in ipairs(self.rows) do
+        self.pets[i] = found[i]
+        self:SetPet(row, found[i])
+    end
     self.count = #self.pets
-    self:Layout()
+    if old_count ~= self.count or self.rows_dirty then self:Layout() end
 end
 
-function PartyHUD:RefreshRows()
+function PartyHUD:RefreshRows(only_dirty)
+    self.rows_dirty = nil
     for i, pet in ipairs(self.pets) do
         local row = self.rows[i]
-        if pet:IsValid() and not pet:IsInLimbo() then
+        if not pet:IsValid() or pet:IsInLimbo() then
+            self:SetPet(row, nil)
+            self.scan_after = nil
+        elseif not only_dirty or row.dirty then
+            row.dirty, row.tip_dirty = nil, true
             local def = pet.pal_species or Species.Get((pet.prefab or ""):gsub("^pc_pal_", ""):gsub("^pc_", ""))
-            local data = { species_id = def and def.id, stage = net(pet, "_pal_stage", "stage1"),
+            local synced_stage = net(pet, "_pal_stage", "")
+            local data = { species_id = def and def.id, stage = synced_stage ~= "" and synced_stage or "stage1",
                 form = net(pet, "_pal_form", ""), shiny = net(pet, "_pal_shiny", false),
                 everstone = net(pet, "_pal_everstone", false), faction = net(pet, "_pal_faction", ""),
                 rift_affinity = net(pet, "_pal_rift_affinity", "") }
@@ -286,26 +372,30 @@ function PartyHUD:RefreshRows()
             row.crest:SetElement(data)
             local name = net(pet, "_pal_nickname", "")
             UI.SetLabel(row.name, name ~= "" and name or def and def.name or "伙伴", 70)
-            local level = math.max(1, net(pet, "_pal_level", 1))
+            local synced_level = net(pet, "_pal_level", 0)
+            local level = math.max(1, synced_level)
             UI.SetLabel(row.level, "Lv." .. level, 52)
+            row.noncombatant = def and def.can_fight == false
+            row.unlocked = synced_level > 0 and synced_stage ~= ""
+                and Skills.SlotCount({ level = synced_level, stage = synced_stage }) or nil
             local hp = math.max(0, math.min(100, net(pet, "_pc_health", 100)))
             local swapped = row.pet_guid ~= pet.GUID or self.reset_health
             if swapped then
                 row.pet_guid = pet.GUID
                 resetHealth(row, hp)
                 for _, pip in ipairs(row.pips) do pip.id, pip.serial, pip.ready, pip.flash = nil, nil, nil, 0 end
-            elseif hp >= 100 or row.hp_target == 0 and hp > 0 then
+            elseif row.hp_target == 0 and hp > 0 then
                 resetHealth(row, hp)
             elseif hp ~= row.hp_target then
                 row.hp_from, row.hp_elapsed = row.hp, 0
                 if hp < row.hp_target then
-                    row.hp_pulse = .30
+                    row.hp_pulse, row.healing = timing.hp_flash, false
                     row.trail_from, row.trail_elapsed = math.max(row.trail, row.hp, row.hp_target), 0
                     row.trail = row.trail_from
                 else
                     -- A heal cancels pending damage; the trail must not move backwards.
-                    row.trail, row.trail_from, row.trail_elapsed = hp, hp, .60
-                    row.hp_pulse = 0
+                    row.trail, row.trail_from, row.trail_elapsed = hp, hp, trail_end
+                    row.hp_pulse, row.healing = timing.hp_flash, true
                 end
                 row.hp_target = hp
             end
@@ -324,19 +414,14 @@ function PartyHUD:RefreshRows()
                 setStatus(row.statuses[index], not downed and Combat.HasStatus(status_mask, status.bit), swapped)
             end
             for slot, pip in ipairs(row.pips) do
-                local id, ready, remaining, serial = Combat.ReadSlot(pet, slot)
-                if id and id == pip.id and (serial ~= pip.serial or ready and pip.ready == false) then pip.flash = .16 end
+                local id, ready, remaining, serial, seconds = Combat.ReadSlot(pet, slot)
+                if id and id == pip.id and (serial ~= pip.serial or ready and pip.ready == false) then pip.flash = timing.pip end
                 if id ~= pip.id then pip.flash = 0 end
-                pip.id, pip.ready, pip.remaining, pip.serial = id, ready, remaining, serial
-                local skill = id and skills[id]
+                pip.id, pip.ready, pip.remaining, pip.serial, pip.seconds = id, ready, remaining, serial, seconds
+                local skill = id and Skills.Skills[id]
                 pip.color = element_colors[skill and (skill.faction or skill.element)] or element_colors[UI.Element(data)] or C.gold
             end
             row.combat = combat
-        else
-            row:Hide()
-            row.combat, row.pet_guid, row.status_mask = false, nil, nil
-            for _, badge in ipairs(row.statuses) do setStatus(badge, false, true) end
-            self.scan_after = nil
         end
     end
     self.reset_health = nil
@@ -361,6 +446,63 @@ function PartyHUD:EndDrag()
     if dragged then self:ClampPosition() self:SavePreferences() end
 end
 
+function PartyHUD:HideSkills()
+    if self.skill_row then
+        self.skill_row = nil
+        self.skill_tip:Hide()
+    end
+end
+
+local function slotText(row, slot)
+    local pip = row.pips[slot]
+    local skill = pip.id and Skills.Skills[pip.id]
+    if row.noncombatant then return "生活伙伴", "不参战" end
+    if row.unlocked and slot > row.unlocked then
+        return "尚未解锁", slot == 2 and "Lv.5 解锁" or "Lv.12 进化后"
+    end
+    -- The network does not distinguish a vacant slot from a life skill.
+    if not skill then return "未显示战斗技能", "" end
+    if not pip.ready then return skill.name, "冷却约 " .. pip.seconds .. " 秒" end
+    return skill.name, skill.trigger == "passive" and "被动 · 条件触发" or "冷却已结束"
+end
+
+function PartyHUD:HoverSkills(x, y, width, height, scale)
+    if self.collapsed or self.drag then self:HideSkills() return end
+    -- A geometric hover region keeps all three pips transparent to clicks.
+    local cursor = TheInput:GetScreenPosition()
+    local mx, my = cursor.x/scale-x, (cursor.y-height/2)/scale-y
+    local row, dy
+    if mx >= -39 and mx <= 5 then
+        for i = 1, self.count do
+            local center = -43-(i-1)*STEP
+            if math.abs(my-center+18) <= 8 and self.rows[i].pet_guid then
+                row, dy = self.rows[i], center
+                break
+            end
+        end
+    end
+    if not row then self:HideSkills() return end
+    local tip = self.skill_tip
+    if self.skill_row ~= row or row.tip_dirty then
+        row.tip_dirty = nil
+        tip.title:SetString(row.hp_target <= 0 and "战斗技能 · 伙伴已倒下" or "战斗技能 · 三槽")
+        for i, line in ipairs(tip.lines) do
+            local name, status = slotText(row, i)
+            line.name:SetString(i .. "  " .. name)
+            line.status:SetString(status)
+        end
+        tip.note:SetString(row.noncombatant and "普通蝴蝶只参与生活工作和避险"
+            or "冷却结束不代表可施放，仍需满足触发条件")
+        self.skill_row = row
+        tip:MoveToFront()
+        tip:Show()
+    end
+    local dx = (WIDTH+TIP_WIDTH)/2 + 10
+    if x+dx+TIP_WIDTH/2 > width/scale-8 then dx = -dx end
+    local bound = height/(2*scale)-TIP_HEIGHT/2-12
+    tip:SetPosition(dx, math.max(-bound, math.min(bound, y+dy))-y)
+end
+
 function PartyHUD:OnUpdate(dt)
     local player = ThePlayer
     local controls = player and player.HUD and player.HUD.controls
@@ -369,34 +511,37 @@ function PartyHUD:OnUpdate(dt)
         or player:HasTag("playerghost") or TheFrontEnd:GetActiveScreen() ~= player.HUD
         or crafting and crafting.IsCraftingOpen and crafting:IsCraftingOpen()
         or player.HUD.IsVisible and not player.HUD:IsVisible() then
+        if self.player_guid and (not player or not player:IsValid() or player.GUID ~= self.player_guid
+            or player:HasTag("playerghost")) then self:ClearParty() end
         self:EndDrag()
-        self:Hide()
+        if self.shown then self:Hide() end
         self.scan_after, self.labels_after, self.reset_health = nil, nil, true
         return
     end
     if self.player_guid ~= player.GUID then
-        self.player_guid, self.reset_health, self.scan_after, self.labels_after = player.GUID, true, nil, nil
+        self:ClearParty()
+        self.player_guid = player.GUID
     end
     local paused = Combat.IsPaused()
     dt = paused and 0 or math.min(dt or 0, .1)
     local now = GetTime()
     if not self.scan_after or now >= self.scan_after then
-        self.scan_after = now + .5
+        self.scan_after = now + DISCOVERY_SECONDS
         self:Discover(player)
     end
-    if self.count == 0 then self:EndDrag() self:Hide() self.reset_health = true return end
-    self:Show()
-    local dirty = self.reset_health
-    for i, pet in ipairs(self.pets) do
-        local row = self.rows[i]
-        if pet:IsValid() and (row.pet_guid ~= pet.GUID or row.hp_target ~= net(pet, "_pc_health", 100)
-            or row.status_mask ~= net(pet, "_pc_combat_status", 0)) then dirty = true break end
+    if self.count == 0 then
+        self:EndDrag()
+        if self.shown then self:Hide() end
+        self.reset_health = true
+        return
     end
-    if dirty or not paused and (not self.labels_after or now >= self.labels_after) then
-        self.labels_after = now + .2
+    if self.reset_health or not self.labels_after or not paused and now >= self.labels_after then
+        self.labels_after = now + REFRESH_SECONDS
         self:RefreshRows()
+    elseif self.rows_dirty then
+        self:RefreshRows(true)
     end
-    local _, height = TheSim:GetScreenSize()
+    local width, height = TheSim:GetScreenSize()
     local position = self:GetPosition()
     local x, y = position.x, position.y
     if self.drag then
@@ -406,11 +551,13 @@ function PartyHUD:OnUpdate(dt)
     end
     local bottom, scale
     x, y, bottom, scale = self:ClampPosition(x, y)
-    if not self.drag and not self.toggle.pc_focus and not self.grip.pc_focus
+    self:HoverSkills(x, y, width, height, scale)
+    if not self.drag and not self.skill_row and not self.toggle.pc_focus and not self.grip.pc_focus
         and tooltipOverlap(controls and controls.hover, x*scale, height/2+y*scale, bottom, scale) then
-        self:Hide()
+        if self.shown then self:Hide() end
         return
     end
+    if not self.shown then self:Show() end
     for i = 1, self.count do
         local row = self.rows[i]
         if row.pet_guid and row.shown and not self.collapsed then self:AnimateRow(row, dt) end
@@ -418,20 +565,21 @@ function PartyHUD:OnUpdate(dt)
 end
 
 function PartyHUD:AnimateRow(row, dt)
-    row.hp_elapsed = math.min(.14, row.hp_elapsed+dt)
-    local t = row.hp_elapsed/.14
+    row.hp_elapsed = math.min(timing.hp, row.hp_elapsed+dt)
+    local t = row.hp_elapsed/timing.hp
     row.hp = row.hp_from+(row.hp_target-row.hp_from)*(t*t*(3-2*t))
-    row.trail_elapsed = math.min(.60, row.trail_elapsed+dt)
-    local tail = math.max(0, (row.trail_elapsed-.20)/.40)
+    row.trail_elapsed = math.min(trail_end, row.trail_elapsed+dt)
+    local tail = math.max(0, (row.trail_elapsed-timing.hp_hold)/timing.hp_trail)
     row.trail = math.max(row.hp, row.hp_target+(row.trail_from-row.hp_target)*(1-tail*tail*(3-2*tail)))
     row.hp_pulse = math.max(0, row.hp_pulse-dt)
-    local pulse = row.hp_pulse/.30
+    local pulse = Motion.Ease(row.hp_pulse/timing.hp_flash)
     local downed, low = row.hp_target <= 0, row.hp_target > 0 and row.hp_target <= 25
     row.warning_time = (row.warning_time+dt)%1.4
     local warning = low and (.5-.5*math.cos(row.warning_time*math.pi*2/1.4)) or 0
     local base = downed and C.muted or row.hp > 60 and C.green or row.hp > 30 and C.food or C.red
-    local flash, blend = { 1, .18, .25 }, math.max(pulse, warning*.24)
-    sizeHealth(row.damage, row.trail)
+    local flash = row.healing and pulse > 0 and { .46, .93, .67 } or { 1, .29, .24 }
+    local blend = math.max(pulse*.82, warning*.24)
+    sizeHealth(row.damage, row.healing and row.hp or row.trail)
     sizeHealth(row.health, row.hp)
     row.damage:SetTint(downed and .54 or .94, downed and .48 or .69, downed and .45 or .48, .9)
     row.health:SetTint(base[1]+(flash[1]-base[1])*blend, base[2]+(flash[2]-base[2])*blend,
@@ -446,30 +594,21 @@ function PartyHUD:AnimateRow(row, dt)
     for _, badge in ipairs(row.statuses) do
         if badge.phase then
             badge.age = badge.age+dt
-            if badge.phase == "in" then
-                local progress = math.min(1, badge.age/.14)
-                local scale
-                if progress < .6 then
-                    local eased = progress/.6
-                    scale = .6+.55*(eased*eased*(3-2*eased))
-                else
-                    local eased = (progress-.6)/.4
-                    scale = 1.15-.15*(eased*eased*(3-2*eased))
-                end
-                badge:SetScale(scale)
-                badge:SetFadeAlpha(math.min(1, progress*3))
-                if progress >= 1 then badge.phase = nil end
-            else
-                local progress = math.min(1, badge.age/.10)
-                badge:SetScale(badge.from*(1-.4*progress))
-                badge:SetFadeAlpha(1-progress)
-                if progress >= 1 then badge.phase = nil badge:Hide() end
+            local entering = badge.phase == "in"
+            local progress = math.min(1, badge.age/(entering and timing.badge_in or timing.badge_out))
+            local eased = Motion.Ease(progress)
+            badge.alpha = Motion.Lerp(badge.from_alpha, entering and 1 or 0, eased)
+            badge:SetScale(Motion.Lerp(badge.from, entering and 1 or .89, eased))
+            badge:SetFadeAlpha(badge.alpha)
+            if progress >= 1 then
+                badge.phase = nil
+                if not entering then badge:Hide() end
             end
         end
     end
     for slot, pip in ipairs(row.pips) do
         pip.flash = math.max(0, (pip.flash or 0)-dt)
-        local colour, flash = pip.color or C.gold, pip.flash/.16
+        local colour, flash = pip.color or C.gold, Motion.Ease(pip.flash/timing.pip)*.78
         local brightness = pip.ready and 1 or .28+.18*(1-(pip.remaining or 1))
         pip.ring:SetTint(colour[1], colour[2], colour[3], pip.id and (pip.ready and .95 or .40) or .18)
         pip.dot:SetTint(colour[1]*brightness+(1-colour[1]*brightness)*flash,
@@ -487,6 +626,7 @@ function PartyHUD:AnimateRow(row, dt)
 end
 
 function PartyHUD:OnHide()
+    self:HideSkills()
     for _, row in ipairs(self.rows) do
         for _, badge in ipairs(row.statuses) do hideStatusTip(badge) end
     end
@@ -494,6 +634,7 @@ end
 
 function PartyHUD:Kill()
     self.destroyed = true
+    self:ClearParty()
     self:EndDrag()
     self:StopUpdating()
     PartyHUD._base.Kill(self)

@@ -1,5 +1,6 @@
 local M = {}
-local skins = require("palcraft/motion_skin")
+local native = require("palcraft/native_rig")
+M.RigAssets = native.Assets
 local primary = {
     pigman = { forest_foreman = "foreman" }, beefalo = { caravan_leader = "caravan" },
     hound = { pack_leader = "alpha" }, firehound = { hearth_chef = "chef" },
@@ -27,23 +28,38 @@ M.Beefalo.skins = { "pc_beefalo_skin", "pc_beefalo_caravan_skin", "pc_beefalo_ir
 M.Hound = { bank = "hound", scale = .86,
     builds = { hound = "hound", firehound = "hound_red", icehound = "hound_ice", frostfirehound = "hound" },
     skins = { "pc_hound_skin", "pc_firehound_skin", "pc_icehound_skin", "pc_frostfirehound_skin",
-        "pc_hound_alpha_skin", "pc_firehound_chef_skin", "pc_icehound_warden_skin" } }
+        "pc_hound_alpha_skin", "pc_firehound_chef_skin", "pc_icehound_warden_skin",
+        "pc_hound_flame_wolf_skin", "pc_hound_shadow_hound_skin", "pc_hound_lunar_wolf_skin",
+        "pc_firehound_ash_hound_skin", "pc_icehound_frost_fang_skin", "pc_frostfirehound_dual_temperature_keeper_skin" } }
 M.NativeAssets = { "beefalo_basic", "beefalo_actions", "beefalo_build", "hound_basic", "hound", "hound_red", "hound_ice" }
 for _, group in ipairs({ M.Beefalo.skins, M.Hound.skins }) do
     for _, name in ipairs(group) do M.NativeAssets[#M.NativeAssets+1] = name end
 end
 
 function M.IsHound(value)
-    local id = type(value) == "string" and value or value.pal_species and value.pal_species.id
+    local id = type(value) == "string" and value or value and value.pal_species and value.pal_species.id
     return M.Hound.builds[id] ~= nil
+end
+
+-- A rift's synthetic ID is not necessarily an illustrated form. Retain the
+-- prior branch in that case, including old records carrying it under career.
+function M.VisualForm(def, state)
+    if not def or not state or state.everstone or
+        (state.stage ~= "evolved" and state.stage ~= "ascended") then return end
+    local forms = def.forms or {}
+    local prior = state.ascended_from or state.career and state.career.ascended_from
+    local inherited
+    for _, form in ipairs(forms) do
+        if form.id == state.form then return form.id end
+        if state.stage == "ascended" and form.id == prior then inherited = form.id end
+    end
+    return inherited or forms[1] and forms[1].id
 end
 
 function M.HoundStyle(id, state)
     state = state or {}
-    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    local accent = { hound = "alpha", firehound = "chef", icehound = "warden" }
-    local first = { hound = "pack_leader", firehound = "hearth_chef", icehound = "frost_inspector" }
-    local skin = advanced and (not state.form or state.form == "" or state.form == first[id]) and accent[id]
+    local form = M.VisualForm(require("palcraft/species").Get(id), state)
+    local skin = primary[id] and primary[id][form] or form
     return state.shiny and M.Shiny[id] or white,
         "pc_" .. id .. (skin and "_" .. skin or "") .. "_skin"
 end
@@ -66,14 +82,11 @@ function M.HoundBank(inst)
     anim:SetMultColour(unpack(tint))
 end
 
-function M.BindHound(inst)
-    M.HoundBank(inst)
-end
-
 function M.BeefaloStyle(state)
-    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    local iron = advanced and state.form == "iron_horn_guard"
-    local skin = iron and "pc_beefalo_iron_skin" or advanced and "pc_beefalo_caravan_skin" or "pc_beefalo_skin"
+    state = state or {}
+    local form = M.VisualForm(require("palcraft/species").Get("beefalo"), state)
+    local skin = form == "iron_horn_guard" and "pc_beefalo_iron_skin"
+        or form and "pc_beefalo_caravan_skin" or "pc_beefalo_skin"
     return state.shiny and beefalo_shiny or white, skin, white
 end
 
@@ -102,6 +115,7 @@ end
 
 function M.BeefaloBank(inst, signature)
     local anim, state = inst.AnimState, inst._pc_appearance or {}
+    if signature and signature ~= M.BeefaloSignatureBuild(state) then signature = nil end
     local bank, build = signature or M.Beefalo.bank, signature or M.Beefalo.build
     local changed = inst._pc_beefalo_bank ~= bank or inst._pc_beefalo_build ~= build
         or anim.GetBuild and anim:GetBuild() ~= build
@@ -155,75 +169,54 @@ end
 function M.Resolve(def, state)
     state = state or {}
     local id = def.id
-    local native = id == "beefalo" and M.Beefalo.build or M.Hound.builds[id]
-    local build = native or "pc_buddy_" .. id
-    local first = def.forms and def.forms[1]
-    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    if not advanced or not first then
-        local base = primary[id] and id .. "_base" or id == "frostfirehound" and "frostfire_hound" or id
-        return build, "pet_" .. base, state.shiny and M.Shiny[id] or white
+    local form = M.VisualForm(def, state)
+    local old = id == "beefalo" and M.Beefalo.build or M.Hound.builds[id]
+    local rig = native.Data[id]
+    local painted = "pc_buddy_"..id
+    local suffix = primary[id] and id.."_base" or id == "frostfirehound" and "frostfire_hound" or id
+    local key = "pet_"..suffix
+    local tint = state.shiny and (id=="beefalo" and beefalo_shiny or M.Shiny[id]) or white
+    local build = old or rig and rig.skin
+    if form then
+        local alias = primary[id] and primary[id][form]
+        key = alias and "pet_"..id.."_"..alias or "pet_evo_"..id.."_"..form
+        painted = painted.."_"..form
+        build = rig and rig.forms and rig.forms[form] or build
+    elseif state.shiny and rig and rig.shiny then
+        build, painted, key, tint = rig.shiny, painted.."_shiny", "pet_"..id.."_shiny", white
     end
-    if state.shiny then return native or build .. "_shiny", "pet_" .. id .. "_shiny", white end
-    local form = first.id
-    for _, candidate in ipairs(def.forms) do
-        if candidate.id == state.form then form = candidate.id break end
-    end
-    local alias = primary[id] and primary[id][form]
-    local key = alias and "pet_" .. id .. "_" .. alias or "pet_evo_" .. id .. "_" .. form
-    return native or build .. "_" .. form, key, white
+    return build or painted, key, tint, painted
 end
 local glow = { shadow = { .12, .05, .16, 0 }, lunar = { .05, .12, .17, 0 } }
-function M.ButterflyScale(state)
-    -- Mean ink widths in the vanilla flight_cycle and the three packed idle clips.
-    local advanced = not state.everstone and (state.stage == "evolved" or state.stage == "ascended")
-    local width = advanced and (state.shiny and 75.6 or 74.7) or 79
-    return 120 * (advanced and 3.5 or 3) / width
-end
 function M.Apply(inst, state)
     local def, anim = inst.pal_species, inst.AnimState
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
     inst.Transform:SetScale(scale, scale, scale)
-    local build, _, body = M.Resolve(def, state)
-    local native = def.id == "beefalo" or M.IsHound(def.id)
-    if not native and (not inst._pc_appearance or inst._pc_appearance.build ~= build) then
-        anim:SetBank(build)
-        anim:SetBuild(build)
-    end
-    if def.id == "butterfly" and anim.SetScale then
-        -- Cancel growth on the sprite only. Physics, reach and the byte-sized
-        -- replicated transform keep their existing scales.
-        local sprite = M.ButterflyScale(state) / scale
-        anim:SetScale(sprite, sprite)
-    end
-    local palette = M.Shiny[def.id]
-    -- Each limb is a separate BILD symbol. Rebind only on palette transitions;
-    -- a white bank already starts neutral and attachments keep their own colours.
-    local old = inst._pc_appearance and inst._pc_appearance.skin
-    if not native and old ~= body then
-        if not old and body == white then
-            anim:SetSymbolMultColour("body", unpack(white))
-        else
-            for _, symbol in ipairs(skins[def.id] or { "body" }) do
-                anim:SetSymbolMultColour(symbol, unpack(body))
-            end
-        end
-    end
+    local build, _, body, painted = M.Resolve(def, state)
     local tint = glow[state.rift_affinity or state.faction]
     if state.heated and def.id == "saladmander" then
         tint = { .24, .065, .025, 0 }
     end
-    anim:SetAddColour(unpack(tint or { 0, 0, 0, 0 }))
+    local components = inst.components or {}
+    if components.colouradder then
+        if tint then components.colouradder:PushColour("pc_affinity", unpack(tint))
+        else components.colouradder:PopColour("pc_affinity") end
+    elseif not components.colouraddersync then
+        anim:SetAddColour(unpack(tint or { 0, 0, 0, 0 }))
+    end
     anim:SetLightOverride(tint and .18 or 0)
-    inst._pc_appearance = { build = build, stage = state.stage, form = state.form, scale = scale, everstone = state.everstone,
-        shiny = state.shiny,
-        shiny_tier = 1, skin = body, palette = state.shiny and palette or nil, faction = state.rift_affinity or state.faction }
+    inst._pc_appearance = { build = build, painted = painted, stage = state.stage, form = state.form,
+        ascended_from = state.ascended_from or state.career and state.career.ascended_from,
+        scale = scale, everstone = state.everstone,
+        shiny = state.shiny, skin = body, faction = state.rift_affinity or state.faction }
     if def.id == "beefalo" then
         if not TheWorld or TheWorld.ismastersim then
             M.BeefaloBank(inst, inst._pc_beefalo_signature)
         elseif not anim:IsCurrentAnimation("sig_charge") then
             M.BeefaloBank(inst)
         end
-    elseif M.IsHound(def.id) then M.HoundBank(inst) end
+    elseif M.IsHound(def.id) then M.HoundBank(inst)
+    elseif native.Data[def.id] then native.Refresh(inst) end
     return build
 end
 return M

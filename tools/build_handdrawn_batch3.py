@@ -7,7 +7,6 @@ import json
 from math import cos, pi
 from pathlib import Path
 from struct import unpack_from
-import tempfile
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -31,6 +30,8 @@ ATLAS_SIDE = 2048
 
 
 def load_character(kind, manifest, walks_only=False):
+    if kind not in KINDS:
+        raise ValueError(f"{kind}: not a Batch 3 body bank")
     character = manifest["characters"][kind]
     master = ROOT / "art_raw" / character["master"]
     master_hash = sha256(master.read_bytes()).hexdigest()
@@ -48,8 +49,9 @@ def load_character(kind, manifest, walks_only=False):
         count = 8 if action == "states" else 16
         if sheet.mode != "RGBA" or sheet.size != (1024, count//4*256):
             raise ValueError(f"{path}: expected fixed RGBA grid")
+        # Existing approved sheets predate the current generation model.
         if (info.get("pc_master_sha256") != master_hash
-                or info.get("pc_model") != "gpt-image-2.6-flare"
+                or info.get("pc_model") not in ("gpt-image-2.6-flare", "gpt-image-2.6-sunburst")
                 or info.get("pc_quality") != "high" or info.get("pc_style") != "dst-woodcut"
                 or info.get("pc_action") != action):
             raise ValueError(f"{path}: reference/model/quality/style/action lock violated")
@@ -93,7 +95,7 @@ def tracks(kind, cels, groups, character):
     definitions = {
         "idle": (30, [rest]*50), "walk": (30, stride24), "run": (30, stride18),
         "work": (30, work),
-        "attack": (30, attack20 if kind in ("frostfirehound", "moonmoth") else attack24),
+        "attack": (30, attack20 if kind == "moonmoth" else attack24),
         "cast": (30, attack24), "guard": (30, [states[3]]*24),
         "hit": (24, [states[4]]*8), "frozen": (30, [states[3]]),
         "sleep_pre": (20, [rest]*3+[states[5]]*6+[states[6]]*3),
@@ -113,13 +115,6 @@ def tracks(kind, cels, groups, character):
     contacts = {name: count//2 for name, (count, _) in native.items()
                 if catalog.has_contact(kind, name) and name != "guard"}
     contacts.update(primary=len(definitions["primary"][1])//2, secondary=12)
-    if kind == "frostfirehound":
-        signature = catalog.SIGNATURES[kind]
-        indices = held(strike, [2, 2, 2, 1, 1]+[1]*5+[3, 2, 2, 3, 2, 3])
-        definitions[signature["clip"]] = (signature["fps"], indices)
-        contacts[signature["clip"]] = signature["markers"][1][0]
-        if len(indices) != signature["frames"] or any(indices.count(strike[i]) != 1 for i in range(5, 10)):
-            raise ValueError("Changed 28-frame signature or 40 FPS one-on-one smears")
     for name, frame in contacts.items():
         if definitions[name][1].index(strike[10]) != frame:
             raise ValueError(f"{kind}/{name}: impact cel 10 lost native frame {frame}")
@@ -147,9 +142,6 @@ def tracks(kind, cels, groups, character):
                             effective_cel_fps=exposures*fps/len(indices), cel_indices=indices)
         if name in contacts or name == "guard":
             timing[name]["impact"] = contacts.get(name, 12)
-    if kind == "frostfirehound":
-        timing["sig_pounce"].update(markers=list(signature["markers"]), fast_fps=40,
-            fast_frames=[definitions["sig_pounce"][1].index(strike[i]) for i in range(5, 10)])
     return clips, timing, ratio, baseline, rest
 
 
@@ -246,35 +238,14 @@ def compile_character(kind, manifest, output):
     if encoded != archive_bytes(payload):
         raise ValueError("Non-deterministic archive serialization")
     verification = verify_pack(kind, encoded, timing, character, groups, baseline, rest)
-    packages = {f"{name}.zip": encoded}
-    signature_report = None
-    if kind == "frostfirehound":
-        signature_animation, _, _, _ = _animation(name, world_images,
-            [clip for clip in clips if clip[0] == "sig_pounce"], snap_bounds=True)
-        sig_data = archive_bytes([("anim.bin", signature_animation)])
-        sig_clips = read_animations(signature_animation)
-        if sig_clips != {"sig_pounce": read_animations(animation)["sig_pounce"]}:
-            raise ValueError("Signature compatibility pack differs from body bank")
-        if sig_data != archive_bytes([("anim.bin", signature_animation)]):
-            raise ValueError("Non-deterministic signature archive")
-        packages["pc_sig_frostfirehound.zip"] = sig_data
-        signature_report = dict(pack="pc_sig_frostfirehound.zip", bytes=len(sig_data),
-            sha256=sha256(sig_data).hexdigest(), package="anim_only", bank=name,
-            fps=40, frames=28, impact=13, fast_fps=40)
-    output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="pc-batch3-build-", dir=output) as folder:
-        for filename, data in packages.items():
-            target = Path(folder)/filename
-            target.write_bytes(data)
-            target.replace(output/filename)
+    from build_wave11b_sigs import publish_bank
     report = dict(bank=name, bytes=len(encoded), sha256=sha256(encoded).hexdigest(),
         world_height=character["world_height"], native_idle_bounds=character["native_idle_bounds"],
         native_pack_sha256=character["native_pack_sha256"],
         original_sha256=character["master_sha256"], original_bank_cel=0, **stats,
         frames=frame_count, elements=elements, max_elements=peak,
         body_cels=len(cels), timing=timing, registration=registration, verification=verification)
-    if signature_report:
-        report["signature"] = signature_report
+    publish_bank(output, kind, encoded, report, cels)
     print(kind, json.dumps({key: report[key] for key in ("bytes", "sha256", "world_height", "verification")}), flush=True)
     return report, (kind, cels, groups)
 
@@ -286,18 +257,22 @@ def main():
     parser.add_argument("--walks-only", action="store_true")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
-    characters, reports = [], {}
-    for kind in KINDS:
-        if args.walks_only:
-            cels, groups, _ = load_character(kind, manifest, walks_only=True)
-            characters.append((kind, cels, groups))
-        else:
-            reports[kind], character = compile_character(kind, manifest, args.output)
-            characters.append(character)
-    contact_sheet(characters, args.sheet, args.walks_only)
-    if reports:
-        args.sheet.with_suffix(".json").write_text(json.dumps(reports, indent=2)+"\n")
-    print("Contact sheet:", args.sheet, args.sheet.stat().st_size, "bytes", flush=True)
+    if set(manifest["characters"]) != set(KINDS):
+        parser.error("Batch 3 manifest and active body banks disagree")
+    from build_wave11b_sigs import staged_output
+    with staged_output(None if args.walks_only else args.output) as stage:
+        characters, reports = [], {}
+        for kind in KINDS:
+            if args.walks_only:
+                cels, groups, _ = load_character(kind, manifest, walks_only=True)
+                characters.append((kind, cels, groups))
+            else:
+                reports[kind], character = compile_character(kind, manifest, stage)
+                characters.append(character)
+        contact_sheet(characters, args.sheet, args.walks_only)
+        if reports:
+            args.sheet.with_suffix(".json").write_text(json.dumps(reports, indent=2)+"\n")
+        print("Contact sheet:", args.sheet, args.sheet.stat().st_size, "bytes", flush=True)
 
 
 if __name__ == "__main__":

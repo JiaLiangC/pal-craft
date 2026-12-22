@@ -8,11 +8,10 @@ from hashlib import sha256
 from pathlib import Path
 from shutil import copyfile
 from struct import pack
-import sys
 from xml.etree import ElementTree as XML
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
+from PIL import Image
 
 if __package__:
     from . import dxt5
@@ -165,60 +164,27 @@ def animation(name, frames, output, pivot=(.5, .88), world_width=231, symbol="bo
             archive.writestr(ZipInfo(filename), data, compress_type=ZIP_DEFLATED)
 
 
-def structure_states(image):
-    idle = image.copy()
-    working = image.copy()
-    glow = Image.new("RGBA", image.size)
-    pen = ImageDraw.Draw(glow)
-    w, h = image.size
-    pen.ellipse((w * .31, h * .44, w * .69, h * .79), fill=(185, 148, 90, 37))
-    glow = glow.filter(ImageFilter.GaussianBlur(12))
-    glow.putalpha(ImageChops.multiply(glow.getchannel("A"), image.getchannel("A")))
-    working.alpha_composite(glow)
-    opened = image.rotate(-1, Image.Resampling.BICUBIC, center=(w * .5, h * .88))
-    spent = ImageEnhance.Brightness(ImageEnhance.Color(image).enhance(.65)).enhance(.72)
-    pen = ImageDraw.Draw(spent)
-    pen.ellipse((w * .72, h * .13, w * .80, h * .21), fill="#95594F", outline="#1D1B18", width=2)
-    return {"idle": idle, "closed": idle, "working": working, "open": opened, "spent": spent}
+def stage_archives(packs, source, output):
+    """Preflight all approved inputs before copying any bank into a clean stage."""
+    in_place = source.resolve() == output.resolve()
+    for bank, compiler in packs.items():
+        path = source / (bank + ".zip")
+        if not path.is_file() or not path.stat().st_size:
+            remedy = (f"rebuild with tools/{compiler}" if compiler
+                      else "restore the published variant from version control")
+            raise ValueError(f"Missing or empty animation bank: {path}; {remedy}")
+        if not in_place and ((output / path.name).exists() or (output / path.name).is_symlink()):
+            raise ValueError(f"Refusing to overwrite a staged animation bank: {output / path.name}")
+    if in_place:
+        return
+    output.mkdir(parents=True, exist_ok=True)
+    for bank in packs:
+        path = source / (bank + ".zip")
+        copyfile(path, output / path.name)
 
 
-def preserve_handdrawn(name, output):
-    """Keep the approved fixed-base pack intact, also in an empty build stage."""
-    source = ROOT / "anim" / (name + ".zip")
-    destination = output / "anim" / source.name
-    compiler = HANDDRAWN_PACKS[name]
-    if not source.is_file():
-        raise ValueError(f"Protected hand-drawn pack missing: {source}; "
-                         f"build it with tools/{compiler}. Legacy fallback requires --force-legacy.")
-    if source.resolve() != destination.resolve():
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        copyfile(source, destination)
-    print(f"SKIP legacy {name}: preserved hand-drawn pack; rebuild with tools/{compiler}")
-    return {"handdrawn": True, "bytes": destination.stat().st_size}
-
-
-def build(images, pivots, output=ROOT, *, force_legacy=None):
-    # art_pipeline shares this CLI flag but does not forward it to world builds.
-    if force_legacy is None:
-        force_legacy = "--force-legacy" in sys.argv[1:]
-    for name, key in BUILDINGS.items():
-        if name in HANDDRAWN_PACKS and not force_legacy:
-            preserve_handdrawn(name, output)
-            continue
-        image = images[key]
-        animation(name, structure_states(image), output / "anim" / (name + ".zip"), pivots[key])
-    for level in range(1, 6):
-        name = f"pc_dark_terminal_lv{level}"
-        if name in HANDDRAWN_PACKS and not force_legacy:
-            preserve_handdrawn(name, output)
-            continue
-        key = "bldg_terminal_lv5" if level >= 5 else "bldg_terminal_lv3" if level >= 3 else "bldg_terminal_lv1"
-        drawing = images[key].copy()
-        pen = ImageDraw.Draw(drawing)
-        for mark in range(level):
-            x, y = drawing.width * (.37 + mark * .055), drawing.height * .65
-            pen.polygon(((x, y - 6), (x + 5, y), (x, y + 6), (x - 5, y)), fill="#B49A70", outline="#1D1B18")
-        animation(name, structure_states(drawing), output / "anim" / (name + ".zip"), pivots[key])
+def build(output=ROOT):
+    stage_archives(HANDDRAWN_PACKS, ROOT / "anim", output / "anim")
 
 
 if __name__ == "__main__":

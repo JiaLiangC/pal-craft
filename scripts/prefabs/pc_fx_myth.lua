@@ -1,6 +1,7 @@
 -- Native replicated presentation. Render setup belongs before SetPristine.
 local assets = {}
 local budget = require("palcraft/fx_budget")
+local preview = require("palcraft/area_preview")
 for _, path in ipairs(require("palcraft/fx_assets")) do
     assets[#assets + 1] = Asset("ANIM", path)
 end
@@ -31,8 +32,9 @@ local directional_clips = { work_chips = true, work_chips_light = true, work_sha
 local ritual_clips = { burst = true, capture = true, release = true, evolve = true, rift = true }
 local glow_lengths = { pc_fx_slash = .6, pc_fx_burst = 1, pc_fx_fire = 1.6, pc_fx_ice = 1.6,
     pc_fx_bolt = 1, pc_fx_shadow = 1.6, pc_fx_lunar = 1.8, pc_fx_heal = 2 }
-local ritual_lengths = { burst = 2, capture = 2, release = 2, evolve = 3.2, rift = 2.4 }
-local owner_events = { "onremove", "death", "entitysleep" }
+local evolution = require("palcraft/evolution_scene")
+local ritual_lengths = { burst = 2, capture = 2, release = 2, evolve = evolution.evolve.duration, rift = evolution.rift.duration }
+local owner_events = { "onremove", "death", "entitysleep", "enterlimbo" }
 
 local function bounded(value, default, low, high)
     value = tonumber(value)
@@ -59,12 +61,16 @@ local function bindOwner(inst, owner)
     detach(inst)
     if owner and ((owner.IsValid and not owner:IsValid()) or (owner.IsAsleep and owner:IsAsleep())
         or (owner.components and owner.components.health and owner.components.health:IsDead())) then
-        inst:Remove()
+        -- The caller owns a failed ConfigureFX / Launch and removes it.
         return false
     end
     if owner then
         inst._pc_owner = owner
-        inst._pc_owner_cleanup = function() inst:Remove() end
+        inst._pc_owner_cleanup = function(source)
+            -- DST snapshots event listeners before dispatch. A scene handler may
+            -- already have retired or detached this effect in the same event.
+            if inst:IsValid() and inst._pc_owner == source then inst:Remove() end
+        end
         for _, event in ipairs(owner_events) do
             inst:ListenForEvent(event, inst._pc_owner_cleanup, owner)
         end
@@ -168,12 +174,6 @@ local function parentScale(inst, owner, scale)
         scale / math.max(.01, math.abs(sy)), scale / math.max(.01, math.abs(sz)))
 end
 
-local function ghostFacing(inst, facings)
-    if facings == 6 and inst.Transform.SetSixFaced then inst.Transform:SetSixFaced()
-    elseif facings == 4 then inst.Transform:SetFourFaced()
-    else inst.Transform:SetTwoFaced() end
-end
-
 local function smooth(t)
     t = math.max(0, math.min(1, t))
     return t*t*(3-2*t)
@@ -252,7 +252,11 @@ local function renderDirty(inst)
     if inst._pc_bloom:value() then bloom(anim, inst._pc_kind == "ritual" and .50 or .52)
     else anim:ClearBloomEffectHandle() anim:SetLightOverride(0) end
     local alpha = inst._pc_opacity:value()
-    softAlpha(inst, alpha * (inst._pc_preview and inst._pc_preview:value() and .24 or 1))
+    if inst._pc_preview then
+        if preview.Render(inst) then alpha = 0
+        elseif inst._pc_preview:value() then alpha = alpha*.24 end
+    end
+    softAlpha(inst,alpha)
     if inst._pc_kind ~= "ground" then
         anim:SetOrientation(inst._pc_plane:value() and ANIM_ORIENTATION.OnGround or ANIM_ORIENTATION.Default)
     end
@@ -267,32 +271,8 @@ local function renderDirty(inst)
     end
 end
 
-local function ghostDirty(inst)
-    if not renders() or inst._pc_ghost_frame:value() == 0 then return end
-    local clip = inst._pc_ghost_clip:value()
-    if clip == "" then return end
-    if not inst.AnimState:IsCurrentAnimation(clip) then
-        -- Net fields can arrive before the native bank/build/animation snapshot.
-        cancel(inst, "_pc_initial_task")
-        inst._pc_initial_task = inst:DoTaskInTime(0, ghostDirty)
-        return
-    end
-    ghostFacing(inst, inst._pc_ghost_facings:value())
-    inst.AnimState:SetFrame(inst._pc_ghost_frame:value() - 1)
-    if inst.AnimState.Pause then inst.AnimState:Pause() end
-    if inst._pc_ghost_started then return end
-    inst._pc_ghost_started = GetTime()
-    local function update()
-        local colour = colours[inst._pc_tint:value()] or { .75, .82, .95 }
-        local remaining = math.max(0, 1 - (GetTime() - inst._pc_ghost_started) / .22)
-        inst.AnimState:SetMultColour(colour[1], colour[2], colour[3], .42 * remaining)
-        if remaining == 0 then cancel(inst, "_pc_ghost_task") end
-    end
-    update()
-    inst._pc_ghost_task = inst:DoPeriodicTask(FRAMES or 1/30, update)
-end
-
 local function cleanup(inst)
+    preview.Clear(inst)
     detach(inst)
     if inst._pc_visual then recycle(inst._pc_visual) end
     inst._pc_visual = nil
@@ -308,7 +288,7 @@ local function cleanup(inst)
         if active[inst._pc_status_key] == inst then active[inst._pc_status_key] = nil end
     end
     for _, key in ipairs({ "_pc_timeout", "_pc_autofinish", "_pc_pst_timeout", "_pc_light_task",
-        "_pc_ghost_task", "_pc_initial_task", "_pc_flight_task", "_pc_alpha_task", "_pc_visual_task",
+        "_pc_flight_task", "_pc_alpha_task", "_pc_visual_task",
         "_pc_trail_task", "_pc_link_task", "_pc_status_task" }) do cancel(inst, key) end
 end
 
@@ -341,12 +321,16 @@ local function serverLifecycle(inst)
         if self._pc_phase == "pre" then
             self._pc_phase = "loop"
             self.AnimState:PlayAnimation(self._pc_loop_clip, true)
-        elseif self._pc_phase ~= "loop" and self._pc_phase ~= "ghost" then self:Remove() end
+        elseif self._pc_phase ~= "loop" then self:Remove() end
     end)
     inst._pc_timeout = inst:DoTaskInTime(2.5, inst.Remove)
     function inst:FinishFX(pst_clip)
         if not self._pc_loop or self._pc_phase == "pst" or (pst_clip and pst_clip ~= self._pc_pst) then
             return false
+        end
+        if self._pc_preview and self._pc_preview:value() then
+            self:Remove()
+            return true
         end
         cancel(self, "_pc_autofinish")
         self._pc_phase = "pst"
@@ -366,9 +350,8 @@ local function configure(inst, bank, build, clip, opts, prefix)
     inst._pc_loop = looping
     inst._pc_phase = looping and (clip == prefix .. "_pre" and "pre" or "loop") or "one"
     inst._pc_loop_clip, inst._pc_pst = prefix and prefix .. "_loop", prefix and prefix .. "_pst"
-    inst.AnimState:SetBank(bank)
     inst.AnimState:SetBuild(build)
-    inst.AnimState:PlayAnimation(clip, inst._pc_phase == "loop")
+    inst.AnimState:SetBankAndPlayAnimation(bank, clip, inst._pc_phase == "loop")
     if not placeFX(inst, opts) then return false end
     local length = bank == "pc_fx_ritual" and ritual_lengths[clip] or glow_lengths[bank]
     if inst._pc_soft_duration then
@@ -414,6 +397,7 @@ local function base(kind)
     anim:SetLightOverride(0)
     if kind == "ground" then
         inst._pc_preview = net_bool(inst.GUID, "pc_fx_ground.preview", "_pc_render_dirty")
+        preview.Declare(inst)
         anim:SetOrientation(ANIM_ORIENTATION.OnGround)
         anim:SetLayer(LAYER_BACKGROUND)
         anim:SetSortOrder(3)
@@ -445,11 +429,10 @@ local function base(kind)
         inst.Light:SetColour(1, .9, .65)
         inst.Light:Enable(false)
         if inst.Light.EnableClientModulation then inst.Light:EnableClientModulation(true) end
-        anim:SetFinalOffset(3)
+        anim:SetFinalOffset(projectile and 3 or -1)
         local bank = projectile and "pc_fx_proj" or "pc_fx_ritual"
-        anim:SetBank(bank)
         anim:SetBuild(bank)
-        anim:PlayAnimation(projectile and "flight" or "burst", projectile)
+        anim:SetBankAndPlayAnimation(bank, projectile and "flight" or "burst", projectile)
         inst._pc_tint = net_tinybyte(inst.GUID, "pc_fx_depth.tint", "_pc_tint_dirty")
         if projectile then
             inst._pc_link = net_bool(inst.GUID, "pc_fx_proj.link", "_pc_projectile_dirty")
@@ -462,23 +445,10 @@ local function base(kind)
         inst:ListenForEvent("_pc_tint_dirty", renderDirty)
     else
         inst.Transform:SetTwoFaced()
-        if kind == "ghost" then bloom(anim, .60) end
         anim:SetFinalOffset(3)
-        if kind ~= "ghost" then
-            anim:SetBank("pc_fx_slash")
-            anim:SetBuild("pc_fx_slash")
-            anim:PlayAnimation("burst", false)
-        end
-        if kind == "ghost" then
-            anim:SetMultColour(.75, .82, .95, .42)
-            inst._pc_tint = net_tinybyte(inst.GUID, "pc_fx_ghost.tint", "_pc_ghost_dirty")
-            inst._pc_ghost_facings = net_tinybyte(inst.GUID, "pc_fx_ghost.facings", "_pc_ghost_dirty")
-            inst._pc_ghost_clip = net_string(inst.GUID, "pc_fx_ghost.clip", "_pc_ghost_dirty")
-            -- Zero is unconfigured; frame zero is transmitted as one.
-            inst._pc_ghost_frame = net_ushortint(inst.GUID, "pc_fx_ghost.frame", "_pc_ghost_dirty")
-            inst:ListenForEvent("_pc_ghost_dirty", ghostDirty)
-            if renders() then inst._pc_initial_task = inst:DoTaskInTime(0, ghostDirty) end
-        end
+        anim:SetBank("pc_fx_slash")
+        anim:SetBuild("pc_fx_slash")
+        anim:PlayAnimation("burst", false)
     end
     inst:ListenForEvent("onremove", cleanup)
     inst.entity:SetPristine()
@@ -492,6 +462,7 @@ local function groundFn()
     if not TheWorld.ismastersim then return inst end
     function inst:ConfigureFX(build, clip, opts)
         if not ground_builds[build] or not ground_clips[clip] then return false end
+        preview.Bind(self,opts)
         self._pc_preview:set(opts and opts.telegraph == true or false)
         return configure(self, "pc_fx_ground", build, clip, opts, "rune")
     end
@@ -790,8 +761,8 @@ local function projectileFn()
         local distance = math.sqrt((tx-sx)^2 + (tz-sz)^2)
         local duration = bounded(opts.duration, .18 + distance*.014, .18, .32)
         local start = GetTime()
-        self._pc_target, self._pc_target_cleanup = target, function()
-            if not self._pc_arrived then self:Remove() end
+        self._pc_target, self._pc_target_cleanup = target, function(source)
+            if self:IsValid() and self._pc_target == source and not self._pc_arrived then self:Remove() end
         end
         for _, event in ipairs(owner_events) do self:ListenForEvent(event, self._pc_target_cleanup, target) end
         self.Transform:SetPosition(sx, sy, sz)
@@ -864,55 +835,11 @@ local function ritualFn()
         self._pc_tint:set((clip == "evolve" or clip == "burst") and 0 or tint_ids[element] or 0)
         if not configure(self, "pc_fx_ritual", "pc_fx_ritual" .. (reskin and "_" .. element or ""),
             clip, opts) then return false end
+        if opts.attach then
+            self.Rebase = function(fx) parentScale(fx, opts.attach, bounded(opts.scale, 1, .1, 3)) end
+        end
         depthLight(self)
         return true
-    end
-    return inst
-end
-
-local function ghostFn()
-    local inst = base("ghost")
-    if not TheWorld.ismastersim then return inst end
-    function inst:ConfigureGhost(source, opts)
-        opts = opts or {}
-        if not source or (source.IsValid and not source:IsValid()) or not source.Transform or not source.AnimState then
-            return false
-        end
-        local anim = source.AnimState
-        local appearance = source._pc_appearance or {}
-        local bank = opts.bank or (anim.GetBankHash and anim:GetBankHash())
-            or (anim.GetBank and anim:GetBank()) or appearance.build
-        local build = opts.build or (anim.GetBuild and anim:GetBuild()) or appearance.build
-        local clip = anim.GetCurrentAnimationName and anim:GetCurrentAnimationName()
-        if type(clip) ~= "string" then
-            clip = opts.clip or (source.sg and source.sg.statemem and source.sg.statemem.clip)
-                or (source.sg and source.sg.currentstate and source.sg.currentstate.name)
-        end
-        if not bank or not build or type(clip) ~= "string" or clip == ""
-            or (anim.IsCurrentAnimation and not anim:IsCurrentAnimation(clip)) then return false end
-        local frame = anim.GetCurrentAnimationFrame and anim:GetCurrentAnimationFrame() or 0
-        self.Transform:SetPosition(source.Transform:GetWorldPosition())
-        self.Transform:SetRotation(source.Transform:GetRotation())
-        local sx, sy, sz = source.Transform:GetScale()
-        self.Transform:SetScale(math.abs(sx), math.abs(sy), math.abs(sz))
-        if anim.GetScale and self.AnimState.SetScale then self.AnimState:SetScale(anim:GetScale()) end
-        self.AnimState:SetBank(bank)
-        self.AnimState:SetBuild(build)
-        self.AnimState:PlayAnimation(clip, false)
-        self.AnimState:SetFrame(frame)
-        if self.AnimState.Pause then self.AnimState:Pause() end
-        self._pc_phase = "ghost"
-        local facings = opts.facings or (opts.fourfaced and 4) or 2
-        facings = (facings == 4 or facings == 6) and facings or 2
-        ghostFacing(self, facings)
-        self._pc_ghost_facings:set(facings)
-        self._pc_tint:set(tint_ids[opts.element or opts.faction or appearance.faction] or 0)
-        self._pc_ghost_clip:set(clip)
-        self._pc_ghost_frame:set(math.floor(bounded(frame, 0, 0, 65534)) + 1)
-        ghostDirty(self)
-        cancel(self, "_pc_timeout")
-        self._pc_timeout = self:DoTaskInTime(.22, self.Remove)
-        return bindOwner(self, opts.owner or source)
     end
     return inst
 end
@@ -1001,7 +928,6 @@ return Prefab("pc_fx_ground_fx", groundFn, assets),
     Prefab("pc_fx_glow_fx", glowFn, assets),
     Prefab("pc_fx_slash_fx", slashFn, assets),
     Prefab("pc_fx_scatter_fx", scatterFn, assets),
-    Prefab("pc_fx_afterimage", ghostFn, assets),
     Prefab("pc_fx_projectile", projectileFn, assets,
         { "pc_fx_ground_fx", "pc_fx_glow_fx", "pc_fx_scatter_fx" }),
     Prefab("pc_fx_ritual", ritualFn, assets),

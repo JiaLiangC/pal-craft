@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Generate flagship whole-body sheets: inspect walk before dual-reference followups."""
+"""Stage only the original Beefalo charge; locomotion belongs to the native bank."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -14,6 +13,64 @@ from PIL.PngImagePlugin import PngInfo
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / "tools/art/flagship-handdrawn.json"
 CLI = Path("/root/.agents/skills/sub2api-image/scripts/sub2api_image.py")
+MODEL = "gpt-image-2.6-sunburst"
+
+
+def staging_directory(path):
+    path = path.expanduser().resolve()
+    if path.is_relative_to(ROOT) and not path.is_relative_to(ROOT / ".tmp"):
+        raise ValueError("Use a review directory outside the project or under .tmp")
+    if path.exists() and not path.is_dir():
+        raise ValueError(f"Not a review directory: {path}")
+    return path
+
+
+def save_sheet(image, output, metadata):
+    directory = staging_directory(output.parent)
+    directory.mkdir(parents=True, exist_ok=True)
+    info = PngInfo()
+    for key, value in metadata.items():
+        info.add_text(key, value)
+    # Do not truncate a previous review candidate if PNG encoding fails.
+    with tempfile.TemporaryDirectory(dir=directory) as temp:
+        staged = Path(temp) / "sheet.png"
+        image.save(staged, pnginfo=info)
+        staged.replace(directory / output.name)
+
+
+def approved_walk(path, expected, master_hash, *, external=False):
+    if not path or not expected:
+        raise ValueError("An approved walk reference and its SHA-256 are required")
+    if external and path.resolve().is_relative_to(ROOT / "art_raw"):
+        raise ValueError("Beefalo requires an external reference, not a production walk sheet")
+    digest = sha256(path.read_bytes()).hexdigest()
+    if digest != expected:
+        raise ValueError(f"{path}: walk approval does not match this exact sheet")
+    with Image.open(path) as anchor:
+        if anchor.size != (1024, 1024) or anchor.mode != "RGBA":
+            raise ValueError(f"{path}: expected a 4x4 transparent walk reference")
+        tags = {"pc_model": MODEL, "pc_master_sha256": master_hash, "pc_action": "walk",
+                "pc_quality": "high", "pc_style": "dst-woodcut"}
+        if any(anchor.info.get(k) != v for k, v in tags.items() if not external or k in anchor.info):
+            raise ValueError(f"{path}: stale walk reference or model mismatch")
+        checked_cels(anchor.copy())
+    return digest
+
+
+def request_sheet(manifest, identifier, prompt, refs, output, metadata):
+    defaults = manifest["defaults"]
+    if defaults["model"] != MODEL:
+        raise ValueError("New hand-drawn sheets require sunburst")
+    with tempfile.TemporaryDirectory(prefix="pc-flagship-") as folder:
+        staged, request = Path(folder)/"sheet.png", Path(folder)/"request.json"
+        item = dict(id=identifier, out=str(staged), prompt=prompt, refs=[str(p.resolve()) for p in refs],
+                    model=MODEL, quality="high", complexity="high", size="1024x1024",
+                    background="transparent", style="dst-woodcut", trim=False, square=False)
+        request.write_text(json.dumps(dict(defaults=defaults, items=[item])))
+        print(f"REQUEST {identifier} {MODEL} refs={len(refs)}", flush=True)
+        subprocess.run(["python3", "-u", str(CLI), "batch", "--manifest", str(request)], check=True)
+        register_sheet(staged, output, metadata)
+    print(f"STAGED {identifier} {output}", flush=True)
 
 
 def separation(occupied, count):
@@ -34,24 +91,31 @@ def separation(occupied, count):
     return cuts + [count * 256]
 
 
-def register_sheet(source, output, rows, metadata):
-    """Move intact cels into equal cells; one uniform scale preserves pose anatomy."""
-    sheet = Image.open(source).convert("RGBA")
-    if sheet.size != (1024, rows * 256):
-        raise ValueError(f"Unexpected sheet dimensions: {sheet.size}")
+def checked_cels(sheet):
     sheet.putalpha(sheet.getchannel("A").point(lambda a: a if a >= 12 else 0))
     occupied_x, occupied_y = sheet.getchannel("A").getprojection()
-    columns, rowcuts = separation(occupied_x, 4), separation(occupied_y, rows)
+    columns, rowcuts = separation(occupied_x, 4), separation(occupied_y, 4)
     cells = []
-    for index in range(rows * 4):
+    for index in range(16):
         col, row = index % 4, index // 4
         cell = sheet.crop((columns[col], rowcuts[row], columns[col+1], rowcuts[row+1]))
         box = cell.getchannel("A").getbbox()
         if not box or min(box[0], box[1], cell.width-box[2], cell.height-box[3]) < 2:
             raise ValueError(f"Cel {index} empty or clipped; regenerate")
         cells.append(cell.crop(box))
-    if len({sha256(cell.tobytes()).digest() for cell in cells}) != len(cells):
+    if len({(cell.size, sha256(cell.tobytes()).digest()) for cell in cells}) != len(cells):
         raise ValueError("Repeated static cels; regenerate")
+    return cells
+
+
+def register_sheet(source, output, metadata):
+    """Move intact cels into equal cells; one uniform scale preserves pose anatomy."""
+    with Image.open(source) as image:
+        if image.mode != "RGBA" or image.width != image.height:
+            raise ValueError(f"Expected a square RGBA sheet, got {image.mode} {image.size}")
+        metadata = {**metadata, "pc_api_size": json.dumps(image.size)}
+        sheet = image.resize((1024, 1024), Image.Resampling.LANCZOS)
+    cells = checked_cels(sheet)
     ratio = min(176 / max(c.width for c in cells), 176 / max(c.height for c in cells))
     registered = Image.new("RGBA", sheet.size)
     for index, cell in enumerate(cells):
@@ -61,78 +125,31 @@ def register_sheet(source, output, rows, metadata):
         cell = cell.crop(cell.getchannel("A").getbbox())
         registered.paste(cell, (index % 4*256+(256-cell.width)//2,
                                 index // 4*256+216-cell.height))
-    info = PngInfo()
-    for key, value in metadata.items():
-        info.add_text(key, value)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    registered.save(output, pnginfo=info)
+    save_sheet(registered, output, metadata)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("walk", "followup"), required=True,
-                        help="Inspect walk visually before explicitly starting followup")
-    parser.add_argument("--characters", nargs="+", choices=("hound", "firehound", "icehound", "beefalo"))
-    parser.add_argument("--actions", nargs="+", choices=("pounce", "charge", "states"))
-    parser.add_argument("--model", choices=("gpt-image-2.6-flare", "gpt-image-2.6-sunburst"),
-                        default="gpt-image-2.6-flare")
-    parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--extra-prompt", default="", help="Additional direction for a rejected sheet")
+    parser.add_argument("--output", type=Path, required=True, help="review directory outside assets")
+    parser.add_argument("--approved-walk", type=Path, required=True, help="external identity reference only")
+    parser.add_argument("--approved-walk-sha256", required=True)
+    parser.add_argument("--extra-prompt", default="")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
-    tasks = []
-    for kind in args.characters or manifest["characters"]:
-        character = manifest["characters"][kind]
-        actions = ("walk",) if args.phase == "walk" else (character["skill"], "states")
-        tasks.extend((kind, action) for action in actions if not args.actions or action in args.actions)
-    if not tasks:
-        parser.error("No matching character/action requests")
-
-    def generate(task):
-        kind, action = task
-        character = manifest["characters"][kind]
-        master = ROOT / "art_raw" / character["master"]
-        walk = ROOT / f"art_raw/pets_hd/{kind}_walk.png"
-        refs = [master]
-        metadata = {"pc_model": args.model, "pc_master_sha256": sha256(master.read_bytes()).hexdigest()}
-        if action != "walk":
-            with Image.open(walk) as anchor:
-                if anchor.info.get("pc_model") != args.model:
-                    raise ValueError(f"{kind}: regenerate ALL sheets when changing models")
-                if anchor.info.get("pc_master_sha256") != metadata["pc_master_sha256"]:
-                    raise ValueError(f"{kind}: stale original anchor")
-            refs.append(walk)
-            metadata["pc_walk_sha256"] = sha256(walk.read_bytes()).hexdigest()
-        rows = 2 if action == "states" else 4
-        size = f"1024x{rows*256}"
-        prompt = " ".join((manifest["identity_lock"], character["identity"],
-                           manifest["sheet_prompt"], manifest["actions"][action],
-                           character.get("states_prompt", "") if action == "states" else "",
-                           args.extra_prompt))
-        with tempfile.TemporaryDirectory(prefix=f"pc-flagship-{kind}-{action}-") as folder:
-            folder = Path(folder)
-            staged, request = folder / "sheet.png", folder / "request.json"
-            item = dict(id=f"{kind}_{action}", out=str(staged), prompt=prompt,
-                        refs=[str(ref) for ref in refs], model=args.model, size=size, resize=size)
-            request.write_text(json.dumps(dict(defaults=manifest["defaults"], items=[item])))
-            print(f"REQUEST {item['id']} {args.model} refs={len(refs)}", flush=True)
-            log = Path(f"/tmp/flagship-{kind}-{action}.log")
-            with log.open("w") as stream:
-                subprocess.run(["python3", "-u", str(CLI), "batch", "--manifest", str(request)],
-                               stdout=stream, stderr=subprocess.STDOUT, check=True)
-            output = ROOT / f"art_raw/pets_hd/{kind}_{action}.png"
-            try:
-                register_sheet(staged, output, rows, metadata)
-            except ValueError:
-                rejected = Path(f"/tmp/flagship-rejected-{kind}-{action}.png")
-                staged.replace(rejected)
-                print(f"REJECTED {kind}/{action}: retained at {rejected}", flush=True)
-                raise
-        print("GENERATED", kind, action, size, output.stat().st_size, "bytes", flush=True)
-
-    with ThreadPoolExecutor(max_workers=max(1, min(args.jobs, 4))) as pool:
-        for _ in pool.map(generate, tasks):
-            pass
+    character = manifest["characters"]["beefalo"]
+    master = ROOT / "art_raw" / character["master"]
+    master_hash = sha256(master.read_bytes()).hexdigest()
+    try:
+        output = staging_directory(args.output) / "beefalo_charge.png"
+        walk_hash = approved_walk(args.approved_walk, args.approved_walk_sha256, master_hash, external=True)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    prompt = " ".join((manifest["identity_lock"], character["identity"],
+                       manifest["sheet_prompt"], manifest["actions"]["charge"], args.extra_prompt))
+    metadata = dict(pc_model=MODEL, pc_master_sha256=master_hash, pc_walk_sha256=walk_hash,
+                    pc_quality="high", pc_style="dst-woodcut", pc_action="charge",
+                    pc_prompt_sha256=sha256(prompt.encode()).hexdigest())
+    request_sheet(manifest, "beefalo_charge", prompt, [master, args.approved_walk], output, metadata)
 
 
 if __name__ == "__main__":

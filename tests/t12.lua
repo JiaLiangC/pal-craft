@@ -168,15 +168,24 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                         local beefalo = inst.pal_species.id == "beefalo"
                         local appearance = require("palcraft/appearance")
                         local hound = appearance.IsHound(inst)
-                        H.equal(inst.facings, beefalo and 6 or hound and 4 or require("palcraft/motion_catalog")[inst.pal_species.id].facings)
-                        H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or "pc_buddy_" .. inst.pal_species.id)
-                        H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[inst.pal_species.id] or inst.bank)
-                        H.equal(inst.animation, beefalo and "idle_loop" or "idle")
-                        H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
-                        if inst.pal_species.id == "beefalo" then
-                            H.equal(inst.layers.slot_cargo, false) H.equal(inst.layers.slot_cargo_half, false)
+                        local rig = require("palcraft/native_rig").Data[inst.pal_species.id]
+                        H.equal(inst.facings, beefalo and 6 or hound and 4 or rig.facings)
+                        H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or rig.bank)
+                        H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[inst.pal_species.id] or rig.skin)
+                        H.equal(inst.animation, beefalo and "idle_loop" or hound and "idle" or rig.clips.idle.name)
+                        if not rig then
+                            H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
                         end
-                        if not master then
+                        if beefalo then
+                            H.equal(inst.layers.SADDLE, false)
+                            H.equal(inst.layers.slot_cargo, nil) H.equal(inst.layers.slot_cargo_half, nil)
+                        end
+                        if not master and rig then
+                            inst._pal_gear:set("pc_large_pack") inst:RefreshPalGear()
+                            H.equal(inst._pc_effect_gear,nil)
+                            H.equal(inst.overrides.slot_pack,nil)
+                            H.equal(inst._pal_gear:value(),"pc_large_pack")
+                        elseif not master then
                             local serial = S.serial
                             inst._pal_gear:set("pc_large_pack") inst:RefreshPalGear()
                             H.equal(inst._pc_effect_gear.slot, "slot_pack")

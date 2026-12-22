@@ -52,7 +52,12 @@ local Garden = Class(Screen, function(self, data, submit, previous)
         local x, y = ((i - 1) % 4 - 1.5) * 171, 67 - math.floor((i - 1) / 4) * 41
         local reason = layout.Blocked({ kind = id, flower = "wild" }, info)
         self.shapes[id] = UI.Button(root, shape.name, x, y, 162, 36, not reason and function()
-            self.draft.kind = id
+            if id ~= self.draft.kind then
+                if self.draft.kind == "free" then self.strokes = self.draft end
+                local path = id == "free" and self.strokes or {}
+                self.draft = { kind=id, flower=self.draft.flower, mix=self.draft.mix, save=self.draft.save,
+                    radius=self.draft.radius, rotation=self.draft.rotation, path=path.path, x=path.x, z=path.z }
+            end
             if id == "single" then self.draft.mix = nil end
             self:Refresh()
         end or nil, false, reason)
@@ -125,7 +130,7 @@ function Garden:Refresh()
     UI.Style(self.mix, d.mix and "混色 · " .. flowers.ByID[d.mix].name or "混色 · 关闭", d.mix ~= nil)
     UI.Available(self.mix, d.kind ~= "single" and self.mix.pc_action ~= nil, "Lv.20 非单株布局可交替混种")
     UI.Style(self.save, d.save and "保存为新模板" or "不覆盖已有模板", d.save)
-    local hint = d.kind == "free" and "逐点绘制，回车确认"
+    local hint = d.kind == "free" and ("已绘 "..#(d.path or {}).." 点 · 回车确认")
         or d.kind == "hive" and "中心对准蜂箱" or d.kind == "border" and "中心对准建筑"
         or info.level < 5 and "Lv.5 领悟新花和花圃维护"
         or info.level < 12 and "Lv.12 进化花田巡游者，解锁造景"
@@ -136,10 +141,14 @@ function Garden:Refresh()
 end
 function Garden:Preview(plan)
     local data, submit, previous = self.data, self.submit, self.draft
+    local editable = plan == previous
+    local strokes = self.strokes
     TheFrontEnd:PopScreen(self)
-    TheFrontEnd:PushScreen(require("screens/pcfieldpicker")(submit, plan, function()
-        TheFrontEnd:PushScreen(Garden(data, submit, previous))
-    end))
+    TheFrontEnd:PushScreen(require("screens/pcfieldpicker")(submit, plan, function(draft)
+        local screen = Garden(data, submit, editable and draft or previous)
+        screen.strokes = strokes
+        TheFrontEnd:PushScreen(screen)
+    end, { editable=editable, info=data.garden }))
 end
 function Garden:Command(kind)
     self.submit({ kind = kind })

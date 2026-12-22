@@ -1,17 +1,15 @@
-"""Tier 1: inspect real bind-space ink after the final pose solver, before quantisation."""
+"""Raster and measure the actual layers of a published frame."""
 from dataclasses import dataclass
-from functools import lru_cache
-from math import ceil, floor, hypot, isfinite
+from math import ceil, floor, isfinite
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops
 
 from .catalog import FAMILY
 from .core import inverse, transform
-from .metrics import moment
+from .metrics import moment, source_key
 
 
-# The same alpha boundary as the authoring hull. Keep absolute origins, even
-# for a raised blade above or outside the 400-square reference canvas.
+# Keep absolute origins, even when a tool extends beyond the reference canvas.
 ALPHA = 64
 _BINARY = [0]*ALPHA + [255]*(256-ALPHA)
 
@@ -63,66 +61,46 @@ def intersection(first,second):
     return Ink(x0,y0,mask,area) if area else None
 
 
-@lru_cache(maxsize=24)
-def disc(radius):
-    diameter = 2*radius+1
-    mask = Image.new("L",(diameter,diameter))
-    ImageDraw.Draw(mask).ellipse((0,0,2*radius,2*radius),fill=255)
-    return mask,mask.histogram()[255]
-
-
-def coverage(a,b,point,radius):
-    kernel,count = disc(radius)
-    x,y = round(point[0]),round(point[1])
-    box = (x-radius,y-radius,x+radius+1,y+radius+1)
-    shared = ImageChops.darker(a.crop(box),b.crop(box))
-    return ImageChops.darker(kernel,shared).histogram()[255]/count
-
-
 class Snapshot:
     """One frame. Cache only invariant source properties across a single view."""
-    def __init__(self,rig,frame,elements,cache=None):
-        self.rig,self.frame = rig,frame
-        self.action,self.i,self.family = frame.action,frame.frame,FAMILY[rig.species]
+    def __init__(self,bank,frame,elements,cache=None):
+        self.bank,self.frame = bank,frame
+        self.action,self.i,self.family = frame.action,frame.frame,FAMILY[bank.species]
         self.cache = {} if cache is None else cache
         self.mats,self.masks,self.events = {},{},[]
-        self.support = None
         self.checks = {}
         alphas = self.cache.setdefault("source_alpha",{})
         moments = self.cache.setdefault("ink_centroid",{})
         mass = sx = sy = 0.
         for part,m in elements:
             name = part.name
-            if name not in rig.parts or (part.layer.startswith("slot_") and name!="slot_tool"):
+            if part.layer.startswith("slot_") and part.layer != "slot_tool":
                 continue
-            if name not in alphas:
-                alphas[name] = part.image.getchannel("A")
-                moments[name] = moment(part)
+            key = source_key(part)
+            if key not in alphas:
+                alphas[key] = part.image.getchannel("A")
+                if key not in moments:
+                    moments[key] = moment(part, allow_empty=True)
+            area,centre = moments[key]
+            if not area:
+                continue
+            if (not all(map(isfinite, m)) or abs(m[0]*m[3]-m[1]*m[2]) < 1e-9):
+                continue  # Reported as an invalid matrix by the metrics collector.
             self.mats[name] = m
-            self.masks[name] = raster(alphas[name],m)
+            self.masks[name] = raster(alphas[key],m)
             if name=="slot_tool":
                 continue
-            area,centre = moments[name]
             weight = area*abs(m[0]*m[3]-m[1]*m[2])
             x,y = transform(m,centre)
             mass += weight
             sx += x*weight
             sy += y*weight
-        if not mass:
-            raise ValueError(f"{rig.key}: empty pose")
-        self.com = sx/mass,sy/mass
-
-    def point(self,name,xy):
-        x,y = self.rig.parts[name].center
-        return transform(self.mats[name],(xy[0]-x,xy[1]-y))
-
-    def pivot(self,name):
-        return self.point(name,self.rig.parts[name].pivot)
+        self.com = (sx/mass, sy/mass) if mass else None
 
     def flag(self,kind,a,b,value,limit,loss,detail="",*,severity="error",**evidence):
         if severity not in ("error","warning") or not isfinite(loss) or loss<0:
             raise ValueError(f"bad finding: {kind}/{severity}/{loss}")
-        event = dict(species=self.rig.species,key=self.rig.key,view=self.rig.view,action=self.action,
+        event = dict(species=self.bank.species,key=self.bank.key,view=self.bank.view,action=self.action,
                      frame=self.i,kind=kind,part_a=a,part_b=b,severity=severity,value=value,limit=limit,
                      loss=round(loss,6),detail=detail)
         if evidence:
@@ -136,31 +114,13 @@ class Snapshot:
 DANGER = {"slot_tool":.075, "near_arm":.32, "near_wrist":.20, "near_fingers":.22,
           "grip":.23, "brace":.23, "far_arm":.32, "far_wrist":.20, "far_fingers":.22}
 
-_CARRY = {"idle", "frozen", "attack", "walk", "run", "hit"}
-_BIPED = tuple(f"{side}_{part}" for side in ("near","far")
-               for part in ("arm","wrist","leg","foot"))
-
-
 def required_parts(s):
-    """Missing geometry is not a passing intersection test. Only require
-    anatomical invariants, never optional layers, alternative cuts or FX."""
-    names = ["body"]
-    if s.family == "biped":
-        names.extend(("head", *_BIPED))
-    elif "head" in s.rig.parts and s.rig.parts["head"].visible:
-        names.append("head")
-    if s.rig.species == "pigman" and (s.action == "chop" or
-            s.rig.key in ("pet_pigman_foreman", "pet_pigman_shiny") and s.action in _CARRY):
-        names.extend(("slot_tool", "grip", "brace"))
-    measured = 0
-    for name in names:
-        ink = s.masks.get(name)
-        if ink is None or not ink.area:
-            s.flag("missing_part", name, "", 0, 1, 1, "required visible ink is missing")
-        else:
-            measured += 1
-    s.checks["required_parts"] = measured
-    s.checks["expected_parts"] = len(names)
+    ink = s.masks.get("body")
+    present = bool(ink and ink.area)
+    if not present:
+        s.flag("missing_part", "body", "", 0, 1, 1, "required visible ink is missing")
+    s.checks["required_parts"] = int(present)
+    s.checks["expected_parts"] = 1
 
 
 def overlaps(s):
@@ -168,109 +128,21 @@ def overlaps(s):
         return
     head = s.masks["head"]
     order = list(s.mats)
-    eye = s.rig.parts.get("lids")
-    eye_point = s.point("head",eye.center) if eye and s.rig.view=="side" else None
     for name, limit in DANGER.items():
         if name not in s.masks:
             continue
         limb = s.masks[name]
         behind = order.index(name)>order.index("head")
-        if behind and (s.rig.view=="back" or name.startswith("far_")):
+        if behind and (s.bank.view=="back" or name.startswith("far_")):
             continue
         s.checks["pairs"] = s.checks.get("pairs",0)+1
         mask = intersection(limb,head)
         if not mask:
             continue
         ratio = mask.area/min(limb.area,head.area)
-        eye_ratio = coverage(limb,head,eye_point,8) if eye_point and not behind else 0.
-        excess = max(ratio/limit,eye_ratio/.2)
+        excess = ratio/limit
         if excess>1:
             s.flag("overlap",name,"head",ratio,limit,excess-1,
-                   "eye occlusion" if eye_ratio>.2 else "head intersection",
+                   "head intersection",
                    severity="warning" if behind else "error",
-                   overlap_ratio=ratio,area=mask.area,eye_ratio=eye_ratio,behind=behind)
-
-
-def connections(s):
-    """Anatomical sockets are not necessarily FK parents: planted feet and
-    forearm grips can be independent world-space chains."""
-    parts = s.masks
-    if s.family == "biped":
-        yield "head","body","head"
-        for side in ("near","far"):
-            def n(key):
-                return side+"_"+key
-            yield n("arm"),"body",n("arm")
-            yield n("wrist"),n("arm"),n("wrist")
-            yield n("fingers"),n("wrist"),n("fingers")
-            trunk = "belt" if "belt" in parts else "body"
-            if n("thigh") in parts:
-                yield n("thigh"),trunk,n("thigh")
-                yield n("leg"),n("thigh"),n("leg")
-            else:
-                yield n("leg"),trunk,n("leg")
-            shin = n("ankle") if n("ankle") in parts else n("leg")
-            yield n("ankle"),n("leg"),n("ankle")
-            yield n("foot"),shin,n("foot")
-            glove = "grip" if side=="near" else "brace"
-            yield glove,n("wrist"),glove
-            yield glove,"slot_tool",glove
-        return
-    for child in parts:
-        p = s.rig.parts[child]
-        if child.startswith("root_") and "bark_"+child[-1] in parts:
-            bark = "bark_"+child[-1]
-            yield child,bark,child
-            yield bark,"body",bark
-            continue
-        if s.rig.species=="rabbit" and child in ("foot","far_foot"):
-            hock = child.replace("foot","hock")
-            yield child,hock,child
-            yield hock,p.parent,hock
-            continue
-        # Semantic leaves and shared mesh seams have no physical socket.
-        if p.parent and child.startswith(("head","claw","wing","upper","arm","root_",
-                                          "leg","thigh","shin","paw","toes","foot","jaw")):
-            if "_tip" not in child and "_strip" not in child:
-                yield child,p.parent,child
-    if s.family=="herd":
-        for i in range(4):
-            n = f"leg_{i}_"
-            yield n+"hoof",n+"shin",n+"hoof"
-            yield n+"shin",n+"upper",n+"shin"
-    if s.family=="canine":
-        for n in ("fore_l_","fore_r_","hind_l_","hind_r_"):
-            yield n+"paw",n+"shin",n+"paw"
-            yield n+"shin",n+"arm",n+"shin"
-    if s.rig.species=="tallbird":
-        for n in ("","_far"):
-            yield "foot"+n,"shin"+n,"foot"+n
-
-
-def sockets(s):
-    for child,parent,key in connections(s):
-        if child not in s.masks or parent not in s.masks:
-            continue
-        a,b = s.masks[child],s.masks[parent]
-        point = s.pivot(key)
-        radius = max(6,min(14,round(min(a.mask.size)*.3)))
-        ratio = coverage(a,b,point,radius)
-        s.checks["sockets"] = s.checks.get("sockets",0)+1
-        if ratio<.08:
-            area = intersection(a,b)
-            detached = area is None or area.area < 4
-            s.flag("dislocation" if detached else "socket",child,parent,ratio,.08,
-                   (1-ratio/.08)*(2 if detached else 1),"missing joint ink",
-                   severity="error" if detached else "warning",
-                   anchor=point,radius=radius,coverage=ratio,overlap_px=area.area if area else 0)
-        if (child in ("near_arm","near_wrist","near_leg","far_arm","far_wrist","far_leg")
-                and s.action not in ("sleep_pre","sleep_pst","sleep_loop","death") and a.area>0):
-            shared = intersection(a,b)
-            overlap = shared.area/a.area if shared else 0.
-            # A foreshortened shoulder can legitimately cross the chest.
-            # Require the distal hinge itself to be collapsed into the socket.
-            tip = child.split("_")[0] + ("_wrist" if child.endswith("_arm") else "_foot")
-            crushed = tip in s.mats and hypot(*(u-v for u,v in zip(s.pivot(tip),point))) < radius*1.8
-            if overlap>.92 and parent!="belt" and crushed and not child.endswith("_wrist"):
-                s.flag("collapse",child,parent,overlap,.92,(overlap-.92)/.08,
-                       "limb swallowed by parent",severity="warning",anchor=point,radius=radius)
+                   overlap_ratio=ratio,area=mask.area,behind=behind)

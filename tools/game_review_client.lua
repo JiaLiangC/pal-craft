@@ -49,6 +49,37 @@ function Q.Page(page)
     assert(screen.name == "PalCraftManagement", screen.name)
     screen:Navigate(page)
 end
+function Q.ProfileDesk(species, tab, drawer, slot)
+    local s = TheFrontEnd:GetActiveScreen()
+    for _,p in ipairs(s.snapshot.pals) do
+        if p.species_id == species then
+            if type(slot) == "string" then
+                local requested = slot
+                slot = nil
+                for i,move in ipairs(p.skills) do if move == requested then slot = i break end end
+                assert(slot, "No equipped "..requested.." for the profile reel")
+            end
+            s.selected_pal = p.id
+            s:Navigate("pals")
+            local profile = s.controls.profile
+            profile.drawer, profile.tab = nil, tab
+            profile:Render()
+            if drawer then profile:OpenDrawer(drawer, slot) end
+            return
+        end
+    end
+    error("Missing subject for the profile reel: "..species)
+end
+function Q.PressProfile(label)
+    local profile = TheFrontEnd:GetActiveScreen().controls.profile
+    for _, button in ipairs(profile.focus_buttons) do
+        if button.pc_caption == label and button.pc_enabled and button.pc_action then
+            button:pc_action()
+            return
+        end
+    end
+    error("No active profile button: "..label)
+end
 function Q.GardenBook()
     local s = TheFrontEnd:GetActiveScreen()
     local menu = assert(s.menu, s.name)

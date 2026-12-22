@@ -1,25 +1,9 @@
 local M = { atlas = "images/pc_forge.xml", texture = "images/pc_forge.tex" }
 local Motion = require("palcraft/ui_motion")
+local audio = require("palcraft/audio")
 local sound_serial = 0
--- Official references: scrapbookscreen:365, widgetutil:147,
--- animspinner:95, skilltreebuilder:737/912 (paths relative to scripts/).
-local ui_sounds = {
-    tab = "dontstarve/HUD/scrapbook_pageflip",
-    confirm = "dontstarve/HUD/research_unlock",
-    deny = "dontstarve/HUD/click_negative",
-    unlock = "wilson_rework/ui/unlock_gatedskill",
-    evolve = "wilson_rework/ui/skill_mastered",
-}
 function M.PlayUI(kind)
-    if not ui_sounds[kind] then return end
-    sound_serial = sound_serial+1
-    local ok, audio = pcall(require, "palcraft/audio")
-    if ok and type(audio) == "table" and type(audio.PlayUI) == "function" then
-        local played, result = pcall(audio.PlayUI, kind)
-        if played and result ~= false then return end
-    end
-    local sound = TheFrontEnd and TheFrontEnd.GetSound and TheFrontEnd:GetSound()
-    if sound then sound:PlaySound(ui_sounds[kind]) end
+    if audio.PlayUI(kind) then sound_serial = sound_serial+1 end
 end
 local function rgb(r, g, b) return { r/255, g/255, b/255, 1 } end
 local C = {
@@ -68,7 +52,7 @@ end
 for _, id in ipairs(Species.Ordered) do
     local def = Species.Get(id)
     portrait(def, {})
-    portrait(def, { stage = "evolved", shiny = true })
+    index("pet_" .. id .. "_shiny", M.atlases.portrait)
     for _, form in ipairs(def.forms) do portrait(def, { stage = "evolved", form = form.id }) end
 end
 local crest_alias = { thunder = "bolt", lightning = "bolt", dark = "shadow", rock = "earth", grass = "heal" }
@@ -369,7 +353,8 @@ function M.Medallion(parent, icon, x, y, label, action)
     end
     function node:Highlight(active, dt)
         local goal = active and 1.22 or .95
-        self.zoom = (self.zoom or .95) + (goal - (self.zoom or .95)) * math.min(1, (dt or .033)*16)
+        local blend = 1-math.exp(-(active and 14 or 11)*math.max(0,dt or FRAMES))
+        self.zoom = (self.zoom or .95) + (goal - (self.zoom or .95)) * blend
         self:SetScale(self.zoom)
         if active then
             self.seal.rim:SetTint(.91,.776,.467,1)

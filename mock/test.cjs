@@ -162,7 +162,7 @@ async function run() {
         [species, districts, combos, traits, moves, moods, gears].map(
           (x) => Object.keys(x).length,
         ),
-      [23, 6, 12, 20, 30, 12, 6],
+      [27, 6, 12, 20, 46, 12, 6],
     );
     await eq(
       () => [1, 2, 3, 4, 5].map((n) => [caps[n - 1], followCap(n)]),
@@ -170,7 +170,7 @@ async function run() {
         [4, 1],
         [8, 1],
         [12, 2],
-        [16, 2],
+        [16, 3],
         [20, 3],
       ],
     );
@@ -201,8 +201,8 @@ async function run() {
               }, dex);
               await geometry();
               assert.equal(
-                await t.locator(".dex-grid article").count(),
-                [23, 6, 12, 20, 30, 12][dex],
+                await t.locator(dex === 0 ? ".dex-matrix article" : ".dex-grid article").count(),
+                [27, 6, 12, 20, 46, 12][dex],
               );
               assertions++;
             }
@@ -499,9 +499,9 @@ async function run() {
         ),
       ["good-line", "hint-line", "bad-line"],
     );
-    await t.getByRole("tab", { name: "营地升星与主打方向" }).click();
-    await click("美食工坊");
-    await eq(() => [S.direction, S.stock.木板], ["美食工坊", 16]);
+    await t.getByRole("tab", { name: "营地升级" }).click();
+    await click("经营升至 Lv.4");
+    await eq(() => [S.level, S.stock.木板, S.stock.紫宝石], [3, 16, 3]);
     await t.getByRole("tab", { name: "住宿与权限" }).click();
     await click("宿敌一键换窝");
     await click("昼夜轮休");
@@ -516,21 +516,51 @@ async function run() {
       true,
     );
     await t.evaluate(() => {
-      S.level = 1;
-      S.fame = 79;
+      upgrade(3, "经营");
       S.member = false;
-      upgrade();
+      S.level = 1;
+      S.technology.alchemy = false;
+      upgrade(1, "基础建设");
     });
-    await eq(() => S.level, 1);
-    for (const fame of [80, 200, 380, 600]) {
-      await t.evaluate((fame) => {
-        S.fame = fame;
-        upgrade();
-      }, fame);
-    }
-    await eq(() => [S.level, caps[S.level - 1], followCap()], [5, 20, 3]);
+    await eq(() => [S.level, S.stock.木板], [1, 16]);
+    await t.evaluate(() => {
+      S.technology.alchemy = true;
+      upgrade(1, "基础建设");
+      upgrade(1, "基础建设");
+      upgrade(2, "经营");
+      upgrade(2, "讨伐");
+    });
+    await eq(() => [S.level, S.stock.木板, S.stock.齿轮], [2, 10, 8]);
+    await t.evaluate(() => {
+      S.industryProof.harvestStored = true;
+      S.bosses.熊獾 = 1;
+      upgrade(2, "经营");
+      S.technology.magic = true;
+      S.bosses.大霜鲨 = 1;
+      upgrade(3, "讨伐 · 大霜鲨");
+    });
+    await eq(() => [S.level, S.stock.木板, S.stock.齿轮, S.stock.紫宝石], [3, 2, 8, 3]);
+    await t.evaluate(() => {
+      S.bosses.蜂王 = 1;
+      S.member = true;
+      upgrade(3, "讨伐 · 蜂王");
+    });
+    await eq(() => [S.level, S.stock.蜂王浆], [3, 3]);
+    await t.evaluate(() => {
+      S.member = false;
+      upgrade(3, "讨伐 · 蜂王");
+      S.bosses.天体英雄 = 1;
+      S.stock.纯粹恐惧 = 3;
+      upgrade(4, "讨伐 · 天体英雄");
+    });
+    await eq(() => [S.level, S.stock.蜂王浆, S.stock.紫宝石], [4, 2, 1]);
+    await t.evaluate(() => {
+      S.stock.纯粹辉煌 = 3;
+      upgrade(4, "讨伐 · 天体英雄");
+    });
+    await eq(() => [S.level, caps[S.level - 1], followCap(), S.stock.纯粹恐惧, S.stock.纯粹辉煌], [5, 20, 3, 3, 0]);
     console.log(
-      "PASS construction: SVG affinity lines, paid construction/free relocation, all star capacities, direction switching, housing and owner permissions",
+      "PASS construction: affinity, relocation, level-specific costs and proof, route choice, permissions and housing",
     );
 
     await reset("C01");
@@ -542,8 +572,10 @@ async function run() {
         ),
       ["rgb(212, 85, 74)", "rgb(217, 155, 60)", "rgb(87, 177, 168)"],
     );
-    await click("用技能书学习");
-    await click("顺手归拢 ×1");
+    await t.locator('[data-focus="skill-0-1"]').click();
+    await t.locator('[data-focus="preview-顺手归拢"]').click();
+    await eq(() => [S.books.顺手归拢, S.pets[0].skills[1], dlg.open], [1, "连斧破木", true]);
+    await t.locator('[data-focus="replace-顺手归拢"]').click();
     await eq(
       () => [
         S.pets[0].learned.includes("顺手归拢"),
@@ -553,13 +585,11 @@ async function run() {
       ],
       [true, 0, "C01", false],
     );
-    await click("免费替换已学技能");
-    await t
-      .locator(".inline-picker button")
-      .filter({ hasText: "顺手归拢" })
-      .first()
-      .click();
-    await click("替换「连斧破木」");
+    await t.locator('[data-focus="skill-0-1"]').click();
+    await t.locator('[data-focus="replace-连斧破木"]').click();
+    await eq(() => [S.books.顺手归拢, S.pets[0].skills[1]], [0, "连斧破木"]);
+    await t.locator('[data-focus="skill-0-1"]').click();
+    await t.locator('[data-focus="replace-顺手归拢"]').click();
     await eq(() => S.pets[0].skills, ["干劲号子", "顺手归拢", "顺手补种"]);
     await t
       .locator(".gear-options button")
@@ -578,6 +608,8 @@ async function run() {
       [true, 14, 3],
     );
     await t.evaluate(() => {
+      S.pets[1].evolved = false;
+      S.pets[1].form = "";
       S.pets[1].bond = 74;
       v.route = 1;
       render();
@@ -598,6 +630,8 @@ async function run() {
       render();
     });
     await click("立即进化！");
+    await eq(() => [S.pets[4].evolved, S.stock.红宝石, dlg.open], [false, 3, true]);
+    await click("确认进化");
     await eq(
       () => [
         S.pets[4].evolved,
@@ -617,9 +651,16 @@ async function run() {
       S.moon = true;
       evolve(S.pets[0], 1);
     });
+    await eq(() => S.pets[0].form, "林场领班");
+    await t.evaluate(() => {
+      S.pets[0].evolved = false;
+      S.pets[0].form = "";
+      S.bosses.天体英雄 = 1;
+      evolve(S.pets[0], 1);
+    });
     await eq(
       () => [S.pets[0].form, S.pets[0].element, S.stock.月岩],
-      ["月光狂猪", "暗", 2],
+      ["月光狂猪", "草", 2],
     );
     await reset("C01", { pet: 0, sub: 2 });
     await click("绑定师徒");
@@ -1130,11 +1171,16 @@ async function run() {
       S.seen = [];
       render();
     });
-    await click("参观人气厨房");
+    await text(/还没有新的访客/);
+    await t.evaluate(() => meetWish(true));
     await eq(() => S.wish, false);
     await reset("F01");
-    await click("参观人气厨房");
-    await click("交付并和平招揽");
+    await click("招牌料理 ×1");
+    await click("同类伙伴打招呼");
+    await eq(() => [S.wish, S.stock.招牌料理], [true, 1]);
+    await reset("F01");
+    await click("同类伙伴打招呼");
+    await click("和平收留");
     await eq(
       () => [
         S.recruited,
@@ -1145,86 +1191,42 @@ async function run() {
       ],
       [true, 100, 11, 25, 1],
     );
-    await click("已成为伙伴");
-    await eq(() => S.pets.length, 13);
+    await t.evaluate(() => recruit());
+    await eq(() => [S.pets.length, S.stock.空球, S.stock.招牌料理], [13, 11, 2]);
     await reset("F01", { sub: 1 });
-    await click("交付「林木订单」");
-    await eq(() => [S.boxes[0].qty, S.tickets], [62, 0]);
+    await click("打包料理箱");
+    await eq(() => [S.boxes[1].qty, S.tributeCrates], [5, []]);
     await t.evaluate(() => {
-      S.boxes[0].max = 200;
-      S.boxes[0].qty = 180;
-      S.boxes[1].qty = 20;
+      S.boxes[0].reserved = 3;
+      packTribute("林木箱");
+      S.boxes[6].take = false;
+      packTribute("蜂蜜矿石箱");
+    });
+    await eq(() => [S.boxes[0].qty, S.boxes[5].qty, S.boxes[6].qty, S.tributeCrates], [62, 30, 65, []]);
+    await t.evaluate(() => {
+      S.boxes[0].reserved = 2;
+      S.boxes[6].take = true;
+      S.boxes[1].qty = 11;
+      S.level = 1;
+      packTribute("林木箱");
+      S.level = 2;
+      S.member = true;
+      packTribute("料理箱");
+      S.member = false;
       render();
     });
-    for (const name of ["林木订单", "农产料理订单", "蜂蜜矿石订单"])
-      await click("交付「" + name + "」");
-    await eq(
-      () => [
-        S.orders.length,
-        S.tickets,
-        S.fame,
-        S.orderFame,
-        S.stock.金块 || 0,
-        S.boxes[0].qty,
-      ],
-      [3, 3, 245, 60, 0, 100],
-    );
-    await t.evaluate(() => deliverOrder("林木订单"));
-    await eq(() => S.tickets, 3);
-    for (const [key, boss] of [
-      ["碎冰重击", "独眼巨鹿"],
-      ["苍雷降临", "鹿鸭"],
-      ["反震荆棘", "蚁狮"],
-      ["烈焰风暴", "夏季首领"],
-    ]) {
-      await t.selectOption("#book-select", key);
-      await text(new RegExp("须击败" + boss));
-      await click("礼券 ×3 兑换");
-      await eq(() => S.tickets, 3);
-      await t.evaluate((boss) => {
-        S.bosses[boss] = 1;
-        S.tickets = 3;
-        render();
-      }, boss);
-      await click("礼券 ×3 兑换");
-      await eq(() => [S.tickets, S.books[v.book]], [0, 1]);
-      await t.evaluate(() => {
-        S.tickets = 3;
-      });
-    }
-    await t.evaluate(() => {
-      S.week++;
-      S.orders = [];
-      S.orderFame = 115;
-      S.boxes[0].qty = 180;
-      deliverOrder("林木订单");
-      deliverOrder("农产料理订单");
-    });
-    await eq(() => [S.orderFame, S.fame, S.orders.length], [120, 250, 2]);
-    await reset("F01", { sub: 2 });
-    await click("报名并演示真实成果评奖");
-    await click("本季已参赛获奖");
-    await eq(() => [S.tickets, S.books.生命绽放, S.fame], [1, 1, 240]);
-    await click("播放 10 秒换季颁奖");
-    await eq(
-      () =>
-        S.awardUntil - Date.now() > 8500 && S.awardUntil - Date.now() <= 10000,
-      true,
-    );
-    await text(/最佳后勤官|荒野捕手|建筑大师/);
-    await click("跳过回顾");
-    await eq(() => S.awardUntil, 0);
-    await reset("F01", { sub: 1 });
-    await t.evaluate(() => {
-      S.member = true;
-      S.boxes[0].qty = 100;
-      S.tickets = 3;
-      deliverOrder("林木订单");
-      redeemBook("顺手归拢");
-    });
-    await eq(() => [S.tickets, S.orders.length, S.books.顺手归拢], [3, 0, 1]);
+    await eq(() => S.tributeCrates, []);
+    for (const name of ["林木箱", "料理箱", "蜂蜜矿石箱"]) await click("打包" + name);
+    await click("打包蜂蜜矿石箱");
+    await eq(() => [S.boxes[0].qty, S.boxes[1].qty, S.boxes[5].qty, S.boxes[6].qty,
+      S.tributeCrates, S.books, S.stock.诱饵球],
+      [22, 1, 20, 45, ["林木箱", "料理箱", "蜂蜜矿石箱"], { 顺手归拢: 1 }, 4]);
+    await t.getByRole("tab", { name: "四阶Boss讨伐录" }).click();
+    await text(/暗影终局/);
+    await text(/月亮终局/);
+    await eq(() => [document.querySelectorAll(".boss-locks").length, S.bosses], [4, {}]);
     console.log(
-      "PASS events: seen-before-visit, peaceful recruitment, weekly/category/floor limits, lifetime 120 fame cap, vouchers without gold, all four boss gates, optional contest and 10-second team awards",
+      "PASS events: sighting and wish gates, peaceful recruitment, surplus-only tribute packing, read-only boss tiers",
     );
 
     assert.deepEqual(faults, [], "page errors");

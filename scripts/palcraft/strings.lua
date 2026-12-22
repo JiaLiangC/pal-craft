@@ -43,34 +43,10 @@ local trait_rows = {
     { "月神眷顾", "月圆或月岛上全能力高 20%，不受月灵干扰", "gold" }, { "位面亲和", "普攻多 6 点位面伤害，更容易打穿裂隙护盾", "gold" },
 }
 for i, row in ipairs(trait_rows) do M.Traits[trait_ids[i]] = { name = row[1], effect = row[2], quality = row[3] } end
-M.SkillOrder = { "work_chant", "chain_chop", "replant", "rock_breaker", "vein_scent", "bulk_haul", "urgent_delivery", "fresh_saddle", "gather_all", "camp_chef", "frugal_cook", "frost_firefight", "honey_care", "sample_sort", "pack_pounce", "shadow_fang", "flame_combo", "fire_storm", "cold_breath", "ice_smash", "thunder_interrupt", "thunder_call", "iron_charge", "rock_guard", "thorn_aura", "heavy_combo", "web_ambush", "honey_heal", "life_bloom", "agile_escape", "shadow_curtain", "despair_hammer", "void_assault", "abyss_bite", "enlightened_beam", "crystal_burst", "moon_stomp", "moon_shelter" }
-M.SkillKinds = { life = "生活自动", active = "战斗主动", aura = "团队光环" }
-local skill_rows = {
-    { "干劲号子", "砍树快 18%，鼓舞 6 格内同伴", 0 }, { "连斧破木", "砍大树少挥两刀，顺手劈树根", 0 },
-    { "顺手补种", "收完顺手把树种或种子种回去", 0 }, { "重锤碎石", "采矿快 20%，也能凿开高阶矿石", 0 },
-    { "矿脉嗅觉", "优先找高产矿，15% 机会多掉一块", 0 }, { "大宗驮运", "顺路合并多箱货，装卸快 25%", 0 },
-    { "急单飞奔", "送药和口粮时跑快 25%", 0 }, { "保鲜鞍囊", "背包里易腐食物变质速度减半", 0 },
-    { "顺手归拢", "干活时顺手收起 4 格内散落物", 0 }, { "灶火掌勺", "烹饪冶炼快 20%，更容易做出香气菜", 0 },
-    { "精打细算", "出锅出炉有 20% 机会省一份材料", 0 }, { "冰霜灭火", "自动扑灭火点，平日给冰箱保鲜", 0 },
-    { "蜜香照料", "照料花田，采蜜不惊蜂", 0 }, { "样品整理", "照箱内样品归类，抢收月光碎片", 0 },
-    { "群猎扑击", "扑向威胁主人的敌人并留下标记", 6 }, { "影牙破甲", "对高防或有标记敌人打出 135% 伤害", 8 },
-    { "炽焰连袭", "连咬两次，烧蛛网不烧家", 7 }, { "烈焰风暴", "范围火焰爆发，融化冻结", 14 },
-    { "寒流吐息", "减速 30%，潮湿普通怪会被冻结", 8 }, { "碎冰重击", "对减速或冻结敌人打出 150% 重击", 9 },
-    { "雷鸣打断", "打断普通怪蓄力，雨天连锁三敌", 8 }, { "苍雷降临", "落雷麻痹敌人，削弱移动速度", 14 },
-    { "铁角截击", "吸引 3 格内敌人，替低血队友分伤", 8 }, { "岩盾缩壳", "缩壳 4 秒减伤 60%，护住身后队友", 12 },
-    { "反震荆棘", "受击反弹 20% 伤害并减速近敌", 0 }, { "连击重压", "震晕普通怪，击破护甲", 10 },
-    { "织网伏击", "退路洒网减速 4 秒", 9 }, { "蜂蜜急救", "耗一份蜂蜜，给低血友军回 45% 血并解减速", 6 },
-    { "生命绽放", "耗两份蜂蜜，为周围友军持续回血 6 秒", 16 }, { "灵动脱身", "低于 35% 血时后撤，3 秒内减伤 30%", 20 },
-    { "暗影幕布", "6 秒位面护膜，挡一次重击的 40% 伤害", 18 }, { "绝望重锤", "暗影位面猛击，专破晶化护甲", 10 },
-    { "虚空突袭", "化影闪弹道并背刺，对月亮多 25% 伤害", 9 }, { "深渊吞噬", "位面撕咬吸血 25%，破防 4 秒", 10 },
-    { "启迪光束", "穿透月辉照亮黑暗，对暗影多 25% 伤害", 10 }, { "晶霜爆裂", "范围位面冰伤，获得临时冰盾", 12 },
-    { "月震重踏", "位面震地，5 秒内抗击退并吸引敌人", 12 }, { "月华庇护", "驱散毒雾恐惧酸雨，回血并减位面伤 6 秒", 16 },
+M.SkillKinds = {
+    life = "生活自动", life_passive = "生活被动", active = "战斗主动",
+    passive = "战斗被动", aura = "团队光环",
 }
-M.Skills = {}
-for i, row in ipairs(skill_rows) do
-    local kind = i <= 14 and "life" or (i == 25 or i == 29 or i == 31 or i == 38) and "aura" or "active"
-    M.Skills[M.SkillOrder[i]] = { name = row[1], effect = row[2], cooldown = row[3], kind = kind }
-end
 M.GearOrder = { "craftsman", "saddlebag", "bell", "shield_collar", "fang_badge", "clover", "dragonscale_collar", "beequeen_crown", "scrap_cog", "dreadstone_collar", "void_fang", "brightshade_blade", "brilliant_collar", "lunar_cooler_bag" }
 local gear_rows = {
     { "工匠齿轮", "干活更快", 1 }, { "大号驮包", "一次多背些货", 1 }, { "暖心铃铛", "陪伴与休息更舒心", 1 },
@@ -133,27 +109,76 @@ M.SphereArt = { pc_pal_sphere = "shadow", pc_bait_sphere = "bait", pc_night_sphe
 M.GearArt, M.SkillArt, M.BossArt = {}, {}, {}
 local gear_ids = { "pc_work_gear", "pc_large_pack", "pc_warm_bell", "pc_shield_collar", "pc_fang_badge", "pc_lucky_clover",
     "pc_dragon_collar", "pc_queen_crown", "pc_precision_gear", "pc_dreadstone_collar", "pc_void_fang", "pc_lunar_blade", "pc_lunar_collar", "pc_lunar_saddle" }
-local skill_ids = { "work_chant", "timber_combo", "replant", "rock_smash", "ore_scent", "bulk_haul", "rush_delivery", "fresh_saddle", "tidy_pickup", "hearth_cook", "frugal_recipe", "frost_firefight", "honey_tend", "sample_sort",
-    "pack_pounce", "shadow_fang", "flame_combo", "firestorm", "cold_breath", "ice_shatter", "thunder_interrupt", "thunder_descent", "horn_intercept", "rock_shell", "thorn_aura", "combo_slam", "web_ambush", "honey_aid", "life_bloom", "agile_escape",
-    "shadow_curtain", "despair_hammer", "void_raid", "abyss_devour", "enlightened_beam", "crystal_burst", "lunar_stomp", "lunar_shelter" }
-local old_gear, old_skills = M.Gear, M.Skills
-M.Gear, M.Skills = {}, {}
+local old_gear = M.Gear
+M.Gear = {}
 for i, id in ipairs(gear_ids) do M.GearArt[id], M.Gear[id] = M.GearOrder[i], old_gear[M.GearOrder[i]] end
-for i, id in ipairs(skill_ids) do M.SkillArt[id], M.Skills[id] = M.SkillOrder[i], old_skills[M.SkillOrder[i]] end
-M.GearOrder, M.SkillOrder = gear_ids, skill_ids
--- Preserve the historical art aliases, but new skills use their real IDs.
-local catalog=require("palcraft/pal_skills")
-M.BookOrder = {}
-for _,id in ipairs(catalog.Ordered) do
-    local def=catalog.Skills[id]
-    if not M.SkillArt[id] then
-        M.SkillOrder[#M.SkillOrder+1]=id
-        M.SkillArt[id]=id
-        M.Skills[id]={name=def.name, effect=def.description, cooldown=def.cooldown,
-            kind=def.category=="life" and "life" or "active"}
+M.GearOrder = gear_ids
+
+-- Only texture aliases are historical. Names, trigger kinds and timings are
+-- keyed by real skill IDs, independent of the order of the icon atlas.
+local aliases = {
+    timber_combo="chain_chop", rock_smash="rock_breaker", ore_scent="vein_scent",
+    rush_delivery="urgent_delivery", tidy_pickup="gather_all", hearth_cook="camp_chef",
+    frugal_recipe="frugal_cook", honey_tend="honey_care", firestorm="fire_storm",
+    ice_shatter="ice_smash", thunder_descent="thunder_call", horn_intercept="iron_charge",
+    rock_shell="rock_guard", combo_slam="heavy_combo", honey_aid="honey_heal",
+    void_raid="void_assault", abyss_devour="abyss_bite", lunar_stomp="moon_stomp",
+    lunar_shelter="moon_shelter",
+}
+local catalog = require("palcraft/pal_skills")
+M.Skills, M.SkillOrder, M.BookOrder = {}, {}, {}
+for _, id in ipairs(catalog.Ordered) do
+    local def = catalog.Skills[id]
+    local kind = def.category == "life" and (def.trigger == "passive" and "life_passive" or "life") or def.trigger
+    local effect = def.description
+    if id == "honey_aid" then
+        effect = string.format("低血友军回复 %d%% 生命并解减速", def.heal * 100)
+    elseif id == "life_bloom" then
+        effect = string.format("附近友军 %d 秒共回 %d%% 生命", def.duration, def.heal * 100)
+    elseif id == "frost_firefight" then
+        effect = "扑灭一处火点，平日看护冰箱"
     end
-    if catalog.Books["pc_skillbook_"..id] then M.BookOrder[#M.BookOrder+1]=id end
+    M.Skills[id] = { name=def.name, effect=effect, cooldown=def.cooldown, kind=kind,
+        category=def.category, trigger=def.trigger }
+    M.SkillOrder[#M.SkillOrder+1] = id
+    M.SkillArt[id] = aliases[id] or id
+    if catalog.Books["pc_skillbook_"..id] then M.BookOrder[#M.BookOrder+1] = id end
 end
+
+function M.SkillTiming(id)
+    local skill = M.Skills[id]
+    return M.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · "..skill.cooldown.."秒" or "")
+end
+
+function M.SkillBoost(id, species_id)
+    -- battle_supply -> logistics -> strings. Resolve only after this module
+    -- has returned, when installing book descriptions or opening a profile.
+    local species, item, amount = require("palcraft/battle_supply").RecipeFor(id)
+    if species and (not species_id or species == species_id) then
+        local who = not species_id and "仅"..M.Species[species] or ""
+        return who.."可选强化："..M.ItemName(item).."×"..amount
+    end
+end
+
+function M.SkillText(id, species_id)
+    local skill = M.Skills[id]
+    local extra = M.SkillBoost(id, species_id)
+    return M.SkillTiming(id).."："..skill.effect..(extra and "。"..extra.."；缺料仍可用基础效果。" or "")
+end
+
+function M.SkillCard(id, species_id)
+    local extra = M.SkillBoost(id, species_id)
+    local def = catalog.Skills[id]
+    local base = M.Skills[id].effect
+    if not extra then return base end
+    -- The card has two lines. Keep the full trigger and effect in the drawer.
+    if id == "honey_aid" then base = string.format("急救 %d%% 并解减速", def.heal*100)
+    elseif id == "life_bloom" then base = string.format("%d 秒群疗共 %d%%", def.duration,def.heal*100)
+    elseif id == "cold_breath" then base = "扇形减速，湿身冻结"
+    elseif id == "frost_firefight" then base = "扑灭一处有效火点" end
+    return base.."\n"..extra
+end
+
 local boss_ids = { "deerclops", "moose", "antlion", "bearger", "dragonfly", "beequeen", "klaus", "daywalker2",
     "daywalker", "stalker_atrium", "shadowthrall", "worm_boss", "alterguardian_phase3", "mutateddeerclops", "mutatedbearger", "mutatedwarg" }
 local old_bosses = M.Bosses
@@ -196,7 +221,7 @@ function M.Install(strings)
     for id, data in pairs(M.Gear) do item(id, data.name, data.effect .. "；手持左键伙伴直接穿戴。") end
     for _,id in ipairs(M.BookOrder) do
         local data=M.Skills[id]
-        item("pc_skillbook_" .. id, data.name .. "技能书", data.effect)
+        item("pc_skillbook_" .. id, data.name .. "技能书", M.SkillText(id))
     end
     for _,flower in ipairs(require("palcraft/flowers").Pool) do
         strings.NAMES[flower.prefab:upper()]=flower.name

@@ -21,12 +21,11 @@ def extra_sources():
         for kind, character in data["characters"].items():
             base = character.get("base", kind)
             if base in NATIVE_HOUNDS:
-                continue
-            actions = ("walk", character["skill"], "states") if filename == "flagship-handdrawn" else ("walk", "skill", "states")
-            if filename == "evolved-flagship-handdrawn" and character.get("signature"):
-                actions += (character["signature"],)
+                raise ValueError(f"{filename}: {kind} uses a native skin, not whole-body cels")
             if base == "beefalo":
                 actions = ("charge",) if kind == "beefalo" else ("sig_charge",)
+            else:
+                actions = ("walk", "skill", "states")
             prefix = "evo_" if filename == "evolved-flagship-handdrawn" else ""
             for action in actions:
                 key = f"{prefix}{kind}_{action}"
@@ -119,15 +118,12 @@ def painted_tracks(name):
         tracks, _ = module.tracks(cels, groups)
         return tracks, [cel.size for cel in cels], {"body", *module.SLOTS, *module.LEGACY}
     filename = ("evolved-flagship-handdrawn" if compiler.endswith("evolved_flagships") else
-                "flagship-handdrawn" if compiler.endswith("flagship") else
                 compiler.removeprefix("build_handdrawn_") + "-handdrawn")
     data = manifest(filename)
     character = data["characters"][kind]
     cels, groups, *_ = module.load_character(kind, character if compiler.endswith("evolved_flagships") else data)
-    argument = character["world_height"] if compiler.endswith("flagship") else character
     args = (data["native_clips"] | character.get("special_clips", {}),) if compiler.endswith("batch5") else ()
-    tracks, _, *details = module.tracks(kind, cels, groups, argument, *args)
-    ratio = 1 if compiler.endswith("flagship") else details[0]
+    tracks, _, ratio, *_ = module.tracks(kind, cels, groups, character, *args)
     geometry = [(cel.width * ratio, cel.height * ratio) for cel in cels]
     return tracks, geometry, {"body", *module.SLOTS, *getattr(module, "LIDS", ())}
 

@@ -6,8 +6,39 @@ local Portrait = require("widgets/pcportrait")
 local LivePet = require("widgets/pc_live_pet")
 local C = UI.colors
 local roles = require("palcraft/career_data").RoleNames
+local skills = require("palcraft/pal_skills")
 local tabs = { "技能与装备", "进化与特性", "对比与带徒" }
 local function idof(value) return type(value) == "table" and value.id or value end
+
+local function skillBlocked(pal, slot)
+    if pal.downed then return "请先复活这位伙伴。" end
+    if pal.defending then return "临时防卫结束后自动恢复原预设" end
+    if pal.edit_blocked then return pal.edit_blocked end
+    if pal.owned == false then return "只有主人能换招。" end
+    if pal.active == false then return "先从收藏箱取出这位伙伴。" end
+    if slot then
+        if slot > skills.SlotCount(pal) then return slot == 2 and "Lv.5 蜕变解锁" or "Lv.12 后正式进化解锁" end
+        if slot > #(pal.skills or {})+1 then return "请先补齐前面的空位" end
+    end
+end
+
+-- Ordinary status refreshes need not destroy a playing UIAnim. All fields
+-- used for eligibility, rendering and the targeted book are compared first.
+local function sameSkillView(a,b)
+    for _, key in ipairs({"species_id","stage","form","name","level","shiny","everstone","attribute","faction"}) do
+        if a[key] ~= b[key] then return false end
+    end
+    for _, key in ipairs({"skills","skill_choices","learned_skills"}) do
+        local old, new = a[key] or {}, b[key] or {}
+        if #old ~= #new then return false end
+        for i,x in ipairs(old) do
+            local y = new[i]
+            if type(x) ~= type(y) or idof(x) ~= idof(y) or type(x) == "table"
+                and (x.reason ~= y.reason or x.book_guid ~= y.book_guid) then return false end
+        end
+    end
+    return true
+end
 local seen_growth, seen_world = {}, nil
 local stage_rank = { cub = 0, stage1 = 1, morphed = 2, evolved = 3, ascended = 4 }
 local function growthState(pal)
@@ -23,7 +54,7 @@ local function growthState(pal)
         local id = idof(entry)
         if id and not ids[id] then ids[id], count = true, count+1 end
     end
-    return { level = tonumber(pal.level) or 1, stage = pal.stage or "stage1", form = pal.form or "", skill_count = count,
+    return { level = tonumber(pal.level) or 1, stage = pal.stage or "stage1", form = pal.form or "", skill_count = count, learned = ids,
         skills_known = pal.learned_skills ~= nil or pal.active ~= false and (pal.skill_choices ~= nil or pal.skills ~= nil) }
 end
 local Profile = Class(Widget, function(self, pal, submit)
@@ -58,15 +89,24 @@ function Profile:SetPal(pal, snapshot)
     if seen_world ~= TheWorld then seen_growth, seen_world = {}, TheWorld end
     local state = growthState(pal)
     local previous = pal.id and pal.id ~= "" and seen_growth[pal.id]
-    local celebration
+    local celebration, before
     if previous then
         local rank, oldrank = stage_rank[state.stage] or 1, stage_rank[previous.stage] or 1
         local evolved = rank > oldrank or rank >= oldrank and state.level >= previous.level
             and rank >= 3 and state.form ~= "" and state.form ~= previous.form
         if not changed and self:IsVisible() and not pal.downed then
-            if evolved or state.level > previous.level then celebration = "evolve"
+            if evolved and rank >= 3 then
+                celebration = (pal.rift_affinity or rank == 4) and "rift" or "evolve"
+                before = self.pal
+            elseif evolved or state.level > previous.level then celebration = "level"
             elseif state.skills_known and previous.skills_known and state.skill_count > previous.skill_count then celebration = "unlock" end
         end
+        if celebration and state.skills_known and previous.skills_known and state.skill_count > previous.skill_count then
+            for _, id in ipairs(skills.Ordered) do
+                if state.learned[id] and not previous.learned[id] then self.new_move = id break end
+            end
+        end
+        for id in pairs(previous.learned) do state.learned[id] = true end
         -- Keep high-water marks so a stale/partial snapshot cannot replay growth.
         state.level = math.max(state.level, previous.level)
         state.skill_count = math.max(state.skill_count, previous.skill_count)
@@ -76,33 +116,59 @@ function Profile:SetPal(pal, snapshot)
         end
     end
     if pal.id and pal.id ~= "" then seen_growth[pal.id] = state end
-    if self.drawer == "skills" and self.pal and (self.pal.preset ~= pal.preset or pal.defending or pal.edit_blocked) then self.drawer = nil end
-    self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
-    if changed then self.drawer, self.drawer_page, self.compare_index, self.show_locks, self.preview_index = nil, 1, 1, false, 0 end
-    self:Render()
-    if celebration then
-        local face = self.live_preview
-        if not face then
-            face = self.content:AddChild(LivePet(pal, 140, 126))
-            face:SetPosition(220, 60)
-            self.celebration_preview = face
+    if not changed and not celebration and not pal.downed and not self.drawer and self.live_preview
+        and self.live_preview.celebrating and self.pal.everstone == pal.everstone
+        and self.pal.stage == pal.stage and self.pal.form == pal.form and self.pal.preset == pal.preset
+        and self.pal.defending == pal.defending and self.pal.edit_blocked == pal.edit_blocked then
+        self.pal, self.snapshot, self.defer_growth_refresh = pal, snapshot or self.snapshot, true
+        return
+    end
+    if self.drawer == "skills" then
+        if changed or self.pal.preset ~= pal.preset or skillBlocked(pal,self.slot)
+            or idof((self.pal.skills or {})[self.slot]) ~= idof((pal.skills or {})[self.slot]) then
+            self.drawer = nil
+            self.restore_slot = not changed and self.slot or nil
+        elseif not celebration and sameSkillView(self.pal,pal) then
+            self.pal, self.snapshot = pal, snapshot or self.snapshot
+            return
         end
-        face:Celebrate(celebration, self.celebration_preview and function()
-            if self.celebration_preview == face then self.celebration_preview = nil face:Kill() end
-        end or nil)
+    end
+    self.pal, self.snapshot = pal, snapshot or self.snapshot or {}
+    if changed then
+        self.drawer, self.drawer_page, self.compare_index, self.show_locks, self.preview_index = nil, 1, 1, false, 0
+        self.new_move = nil
+    end
+    self:Render()
+    if celebration and self.live_preview and not self.drawer then
+        local label, receipt = self.growth_label, self.growth_receipt
+        local function announce()
+            if label and label.inst:IsValid() then
+                UI.SetLabel(label, receipt, 590)
+                Motion.Tween(label, .28, function(t) label:SetFadeAlpha(.36+.64*Motion.Ease(t)) end)
+            end
+        end
+        if before and label then UI.SetLabel(label, "正在凝聚力量 · 已学招式保留", 590) end
+        local function finished()
+            if self.defer_growth_refresh then self:Render() end
+        end
+        if not self.live_preview:Celebrate(celebration, finished, before, announce) then announce() end
     end
 end
 function Profile:OpenDrawer(kind, slot)
+    if kind == "skills" and (not slot or skillBlocked(self.pal,slot)) then return false end
     local focus = TheFrontEnd:GetFocusWidget()
+    self.return_focus = nil
     for i, button in ipairs(self.focus_buttons) do if button == focus then self.return_focus = i end end
     self.drawer, self.slot, self.drawer_page = kind, slot, 1
+    if kind == "skills" then self.new_move = nil end
     self:Render()
 end
 function Profile:Back()
     if self.drawer then
+        local slot = self.drawer == "skills" and self.slot
         self.drawer = nil
         self:Render()
-        local button = self.focus_buttons[self.return_focus or 1]
+        local button = slot and self.skill_buttons[slot] or self.focus_buttons[self.return_focus or 1]
         if button then self.preferred_focus = button button:SetFocus() end
         return true
     end
@@ -112,20 +178,21 @@ function Profile:Header()
     local pal, parent = self.pal, self.content
     local header = UI.Card(parent, 0, 102, 604, 166, "card")
     UI.CornerFlourishes(header, 604, 166)
-    local face = parent:AddChild(LivePet(pal, 185, 159))
-    face:SetPosition(-205, 102)
+    local face = parent:AddChild(LivePet(pal, 194, 164))
+    face:SetPosition(-201, 102)
     self.live_preview = face
     face.preview_index = self.preview_index or 0
-    local demo = self:Button("演示动作", -205, 102+face.demo_y, 132, 27, face:CanPreview() and function()
+    local demo = self:Button("演示动作", -201, 102+face.demo_y, 144, 27, face:CanPreview() and function()
         face:PreviewNext()
         self.preview_index = face.preview_index
     end or nil, face:CanPreview() and "依次演示招式、工作、行走与施法，结束后静止待机" or "当前使用静态画像")
     demo.pc_silent_click = true
     local gear_id = idof(pal.gear)
     if S.Gear[gear_id] then UI.Image(face, "gear_" .. gear_id, 65, -18, 30) end
-    UI.Crest(parent, pal, -112, 161, 27)
-    UI.Label(parent, (pal.shiny and "★ " or "") .. (pal.name or S.Species[pal.species_id] or "伙伴") .. "  Lv." .. (pal.level or 1), 22, 4, 161, 190, 37, C.ink, { font = HEADERFONT, align = ANCHOR_LEFT })
-    UI.Label(parent, (S.Species[pal.species_id] or "") .. " · " .. (S.Stages[pal.stage] or "一阶") .. " · " .. (S.Personalities[pal.nature] or pal.nature or "稳重"), 18, 195, 161, 190, 30, C.muted, { align = ANCHOR_RIGHT })
+    local species = S.Species[pal.species_id] or "伙伴"
+    UI.Label(parent,(pal.shiny and "★ " or "")..(pal.name or species).."  Lv."..(pal.level or 1),
+        22,4,161,195,34,C.ink,{font=HEADERFONT,align=ANCHOR_LEFT})
+    UI.Label(parent,species.." · "..(roles[pal.role] or "伙伴"),18,199,161,179,30,C.wood,{align=ANCHOR_RIGHT})
     local meters = { { "生命", pal.health or 0, pal.maxhealth or 100, C.red }, { "饱食", pal.hunger or 0, 100, C.food }, { "心情", pal.mood or 0, 100, C.teal } }
     for i, meter in ipairs(meters) do
         local y = 132 - (i - 1) * 22
@@ -143,9 +210,12 @@ function Profile:Header()
         UI.Image(button, "medal_" .. id, 0, 0, 28)
     end
     if #medals == 0 then
-        UI.Label(parent, (roles[pal.role] or "伙伴").."  ·  亲密 "..math.floor(pal.bond or 0).."  ·  背包 "..(pal.pack or 0).." 格", 16, 71, 38, 400, 22, C.ink)
+        local stage = S.Stages[pal.stage] or "一阶"
+        local nature = S.Personalities[pal.nature] or pal.nature or "稳重"
+        UI.Label(parent,stage.." · "..nature.." · 背包 "..(pal.pack or 0).." 格",16,38,38,267,23,C.ink)
     end
-    if #medals > 4 then self:Button("全部 " .. #medals, 164, 38, 130, 25, function() self:OpenDrawer("medals") end) end
+    if #medals > 4 then self:Button("全部 " .. #medals, 114, 38, 103, 25, function() self:OpenDrawer("medals") end) end
+    UI.Label(parent,"亲密 "..math.floor(pal.bond or 0),16,230,38,111,23,C.teal,{align=ANCHOR_RIGHT})
     local recovery = pal.revival or {}
     local revival_label = recovery.state == "ready" and "领回原球" or recovery.state == "healing" and "复活中" or "开始复活"
     local shortcuts = pal.downed and { { revival_label, "revive" } } or { { "派工", "work" }, { pal.following and "待命" or "跟随", pal.following and "stay" or "follow" }, { "喂食", "feed" }, { "驮包", "bag" } }
@@ -178,29 +248,32 @@ function Profile:Skills()
             16, 7, -63, 224, 26, C.ink)
     end
     local camp = pal.preset ~= "adventure"
-    local editable = not pal.defending and not pal.edit_blocked and pal.active ~= false and pal.owned ~= false
-    local blocked = pal.edit_blocked or pal.defending and "临时防卫结束后自动恢复原预设" or pal.owned == false and "只有主人能换招。"
-        or not editable and "先从收藏箱取出这位伙伴。" or nil
+    local blocked = skillBlocked(pal)
     self:Button(pal.defending and ((camp and "营地" or "冒险") .. " · 临时防卫") or (camp and "营地 · 切到冒险" or "冒险 · 切到营地"),
-        212, -63, 177, 26, editable and function()
+        212, -63, 177, 26, not blocked and function()
             self:Send("skill_preset", { preset = camp and "adventure" or "camp" })
         end or nil, blocked or "只切换生效技能。两套预设共享已学技能和冷却，不改变岗位。", true)
-    local slots = require("palcraft/pal_skills").SlotCount(pal)
+    local slots = skills.SlotCount(pal)
     for slot = 1, 3 do
         local index, x = slot, -203 + (slot - 1) * 203
         local id = idof((pal.skills or {})[slot])
         local skill = id and S.Skills[id]
         local unlocked = slot <= slots
         local lock = slot == 2 and "Lv.5 蜕变解锁" or "Lv.12 后正式进化解锁"
-        local can_edit = editable and unlocked and slot <= #(pal.skills or {}) + 1
-        local tip = blocked or not unlocked and lock or not can_edit and "请先补齐前面的空位" or "点技能卡直接换招"
-        local card = self:Button("", x, -122, 195, 84, can_edit and function() self:OpenDrawer("skills", index) end or nil,
+        local reason = skillBlocked(pal,slot)
+        local tip = reason or skill and S.SkillText(id,pal.species_id).." 点此演示或换招。" or "点此选择招式"
+        local card = self:Button("", x, -122, 195, 84, not reason and function() self:OpenDrawer("skills", index) end or nil,
             tip, false, "card")
+        self.skill_buttons[slot] = card
         if skill then
-            UI.Image(card, "skill_" .. id, -65, 22, 32)
-            UI.Label(card, skill.name, 18, 22, 25, 135, 26, C.ink, { truncate = false })
-            UI.Label(card, S.SkillKinds[skill.kind] .. (skill.cooldown > 0 and " · " .. skill.cooldown .. "秒" or " · 自动"), 16, 22, 7, 134, 24, C.green, { truncate = false })
-            UI.Label(card, skill.effect, 16, 0, -21, 185, 40, C.muted, { wrap = true, truncate = false })
+            UI.Image(card, "skill_" .. id, -70, 20, 34)
+            UI.Label(card, skill.name, 18, 19, 29, 145, 21, C.ink, { truncate = false })
+            local timing = S.SkillTiming(id)
+            if self.new_move == id then
+                UI.Image(card,"journal_seal",-85,31,18)
+            end
+            UI.Label(card, timing, 16, 19, 9, 145, 19, C.green, { truncate = false })
+            UI.Label(card, S.SkillCard(id,pal.species_id), 16, 0, -21, 185, 40, C.ink, { wrap = true, truncate = false })
         else
             UI.Image(card, unlocked and "book" or "lock",0,11,35)
             UI.Label(card, unlocked and "缺兼容技能 · 点此学招" or lock, 16,0,-19,184,32,C.muted, { wrap = true, truncate = false })
@@ -223,9 +296,13 @@ function Profile:Growth()
     for i, stage in ipairs({ "stage1", "evolved", "ascended" }) do
         local x = (i-2)*208
         local tile = UI.Card(parent, x, 52, 184, 176, current == i and "active" or "card")
-        if i <= current then
+        if i == current then
+            local live = tile:AddChild(LivePet(pal, 174, 120, true))
+            live:SetPosition(0, 23)
+            self.live_preview = live
+        elseif i < current then
             local portrait = tile:AddChild(Portrait({ species_id=pal.species_id, stage=stage,
-                form=i>1 and pal.form or nil, shiny=pal.shiny, preview=true }, 122))
+                form=i>1 and (pal.ascended_from or pal.form) or nil, shiny=pal.shiny, preview=true }, 122))
             portrait:SetPosition(0, 22)
         else
             UI.UnknownForm(tile,0,22,91)
@@ -239,10 +316,22 @@ function Profile:Growth()
     end
     self:Button(pal.everstone and "外观锁定：开" or "外观锁定：关", -207, -60, 187, 36,
         function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
-    self:Button("查看进化分支", 0, -60, 187, 36, function() self:OpenDrawer("evolution") end, pal.evolve_reason, false, pal.can_evolve and "primary" or "secondary")
+    self:Button(pal.can_evolve and "可进化 · 查看分支" or "查看进化分支", 0, -60, 187, 36, function() self:OpenDrawer("evolution") end, pal.evolve_reason, false, pal.can_evolve and "primary" or "secondary")
     self:Button("查看升华条件", 207, -60, 187, 36, function() self:OpenDrawer("ascension") end, pal.ascend_reason, false, pal.can_ascend and "primary" or "secondary")
     local reason = current==1 and (pal.evolve_reason or "可选择进化分支") or (pal.ascend_reason or "可选择升华阵营")
-    UI.Label(parent, (pal.name or "伙伴").." Lv."..(pal.level or 1).."  ·  "..(roles[pal.role] or "伙伴").."  ·  "..reason, 18, 0, -105, 590, 44, C.ink)
+    local feedback = (pal.name or "伙伴").." Lv."..(pal.level or 1).."  ·  "..(roles[pal.role] or "伙伴").."  ·  "..reason
+    if self.new_move and S.Skills[self.new_move] then
+        local status = "已学，当前未装"
+        for slot, id in ipairs(pal.skills or {}) do
+            if idof(id) == self.new_move then
+                status = (pal.preset == "adventure" and "冒险" or "营地").."第 "..slot.." 槽"
+                break
+            end
+        end
+        feedback = "领悟「"..S.Skills[self.new_move].name.."」 · "..status.." · 在技能页可演示"
+    end
+    self.growth_receipt = feedback
+    self.growth_label = UI.Label(parent, feedback, 17, 0, -105, 590, 44, C.ink)
     local abilities = pal.abilities or {}
     if #abilities < 2 then
         local x = #abilities == 1 and 153 or 0
@@ -351,10 +440,13 @@ function Profile:Branches(root, choices, evolution)
         else
             UI.UnknownForm(tile,shift,57,77)
         end
-        UI.Label(tile,choice.name,19,shift,-6,252,24,C.ink)
-        local change=evolution and ((roles[pal.role] or "当前").." > "..(choice.role or "进化")) or "切换阵营"
-        UI.Label(tile,change,15,shift,-32,245,23,C.green)
-        UI.Label(tile,choice.cost_text or "无需材料",15,shift,-57,251,26,C.ink)
+        UI.Label(tile,choice.name,19,shift,-4,252,24,C.ink)
+        local reward = evolution and skills.DefaultSkillFor(pal.species_id, "evolved", choice.id)
+        local move = reward and S.Skills[reward]
+        local change = evolution and ((roles[pal.role] or "当前").." > "..(choice.role or "进化")) or "阵营切换 · 保留原分支招式"
+        if move then change = change.." · "..move.name end
+        UI.Label(tile,change,16,shift,-29,258,24,C.green,{truncate=false})
+        UI.Label(tile,choice.cost_text or "无需材料",16,shift,-54,254,26,C.ink)
         if choice.reason then
             UI.Label(tile,choice.reason,15,shift,-88,246,40,C.red)
         else
@@ -372,7 +464,7 @@ function Profile:Branches(root, choices, evolution)
             end,false,nil,"tab")
         end
     end
-    UI.Label(root,"完成变身后解锁对应立绘",15,0,-158,314,23,C.muted)
+    UI.Label(root,pal.everstone and "外观已锁 · 能力照常成长" or "旧招保留 · 变身后解锁立绘",16,0,-158,314,23,C.muted)
 end
 local function folioPage(profile, root, count, perPage)
     local pages = math.max(1, math.ceil(count / perPage))
@@ -389,17 +481,11 @@ local function folioPage(profile, root, count, perPage)
 end
 
 function Profile:SkillDrawer(root)
-    local pal, slot = self.pal, self.slot or 1
-    local preset = pal.preset == "adventure" and "冒险" or "营地"
+    local pal, slot = self.pal, self.slot
     local current = idof((pal.skills or {})[slot])
     local active = S.Skills[current]
-    UI.Card(root,-183,-21,192,218,"specimen")
-    UI.Label(root,preset.." · 第 "..slot.." 槽",17,-183,66,180,27,C.wood)
-    UI.Image(root,active and "skill_"..current or "book",-183,12,76)
-    UI.Label(root,active and active.name or "未装备",19,-183,-45,172,28)
-    UI.Label(root,active and active.effect or "选一招加入当前预设",15,-183,-89,163,61,C.muted)
     local used, choices, locked = {}, {}, {}
-    for i, id in ipairs(pal.skills or {}) do used[idof(id)] = i end
+    for i, entry in ipairs(pal.skills or {}) do used[idof(entry)] = i end
     for _, entry in ipairs(pal.skill_choices or pal.learned_skills or {}) do
         local id = idof(entry)
         if S.Skills[id] and id ~= current then
@@ -410,36 +496,68 @@ function Profile:SkillDrawer(root)
             list[#list+1] = { id=id, reason=reason, book=book }
         end
     end
-    local hasChoice = #choices > 0
     for _, row in ipairs(locked) do choices[#choices+1] = row end
-    local first, page = folioPage(self, root, #choices, 3)
-    for i=1, math.min(3,#choices-first) do
+    local first, page = folioPage(self, root, #choices, 2)
+
+    local face = root:AddChild(LivePet(pal, 194, 141))
+    face:SetPosition(-182, 17)
+    self.live_preview = face
+    local full = { truncate=false }
+    local heading = UI.Label(root, "", 16, 0, 106, 556, 24, C.wood, full)
+    local detail = UI.Label(root, "", 16, -182, -78, 193, 42, C.ink, { wrap=true, truncate=false })
+    local extra = UI.Label(root, "", 16, -182, -114, 199, 24, C.teal, full)
+    local function display(id, play)
+        local skill = S.Skills[id]
+        if not skill then
+            UI.SetLabel(heading, "当前为空槽 · 可先演示候选招式", 556)
+            UI.SetLabel(detail, "演示不耗书、不换招", 193)
+            return
+        end
+        local _, label
+        if play then _, label = face:PreviewSkill(id)
+        else _, label = face:ResolveSkill(id) end
+        UI.SetLabel(heading, skill.name.."  ·  "..S.SkillTiming(id).."  ·  "..label, 556)
+        UI.SetLabel(detail, skill.effect, 193, true)
+        UI.SetLabel(extra, S.SkillBoost(id, pal.species_id) or "只读演示 · 不耗书", 199)
+    end
+    local preview = self:ChildButton(root,active and "演示当前招式" or "此槽未装备",-182,17+face.demo_y,165,27,
+        active and function() display(current,true) end or nil,false,
+        active and S.SkillText(current,pal.species_id) or "选择右侧候选招式")
+    if active then self.demo_focus = preview end
+    display(current,false)
+
+    for i=1, math.min(2,#choices-first) do
         local row = choices[first+i]
         local skill = S.Skills[row.id]
+        local y = 36-(i-1)*111
+        local help = S.SkillText(row.id,pal.species_id)
+        UI.Card(root,103,y,352,105,"card")
+        UI.Image(root,"skill_"..row.id,-48,y+27,32)
+        UI.Label(root,skill.name,18,40,y+34,132,24,C.ink,{ align=ANCHOR_LEFT, truncate=false })
+        UI.Label(root,S.SkillTiming(row.id),16,191,y+34,156,24,C.green,{ align=ANCHOR_RIGHT, truncate=false })
+        UI.Label(root,skill.effect,16,122,y+3,290,37,C.ink,{ align=ANCHOR_LEFT, wrap=true, truncate=false })
+        local play = self:ChildButton(root,"演示",-17,y-33,82,28,function() display(row.id,true) end,false,help)
+        self.demo_focus = self.demo_focus or play
         local action = not row.reason and function()
+            if self.drawer ~= "skills" or self.slot ~= slot or self.pal.id ~= pal.id
+                or self.pal.preset ~= pal.preset or skillBlocked(self.pal,slot)
+                or idof((self.pal.skills or {})[slot]) ~= current then return false end
             self:Send("skill_replace", { slot=slot, skill_id=row.id, preset=pal.preset, book_guid=row.book })
+            self.restore_slot = slot
             self:Render()
         end or nil
-        local button = self:ChildButton(root,"",102,54-(i-1)*74,353,68,action,false,row.reason or skill.effect,"card")
-        UI.Image(button,"skill_"..row.id,-143,0,48)
-        UI.Label(button,skill.name,17,-39,14,142,25,C.ink,{align=ANCHOR_LEFT})
-        local note = row.reason or (row.book and "消耗 1 本" or "已学 · 可换")
-        UI.Label(button,note,15,96,14,142,24,row.reason and C.muted or row.book and C.red or C.green,{align=ANCHOR_RIGHT})
-        UI.Label(button,skill.effect,15,26,-13,276,33,C.ink,{align=ANCHOR_LEFT})
+        local caption = row.reason or (row.book and "消耗 1 本并替换" or "已学 · 免费替换")
+        self:ChildButton(root,caption,149,y-33,233,28,action,false,row.reason or help)
     end
     if #choices == 0 then
-        UI.Image(root,"journal_book",102,24,99)
-        UI.Label(root,"还没有替换招式",19,102,-54,322,32,C.ink)
-        UI.Label(root,"携带兼容技能书，或跟同职师傅学习。",16,102,-91,336,44,C.muted)
-    elseif #choices < 3 then
-        UI.Label(root,hasChoice and "选中即可替换，原招式仍然保留。" or "带上兼容技能书，或请同职师傅教招。",
-            16,102,#choices == 1 and -48 or -94,343,49,C.muted)
+        UI.Image(root,"journal_book",102,24,85)
+        UI.Label(root,"还没有替换招式",19,102,-49,322,30,C.ink)
+        UI.Label(root,"带上兼容技能书或向同职师傅学习。",16,102,-85,336,38,C.muted)
+    elseif #choices == 1 then
+        UI.Label(root,"演示不改变技能。替换后原招式仍在已学池。",16,102,-72,333,46,C.muted)
     end
-    local hint = pal.species_id=="butterfly" and "花艺预设 · 两组共用冷却"
-        or "直伤技轮转 · 间隔 6 秒 · 换组不刷新"
-    UI.Label(root,hint..page,16,0,-152,377,29,C.wood)
+    UI.Label(root,"只读演示不耗书 · 换招不重置冷却"..page,16,0,-152,364,28,C.wood,full)
 end
-
 function Profile:MedalWall(root, rows)
     local first, page = folioPage(self, root, #rows, 6)
     local n = math.min(6,#rows-first)
@@ -464,9 +582,16 @@ function Profile:Drawer()
     UI.Frame(root, 0, -6, 616, 384)
     local titles = { skills = "替换这一招 · 已学技能与兼容技能书", talent = "物种天赋与工作适性", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
     UI.Image(root,"journal_knot",-250,141,58)
+    if kind == "skills" then
+        local current = S.Skills[idof((pal.skills or {})[self.slot])]
+        local group = pal.preset=="adventure" and "冒险" or "营地"
+        titles.skills = group.." · 第 "..self.slot.." 槽 · 当前 "..(current and current.name or "空位")
+    end
     UI.Label(root, titles[kind], 20, -20, 141, 396, 30)
     self:ChildButton(root, "返回", 237, 141, 83, 32, function() self:Back() end, false, nil, "tab")
-    UI.Label(root,(pal.name or "伙伴").."  Lv."..(pal.level or 1),16,0,105,450,23,C.muted)
+    if kind ~= "skills" then
+        UI.Label(root,(pal.name or "伙伴").."  Lv."..(pal.level or 1),16,0,105,450,23,C.muted)
+    end
     local rows = {}
     if kind == "talent" then
         local talent = require("palcraft/talents").Get(pal.species_id) or pal.talent
@@ -596,9 +721,11 @@ function Profile:Render()
     local switched = self.render_key and self.render_key ~= render_key
     local in_flight = self.content.pc_content_active
     Motion.Cancel(self.content)
-    self.focus_buttons, self.preferred_focus = {}, nil
+    self.focus_buttons, self.skill_buttons, self.preferred_focus = {}, {}, nil
+    self.demo_focus = nil
+    self.growth_label, self.growth_receipt = nil, nil
+    self.defer_growth_refresh = nil
     if self.live_preview then self.live_preview:StopPreview() self.live_preview = nil end
-    self.celebration_preview = nil
     self.content:KillAllChildren()
     if self.drawer and not self.pal.downed then self:Drawer()
     elseif self.pal.downed then self:Header() self:Revival()
@@ -613,8 +740,10 @@ function Profile:Render()
         end
         if self.tab == 1 then self:Skills() elseif self.tab == 2 then self:Growth() else self:Mentor() end
     end
-    local restored = self.restore_tab or focused and self.focus_buttons[math.min(focused, #self.focus_buttons)]
-    self.restore_tab = nil
+    local restored = self.skill_buttons[self.restore_slot] or self.restore_tab
+        or focused and self.focus_buttons[math.min(focused, #self.focus_buttons)]
+    if self.drawer == "skills" and switched then restored = self.demo_focus or self.focus_buttons[1] end
+    self.restore_tab, self.restore_slot = nil, nil
     self.preferred_focus = restored or self.preferred_focus or self.focus_buttons[1]
     if restored then restored:SetFocus() end
     if switched or in_flight then Motion.Content(self.content) end
@@ -623,7 +752,6 @@ end
 function Profile:OnHide()
     Motion.CancelTree(self.content, true)
     if self.live_preview then self.live_preview:StopPreview() end
-    if self.celebration_preview then self.celebration_preview:Kill() self.celebration_preview = nil end
 end
 function Profile:Kill()
     Motion.CancelTree(self.content)

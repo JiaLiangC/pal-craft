@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Offline fixed-base camp animation compiler (no tests, game or publishing).
 
-Capture the untouched native contracts once with --capture-native. Generate art
-separately, then compile with --twice. The immutable body and masked local cels
-are separate BILD symbols, so the compressed foundation is shared by ALL frames.
+Compile against the recorded native contracts. Use --twice to compare ZIP bytes.
+The fixed body and masked local cels use separate BILD symbols so every frame
+shares the same compressed foundation.
 """
 import argparse
 import ctypes
@@ -120,39 +120,6 @@ def read_build(data):
     if any(not (0 <= v[3] <= 1 and 0 <= v[4] <= 1) for v in vertices):
         raise ValueError("Atlas UV outside canvas")
     return name, records, vertices
-
-
-def capture_native(manifest):
-    if CONTRACT.exists() or manifest.get("native_packs"):
-        raise ValueError("Native snapshot already exists; refusing overwrite")
-    result = {}
-    for entry in manifest["buildings"].values():
-        for name in entry["packs"]:
-            path = ROOT / "anim" / f"{name}.zip"
-            raw = path.read_bytes()
-            with ZipFile(BytesIO(raw)) as archive:
-                clips = read_anim(archive.read("anim.bin"))
-                build, records, _ = read_build(archive.read("build.bin"))
-                tex = archive.read("atlas-0.tex")
-            if list(clips) != manifest["clips"] or build != name:
-                raise ValueError(f"{name}: unexpected original bank or clips")
-            body = records[ident("body")][0]
-            side = int(body[4])
-            first = clips["idle"]["frames"][0]
-            level = int(name[-1]) if "_lv" in name else 0
-            base = canonical(entry, level)
-            result[name] = dict(build=build, bank=ident(name), canvas=[side, side],
-                world_bounds=first[0], matrix=first[1][0][3:9],
-                pivot=[.5, .5 if side == 256 else .88],
-                native_atlas=list(unpack_from("<HH", tex, 8)),
-                native_zip_bytes=len(raw), native_zip_sha256=sha256(raw).hexdigest(),
-                base_sha256=sha256(base.tobytes()).hexdigest(), footprint=list(base.getbbox()),
-                master_sha256=sha256((ROOT/"art_raw"/entry["master"]).read_bytes()).hexdigest(),
-                clips={key: dict(fps=value["fps"], frames=len(value["frames"]),
-                    facing=value["facing"]) for key, value in clips.items()})
-            print(f"CAPTURE {name}: {side}px, {list(clips)}, facing={clips['idle']['facing']}")
-    ART.mkdir(parents=True, exist_ok=True)
-    CONTRACT.write_text(json.dumps(result, indent=2)+"\n")
 
 
 def region_mask(size, shapes, ground):
@@ -602,7 +569,6 @@ def contact_sheet(rows):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--capture-native",action="store_true")
     parser.add_argument("--twice",action="store_true")
     parser.add_argument("--only",nargs="+")
     parser.add_argument("--sheet-only",action="store_true")
@@ -615,9 +581,6 @@ def main():
         if args.only != ["pc_shadow_spa"]:
             parser.error("--repaint-spa requires --only pc_shadow_spa")
         repaint_spa(manifest["buildings"]["spa"])
-    if args.capture_native:
-        capture_native(manifest)
-        return
     contract=manifest.get("native_packs") or json.loads(CONTRACT.read_text())
     if args.only and set(args.only)-set(contract):
         parser.error("Unknown native bank selection")

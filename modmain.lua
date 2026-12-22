@@ -6,10 +6,14 @@ local network = G.require("palcraft/network")
 local quick = G.require("palcraft/quick")
 Assets = { G.Asset("ATLAS", UI.atlas), G.Asset("IMAGE", UI.texture) }
 PrefabFiles = { "pc_pal_sphere", "pc_grassgekko", "pc_pals", "pc_structures", "pc_pal_vein", "pc_supplies",
-    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_skill_fx", "pc_fx_myth", "pc_camp_fx" }
+    "pc_pal_gear", "pc_pal_archive", "pc_sphere_bag", "pc_garden_flowers", "pc_fx_myth", "pc_camp_fx" }
 for _, path in ipairs(G.require("palcraft/fx_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
 for _, path in ipairs(G.require("palcraft/ui_myth_assets")) do Assets[#Assets + 1] = G.Asset(path:sub(-4) == ".xml" and "ATLAS" or "IMAGE", path) end
 for _, path in ipairs(G.require("palcraft/sig_assets")) do Assets[#Assets + 1] = G.Asset("ANIM", path) end
+-- The journal can preview an animal before its first instance is spawned.
+for _, name in ipairs(G.require("palcraft/appearance").RigAssets) do
+    Assets[#Assets + 1] = G.Asset("ANIM", "anim/" .. name .. ".zip")
+end
 tuning.CAPTURE_BASE = GetModConfigData("capture_base") or tuning.CAPTURE_BASE
 tuning.COMPANION_LIMIT = GetModConfigData("companion_limit") or tuning.COMPANION_LIMIT
 tuning.BASE_RADIUS = GetModConfigData("base_radius") or tuning.BASE_RADIUS

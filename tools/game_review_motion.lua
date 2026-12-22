@@ -1,9 +1,7 @@
 -- Native animation sampler for the disposable screenshot world only.
 assert(TheNet:GetServerName() == "PalCraftScreenshotQA")
 local q = assert(PCShots)
-local catalog = require("palcraft/motion_catalog")
 local skills = require("palcraft/pal_skills")
-local species = require("palcraft/species")
 local animations = require("palcraft/animations")
 
 local function clearBirds()
@@ -12,34 +10,6 @@ local function clearBirds()
     end
 end
 
-function q.FormStage(id, pitch)
-    q.Clear()
-    clearBirds()
-    local def = assert(species.Get(id))
-    local names,builds = {},{}
-    local count = #def.forms+2
-    for i=1,count do
-        local option = i>1 and i<count and {branch=i-1} or nil
-        local pet = q.Pet(id,i==1 and 1 or 12,i==count,((count+1)*.5-i)*pitch,0,nil,false,option)
-        if skills.CanSetMode(pet,"work") then assert(skills.SetMode(pet,"work")) end
-        pet.sg:Stop()
-        pet.Transform:SetRotation(0)
-        names[i] = i==1 and "基础" or i==count and "特殊变异" or def.forms[i-1].name
-        builds[i] = pet._pc_appearance.build
-    end
-    q.Park()
-    print("FORM_STAGE "..json.encode({id=id,name=def.name,labels=names,builds=builds}))
-end
-
-function q.FormPose(clip, frame)
-    for _,pet in ipairs(q.pets) do
-        local anim=pet.AnimState
-        anim:PlayAnimation(animations.Prepare(pet,clip),true)
-        anim:Pause()
-        anim:SetFrame(frame)
-        assert(anim:GetCurrentAnimationLength()>0 and anim:GetCurrentAnimationFrame()==frame)
-    end
-end
 function q.Park()
     local p=q.player
     p.components.locomotor:Stop()
@@ -69,8 +39,8 @@ function q.Lineup(ids, zoom)
         pet.AnimState:PlayAnimation(animations.Prepare(pet,"idle"),true)
         pet.components.talker:ShutUp()
     end
-    q.evidence.clips = {}
-    q.evidence.roles = {}
+    q.evidence.clips, q.evidence.roles = {}, {}
+    q.evidence.clip_times, q.evidence.rigs = {}, {}
 end
 
 local function preview(pet, clip)
@@ -79,9 +49,14 @@ local function preview(pet, clip)
     if clip == "primary" or clip == "secondary" then
         local roles = q.evidence.roles[id]
         if not roles then
+            local used = {}
             roles = {}
             for _,role in ipairs({"chop","mine","pick","dig","tend","haul","fish"}) do
-                if catalog[id][role] then table.insert(roles,role) end
+                local name = animations.Name(pet,role)
+                if not used[name] and animations.Clip(pet,role) then
+                    used[name] = true
+                    table.insert(roles,role)
+                end
             end
             if #roles == 0 then roles[1] = "work" end
             q.evidence.roles[id] = roles
@@ -108,21 +83,26 @@ function q.Demonstrate()
         end)
     end
     for _, pair in ipairs({
-        {.08,"idle"}, {.95,"walk"}, {2.30,"run"}, {3.25,"primary"}, {4.45,"secondary"},
-        {5.65,"work"}, {6.65,"attack"}, {7.65,"cast"}, {8.55,"guard"}, {9.45,"hit"},
-        {9.97,"frozen"}, {10.53,"sleep_pre"}, {11.14,"sleep_loop"}, {12.64,"sleep_pst"},
-        {13.26,"death"},
+        {.08,"idle"}, {1,"walk"}, {3.25,"run"}, {4.65,"primary"}, {6.15,"secondary"},
+        {7.45,"work"}, {8.8,"attack"}, {10.15,"cast"}, {12,"guard"}, {13.65,"hit"},
+        {14.35,"frozen"}, {15.25,"sleep_pre"}, {16.3,"sleep_loop"}, {18.3,"sleep_pst"},
+        {19.45,"death"},
     }) do
         local clip = pair[2]
+        q.evidence.clip_times[clip] = pair[1]
         q.tasks[#q.tasks+1] = q.player:DoTaskInTime(pair[1], function()
             local sample = (clip=="run" or clip=="primary") and .34 or .1
             for _,pet in ipairs(q.pets) do
-                local action = animations.Prepare(pet,preview(pet,clip))
-                local turn = animations.IsBeefalo(pet) or animations.IsHound(pet) or catalog[pet.pal_species.id].facings > 2
+                local logical = preview(pet,clip)
+                local action = animations.Prepare(pet,logical)
+                local turn = animations.Facings(pet,logical) > 2
                 pet.Transform:SetRotation(turn and (clip=="secondary" and 270 or clip=="work" and 90) or 0)
                 local loop = clip=="idle" or clip=="walk" or clip=="run" or clip=="sleep_loop"
                 local run = animations.Clip(pet,"run")
-                local bridge = clip=="run" and run.enter or clip=="primary" and run.leave
+                local motion = animations.Clip(pet, preview(pet,clip))
+                local bridge = clip=="walk" and animations.Clip(pet,"walk").enter
+                    or clip=="primary" and animations.SameBank(pet,"run",logical) and run.leave
+                    or clip=="attack" and motion and motion.pre
                 if bridge then
                     pet.AnimState:PlayAnimation(bridge)
                     sample = math.max(sample, pet.AnimState:GetCurrentAnimationLength()+.1)
@@ -151,6 +131,14 @@ function q.Demonstrate()
                         q.evidence.hounds[id] = route
                         route.consistent = route.consistent and route.build==anim:GetBuild() and route.skin==pet._pc_native_skin
                         route.clips[clip] = {clip=animations.Name(pet,preview(pet,clip)),length=anim:GetCurrentAnimationLength()}
+                    else
+                        local id = pet.pal_species.id
+                        local rig = q.evidence.rigs[id] or {clips={}}
+                        local logical = preview(pet,clip)
+                        rig.clips[clip] = {expected=logical, clip=animations.Name(pet,logical),
+                            bank=pet._pc_rig_bank, build=anim:GetBuild(), length=anim:GetCurrentAnimationLength(),
+                            custom=pet._pc_painted == true}
+                        q.evidence.rigs[id] = rig
                     end
                 end
                 table.insert(q.evidence.clips, clip)
@@ -181,7 +169,7 @@ function q.PigmanFX()
             if cue.id ~= "impact" then return end
             local e = q.evidence
             e.phases[TheWorld.state.phase] = (e.phases[TheWorld.state.phase] or 0) + 1
-            local build = pet._pc_appearance.build
+            local build = pet.AnimState:GetBuild()
             e.playback[build] = cue.clip
             e.phase_builds[TheWorld.state.phase .. ":" .. build] = pet.AnimState:GetCurrentAnimationLength()
             local element = pet._gallery_element
@@ -199,10 +187,10 @@ end
 function q.PigmanFXGo()
     local elements = { "attack", "fire", "lightning", "shadow", "lunar" }
     -- Let DST's native eight-second ambient-light transition finish first.
-    q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(6.6, function() q.Climate("night") end)
+    q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(10.6, function() q.Climate("night") end)
     for n = 1, 10 do
         local element = elements[(n - 1) % #elements + 1]
-        local delay = .45 + (n - 1) * 1.2 + (n > 5 and 8.6 or 0)
+        local delay = .45 + (n - 1) * 2 + (n > 5 and 8.6 or 0)
         q.tasks[#q.tasks + 1] = q.player:DoTaskInTime(delay, function()
             for _, pet in ipairs(q.pets) do
                 pet.Physics:Teleport(pet._gallery_start.x, 0, pet._gallery_start.z)

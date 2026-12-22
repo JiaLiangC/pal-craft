@@ -1,143 +1,86 @@
-"""Numerical regression checks for the motion authoring pipeline."""
-from math import atan2, degrees, hypot
+"""Published companion inputs must survive builds without synthesis or missing-bank fallbacks."""
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 if __package__:
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from PIL import Image
-from petanim import catalog, woodcut
-from petanim.compiler import _hull, quantize, sampler
-from petanim.continuity import distance
-from petanim.core import Pose, Rig, compose, inverse, joint, transform
-from petanim.deform import Ribbon
-from petanim.dynamics import foot
-from petanim.mechanics import length, sub, view
-from pose_preview import image
+import build_pets
+import build_world
+from art_pipeline import companion_banks
+from petanim import catalog
+from pose_preview import prepare, views_for
 
 
-def angle(a,b):
-    return degrees(atan2(b[1]-a[1],b[0]-a[0]))
-
-
-def turn(a,b):
-    return abs((a-b+180)%360-180)
-
-
-class Mechanics(unittest.TestCase):
+class BankInputs(unittest.TestCase):
     def setUp(self):
-        self.im = Image.new("RGBA",(12,12),"white")
-        self.rig = Rig("pigman","test","test",self.im,{},1)
-        self.rig.part("body",self.im,(4,5))
-        self.rig.part("arm",self.im,(6,5),"body")
-        self.rig.part("hand",self.im,(9,5),"arm")
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.source = self.root / "anim"
+        self.source.mkdir()
+        self.stage = self.root / "stage"
+        self.roster = companion_banks()
+        self.banks = {name for _, _, name in self.roster}
+        for name in self.banks | build_world.HANDDRAWN_PACKS.keys():
+            (self.source / (name + ".zip")).write_bytes(name.encode())
+        for module in (build_world, build_pets):
+            override = patch.object(module, "ROOT", self.root)
+            override.start()
+            self.addCleanup(override.stop)
 
-    def point(self, got, expect):
-        for x,y in zip(got,expect):
-            self.assertAlmostEqual(x,y,places=6)
+    def test_copy_every_published_appearance_and_fixed_base(self):
+        self.assertEqual(len(self.roster), len(self.banks))
+        self.assertEqual(len(build_pets.HANDDRAWN_PACKS), 26)
+        self.assertEqual(len(self.banks - build_pets.HANDDRAWN_PACKS.keys()), 53)
+        self.assertEqual(len(build_world.HANDDRAWN_PACKS), 16)
+        build_pets.stage_banks(self.roster, self.stage)
+        build_world.build(self.stage)
+        self.assertEqual({p.name: p.read_bytes() for p in (self.stage/"anim").iterdir()},
+                         {p.name: p.read_bytes() for p in self.source.iterdir()})
 
-    def test_hierarchy_and_projected_bind(self):
-        f = Pose(self.rig)
-        f.set("body",2,0,90)
-        self.point(f.point("arm",(6,5)),(6,7))
-        self.point(compose(f.matrix("body"),inverse(f.matrix("body"))),(1,0,0,1,0,0))
-        f.fit("arm",(6,5),(9,5),(18,5),(20,-4))
-        self.point(f.point("arm",(6,5)),(18,5))
-        self.point(f.point("hand",(9,5)),(20,-4))
-        with self.assertRaises(ValueError):
-            f.fit("arm",(6,5),(9,5),(1,1),(1,1))
+    def test_preflight_a_missing_frozen_variant_before_any_copy(self):
+        (self.source/"pc_buddy_pigman_moon_pig.zip").unlink()
+        with self.assertRaisesRegex(ValueError, "pc_buddy_pigman_moon_pig.*version control"):
+            build_pets.stage_banks(self.roster, self.stage)
+        self.assertFalse(self.stage.exists())
 
-    def test_ik_reach_and_masked_shortest_arc(self):
-        f,g = Pose(self.rig),Pose(self.rig)
-        self.point(f.ik("arm","hand",(13,5),(6,10)),(6,10))
-        self.point(f.ik("arm","hand",(13,5),(26,5)),(13,5))
-        f.set("arm",angle=178)
-        g.set("arm",angle=-178)
-        g.set("body",dx=17)
-        f.blend(g,.5,["arm"])
-        self.point(f.point("arm",(9,5)),(3,5))
-        self.point(f.point("body",(4,5)),(4,5))
+    def test_empty_sources_refer_to_their_own_compilers(self):
+        (self.source/"pc_buddy_pigman.zip").write_bytes(b"")
+        (self.source/"pc_dark_terminal_lv5.zip").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "build_handdrawn_pet.py"):
+            build_pets.stage_banks(self.roster, self.stage)
+        with self.assertRaisesRegex(ValueError, "build_camp_anims.py"):
+            build_world.build(self.stage)
+        self.assertFalse(self.stage.exists())
 
-    def test_soft_body_shared_edges(self):
-        strip = Ribbon(self.rig,"wing",self.im,(0,4,8,12),0,12)
-        pose = Pose(self.rig)
-        xy = [((0,-2),(0,12)),((4,-2),(4,12)),((8,2),(8,12)),((12,-1),(12,12))]
-        strip.deform(pose,xy)
-        for name,idx,_ in strip.triangles:
-            for i,j in idx:
-                self.point(pose.point(name,strip.bind[i][j]),xy[i][j])
+    def test_no_in_place_writes_or_staging_collisions(self):
+        with patch.object(build_world, "copyfile", side_effect=AssertionError("overwriting source")):
+            build_pets.stage_banks(self.roster, self.root)
+            build_world.build(self.root)
+        folder = self.stage/"anim"
+        folder.mkdir(parents=True)
+        protected = folder/"pc_buddy_pigman_shiny.zip"
+        protected.write_bytes(b"other build")
+        with self.assertRaisesRegex(ValueError, "overwrite"):
+            build_pets.stage_banks(self.roster, self.stage)
+        self.assertEqual(list(folder.iterdir()), [protected])
+        self.assertEqual(protected.read_bytes(), b"other build")
 
-    def test_toe_velocity_is_continuous(self):
-        for duty in (.335,.51,.57):
-            for t in (0,.12,duty):
-                travel = 190
-                dx,y,_ = foot(t,travel,duty,36)
-                self.assertEqual(y,0)
-                self.assertAlmostEqual(dx-travel*t,-duty*.5*travel)
-                h = 1e-6
-                v = (foot(t+h,travel,duty,36)[0]-foot(t-h,travel,duty,36)[0])/(2*h)
-                self.assertAlmostEqual(v,travel,places=4)
-
-    def test_quantization(self):
-        for i in range(0,360,7):
-            m = joint((2,5),19.241,52.06,i,.241,1.38)
-            q = quantize(*m)
-            for x in (-200,200):
-                for y in (-200,200):
-                    self.assertLess(max(abs(a-b) for a,b in zip(transform(m,(x,y)),transform(q,(x,y)))),.161)
-
-
-class Woodcutter(unittest.TestCase):
-    def test_loops_bones_and_contact(self):
-        poses = [woodcut.solve(frame) for frame in range(30)]
-        self.assertEqual(woodcut.solve(30),poses[0])
-        for p in poses:
-            for side in ("near","far"):
-                a,b,c = (p[side+"_"+k] for k in ("shoulder","elbow","hand"))
-                self.assertAlmostEqual(length(sub(a,b)),82)
-                self.assertAlmostEqual(length(sub(b,c)),81)
-                self.assertLess(distance(c,p["knob"],p["eye"]),1e-6)
-                self.assertGreater(min(distance(p["skull"],a,b),distance(p["skull"],b,c)),69)
-                self.assertEqual(p[side+"_foot"],woodcut.FEET[side])
-            self.assertGreater(distance(p["skull"],p["knob"],p["eye"]),70)
-        for frame in range(15,21):
-            self.assertLess(length(sub(poses[frame]["blade"],poses[15]["blade"])),.001)
-        self.assertGreater(poses[10]["root"][0]-poses[15]["root"][0],28)
-        self.assertLess(poses[10]["eye"][1],poses[10]["skull"][1])
-        for face in ("side","front","back"):
-            for key in ("near_arm","near_forearm","far_arm","far_forearm","shaft"):
-                a,b = woodcut.LINKS[key]
-                path = [angle(view(p[a],face),view(p[b],face)) for p in poses]
-                jumps = [turn(t,path[i-1]) for i,t in enumerate(path)]
-                self.assertLess(max(jumps),49,(face,key,jumps))
-                if key == "near_arm" and face == "side":
-                    self.assertLess(jumps[5],22)
-
-    def test_ink_and_carry(self):
-        props = {"work_axe":image("prop_work_axe")}
-        for key in ("pet_pigman_base","pet_pigman_foreman","pet_pigman_shiny","pet_evo_pigman_moon_pig"):
-            draw = sampler("pigman",key,"test",image(key),props,380/480,"side")
-            edges = _hull(draw.rig.parts["slot_tool"].image)
-            frames = [dict((p.name,m) for p,m in draw("chop",i,attachments=True)) for i in range(30)]
-            tip = [min(transform(row["slot_tool"],pt)[0] for pt in edges) for row in frames]
-            self.assertGreater(min(tip[:14]),-4,key)
-            self.assertLess(tip[15],-40,key)
-            self.assertLess(max(tip[15:21])-min(tip[15:21]),3,key)
-            for side in ("near","far"):
-                soles = [row[side+"_foot"] for row in frames]
-                for m in soles:
-                    self.assertLess(max(abs(x-y) for x,y in zip(soles[0],m)),1e-5)
-            if key in ("pet_pigman_foreman","pet_pigman_shiny"):
-                idle = {p.name:m for p,m in draw("idle",0)}
-                for k in ("slot_tool","grip","brace","body","head"):
-                    self.assertLess(hypot(*sub(idle[k][4:],frames[0][k][4:])),8,k)
-
-    def test_catalog(self):
+    def test_catalog_and_view_contracts(self):
         catalog.verify(catalog.directions())
         self.assertTrue(set(catalog.SPELLS).isdisjoint(catalog.timing("butterfly")))
+        self.assertEqual(views_for("pigman"), catalog.FACING[2])
+        self.assertEqual(views_for("pet_pigman_shiny"), catalog.FACING[4])
+        self.assertEqual(views_for("pet_shadow_monkey_shiny"), catalog.FACING[6])
+        with self.assertRaises(ValueError):
+            prepare("hound", directory=self.source)
+        with self.assertRaises(ValueError):
+            prepare("pigman", view="front", directory=self.source)
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     unittest.main()

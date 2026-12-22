@@ -32,11 +32,22 @@ function pages.base(self, data)
     end
     local reminder = data.priority_notice
     self:Card("priority", 0, -88, 838, 47, "strip")
-    self:Label("reminder", reminder and reminder.text or "营地安稳，去看看伙伴吧。", 17, -81, -88, 630, C.ink, 30, ANCHOR_LEFT)
-    self:Button("priority", "前往查看", 329, -88, 154, 34,
+    self:Label("reminder", reminder and reminder.text or "营地安稳，去看看伙伴吧。", 17, -81, -88, 630, C.ink, 42, ANCHOR_LEFT)
+    self:Button("priority", reminder and reminder.label or "前往查看", 329, -88, 154, 34,
         function()
-            if reminder and reminder.pal_id then self.selected_pal = reminder.pal_id end
-            self:Navigate(reminder and reminder.page or "pals")
+            local pal
+            if reminder and reminder.pal_id then
+                for _, p in ipairs(data.pals or {}) do if p.id == reminder.pal_id then pal = p break end end
+            end
+            if reminder and reminder.page == "warehouse" and reminder.box_id then
+                for i, box in ipairs(data.warehouses or {}) do
+                    if box.id == reminder.box_id then
+                        self.selected_box, self.box_page, self.box_draft = box.id, math.ceil(i / 4), nil
+                        break
+                    end
+                end
+            end
+            self:Navigate(reminder and reminder.page or "pals", pal, reminder)
         end, false, nil, nil, "primary")
     self:Card("today", 0, -157, 838, 78)
     self:Label("todayTitle", "今日实收", 19, -193, -139, 400, C.green, 27, ANCHOR_LEFT)
@@ -46,7 +57,7 @@ function pages.base(self, data)
     self:Label("today", data.today_text or received or "成果会随着伙伴的真实劳作记在这里。", 16, -131, -170, 524, C.muted, 28, ANCHOR_LEFT)
     self:Button("summary", "离营收获", 328, -157, 148, 40, goto_page(self, "summary"))
     local defense=data.defense or {}
-    self:Button("guards",defense.active and (defense.alert or "营地警报") or "值守 "..(defense.assigned or 0).." · 排班",
+    self:Button("guards","值守 "..(defense.assigned or 0).." · 排班",
         163,-157,166,40,goto_page(self,"defense"),false,nil,defense.summary,defense.active and "danger" or "secondary")
 end
 function pages.upgrade(self, data)
@@ -119,6 +130,7 @@ function pages.pals(self, data, pal)
     if not pal then empty(self, "还没有伙伴。带上精灵球去荒野结识一位吧。") return end
     self:Card("roster", -324, -9, 216, 379, "inset")
     local list = data.pals
+    local roles = require("palcraft/career_data").RoleNames
     local selected
     for i, entry in ipairs(list) do
         if entry.id == pal.id then
@@ -145,9 +157,17 @@ function pages.pals(self, data, pal)
                 18, -331, y+12, 90, C.ink, 28, ANCHOR_LEFT)
             self:Label("rosterLevel" .. i, "Lv." .. (entry.level or 1), 16, -257, y+12, 56, C.ink, 26, ANCHOR_RIGHT)
             local state = entry.downed and "倒下" or entry.status or "待命"
+            if #list == 1 then
+                state = (roles[entry.role] or "伙伴").." · "..(S.Stages[entry.stage] or "一阶")
+            end
             if state:find("库存达标",1,true) then state="库存达标" end
+            local ready = not entry.downed and not entry.defending and not entry.edit_blocked
+                and (entry.can_evolve and "可进化" or entry.can_ascend and "可升华")
             self:Label("rosterStatus" .. i, state,
-                16, -302, y-12, 145, C.muted, 26, ANCHOR_LEFT)
+                16, ready and -331 or -302, y-12, ready and 87 or 145, C.muted, 26, ANCHOR_LEFT)
+            if ready then
+                self:Label("rosterReady" .. i, ready, 16, -255, y-12, 54, C.green, 26, ANCHOR_RIGHT)
+            end
         end
     end
     if total > 1 then
@@ -161,6 +181,17 @@ function pages.pals(self, data, pal)
         self:Button("rosterNext", ">", -153, 201, 44, 30, function() turn(1) end)
     else
         self:Label("rosterHint", "方向键切换伙伴", 15, -220, 201, 182, C.muted)
+    end
+    if #list == 1 then
+        local plan = pal.plan and pal.plan.role
+        local task = pal.downed and "等待复活" or pal.defending and "临时防卫"
+            or plan and (roles[plan] or "自动分配") or pal.following and "跟随主人"
+            or pal.stationed and "驻营待命" or "未派工"
+        self:Card("soloTask",-324,45,198,126,"card")
+        self:Label("soloTaskName","任务 · "..task,17,-324,87,185,C.wood,24)
+        self:Label("soloTaskStatus",pal.status or "暂无任务进度",16,-324,50,182,C.ink,44)
+        self:Label("soloTaskVitals",string.format("饱食 %d   心情 %d",
+            math.floor(pal.hunger or 0),math.floor(pal.mood or 0)),16,-324,6,182,C.teal,24)
     end
     if count<6 then
         self:Image("rosterCamp","camp_settlement",-324,-151,191,64)
@@ -381,22 +412,51 @@ function pages.bosses(self, data)
 end
 local species = require("palcraft/species")
 local roles = require("palcraft/career_data").RoleNames
-local habitats = {
-    forest="森林", plain="草原", rock="矿区", marsh="湿地", ice="冰原", rift="裂隙",
-    pigman="forest", beefalo="plain", hound="plain", firehound="rock", icehound="ice",
-    bee="plain", rabbit="plain", grassgekko="plain", otter="marsh", penguin="ice",
-    rocky="rock", rook="rock", spider_warrior="forest", tallbird="rock", leif="forest",
-    lavae="rock", frostfirehound="ice", bunnyman="rock", mole="plain", crow="plain",
-    butterfly="plain", lightninggoat="plain", catcoon="forest", moonmoth="rift",
-    saladmander="marsh", shadow_monkey="rift", cave_bat="rock",
-}
-local diets = { herbivore="草食", carnivore="肉食", omnivore="杂食", seeds="种子", nectar="花蜜",
-    fuel="燃料", mineral="矿物", mechanical="机械" }
-local activity = { day="白天", night="夜间", cave="洞穴", dusk="黄昏", all="全天" }
+local notes = require("palcraft/field_notes")
+local habitats, diets, activity, fieldNotes = notes.habitats, notes.diets, notes.activity, notes.fieldNotes
 
 local function specimen(id, form)
     return {species_id=id, stage=form and "evolved" or "stage1",
         form=form and form.id, shiny=form and form.shiny, preview=true}
+end
+
+local function fieldClue(self, id)
+    local def, habitat = species.Get(id), habitats[id]
+    self:Image("clueScene","journal_"..habitat,190,28,339,110)
+    local shadow = self:Portrait("clueShadow",specimen(id),190,47,131)
+    shadow.image:SetTint(.14,.13,.11,1)
+    self:Label("clueTitle",def.bred_only and "未见闻 · 繁育线索" or
+        "未见闻  /  "..habitats[habitat].." · "..(activity[def.activity] or "全天"),19,190,-51,416,C.ink)
+    self:Label("clueNote",fieldNotes[id] or "到对应的栖息地寻找踪迹。",16,190,-91,430,C.wood,34)
+    self:Card("clueGoal",190,-147,412,54,"inset")
+    self:Label("clueHint",def.bred_only and "下一步 · 高级孵化，领取新伙伴" or
+        "下一步 · 在野外检查生物，或靠近观察",17,190,-147,400,C.green,36)
+end
+
+local function nextDiscovery(id, def, entry, index, selected, forms)
+    if selected.shiny then
+        return entry.shiny and "特殊变异已收藏 · 保留原有物种天赋" or "寻找带星标的特殊变异，实际获得后点亮"
+    end
+    if not entry.owned then
+        if def.bred_only then return "火猎犬与冰猎犬高级孵化，领取后点亮" end
+        if def.sphere then
+            local ball = require("palcraft/tuning").SPHERES[def.sphere]
+            if ball then return "专属球种 · 制作"..ball.name.."，野外投球收服" end
+        end
+        return "下一步 · 观察捕捉率，收服后点亮印章"
+    end
+    local route = index > 1 and selected or nil
+    if not route then
+        for i=2,#forms-1 do if not forms[i].unlocked then route= forms[i] break end end
+    end
+    if route then
+        local skill = require("palcraft/pal_skills").DefaultSkillFor(id, "evolved", route.id)
+        local reward = S.Skills[skill] and S.Skills[skill].name or "分支招式"
+        if route.unlocked then return "已收录 · 分支招式「"..reward.."」" end
+        return "还有未收录形态 · Lv.12 到伙伴页查看条件"
+    end
+    if not entry.shiny then return "进化分支已齐 · 继续寻找特殊变异" end
+    return "全部形态已收录 · 可在下方对照立绘"
 end
 
 local function dexDetail(self, id, entry)
@@ -423,11 +483,12 @@ local function dexDetail(self, id, entry)
     local selected = forms[index] or forms[1]
     self:Image("habitat","journal_"..habitat,70,22,193,68)
     drawForm("specimen",selected,70,55,143)
-    local specimen_name = S.Species[id].." · "..selected.name
+    local hidden = index > 1 and not selected.shiny and not selected.unlocked
+    local specimen_name = S.Species[id].." · "..(hidden and "进化 "..(index-1) or selected.name)
     local name_units = 0
     for glyph in specimen_name:gmatch("[^\128-\191][\128-\191]*") do name_units = name_units + (#glyph > 1 and 1 or .56) end
     self:Label("speciesName",specimen_name,math.min(20,math.max(16,math.floor(241/name_units))),288,100,247,C.ink)
-    self:Label("specialty",(S.Attributes[selected.element or def.element] or "普通").." · "..(roles[selected.role or def.primary] or "工作")..
+    self:Label("specialty",(S.Attributes[not hidden and selected.element or def.element] or "普通").." · "..(roles[not hidden and selected.role or def.primary] or "工作")..
         " · "..(selected.unlocked and "已获得" or index==1 and "已见闻" or "未解锁"),16,288,69,242,C.green)
     for i,stat in ipairs({{"生命",def.health,550,C.red},{"攻击",def.damage,60,C.gold}}) do
         local y=61-i*30
@@ -436,15 +497,16 @@ local function dexDetail(self, id, entry)
         self:Label("number"..i,stat[2],16,378,y,52,C.ink)
     end
     self:Label("habits",habitats[habitat].."  /  "..(activity[def.activity] or "全天").."  /  "..(diets[def.diet] or "杂食").."  ·  同级形态共享基础数值",15,190,-33,424,C.muted)
-    self:Label("how",id=="frostfirehound" and "火猎犬与冰猎犬高级孵化，加入彩虹宝石必出" or
-        def.faction and "裂隙伙伴 · 留意阵营与对应球种" or "收服提示 · 先削弱野生伙伴，再投球",16,190,-62,425,C.ink)
-    self:Label("formsTitle","形态记录  /  选择立绘预览",15,190,-91,416,C.muted)
+    self:Label("how",nextDiscovery(id,def,entry,index,selected,forms),16,190,-62,425,C.ink)
+    local collected = 0
+    for _, row in ipairs(forms) do if row.unlocked then collected=collected+1 end end
+    self:Label("formsTitle","形态收录 "..collected.." / "..#forms.."  ·  点选查看",16,190,-91,416,C.muted)
     local stride=math.min(102,420/#forms)
     for i,f in ipairs(forms) do
         local x=190+(i-(#forms+1)/2)*stride
         self:Button("form"..i,"",x,-146,stride-5,78,function()
             self.dex_form=i self:Render()
-        end,i==index,nil,f.name.." · "..(f.unlocked and "已获得" or i==1 and "已见闻" or "获得后解锁立绘"),"card")
+        end,i==index,nil,f.unlocked and f.name.." · 已获得" or i==1 and "基础 · 已见闻" or "获得后解锁立绘","card")
         drawForm("thumb"..i,f,x,-136,49)
         self:Label("formLabel"..i,i==1 and "基础" or f.shiny and (stride-8 >= 70 and "特殊变异" or "变异") or "进化 "..(i-1),14,x,-171,stride-8,C.ink)
         if f.unlocked then self:Image("earned"..i,"journal_seal",x+stride/2-14,-119,19) end
@@ -467,9 +529,10 @@ function pages.encyclopedia(self, data)
         local category=role=="guard" and 3 or role=="haul" and 4 or 2
         if self.dex_filter==1 or self.dex_filter==category then
             list[#list+1]=id
-            if state and (not selected or id==self.dex_selected) then selected=id end
+            if id==self.dex_selected or state and not selected then selected=id end
         end
     end
+    selected = selected or list[1]
     if self.dex_selected~=selected then self.dex_selected,self.dex_form=selected,1 end
     self:Image("dexBook","journal_book",-286,201,41)
     self:Label("dexCount","见闻 "..total.." / "..#S.SpeciesOrder,18,-182,201,155)
@@ -491,15 +554,16 @@ function pages.encyclopedia(self, data)
         local x = -233+((i-1)%cols-(inRow-1)/2)*(side+3)
         local y = -49+((rows-1)/2-row)*(side+6)
         local known = seen[id]
-        self:Button("dexCard"..i,"",x,y,side,side,known and function()
+        self:Button("dexCard"..i,"",x,y,side,side,function()
             self.dex_selected,self.dex_form=id,1 self:Render()
-        end,selected==id,nil,known and S.Species[id] or "尚未见闻","card")
+        end,selected==id,nil,known and S.Species[id] or "尚未见闻 · 查看线索","card")
         -- The key contains the size: portrait widgets retain their original dimensions.
         local icon=self:Portrait("dex"..i.."s"..side,specimen(id),x,y,side-6)
         if not known then icon.image:SetTint(.15,.13,.10,1) end
         if known and known.owned then self:Image("seal"..i,"journal_seal",x+side/2-7,y-side/2+7,16) end
     end
-    if selected then dexDetail(self,selected,seen[selected])
+    if selected and seen[selected] then dexDetail(self,selected,seen[selected])
+    elseif selected then fieldClue(self,selected)
     else
         self:Image("blankBook","journal_book",190,12,165)
         self:Label("dexPrompt","尚未见闻 · 靠近荒野生物即可记录",19,190,-106,423,C.ink)

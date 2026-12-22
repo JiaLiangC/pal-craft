@@ -918,7 +918,7 @@ local function resume(base,pet,a)
     end
     if motion and sg then
         local states = sg.sg and sg.sg.states
-        if states and not states[motion] then motion = motion == "eat" and "pal_stretch" or "idle" end
+        if states and not states[motion] then motion = "idle" end
         if not states or states[motion] then sg:GoToState(motion) end
     end
     if w:Cargo() then

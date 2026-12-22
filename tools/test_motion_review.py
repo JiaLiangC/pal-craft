@@ -23,7 +23,7 @@ from petanim.qa_geometry import Ink
 class Drawing:
     def __init__(self, x):
         self.x = x
-        self.rig = SimpleNamespace(key="pet_pigman_foreman", view="side", species="pigman")
+        self.bank = SimpleNamespace(key="pet_pigman_foreman", view="side", species="pigman")
         self.clips = {"hit": (1, 30), "idle": (1, 30), "chop": (1, 30)}
 
     def __call__(self, action, i):
@@ -37,9 +37,9 @@ def audit(draw, actions, visit):
              "slot_tool": Ink(x-23, 290, Image.new("L", (20, 18), 255), 360)}
     event = dict(frame=0, severity="error", kind="overlap", loss=1,
                  part_a="slot_tool", part_b="head")
-    visit(SimpleNamespace(i=0, action=actions[0], frame=SimpleNamespace(markers={}),
+    visit(SimpleNamespace(i=0, action=actions[0], bank=draw.bank,
                           mats={"head": (1, 0, 0, 1, x, 315)}, masks=masks, events=[event],
-                          com=(x, 330), support=(x-16, x+17)))
+                          com=(x, 330)))
     masks.clear()
     return [dict(action=actions[0], count=1, fps=30, errors=1, score=1., events=[event])]
 

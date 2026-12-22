@@ -20,5 +20,4 @@ end
 function M.Carry(inst)
     return require("palcraft/pal_growth").GetStats(inst).cargo
 end
-function M.Speed(_, level) return 1 + (level - 1) * 0.005 end
 return M

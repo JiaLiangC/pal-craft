@@ -5,9 +5,11 @@ H.test("Presentation: basic work and attacks never create combat bursts or shake
     local shakes, spawned = 0, {}
     ShakeAllCameras = function() shakes = shakes+1 end
     CAMERASHAKE = { VERTICAL = 1 }
+    Prefabs = {}
+    for _, def in ipairs({ dofile("scripts/prefabs/pc_fx_myth.lua") }) do Prefabs[def.name] = def end
     SpawnPrefab = function(name)
-        H.equal(name, "pc_skill_fx")
-        local fx = dofile("scripts/prefabs/pc_skill_fx.lua").fn()
+        local fx = Prefabs[name].fn()
+        fx.prefab = name
         spawned[#spawned+1] = fx
         return fx
     end
@@ -16,13 +18,29 @@ H.test("Presentation: basic work and attacks never create combat bursts or shake
         for _, material in ipairs({ "stone", "ice", "lunar" }) do
             for _, native in ipairs({ false, true }) do
                 local cue = { id="impact",clip=clip,target=target,material=material,native_chop=native,watering=true }
-                for _, row in ipairs(effects.Resolve(cue)) do
+                local expected, before = effects.Resolve(cue), #spawned
+                for _, row in ipairs(expected) do
                     H.equal(row.bank == "pc_fx_scatter" or row.bank == "pc_fx_ground" and row.clip == "ripple", true)
                     H.equal(row.clip == "shock" or row.clip == "fountain", false)
                     H.equal(row.opts.bloom, false)
                 end
                 H.equal(effects.Symbol(cue), nil)
                 effects.OnCue(actor, cue)
+                H.equal(#spawned - before, #expected)
+                for i, row in ipairs(expected) do
+                    local fx = spawned[before+i]
+                    H.equal(fx:IsValid(), true)
+                    if row.bank == "pc_fx_scatter" then
+                        H.equal(fx.prefab, "pc_fx_scatter_fx")
+                        H.equal(fx._pc_build:value(), row.build) H.equal(fx._pc_clip:value(), row.clip)
+                        H.equal(fx._pc_visual, nil) -- Dedicated server only replicates the scatter proxy.
+                    else
+                        H.equal(fx.prefab, "pc_fx_ground_fx")
+                        H.equal(fx.build, row.build) H.equal(fx.animation, "ripple")
+                    end
+                    H.equal(fx._pc_bloom:value(), false)
+                    fx:Remove()
+                end
                 cue.id = "windup" H.equal(#effects.Resolve(cue), 0)
                 cue.id, cue.success = "impact", false H.equal(#effects.Resolve(cue), 0)
                 S.advance(.3)

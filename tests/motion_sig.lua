@@ -227,6 +227,7 @@ end)
 
 H.test("Expressions: state and cue transitions are idempotent and presentation only", function()
     local inst=actor("penguin")
+    inst._pc_painted, inst._pc_rig_build = true, "pc_buddy_penguin_shiny"
     expressions.Bind(inst)
     expressions.Bind(inst)
     H.equal(#inst.listeners.newstate,1)
@@ -253,14 +254,22 @@ H.test("Expressions: state and cue transitions are idempotent and presentation o
     H.equal(#inst.cues,2)
 end)
 
-H.test("Expressions: cheerful blink/bounce, rapid interruption and remove clean every task", function()
+H.test("Expressions: cheerful blink owns only its colour and never reverts a new scale", function()
     local inst=actor()
+    inst._pc_painted, inst._pc_rig_build = true, "pc_buddy_pigman_moon_pig"
+    local colours = { hit = true }
+    inst.components.colouradder = {
+        PushColour = function(_, name, ...) colours[name] = {...} end,
+        PopColour = function(_, name) colours[name] = nil end,
+    }
     expressions.Bind(inst)
     inst:PushEvent("feed")
     H.equal(inst._pc_expression.mood,"happy")
-    H.near(inst.AnimState.scale[2],1.025)
+    H.near(colours.pc_expression[1],.045)
+    inst.AnimState:SetScale(1.2, 1.2)
     inst:Advance(.13)
-    H.near(inst.AnimState.scale[2],1)
+    H.near(inst.AnimState.scale[2],1.2)
+    H.equal(colours.pc_expression,nil)
     H.equal(inst.AnimState.visible.lids,false)
     inst:Advance(.12)
     H.equal(inst.AnimState.visible.lids,true)
@@ -270,21 +279,29 @@ H.test("Expressions: cheerful blink/bounce, rapid interruption and remove clean 
     inst:PushEvent("onremove")
     H.equal(inst._pc_expression,nil)
     H.near(inst.AnimState.colour[1],.02)
-    H.near(inst.AnimState.scale[1],1)
+    H.near(inst.AnimState.scale[1],1.2)
+    H.equal(colours.hit,true)
+    H.equal(colours.pc_expression,nil)
     for _, task in ipairs(inst.tasks) do H.equal(task.cancelled,true) end
 end)
 
 H.test("Expressions: all eyelid conventions and absent AnimState APIs are safe", function()
-    for _, kind in ipairs({"pigman","rabbit","beefalo","penguin","lavae","bee"}) do
+    for kind, names in pairs({pigman={"lids"},rabbit={"lid"},lightninggoat={"eyelids"},
+            penguin={"lid","lid_half"},lavae={"lid0","lid1"}}) do
         local inst=actor(kind)
         expressions.Apply(inst,"sleep")
-        for _, symbol in ipairs(require("palcraft/motion_skin")[kind]) do
-            if symbol == "lid0" or symbol == "lid1" or symbol == "lids" or symbol == "lid" or symbol == "eyelids" then
-                H.equal(inst.AnimState.visible[symbol],true)
-            end
+        H.equal(next(inst.AnimState.visible),nil)
+        inst._pc_painted, inst._pc_rig_build = true, "pc_buddy_"..kind.."_shiny"
+        expressions.Apply(inst,"sleep")
+        for _, symbol in ipairs(names) do
+            H.equal(inst.AnimState.visible[symbol],symbol~="lid_half")
         end
         expressions.Reset(inst)
     end
+    local foreman=actor("pigman")
+    foreman._pc_painted, foreman._pc_rig_build = true, "pc_buddy_pigman_forest_foreman"
+    expressions.Apply(foreman,"happy")
+    H.equal(next(foreman.AnimState.visible),nil)
     local inst={}
     expressions.Bind(inst)
     for _, mood in ipairs({"neutral","focus","wince","sleep","happy"}) do H.equal(expressions.Apply(inst,mood),true) end

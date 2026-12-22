@@ -10,12 +10,6 @@ document.addEventListener("click", (e) => {
   if (control.dataset.view) go(control.dataset.view);
   else actions[Number(control.dataset.fn)]?.(e);
 });
-document.addEventListener("change", (e) => {
-  if (e.target.id === "book-select") {
-    v.book = e.target.value;
-    render();
-  }
-});
 document.addEventListener("contextmenu", (e) => {
   if (!e.target.closest(".pet-target,.nine-grid .btn")) return;
   e.preventDefault();

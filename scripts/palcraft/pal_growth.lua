@@ -12,6 +12,7 @@ local tuning = require("palcraft/tuning")
 local traits = require("palcraft/pal_traits")
 local gear = require("palcraft/pal_gear")
 local skills = require("palcraft/pal_skills")
+local evolution = require("palcraft/evolution_scene")
 M.XpThresholds = { 0, 25, 60, 105, 160, 220, 285, 355, 435, 525, 625, 735, 845, 955, 1065, 1175, 1285, 1390, 1495, 1600 }
 M.XpBudgets = { time = 45, contribution = 45, milestone = 30 }
 local scales = { cub = 0.72, stage1 = 1, morphed = 1.05, evolved = 1.12, ascended = 1.15 }
@@ -58,7 +59,8 @@ function M.AddXp(inst, amount, source)
     g.xp, g.level = (g.xp or 0) + gain, M.LevelForXp((g.xp or 0) + gain)
     if g.level >= 5 and (g.stage == "cub" or g.stage == "stage1") then
         g.stage = "morphed"
-        skills.UnlockDefaults(inst)
+        local learned = skills.UnlockDefaults(inst)
+        if learned then emit(inst, "pal_skill_learned", { skill = learned, source = "growth" }) end
     end
     if g.level >= 12 and g.stage == "morphed" and #definition(inst).forms == 1 then M.Evolve(inst, nil, { natural_only = true }) end
     if g.level > previous then emit(inst, "pal_level_up", { previous = previous, level = g.level, mentor = g.level == 20 }) end
@@ -158,19 +160,13 @@ function M.CanEvolve(inst, catalyst_or_ctx)
     return false, reason
 end
 local function transformed(inst, g, form_id)
-    skills.UnlockDefaults(inst)
+    local learned = skills.UnlockDefaults(inst)
     refresh(inst)
     local companion = inst.components and inst.components.pal_companion
     if companion and companion.GetRecord then
         require("palcraft/pal_world_loop").RememberCompanion(companion:GetRecord())
     end
-    emit(inst, "pal_evolution_started", { form = form_id, stage = g.stage, duration = 1.5 })
-    if inst.Transform and SpawnPrefab and TheWorld and TheWorld.ismastersim then
-        pcall(require("palcraft/motion_effects").PlayRitual, inst, g.rift_affinity and "rift_" .. g.rift_affinity or "evolve")
-    end
-    if inst.DoTaskInTime then
-        inst:DoTaskInTime(1.5, function() emit(inst, "pal_evolution_finished", { form = form_id, stage = g.stage }) end)
-    end
+    evolution.Play(inst, g, form_id, learned)
 end
 function M.Evolve(inst, form_id, catalyst)
     if TheWorld and TheWorld.ismastersim == false then return false, "SERVER_ONLY" end
@@ -183,6 +179,7 @@ function M.Evolve(inst, form_id, catalyst)
     local g = M.State(inst)
     local f = species.Form(definition(inst).id, selected)
     local previous_mode = M.GetStats(inst).mode
+    evolution.Prepare(inst)
     g.stage, g.form, g.rift_affinity = "evolved", selected, f.faction
     local mode = f.role == "guard" and "combat" or "work"
     if mode ~= previous_mode then skills.SetMode(inst, mode) end
@@ -221,6 +218,7 @@ function M.Ascend(inst, affinity)
     local s = genetics(inst)
     s.career = s.career or {}
     if g.stage == "evolved" then s.career.ascended_from = g.form end
+    evolution.Prepare(inst)
     g.stage, g.form, g.rift_affinity = "ascended", selected, affinity
     transformed(inst, g, selected)
     return true, selected
@@ -228,6 +226,7 @@ end
 function M.SetEverstone(inst, enabled)
     if TheWorld and TheWorld.ismastersim == false then return false, "SERVER_ONLY" end
     if type(enabled) ~= "boolean" then return false, "BOOLEAN" end
+    evolution.Cancel(inst)
     local s, g = genetics(inst), M.State(inst)
     s.career = s.career or {}
     if enabled and not g.everstone then

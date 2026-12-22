@@ -1,23 +1,14 @@
-"""Original 40 FPS cutout performances injected into the six flagship banks.
-
-The shipped native bank is the bind contract: no inferred symbol names, artwork
-loading, texture baking, or changes to locomotion. Existing Pal-Craft key poses
-provide the joint/weapon geometry; new timing, compression and recoil curves
-give each signature its own windup, impact hold and recovery.
-"""
+"""Extract compatibility ANIM packs from hand-drawn Pigman and Beefalo clips."""
 import argparse
-from math import floor, isfinite
+from math import isfinite
 from pathlib import Path
 from struct import error as StructError
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, ZipFile
 
-from build_world import ROOT, ident
+from build_world import ROOT, ident, symbols as name_table
 from check_pet_banks import ANIM, CLIP, ELEMENT, FRAME, Reader, read_build
-from petanim.catalog import FACING, SIGNATURES, author
-from petanim.compiler import quantize
-from petanim.core import compose, joint, smooth
-from petanim.encoder import encode
+from petanim.catalog import FACING, SIGNATURES
 
 SIG_PACKS = {"pc_sig_"+kind: "pc_buddy_"+kind for kind in ("pigman", "beefalo")}
 
@@ -81,94 +72,72 @@ def read_animation(data, bank, symbols, build_names):
                              for pose in poses]) for name,mask,fps,poses in result]
 
 
+def _read_bank(root, bank):
+    try:
+        with ZipFile(Path(root)/"anim"/(bank+".zip")) as archive:
+            symbols, names = read_build(archive.read("build.bin"), bank)
+            data = archive.read("anim.bin")
+        return symbols, names, data, read_animation(data, bank, symbols, names)
+    except (BadZipFile, KeyError, StructError, ValueError, OSError) as error:
+        raise ValueError(f"{bank}: invalid hand-drawn bank: {error}") from error
+
+
 def target(root, bank):
-    with ZipFile(Path(root)/"anim"/(bank+".zip")) as archive:
-        symbols, names = read_build(archive.read("build.bin"), bank)
-        clips = read_animation(archive.read("anim.bin"), bank, symbols, names)
+    symbols, names, _, clips = _read_bank(root, bank)
     dimensions = {names[k]: [tuple(round(v) for v in size) for size in sizes] for k,sizes in symbols.items()}
     return symbols, names, dimensions, clips
 
 
-def curve(frame, knots):
-    for (a, u), (b, v) in zip(knots, knots[1:]):
-        if frame <= b:
-            return u+(v-u)*smooth((frame-a)/(b-a))
-    return knots[-1][1]
-
-
-def blend(poses, at):
-    left = min(len(poses)-1, max(0, floor(at)))
-    right, t = min(len(poses)-1, left+1), at-left
-    a, b = poses[left], poses[right]
-    other = {(s,i,l): m for s,i,l,m in (b if t < .5 else a)}
-    rows = []
-    for s,i,l,m in (a if t < .5 else b):
-        n = other.get((s,i,l), m)
-        if t >= .5: m, n = n, m
-        matrix = tuple(u+(v-u)*t for u,v in zip(m,n))
-        rows.append((s,i,l,matrix))
-    return rows
-
-
-def signature(kind, source, mask):
+def _embedded(kind, clips):
     spec = SIGNATURES[kind]
-    wind, hit, recover = (n for n,_ in spec["markers"])
-    count, old = spec["frames"], len(source)
-    # Asymmetric timing: slow gathering, fast contact, one held impact exposure,
-    # then a longer release. All six source banks stay entirely untouched.
-    timing = ((0,0), (wind,(old-1)*.27), (hit-4,(old-1)*.39),
-              (hit,old//2), (hit+1,old//2), (recover,(old-1)*.79), (count-1,old-1))
-    poses = []
-    for frame in range(count):
-        coil = curve(frame, ((0,0),(wind,1),(hit-3,.8),(hit,0),(count-1,0)))
-        drive = curve(frame, ((0,0),(hit-3,0),(hit,1),(hit+2,.8),(recover,0),(count-1,0)))
-        settle = curve(frame, ((0,0),(hit+2,0),(recover,1),(count-1,0)))
-        if kind == "pigman":
-            sx, sy, lift, advance, tilt = 1+.065*coil-.035*drive, 1-.16*coil+.12*drive, -3*drive+3*settle, -6*coil+12*drive, -3*coil+3*drive
-        elif kind == "beefalo":
-            sx, sy, lift, advance, tilt = 1+.07*drive, 1-.11*coil-.055*settle, -4*drive+5*settle, -8*coil+18*drive, -2*coil+4*drive
-        else:
-            sx, sy, lift, advance, tilt = 1+.11*drive-.035*coil, 1-.17*coil+.045*drive-.06*settle, -15*drive+3*settle, -8*coil+25*drive, -4*coil+5*drive
-        side = mask == FACING[author(kind).facings(kind)]["side"]
-        front = mask == FACING[author(kind).facings(kind)].get("front")
-        whole = joint((0,0), advance if side else 0,
-                      lift+(0 if side else (.27 if front else -.27)*advance),
-                      tilt if side else 0, sx, sy)
-        pose = []
-        for symbol, index, layer, matrix in blend(source, curve(frame, timing)):
-            # Real bank transforms preserve attachment sockets and the full
-            # axe arc, jaw snap or horn/head counter-rotation in every facing.
-            pose.append((symbol,index,layer,quantize(*compose(whole,matrix))))
-        poses.append(pose)
-    return poses
+    matches = [clip for clip in clips if clip[0] == spec["clip"]]
+    label = f"pc_buddy_{kind}/{spec['clip']}"
+    if not matches:
+        raise ValueError(f"{label}: missing embedded hand-drawn signature")
+    if len(matches) != 1 or matches[0][1] != FACING[2]["side"]:
+        raise ValueError(f"{label}: invalid embedded signature facings")
+    _, _, fps, poses = matches[0]
+    if fps != spec["fps"] or len(poses) != spec["frames"]:
+        raise ValueError(f"{label}: embedded signature FPS/length mismatch")
+    cels = set()
+    for pose in poses:
+        parts = {s for s, _, _, _ in pose}
+        bodies = [index for s, index, _, _ in pose if s == "body"]
+        if (len(bodies) != 1 or not {"slot_charge", "slot_impact"} <= parts
+                or any(s not in {"body", "lid", "lids", "eyelids"} and not s.startswith("slot_")
+                       for s in parts)):
+            raise ValueError(f"{label}: expected a whole-body cel with signature slots")
+        cels.add(bodies[0])
+    if len(cels) != 16:
+        raise ValueError(f"{label}: expected 16 painted cels")
+    return matches[0]
+
+
+def _extract(data, bank, embedded):
+    from build_handdrawn_batch2 import archive_bytes
+    from build_wave11b_sigs import animation_sections, assemble_animation
+
+    # Keep bounds, layer depths and every held frame byte-identical to the source.
+    clip, _, _, poses = embedded
+    sections, _ = animation_sections(data)
+    refs = {bank}
+    for pose in poses:
+        for symbol, _, layer, _ in pose:
+            refs.update((symbol, layer))
+    payload = assemble_animation({clip: sections[clip]}, name_table(sorted(refs, key=ident)))
+    return archive_bytes([("anim.bin", payload)])
 
 
 def compile_pack(root, output, kind):
-    bank, pack = "pc_buddy_"+kind, "pc_sig_"+kind
-    _, _, dimensions, source = target(root, bank)
-    spec = SIGNATURES[kind]
-    clips = [clip for clip in source if clip[0] == spec["clip"]]
-    if kind == "pigman" and not clips:
-        raise ValueError("Build Pigman with tools/build_handdrawn_pet.py first")
-    if clips:
-        # Painted signatures are embedded; either load order must be identical.
-        if len(clips) != 1 or clips[0][1] != 5:
-            raise ValueError(f"{bank}: invalid embedded signature facings")
-        from build_handdrawn_batch2 import archive_bytes
-        from build_wave11b_sigs import animation_sections, assemble_animation
-        with ZipFile(Path(root)/"anim"/(bank+".zip")) as archive:
-            sections, names = animation_sections(archive.read("anim.bin"))
-        payload = assemble_animation({spec["clip"]: sections[spec["clip"]]}, names)
-        path = Path(output)/"anim"/(pack+".zip")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(archive_bytes([("anim.bin", payload)]))
-        return
-    clips = [(spec["clip"], mask, 40.0, signature(kind, poses, mask))
-             for name,mask,_,poses in source if name == spec["source"]]
-    if {mask for _,mask,_,_ in clips} != set(FACING[author(kind).facings(kind)].values()):
-        raise ValueError(f"{bank}: missing source facings")
-    return encode(pack, dimensions, clips, Path(output)/"anim"/(pack+".zip"),
-                  package="anim_only", bank=bank, snap_bounds=True)
+    pack = "pc_sig_" + kind
+    if pack not in SIG_PACKS:
+        raise ValueError(f"{kind}: no hand-drawn compatibility pack")
+    bank = SIG_PACKS[pack]
+    _, _, data, source = _read_bank(root, bank)
+    payload = _extract(data, bank, _embedded(kind, source))
+    path = Path(output)/"anim"/(pack+".zip")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
 
 
 def asset_lua():
@@ -193,45 +162,41 @@ def validate_sig_anims(root=ROOT):
     if actual != SIG_PACKS.keys():
         raise ValueError("missing or unexpected signature pack")
     result = {}
-    with TemporaryDirectory(prefix="pc-sig-validate-") as staging:
-        for pack, bank in SIG_PACKS.items():
-            kind = bank.removeprefix("pc_buddy_")
-            spec = SIGNATURES[kind]
-            symbols, names, _, base = target(root, bank)
-            path = root/"anim"/(pack+".zip")
-            try:
-                with ZipFile(path) as archive:
-                    if archive.namelist() != ["anim.bin"]:
-                        raise ValueError("anim_only must contain ONLY anim.bin")
-                    clips = read_animation(archive.read("anim.bin"), bank, symbols, names)
-                base_names = {name for name,_,_,_ in base}
-                embedded = [c for c in base if c[0] == spec["clip"]]
-                masks = {c[1] for c in embedded} if embedded else set(FACING[author(kind).facings(kind)].values())
-                if len(clips) != len(masks) or {c[1] for c in clips} != masks:
-                    raise ValueError("signature facings disagree with runtime bank")
-                for clip,_,fps,poses in clips:
-                    if clip != spec["clip"] and (clip in base_names or ident(clip) in {ident(n) for n in base_names}):
-                        raise ValueError("signature collides with an existing clip")
-                    if clip != spec["clip"] or fps != 40.0 or len(poses) != spec["frames"]:
-                        raise ValueError("signature name/FPS/length mismatch")
-                if embedded and clips != embedded:
-                    raise ValueError("stale compatibility pack differs from embedded hand-drawn clip")
-                compile_pack(root, staging, kind)
-                if path.read_bytes() != (Path(staging)/"anim"/path.name).read_bytes():
-                    raise ValueError("signature pack is stale or non-deterministic")
-            except (BadZipFile, StructError, ValueError, OSError) as error:
-                raise ValueError(f"{pack}: {error}") from error
-            result[pack] = dict(bank=bank, clip=spec["clip"], fps=40.0, frames=spec["frames"],
-                                facings=catalog_facings(masks), bytes=path.stat().st_size)
+    for pack, bank in SIG_PACKS.items():
+        kind = bank.removeprefix("pc_buddy_")
+        symbols, names, data, base = _read_bank(root, bank)
+        embedded = _embedded(kind, base)
+        expected, mask, fps, poses = embedded
+        path = root/"anim"/(pack+".zip")
+        try:
+            with ZipFile(path) as archive:
+                if archive.namelist() != ["anim.bin"]:
+                    raise ValueError("anim_only must contain ONLY anim.bin")
+                clips = read_animation(archive.read("anim.bin"), bank, symbols, names)
+            if len(clips) != 1 or clips[0][1] != mask:
+                raise ValueError("signature facings disagree with runtime bank")
+            clip, _, rate, frames = clips[0]
+            if clip != expected and ident(clip) in {ident(n) for n,_,_,_ in base}:
+                raise ValueError("signature collides with an existing clip")
+            if clip != expected or rate != fps or len(frames) != len(poses):
+                raise ValueError("signature name/FPS/length mismatch")
+            if clips[0] != embedded:
+                raise ValueError("stale compatibility pack differs from embedded hand-drawn clip")
+            if path.read_bytes() != _extract(data, bank, embedded):
+                raise ValueError("signature pack is stale or non-deterministic")
+        except (BadZipFile, StructError, ValueError, OSError) as error:
+            raise ValueError(f"{pack}: {error}") from error
+        result[pack] = dict(bank=bank, clip=expected, fps=fps, frames=len(poses),
+                            facings=catalog_facings({mask}), bytes=path.stat().st_size)
     if (root/"scripts/palcraft/sig_assets.lua").read_text() != asset_lua():
         raise ValueError("signature asset list is stale")
     return result
 
 
 def validate_assets(root=ROOT):
-    """Integration adapter for tests/assets.lua's existing FX/legacy validator.
+    """Validate the signature, FX and base archive registries separately.
 
-    Only the six validated signatures leave the legacy view. Unexpected files
+    Only the validated compatibility packs leave this view. Unexpected files
     still reach its strict file/count checks; no validator thresholds change.
     """
     from build_fx import validate_assets as validate_existing

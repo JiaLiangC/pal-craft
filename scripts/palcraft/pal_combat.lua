@@ -5,6 +5,7 @@ local growth = require("palcraft/pal_growth")
 local skills = require("palcraft/pal_skills")
 local tuning = require("palcraft/tuning")
 local rules = require("palcraft/rules")
+local area = require("palcraft/skill_area")
 M.Elements = {
     fire = { name = "火", strong = { ice = true, grass = true } },
     ice = { name = "冰", strong = { fire = true, rock = true } },
@@ -248,20 +249,21 @@ function M.SkillTargets(inst, target, d)
     local result = { target }
     local ctx = require("palcraft/ecology").Context(inst)
     if d.radius or (d.chain and ctx.rain) then
+        local x, z, ux, uz
+        if d.cone or d.beam then
+            local ax, _, az = position(inst)
+            local tx, _, tz = position(target)
+            x, z = ax, az
+            ux, uz = area.Direction(d, ax, az, tx, tz)
+        end
         for _, enemy in ipairs(M.EnemiesNear(inst, target, d.radius or 4)) do
             if enemy ~= target and (not d.chain or #result < d.chain) then
-                local include = true
-                if d.cone or d.beam then
-                    local x, _, z = position(inst)
-                    local tx, _, tz = position(target)
+                local inside = true
+                if ux then
                     local ex, _, ez = position(enemy)
-                    local ax, az, bx, bz = tx - x, tz - z, ex - x, ez - z
-                    local length = math.sqrt(ax * ax + az * az)
-                    local dot = length > 0 and (ax * bx + az * bz) / length or 0
-                    local side = length > 0 and math.abs(ax * bz - az * bx) / length or 0
-                    include = dot >= 0 and (d.beam and side <= 1 or not d.beam and side <= dot)
+                    inside = area.InDirection(d, ux, uz, ex-x, ez-z)
                 end
-                if include then result[#result + 1] = enemy end
+                if inside then result[#result+1] = enemy end
             end
         end
     end

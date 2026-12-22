@@ -6,7 +6,6 @@ from io import BytesIO
 import json
 from math import cos, pi
 from pathlib import Path
-import re
 from struct import unpack_from
 from types import SimpleNamespace
 from zipfile import ZipFile
@@ -29,35 +28,6 @@ SLOTS = ("slot_gear", "slot_pack", "slot_head", "slot_charge", "slot_impact",
 CEL_HEIGHT = 300
 ATLAS_SIDE = 2048
 MODEL = "gpt-image-2.6-sunburst"
-
-
-def capture_native(manifest):
-    """One-time pre-overwrite measurement of all existing ZIP clip tables."""
-    runtime = catalog.RUNTIME.read_text()
-    for kind in KINDS:
-        character = manifest["characters"][kind]
-        if "native_clips" in character:
-            raise ValueError(f"{kind}: native snapshot already exists; refusing replacement")
-        source = ROOT / f"anim/pc_buddy_{kind}.zip"
-        with ZipFile(source) as archive:
-            clips = read_animations(archive.read("anim.bin"))
-        line = next(line for line in runtime.splitlines()
-                    if re.match(rf"\s*{kind}\s*=", line))
-        impacts = {name: int(frame) for name, frame in
-                   re.findall(r"(\w+)=\{frames=\d+,(?:fps=\d+,)?impact=(\d+)", line)}
-        native = {name: dict(frames=len(clip["frames"]), fps=clip["fps"],
-                            facing=clip["facing"],
-                            **(dict(impact=impacts[name]) if name in impacts else {}))
-                  for name, clip in clips.items()}
-        if {name: (v["frames"], v["fps"]) for name,v in native.items()} != catalog.timing(kind):
-            raise ValueError(f"{kind}: native ZIP disagrees with current timing catalog")
-        bounds = list(clips["idle"]["frames"][0][0])
-        master = ROOT / "art_raw" / character["master"]
-        character.update(master_sha256=sha256(master.read_bytes()).hexdigest(),
-            native_pack_sha256=sha256(source.read_bytes()).hexdigest(),
-            world_height=bounds[3], native_idle_bounds=bounds, native_clips=native)
-        print(kind, json.dumps(dict(height=bounds[3], clips=native)), flush=True)
-    MANIFEST.write_text(json.dumps(manifest, indent=2)+"\n")
 
 
 def load_character(kind, manifest, walks_only=False):
@@ -239,44 +209,42 @@ def compile_character(kind, manifest):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--capture-native",action="store_true")
     parser.add_argument("--walks-only",action="store_true")
     parser.add_argument("--sheet-only",action="store_true")
     parser.add_argument("--twice",action="store_true",help="Compile twice and compare every ZIP byte")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
-    if args.capture_native:
-        capture_native(manifest)
-        return
     if any(catalog.directions()[kind] != 2 for kind in KINDS):
         raise ValueError("Batch 6 must retain native two-facing banks")
-    characters = []
-    for kind in KINDS:
-        if args.walks_only or args.sheet_only:
-            cels,groups,_ = load_character(kind,manifest,args.walks_only)
-            characters.append((kind,cels,groups))
-            continue
-        encoded,report,character = compile_character(kind,manifest)
-        if args.twice:
-            second,_,_ = compile_character(kind,manifest)
-            if encoded != second:
-                raise ValueError(f"{kind}: two independent compiles differ")
-            report["byte_identical"] = True
-            report["second_compile_sha256"] = sha256(second).hexdigest()
-        (ROOT/f"anim/pc_buddy_{kind}.zip").write_bytes(encoded)
-        summary = {key: report[key] for key in (
-            "bytes", "sha256", "native_height", "clip_count", "walk_cel_fps",
-            "run_cel_fps", "verification")}
-        summary["min_registered_margin"] = min(
-            action["min_margin"] for action in report["registration"].values())
-        if args.twice:
-            summary.update(byte_identical=report["byte_identical"],
-                           second_compile_sha256=report["second_compile_sha256"])
-        print(kind,json.dumps(summary),flush=True)
-        characters.append(character)
-    sheet = Path("/tmp/batch6-16cel-sheet.webp")
-    contact_sheet(characters,sheet,args.walks_only)
-    print("Contact sheet:",sheet,sheet.stat().st_size,"bytes",flush=True)
+    from build_wave11b_sigs import publish_bank, staged_output
+    with staged_output(None if args.walks_only or args.sheet_only else ROOT / "anim") as stage:
+        characters = []
+        for kind in KINDS:
+            if args.walks_only or args.sheet_only:
+                cels,groups,_ = load_character(kind,manifest,args.walks_only)
+                characters.append((kind,cels,groups))
+                continue
+            encoded,report,character = compile_character(kind,manifest)
+            if args.twice:
+                second,_,_ = compile_character(kind,manifest)
+                if encoded != second:
+                    raise ValueError(f"{kind}: two independent compiles differ")
+                report["byte_identical"] = True
+                report["second_compile_sha256"] = sha256(second).hexdigest()
+            publish_bank(stage, kind, encoded, report, character[1], twice=args.twice)
+            summary = {key: report[key] for key in (
+                "bytes", "sha256", "native_height", "clip_count", "walk_cel_fps",
+                "run_cel_fps", "verification")}
+            summary["min_registered_margin"] = min(
+                action["min_margin"] for action in report["registration"].values())
+            if args.twice:
+                summary.update(byte_identical=report["byte_identical"],
+                               second_compile_sha256=report["second_compile_sha256"])
+            print(kind,json.dumps(summary),flush=True)
+            characters.append(character)
+        sheet = Path("/tmp/batch6-16cel-sheet.webp")
+        contact_sheet(characters,sheet,args.walks_only)
+        print("Contact sheet:",sheet,sheet.stat().st_size,"bytes",flush=True)
 
 
 if __name__ == "__main__":

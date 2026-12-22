@@ -127,7 +127,8 @@ function M.Captured(id, name, record)
         toast:Kill()
         controls._pc_capture = nil
     end or nil)
-    toast.inst:DoTaskInTime(4, function() if controls._pc_capture == toast then controls._pc_capture = nil end toast:Kill() end)
+    require("palcraft/ui_motion").Notice(toast, 6)
+    toast.inst:DoTaskInTime(6, function() if controls._pc_capture == toast then controls._pc_capture = nil end toast:Kill() end)
 end
 local CaptureHint = Class(Widget, function(self)
     Widget._ctor(self, "CaptureRateHint")

@@ -5,12 +5,14 @@ Only the five named base packages and the requested WebP are written. Compilatio
 is offline, performed twice before any ZIP is replaced, and never invokes tests.
 """
 import argparse
+from contextlib import contextmanager
 from hashlib import sha256
 import importlib
 from io import BytesIO
 import json
 from pathlib import Path
 from struct import pack, pack_into, unpack_from
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from zipfile import ZipFile
 
@@ -62,8 +64,8 @@ def assemble_animation(sections, names):
         row[0] for row in sections.values()) + names
 
 
-def source_pack(kind, spec):
-    path = ROOT / f"anim/pc_buddy_{kind}.zip"
+def source_pack(kind, spec, *, directory=None):
+    path = (ROOT / "anim" if directory is None else directory) / f"pc_buddy_{kind}.zip"
     encoded = path.read_bytes()
     with ZipFile(BytesIO(encoded)) as archive:
         if archive.namelist() != ["anim.bin", "build.bin", "atlas-0.tex"]:
@@ -144,11 +146,13 @@ def world_geometry(data, geometry, atlas_size):
     return bytes(data)
 
 
-def compile_character(kind, spec, source):
+def compile_character(kind, spec, source, *, base_cels=None):
     old_animation, sections, names, old_symbols, old_vertices = source
     batch = spec["base_batch"]
     manifest = json.loads((ROOT / f"tools/art/batch{batch}-handdrawn.json").read_text())
-    cels, _, _ = importlib.import_module(f"build_handdrawn_batch{batch}").load_character(kind, manifest)
+    if base_cels is None:
+        base_cels, _, _ = importlib.import_module(f"build_handdrawn_batch{batch}").load_character(kind, manifest)
+    cels = base_cels
     painted = signature_cels(kind, spec)
     tiny = Image.new("RGBA", (1, 1), (0, 0, 0, 1))
     # Preserve the existing texel resolution; reduce ONLY the added cels if needed.
@@ -230,6 +234,8 @@ def compile_character(kind, spec, source):
         if unpack_from("<HH", archive.read("atlas-0.tex"), 8) != (2048, 2048):
             raise ValueError("Atlas overflow")
     actual_sections, actual_names = animation_sections(actual_animation)
+    if set(actual_symbols[body_hash]) != set(range(57)):
+        raise ValueError(f"{kind}: expected all 41 base and 16 signature cels")
     for name, record in sections.items():
         if actual_sections[name] != record:
             raise ValueError(f"{kind}/{name}: existing native clip bytes changed")
@@ -259,6 +265,9 @@ def compile_character(kind, spec, source):
     clip = actual[spec["clip"]]
     if (clip["facing"], clip["fps"], len(clip["frames"])) != (5, 40, spec["frames"]):
         raise ValueError(f"{kind}: signature facing/FPS/timing changed")
+    exposed = [next(row[1] for row in rows if row[0] == body_hash) for _, rows in clip["frames"]]
+    if exposed != indices or set(exposed) != set(range(41, 57)):
+        raise ValueError(f"{kind}: missing or reordered signature cels")
     report = dict(species=kind, clip=spec["clip"], frames=spec["frames"], fps=40, impact=spec["impact"],
                   windup=spec["windup"], recover=spec["recover"], skills=spec["skills"],
                   bytes=len(encoded), sha256=sha256(encoded).hexdigest(), preserved_clips=len(sections),
@@ -298,13 +307,71 @@ def contact_sheet(manifest):
     print(f"SHEET {SHEET} bytes={SHEET.stat().st_size}", flush=True)
 
 
+@contextmanager
+def staged_output(output):
+    """Publish only complete batches; temporary files share the target filesystem."""
+    if output is None:  # Contact sheets never prepare or publish banks.
+        yield None
+        return
+    output.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="pc-banks-", dir=output) as folder:
+        stage = Path(folder)
+        yield stage
+        paths = sorted(stage.glob("pc_buddy_*.zip"))
+        # Save existing inodes before the first replace so a late I/O failure
+        # cannot leave a mixture of revisions in a multi-character batch.
+        previous = stage / "previous"
+        previous.mkdir()
+        for path in paths:
+            dest = output / path.name
+            if dest.exists():
+                (previous / path.name).hardlink_to(dest)
+        installed = []
+        try:
+            for path in paths:
+                installed.append(path.replace(output / path.name))
+        except OSError:
+            for dest in reversed(installed):
+                backup = previous / dest.name
+                if backup.exists():
+                    backup.replace(dest)
+                else:
+                    dest.unlink()
+            raise
+
+
+def publish_bank(output, kind, encoded, report, cels, *, twice=False):
+    """The 41-cel intermediate must never be visible as a signed partner's bank."""
+    with staged_output(output) as stage:
+        path = stage / f"pc_buddy_{kind}.zip"
+        path.write_bytes(encoded)
+        if kind not in KINDS:
+            return
+        spec = json.loads(MANIFEST.read_text())["characters"][kind]
+        source = source_pack(kind, spec, directory=stage)
+        complete, signature = compile_character(kind, spec, source, base_cels=cels)
+        if twice:
+            second, repeated = compile_character(kind, spec, source, base_cels=cels)
+            if complete != second or signature != repeated:
+                raise ValueError(f"{kind}: signature rebuild differs")
+            report["second_compile_sha256"] = signature["sha256"]
+        path.write_bytes(complete)
+        report.update(bytes=signature["bytes"], sha256=signature["sha256"], body_cels=57,
+                      signature=signature)
+        if "clip_count" in report:
+            report["clip_count"] += 1
+        if "frames" in report:
+            report["frames"] += spec["frames"]
+            report["elements"] += spec["frames"] * len(source[3])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sheet-only", action="store_true", help="Render the compact inspection sheet without compiling")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
+    pending = []
     if not args.sheet_only:
-        pending = []
         for kind in KINDS:
             spec = manifest["characters"][kind]
             source = source_pack(kind, spec)
@@ -315,10 +382,11 @@ def main():
             report["byte_identical"] = True
             pending.append((ROOT / f"anim/pc_buddy_{kind}.zip", first))
             print(json.dumps(report, sort_keys=True), flush=True)
-        # Complete both passes for ALL five packages before replacing any bank.
-        for path, data in pending:
-            path.write_bytes(data)
     contact_sheet(manifest)
+    if pending:
+        with staged_output(ROOT / "anim") as stage:
+            for path, data in pending:
+                (stage / path.name).write_bytes(data)
 
 
 if __name__ == "__main__":

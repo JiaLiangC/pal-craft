@@ -301,18 +301,19 @@ H.test("Audit18 P2: all six shipped sphere ANIM metadata tables contain idle and
         H.equal(names.idle, true) H.equal(names.filled, true)
     end
 end)
-H.test("Audit19 P2: every species has a distinct muted shiny palette and woodcut bodies follow stage and everstone", function()
+H.test("Audit19 P2: native skins follow stage, shiny and everstone", function()
     local appearance = require("palcraft/appearance") TheNet.IsDedicated = function() return false end
     local seen = {}
     for _, id in ipairs(require("palcraft/species").Ordered) do
         local def = require("palcraft/species").Get(id) local pet = S.entity(def.prefab) pet.pal_species = def
-        local base = "pc_buddy_" .. id
+        local rig = require("palcraft/native_rig").Data[id]
+        local base = rig and rig.skin
         local palette = appearance.Shiny[id] local signature = table.concat(palette, ",")
         H.equal(seen[signature], nil) seen[signature] = true H.equal(palette[4], 1)
         for stage, scale in pairs(appearance.Scales) do
             appearance.Apply(pet, { stage = stage, form = def.forms[1].id, shiny = true })
-            local suffix = (stage == "evolved" or stage == "ascended") and "_shiny" or ""
-            H.equal(pet._pc_appearance.shiny_tier, 1)
+            local evolved = stage == "evolved" or stage == "ascended"
+            H.equal(pet._pc_appearance.shiny, true)
             if id == "beefalo" then
                 H.equal(pet.build, "beefalo_build") H.equal(pet.bank, "beefalo") H.equal(pet.facings, 6)
                 for i=1,4 do H.near(pet.tint[i], appearance.BeefaloStyle({ shiny=true })[i]) end
@@ -322,42 +323,42 @@ H.test("Audit19 P2: every species has a distinct muted shiny palette and woodcut
                 H.equal(pet.override_builds[skin],true)
                 for i=1,4 do H.near(pet.tint[i],color[i]) end
             else
-                if suffix ~= "" then H.equal(table.concat(pet.symbol_tints.body, ","), "1,1,1,1") end
-                H.equal(pet.build, base .. suffix) H.equal(pet.bank, pet.build)
-                if stage == "stage1" then H.equal(pet.symbol_tints.body[1], palette[1]) end
+                H.equal(pet.build,evolved and rig.forms[def.forms[1].id] or rig.shiny)
+                H.equal(pet.bank,rig.bank)
+                H.near(pet.tint[1],evolved and palette[1] or 1)
             end
             H.near(pet.scale, scale)
             appearance.Apply(pet, { stage = stage })
-            H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or base .. (suffix ~= "" and "_" .. def.forms[1].id or ""))
+            H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or evolved and rig.forms[def.forms[1].id] or base)
         end
         appearance.Apply(pet, { stage = "ascended", form = "lunar_" .. id, rift_affinity = "lunar", shiny = true })
         H.equal(pet.glow[3] > pet.glow[1], true) H.equal(pet._pc_evolution_mark, nil)
         appearance.Apply(pet, { stage = "ascended", everstone = true, visual_stage = "cub", shiny = true })
         H.near(pet.scale, .72)
-        H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or base)
-        H.equal(pet.bank, id == "beefalo" and "beefalo" or appearance.IsHound(id) and "hound" or base)
+        H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.IsHound(id) and appearance.Hound.builds[id] or rig.shiny)
+        H.equal(pet.bank, id == "beefalo" and "beefalo" or appearance.IsHound(id) and "hound" or rig.bank)
         if id == "saladmander" then
             appearance.Apply(pet, { heated = true })
             H.equal(pet.glow[1] > pet.glow[3], true) H.equal(pet.build, base)
         end
     end
 end)
-H.test("Audit19 P2: form branches, shadow glow and Tier1 shiny bank", function()
+H.test("Audit19 P2: form branches keep native banks and shadow glow", function()
     TheNet.IsDedicated = function() return false end
     local pet = S.entity("pc_pal_pigman") pet.pal_species = require("palcraft/species").Get("pigman")
-    pet.AnimState:SetBank(pet.pal_species.bank)
+    local rig = require("palcraft/native_rig").Data.pigman
     local appearance = require("palcraft/appearance")
-    appearance.Apply(pet, { stage = "evolved", form = "forest_foreman" }) H.equal(pet.build, "pc_buddy_pigman_forest_foreman")
+    appearance.Apply(pet, { stage = "evolved", form = "forest_foreman" }) H.equal(pet.build, rig.forms.forest_foreman)
     appearance.Apply(pet, { stage = "evolved", form = "moon_pig", shiny = true, rift_affinity = "shadow" })
-    H.equal(pet._pc_evolution_mark, nil) H.equal(pet.build, "pc_buddy_pigman_shiny")
-    H.equal(pet.glow[3] > pet.glow[2], true) H.equal(pet.bank, pet.build)
+    H.equal(pet._pc_evolution_mark, nil) H.equal(pet.build, rig.forms.moon_pig)
+    H.equal(pet.glow[3] > pet.glow[2], true) H.equal(pet.bank, rig.bank)
     appearance.Apply(pet, { stage = "stage1", shiny = false }) H.equal(pet.light_override, 0) H.equal(pet._pc_evolution_mark, nil)
     local hound = S.entity("pc_pal_hound") hound.pal_species = require("palcraft/species").Get("hound")
     appearance.Apply(hound, { stage = "evolved", form = "pack_leader" }) H.equal(hound.build, "hound")
     H.equal(hound.override_builds.pc_hound_alpha_skin,true)
     appearance.Apply(hound, { stage = "evolved", form = "flame_wolf" })
     H.equal(hound.build, "hound") H.equal(hound.override_builds.pc_hound_alpha_skin,nil)
-    H.equal(hound.override_builds.pc_hound_skin,true)
+    H.equal(hound.override_builds.pc_hound_flame_wolf_skin,true)
     H.equal(table.concat(hound.tint, ","), "1,1,1,1")
 end)
 H.test("Audit19 P2: client spawn applies initial replicated form, scale and affinity without waiting for another dirty event", function()
@@ -368,6 +369,9 @@ H.test("Audit19 P2: client spawn applies initial replicated form, scale and affi
     inst._pal_stage:set("ascended") inst._pal_form:set("moon_pig") inst._pal_rift_affinity:set("lunar")
     inst._pal_visual_scale:set(115) inst._pal_shiny:set(true)
     S.runTasks(inst)
-    H.near(inst.scale, 1.15) H.equal(inst.bank, "pc_buddy_pigman_shiny") H.equal(inst.build, inst.bank)
+    local rig = require("palcraft/native_rig").Data.pigman
+    H.near(inst.scale, 1.15) H.equal(inst.bank, rig.bank)
+    H.equal(inst._pc_appearance.build, rig.forms.moon_pig)
+    H.equal(inst._pc_rig_build, rig.forms.moon_pig)
     H.equal(inst._pc_appearance.form, "moon_pig") H.equal(inst._pc_appearance.faction, "lunar")
 end)

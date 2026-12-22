@@ -9,49 +9,7 @@ local music = require("palcraft/music")
 local skills = require("palcraft/pal_skills")
 
 local function castClip(inst, data)
-    if animations.IsHound(inst) then
-        if data.clip and data.clip ~= "cast" and data.clip:sub(1,4) ~= "sig_" then return data.clip end
-        local skill = data.skill
-        if skill == "pack_pounce" or skill == "shadow_fang" or skill == "void_raid" then return "jump" end
-        if skill == "flame_combo" or skill == "frost_bite" or skill == "ice_shatter" then return "attack" end
-        return "cast"
-    end
-    local signature = animations.Clip(inst, "signature")
-    local beefalo = animations.IsBeefalo(inst)
-    if beefalo and signature and signature.skills[data.skill]
-        and (not data.clip or data.clip == "cast" or data.clip == signature.clip) then
-        -- Iron keeps its armor: no matching hand-drawn signature exists.
-        if not require("palcraft/appearance").BeefaloSignature(inst) then return "cast" end
-        animations.Prepare(inst, signature.clip)
-        local anim = inst.AnimState
-        if anim.HasAnimation and anim:HasAnimation(signature.clip) then return signature.clip end
-        if not anim.HasAnimation and anim.GetCurrentAnimationLength then
-            anim:PlayAnimation(signature.clip, false)
-            if anim:GetCurrentAnimationLength() > 0 then return signature.clip end
-        end
-        require("palcraft/appearance").BeefaloBank(inst)
-        return "cast"
-    end
-    local anim, appearance = inst.AnimState, inst._pc_appearance
-    local build = appearance and appearance.build
-    -- An explicit bank set is authoritative; older single-bank entries still work.
-    local supported = signature and (signature.banks ~= nil
-        and signature.banks[build] == true or signature.banks == nil and build == signature.bank)
-    if signature and signature.skills[data.skill] and (not data.clip or data.clip == "cast" or data.clip == signature.clip)
-        and supported and (not anim.GetBuild or anim:GetBuild() == build) then
-        if anim.HasAnimation then
-            if anim:HasAnimation(signature.clip) then return signature.clip end
-        elseif anim.GetCurrentAnimationLength then
-            -- Native DST exposes no HasAnimation. Probe the registered clip
-            -- before the timeline starts, retaining the missing-asset fallback.
-            anim:PlayAnimation(signature.clip, false)
-            if anim:GetCurrentAnimationLength() > 0 then return signature.clip end
-        end
-    end
-    -- A signature asset may be absent before integration, or the current
-    -- evolved/shiny build may have its own bank. Never ask it for a missing clip.
-    if data.clip and data.clip:sub(1, 4) == "sig_" then return "cast" end
-    return data.clip or "cast"
+    return animations.CastAction(inst.pal_species, inst._pc_appearance, data.skill, data.clip)
 end
 
 local function loop(inst, state, phase)
@@ -59,9 +17,19 @@ local function loop(inst, state, phase)
     local prev = inst.sg.laststate and inst.sg.laststate.name
     local old = prev and animations.Clip(inst, prev)
     local new = animations.Clip(inst, state)
-    local name = animations.Prepare(inst, state)
-    local bridge = old and old.leave and anim:IsCurrentAnimation(animations.Name(inst, prev)) and old.leave
-        or new and new.enter
+    local changing = (prev == "walk" or prev == "run") and (state == "walk" or state == "run")
+    local bridge
+    if not changing then
+        bridge = old and old.leave and animations.SameBank(inst,prev,state)
+            and anim:IsCurrentAnimation(animations.Name(inst, prev)) and old.leave
+            or new and new.enter
+    end
+    local name = animations.Prepare(inst, state, bridge)
+    if changing and animations.Name(inst, prev) == name and (anim:IsCurrentAnimation(name)
+        or old and old.enter and anim:IsCurrentAnimation(old.enter)) then
+        -- Both hound speeds share a loop, including an already queued run_pre.
+        return
+    end
     if bridge and anim.PushAnimation then
         anim:PlayAnimation(bridge)
         anim:PushAnimation(name, true)
@@ -77,7 +45,7 @@ local function stride(inst)
     local phase
     if prev == "walk" or prev == "run" then
         local old, new = animations.Clip(inst, prev), animations.Clip(inst, state)
-        if old and new then
+        if old and new and anim:IsCurrentAnimation(animations.Name(inst, prev)) then
             phase = math.floor(anim:GetCurrentAnimationFrame() * new.frames / old.frames) % new.frames
         end
     end
@@ -85,6 +53,13 @@ local function stride(inst)
     if state == "walk" then move:WalkForward() else move:RunForward() end
     loop(inst, state, phase)
     timeline.SetRate(inst, animations.Stride(inst, state))
+    local mem, clip = sg.statemem, animations.Clip(inst, state)
+    if clip and (clip.feet or state == "run") then
+        mem.stride_clip, mem.stride_anim = clip, animations.Name(inst, state)
+        mem.stride_frame = phase or -1
+        local x, _, z = inst.Transform:GetWorldPosition()
+        mem.stride_x, mem.stride_z = x, z
+    end
 end
 
 local function workImpact(inst, mem)
@@ -138,13 +113,14 @@ end
 
 local function castImpact(inst, mem)
     local data = mem.cast
+    effects.Finish(inst)
     mem.impact_landed = data.target == mem.target and canCast(inst, data) and data.release(inst, data) == true
     return mem.impact_landed
 end
 
 local function attackRecovery(inst)
     local mem = inst.sg.statemem
-    local clip = animations.Clip(inst, mem.clip)
+    local clip = animations.Timing(inst, mem.clip)
     if not clip or not clip.impact or not mem.schedule then return end
     local rows = {}
     for i, row in ipairs(mem.schedule) do
@@ -161,10 +137,10 @@ end
 
 local function releaseRecovery(inst, cue)
     local sg, mem = inst.sg, inst.sg.statemem
-    local clip = animations.Clip(inst, mem.clip)
+    local clip = animations.Timing(inst, mem.clip)
     if type(cue) ~= "table" or cue.id ~= "recover" or cue.clip ~= mem.clip or cue.skill ~= mem.skill
         or not mem.hit or not mem.impact_landed or mem.recovering or not clip
-        or type(cue.frame) ~= "number" or cue.frame <= (clip.impact or 0)
+        or type(cue.frame) ~= "number" or (cue.logical_frame or cue.frame) <= (clip.impact or 0)
         or timeline.HasPendingHits(inst)
         or inst._pc_motion_dash or inst:IsAsleep() or inst.components.health:IsDead()
         or (inst.components.freezable and inst.components.freezable:IsFrozen())
@@ -226,22 +202,37 @@ local function skillHit(inst, data)
     if not data.healing and data.intensity == "heavy" then music.NotifyBossCombat(inst, data.target) end
 end
 
-local function runStride(inst)
+local function stepStride(inst)
     local mem, anim = inst.sg.statemem, inst.AnimState
-    local clip = animations.Clip(inst, "run")
-    if not clip or not anim:IsCurrentAnimation(animations.Name(inst, "run")) then return end
+    local clip = mem.stride_clip
+    if not clip or not anim:IsCurrentAnimation(mem.stride_anim) then return end
+    local previous, frame = mem.stride_frame, anim:GetCurrentAnimationFrame() % clip.frames
+    if previous == frame then return end
     local x, _, z = inst.Transform:GetWorldPosition()
-    local beat = math.floor(anim:GetCurrentAnimationFrame()*2/clip.frames)
-    if mem.stride_beat ~= nil and mem.stride_beat ~= beat and mem.stride_x
-        and (x-mem.stride_x)^2+(z-mem.stride_z)^2 > .02^2 then effects.Stride(inst) end
-    mem.stride_beat, mem.stride_x, mem.stride_z = beat, x, z
+    local moved = (x-mem.stride_x)^2+(z-mem.stride_z)^2
+    mem.stride_frame, mem.stride_x, mem.stride_z = frame, x, z
+    if moved < .02^2 or moved > 2.5^2 then return end
+    if not clip.feet then
+        if previous >= 0 and math.floor(previous*2/clip.frames) ~= math.floor(frame*2/clip.frames) then
+            effects.Stride(inst, true)
+        end
+        return
+    end
+    -- Detect crossings, not equality: a speed modifier can skip a whole frame.
+    for _, contact in ipairs(clip.feet) do
+        if previous < frame and previous < contact and contact <= frame
+            or previous > frame and (previous < contact or contact <= frame) then
+            effects.Stride(inst, inst.sg.currentstate.name == "run")
+            break
+        end
+    end
 end
 
 local function canReact(inst)
     local sg, c = inst.sg, inst.components
     return not inst:IsAsleep() and not inst:IsInLimbo() and not c.health:IsDead()
         and not sg:HasStateTag("busy") and not sg:HasStateTag("attack") and not sg:HasStateTag("sleeping")
-        and not sg:HasStateTag("palcasting") and not inst._pc_motion_dash
+        and not sg:HasStateTag("palcasting") and not inst._pc_motion_dash and not inst._pal_evolving
         and not (c.sleeper and c.sleeper:IsAsleep()) and not (c.freezable and c.freezable:IsFrozen())
         and not (c.combat and rules.CanFight(inst, c.combat.target))
         and not (c.pal_worker and (c.pal_worker.virtual or c.pal_worker.in_routine))
@@ -301,8 +292,9 @@ local states = {
         tags = { "caninterrupt", "canrotate" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            -- Reuse the steady pose; joy lives in sound and original petal FX.
-            loop(inst, "idle")
+            -- The painted stand accompanies the original petal effect.
+            if animations.IsBeefalo(inst) or animations.IsHound(inst) then loop(inst, "idle")
+            else inst.AnimState:PlayAnimation(animations.Prepare(inst,"pal_joy"),true) end
             local now = GetTime()
             inst.sg.mem.prev_joy_time, inst.sg.mem.prev_quirk_time = now, now
             inst.sg.mem.next_quirk_time = now + 18 + math.random()*12
@@ -313,27 +305,50 @@ local states = {
         onexit = function(inst)
             local fx = inst.sg.statemem.joy_fx
             if fx and fx:IsValid() then fx:Remove() end
+            animations.Restore(inst)
         end,
     },
     State {
         name = "walk",
         tags = { "moving", "canrotate" },
         onenter = stride,
+        onupdate = stepStride,
         onexit = timeline.Exit,
     },
     State {
         name = "run",
         tags = { "moving", "running", "canrotate" },
         onenter = stride,
-        onupdate = runStride,
+        onupdate = stepStride,
         onexit = timeline.Exit,
     },
     State {
-        name = "pal_stretch",
+        name = "eat",
         tags = { "busy", "caninterrupt" },
         onenter = function(inst)
             inst.components.locomotor:StopMoving()
-            inst.AnimState:PlayAnimation(animations.Resolve(inst, "attack"))
+            -- Resume the visible pose, not the already settled meal.
+            local anim = inst.AnimState
+            if animations.IsBeefalo(inst) then
+                anim:PlayAnimation(animations.Prepare(inst, "work"), true)
+            elseif animations.IsHound(inst) then
+                local chew = animations.Prepare(inst, "work")
+                anim:PlayAnimation("eat_pre")
+                anim:PushAnimation(chew, false)
+                anim:PushAnimation("eat_pst", false)
+                inst.sg:SetTimeout(2)
+                return
+            elseif animations.Clip(inst,"eat") then
+                local meal = animations.Clip(inst,"eat")
+                local chew = animations.Prepare(inst,"eat",meal.pre)
+                if meal.pre then
+                    anim:PlayAnimation(meal.pre, false)
+                    anim:PushAnimation(chew, false)
+                else anim:PlayAnimation(chew, false) end
+                if meal.post then anim:PushAnimation(meal.post, false) end
+            else
+                anim:PlayAnimation(animations.Prepare(inst,"pal_joy"),true)
+            end
             inst.sg:SetTimeout(1.2)
         end,
         ontimeout = function(inst) inst.sg:GoToState("idle") end,
@@ -388,6 +403,7 @@ local states = {
             local complete = timeline.Advance(inst)
             if complete == nil then return end
             if complete and not mem.single and worker:OwnsSwing(mem) then
+                mem.repeat_work = true
                 inst.sg:GoToState("work")
             else
                 endWork(inst, mem)
@@ -429,7 +445,8 @@ local states = {
             music.NotifyBossCombat(inst, mem.target)
             if data.target then inst:ForceFacePoint(data.target:GetPosition()) end
             if inst._pc_expressions_bound then expressions.Apply(inst, "focus") end
-            if not timeline.Play(inst, castClip(inst, data), castImpact, nil, data.rate, true) then
+            local action = castClip(inst, data)
+            if not action or not timeline.Play(inst, action, castImpact, nil, data.rate, true) then
                 inst.sg:GoToState("idle")
                 return
             end
@@ -438,6 +455,7 @@ local states = {
         events = { EventHandler("pal_motion_cue", castCue) },
         onexit = function(inst)
             require("palcraft/motion_dash").Stop(inst)
+            effects.Finish(inst)
             timeline.Exit(inst)
             expressions.Reset(inst)
         end,
@@ -457,7 +475,8 @@ for _, state in ipairs(states) do
         state.onenter = function(inst)
             inst.components.locomotor:StopMoving()
             local native = animations.IsBeefalo(inst) or animations.IsHound(inst)
-            inst.AnimState:PlayAnimation(native and "frozen_loop_pst" or "frozen", not native)
+                or animations.Clip(inst,"frozen_loop_pst")
+            inst.AnimState:PlayAnimation(animations.Prepare(inst, native and "frozen_loop_pst" or "frozen"), not native)
             inst.SoundEmitter:PlaySound("dontstarve/common/freezethaw", "thawing")
             if not inst.components.freezable or not inst.components.freezable:IsFrozen() then
                 inst.sg:GoToState("hit")
@@ -474,11 +493,12 @@ for _, state in ipairs(states) do
             end
         end
     end
-    local enter = state.onenter
+    local enter, freezing = state.onenter, state.name == "frozen"
     state.onenter = function(inst, ...)
         -- Restore before CommonStates can play hit/frozen/death/sleep poses.
         if animations.IsBeefalo(inst) then require("palcraft/appearance").BeefaloBank(inst) end
         if animations.IsHound(inst) then require("palcraft/appearance").HoundBank(inst) end
+        if freezing then animations.Prepare(inst,"frozen") end
         if enter then return enter(inst, ...) end
     end
 end

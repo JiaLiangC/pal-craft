@@ -1,78 +1,117 @@
 function dispatchBlock(p) {
-  return (
-    ownerOnly() ||
-    (p.hp <= 0
-      ? "伙伴倒下，请先复活"
-      : combat(p)
-        ? "战斗伙伴不从事农活"
-        : S.egg?.parents.includes(p.id)
-          ? "亲代正在孵化"
-          : p.combat
-            ? "先撤回脱战"
-            : "")
-  );
+  return ownerOnly() ||
+    (!p ? "伙伴已离开，请重选"
+      : p.owner === "队友" ? "仅伙伴主人可派工"
+      : p.hp <= 0 ? "伙伴倒下，请先复活"
+      : p.combat ? "先撤回脱战"
+      : S.egg?.parents.includes(p.id) ? "亲代正在孵化"
+      : p.place === "收藏" ? "请先放出伙伴"
+      : combat(p) ? "战斗伙伴不能接林场工作"
+      : !["伐木", "运输"].includes(p.job) ? "林场需要伐木或运输伙伴"
+      : S.away ? "先回营处理离屏摘要"
+      : p.place !== "营地" && residents().length >= caps[S.level - 1] ? "营地驻守已满"
+      : "");
 }
-function runOrder(p = S.pets[v.pet || 0], relay = v.delivery !== "self") {
-  const reason = dispatchBlock(p);
-  if (reason) return toast(reason);
-  if (p.job !== "伐木") return toast("这条林场路线需要伐木伙伴");
-  const box = S.boxes[0],
-    mid = S.boxes[3];
-  if (!box.allow || (relay && !mid.allow))
-    return toast("收货箱或中转箱未授权，请去仓库修复");
-  const arriving = [p, ...(relay ? [S.pets[1]] : [])].filter(
-    (x, i, all) =>
-      x.place !== "营地" && all.findIndex((y) => y.id === x.id) === i,
-  ).length;
-  if (residents().length + arriving > caps[S.level - 1])
-    return toast("营地驻守已满");
-  if (
-    relay &&
-    (S.pets[1].hp <= 0 || S.pets[1].combat || S.pets[1].job !== "运输")
-  )
-    return toast("运输牛倒下、在战斗或工种不符");
+function orderBoxBlock(at, boxes = S.boxes, pickup = false) {
+  const box = boxes[at], name = at === 3 ? "中转箱" : "收货仓";
+  if (!box || box.item !== "木头") return name + "失效或不收木头";
+  if (!box.allow || (at === 3 && !box.take)) return name + "未授权";
+  if (pickup && at === 3 && S.relay > 0 && available(box) > 0) return "";
+  const used = at === 3 ? Math.max(box.min, box.qty) : box.qty;
+  return used + box.reserved >= Math.min(box.max, box.physical) ? name + "已满或已预留" : "";
+}
+function onHaul(p, area) {
+  return p && p.owner !== "队友" && p.job === "运输" && p.hp > 0 &&
+    p.place === "营地" && p.working && !p.combat && !S.egg?.parents.includes(p.id) &&
+    (p.haulArea ? p.haulArea === area :
+      S.routes.some((r) => r.relay && r.hauler === p.id && r.area === area));
+}
+function orderRoute(r) {
+  return { pet: r.pet, step: 3, area: r.area, delivery: r.relay ? "relay" : "self",
+    hauler: r.hauler, receiver: S.boxes[0], source: r.relay ? S.boxes[3] : null };
+}
+function dispatchOrderBlock(p, relay, area = v.area) {
+  const carrier = S.pets[v.hauler];
+  return dispatchBlock(p) ||
+    (!["基地近林", "北部林场"].includes(area) ? "请选择工作区域"
+      : (relay || p.job === "运输") && area !== "北部林场" ? "中转只用于北部林场"
+      : v.receiver && v.receiver !== S.boxes[0] ? "收货仓已变化，请重选"
+      : relay && v.source && v.source !== S.boxes[3] ? "中转箱已变化，请重选"
+      : orderBoxBlock(0) || ((relay || p.job === "运输") && orderBoxBlock(3)) ||
+        (relay && p.job !== "运输" && (!onHaul(carrier, area) || carrier.id === p.id)
+          ? "缺同区在岗的运输伙伴" : ""));
+}
+function putOnDuty(p, area) {
   p.place = "营地";
   p.working = true;
   p.revision++;
-  if (relay) {
-    S.pets[1].place = "营地";
-    S.pets[1].working = true;
-    S.pets[1].revision++;
+  if (p.job === "运输") p.haulArea = area;
+}
+function runOrder() {
+  const p = S.pets[v.pet], relay = v.delivery === "relay";
+  const reason = !v.delivery ? "请选择送货方式" : dispatchOrderBlock(p, relay);
+  if (reason) return toast(reason);
+  if (S.relay > 0 && p.job !== "运输") return toast("请先交接在途木头");
+  putOnDuty(p, v.area);
+  if (p.job === "运输") {
+    S.orderStatus = p.name + " 已在" + v.area + "负责运输";
+    return;
   }
   const old = S.routes.find((r) => r.pet === p.id);
   const route = {
-    id: (old?.id || 0) + 1,
-    pet: p.id,
-    hauler: 1,
-    relay,
-    verified: true,
-    history: old?.history || [],
-    base: 30,
-    remaining: old?.remaining ?? 200,
-    tool: old?.tool ?? 100,
-    area: v.area || "北部林场",
+    id: (old?.id || 0) + 1, pet: p.id, hauler: relay ? v.hauler : null, relay,
+    verified: true, history: old?.history || [], base: 30, remaining: old?.remaining ?? 200,
+    tool: old?.tool ?? 100, area: v.area,
   };
   S.routes = [...S.routes.filter((r) => r.pet !== p.id), route];
-  S.lastOrder = { pet: p.id, relay, area: route.area };
-  S.orderStatus =
-    "已出发干活 · " + (relay ? "大壮负责中转运回" : "自己扛回一号仓");
+  S.lastOrder = { pet: p.id, relay, area: route.area, hauler: route.hauler };
+  S.orderStatus = p.name + " 已出发 · " +
+    (relay ? S.pets[route.hauler].name + " 负责中转" : "自送至" + S.boxes[0].name);
 }
 function continueOrder() {
-  const last = S.lastOrder || { pet: 0, relay: true, area: "北部林场" };
-  if (!S.boxes[0].allow) {
-    v.step = 3;
-    return toast("上次收货箱失效，请先重新授权");
+  const last = S.lastOrder?.pet === v.pet ? S.lastOrder : S.routes.find((r) => r.pet === v.pet);
+  if (!last) return toast("还没有可复用的工作");
+  Object.assign(v, orderRoute(last));
+  toast("已带入上次路线，请核对后确认");
+}
+function arrangeHaul() {
+  const worker = S.pets[v.pet], area = v.area, source = S.boxes[3], receiver = S.boxes[0];
+  function reason(candidate) {
+    if (S.pets[v.pet] !== worker || v.area !== area || S.boxes[3] !== source ||
+        S.boxes[0] !== receiver) return "伙伴、区域或仓箱已改变，请返回重选";
+    const why = dispatchBlock(worker) || dispatchBlock(candidate);
+    if (why) return why;
+    if (worker === candidate || candidate.job !== "运输") return "需要另一位运输伙伴";
+    if (area !== "北部林场") return "请选择北部林场";
+    if (residents().length + [worker,candidate].filter((x) => x.place !== "营地").length > caps[S.level-1])
+      return "驻守名额不足，需同时容纳两位伙伴";
+    return orderBoxBlock(0) || orderBoxBlock(3, S.boxes, true);
   }
-  v.pet = last.pet;
-  v.delivery = last.relay ? "relay" : "self";
-  v.area = last.area;
-  runOrder(S.pets[last.pet], last.relay);
+  const crew = S.pets.filter((p) => p.job === "运输");
+  popup("为" + html(area) + "安排运输",
+    note("只补派运输，不改" + html(worker.name) + "的原工作。返回后再确认原路线。") +
+    (crew.length ? row(...crew.map((p) => {
+      const previous = p.working ? (p.haulArea || p.place) + " · 在岗" : p.place + " · 未在岗";
+      return btn(avatar(p, "tiny") + html(p.name) + " · " + html(previous), () => {
+        const revision = p.revision;
+        popup("确认调派 " + html(p.name), note("原安排：" + html(previous)) +
+          note(html(area) + " · " + html(source.name) + " → " + html(receiver.name)) +
+          row(primary("确认运输并返回", () => {
+            const why = S.pets[p.id] !== p || revision !== p.revision ? "伙伴状态已变化，请重新选择" : reason(p);
+            if (why) return toast(why);
+            putOnDuty(p, area);
+            Object.assign(v, { step: 3, hauler: p.id, delivery: "relay", source, receiver });
+            S.orderStatus = p.name + " 已到岗，原派工仍待确认";
+            render();
+            restoreFocus("order-relay");
+          }, reason(p)), btn("返回选人", closePopup)));
+      }, "", reason(p));
+    })) : note("暂无运输伙伴，可返回选择自送。")));
 }
 function routeReason(r, boxes = S.boxes) {
   const p = S.pets[r.pet],
     h = S.pets[r.hauler],
-    receiver = boxes[0],
-    mid = boxes[3];
+    shipment = orderBoxBlock(0, boxes) || (r.relay && orderBoxBlock(3, boxes));
   return !r.verified || r.blocked
     ? "路线未验证或已经受阻"
     : !p ||
@@ -82,24 +121,11 @@ function routeReason(r, boxes = S.boxes) {
         p.job !== "伐木" ||
         p.combat
       ? "采集伙伴未在岗、倒下或处于战斗"
-      : r.relay &&
-          (!h ||
-            h.hp <= 0 ||
-            h.place !== "营地" ||
-            !h.working ||
-            h.job !== "运输" ||
-            h.combat)
-        ? "运输牛未在岗、倒下或处于战斗"
-        : !receiver?.allow || receiver.item !== "木头"
-          ? "收货箱未授权或类别不符"
-          : r.relay && (!mid?.allow || mid.item !== "木头")
-            ? "中转箱未授权或类别不符"
-            : S.relay > 0
-              ? "尚有在途木头，先完成交接"
-              : "";
+      : shipment || (r.relay && !onHaul(h, r.area)
+        ? "运输伙伴未在岗、倒下或处于战斗"
+        : S.relay > 0 ? "尚有在途木头，先完成交接" : "");
 }
-function collect() {
-  const r = S.routes.find((r) => r.pet === (v.pet || 0));
+function collect(r) {
   const reason = ownerOnly() || (!r ? "先确认派工" : routeReason(r));
   if (reason) return toast(reason);
   const box = S.boxes[r.relay ? 3 : 0],
@@ -116,43 +142,43 @@ function collect() {
   seed.qty -= Math.ceil(n / 12);
   r.remaining -= n;
   r.tool -= Math.ceil(n / 4);
-  if (r.relay) S.relay += n;
-  else S.received += n;
+  if (r.relay) {
+    S.relay += n;
+    S.pendingRoute = r.pet;
+  } else S.received += n;
   S.orderStatus = r.relay
-    ? `已采集 ${n} 木头到中转箱，等待大壮交接`
+    ? `已采集 ${n} 木头到中转箱，等待${S.pets[r.hauler].name}交接`
     : `已入基地主仓 ${n} 木头`;
 }
-function handoff() {
-  const p = S.pets[1],
+function handoff(r) {
+  const p = S.pets[r?.hauler],
     mid = S.boxes[3],
     box = S.boxes[0];
   const reason =
     ownerOnly() ||
-    (p.hp <= 0 ||
-    !p.working ||
-    p.job !== "运输" ||
-    p.place !== "营地" ||
-    p.combat
-      ? "运输牛不在岗或无法运输"
-      : !mid.allow || !box.allow
+    (!r?.relay || r.pet !== S.pendingRoute || !onHaul(p, r.area)
+      ? "没有可交接路线或运输伙伴未在岗"
+      : !mid?.allow || !mid.take || !box?.allow
         ? "中转箱或收货箱未授权"
         : "");
   if (reason) return toast(reason);
   const n = Math.max(
     0,
-    Math.min(S.relay, mid.qty - mid.min, box.max - box.qty - box.reserved),
+    Math.min(S.relay, available(mid), box.max - box.qty - box.reserved),
   );
   if (!n) return toast("没有可交接货物，或收货箱已满");
   mid.qty -= n;
   box.qty += n;
   S.relay -= n;
+  if (!S.relay) S.pendingRoute = null;
   S.received += n;
   discover("黄金林场");
   if (!S.combos.includes("黄金伐木队")) S.combos.push("黄金伐木队");
-  S.pets[0].mood = Math.min(100, S.pets[0].mood + 4);
+  const worker = S.pets[r.pet];
+  worker.mood = Math.min(100, worker.mood + 4);
   p.mood = Math.min(100, p.mood + 4);
   S.orderStatus = `最终入库木头 +${n}，仅记一次实收${S.relay ? `；剩余 ${S.relay} 木头仍在中转箱` : ""}`;
-  bubble("黄金伐木队！阿福与大壮击掌完成交接", S.pets[0]);
+  bubble("黄金伐木队！" + worker.name + "与" + p.name + "交接完成", worker);
 }
 function offscreenSignature() {
   return JSON.stringify({
@@ -324,60 +350,91 @@ function offscreenPanel() {
     btn("去仓库调整", "D02"),
   )}<p class="summary-text">${html(S.summary)}</p></section>`;
 }
+function activeRoutePanel(route) {
+  if (!route) return pane("在岗路线", note("还没有已确认的路线。"));
+  const worker = S.pets[route.pet], carrier = S.pets[route.hauler];
+  const stop = routeReason(route);
+  const canHandoff = route.relay && onHaul(carrier, route.area) && route.pet === S.pendingRoute;
+  return pane("在岗路线 · " + html(route.area),
+    `<div class="route-visual"><div>${worker ? avatar(worker) : ""}<b>${html(worker?.name || "伙伴已离开")}</b><small>伐木</small></div>
+    ${route.relay ? `<span>→</span><div>${art("storage", "route-art")}<b>${html(S.boxes[3]?.name || "中转箱失效")}</b><small>${html(carrier?.name || "缺运输伙伴")} · 在途 ${S.relay}</small></div>` : ""}
+    <span>→</span><div>${art("storage", "route-art")}<b>${html(S.boxes[0]?.name || "收货仓失效")}</b><small>按实收入账</small></div></div>`,
+    row(btn("模拟采集入箱", change(() => collect(route)), "", ownerOnly() || stop),
+      route.relay ? btn("搬运交接", change(() => handoff(route)), "", ownerOnly() ||
+        (!S.relay ? "暂无在途木头" : !canHandoff ? "请先补派运输伙伴" : orderBoxBlock(0)), "order-handoff") : ""),
+    `<div class="order-receipt">${art("paw")}<span>${html(stop || S.orderStatus || "路线通畅")}</span></div>`);
+}
 pages.D01 = () => {
-  const p = S.pets[v.pet || 0],
-    step = v.step ?? 2;
+  const p = S.pets[v.pet], step = v.step ?? 0;
   const steps = ["谁", "干什么", "去哪片", "送到哪"];
-  const choices = [
-    row(
-      ...S.pets
-        .filter((p) => !combat(p) && p.hp > 0)
-        .map((p) =>
-          btn(
-            `${avatar(p, "tiny")}${p.name} · ${p.job}`,
-            set("pet", p.id),
-            p.id === v.pet ? "selected" : "",
-          ),
-        ),
-    ),
-    row(btn(p.job, set("step", 2), "selected")),
-    row(
-      ...["基地近林", "北部林场"].map((area) =>
-        btn(
-          `${art("forest")}<b>${area}</b><small>${area === "北部林场" ? "32 格 · 成熟树 26" : "25 格 · 禁伐区已避开"}</small>`,
-          set("area", area),
-          (v.area || "北部林场") === area ? "selected" : "",
-        ),
-      ),
-    ),
-    row(
-      btn(
-        "自己扛回",
-        set("delivery", "self"),
-        v.delivery === "self" ? "selected" : "",
-      ),
-      btn(
-        "野外中转箱 · 大壮运回",
-        set("delivery", "relay"),
-        v.delivery !== "self" ? "selected" : "",
-      ),
-    ),
-  ];
-  debug("收货箱已满", () => {
-    S.boxes[0].qty = S.boxes[0].max;
+  const old = S.routes.find((r) => r.pet === v.pet);
+  const route = S.routes.find((r) => r.pet === S.pendingRoute) || old || S.routes[0];
+  const job = p?.job, haul = job === "运输", why = dispatchBlock(p);
+  const carrier = v.hauler != null ? S.pets[v.hauler] : S.pets.find((x) => onHaul(x, v.area));
+  const areaReason = !v.area ? "请先选择区域" :
+    !["基地近林", "北部林场"].includes(v.area) ? "区域已变化，请重新选择" : "";
+  const box = orderBoxBlock(0) ? 0 : orderBoxBlock(3, S.boxes, true) ? 3 : null;
+  const relayReason = why || areaReason ||
+    (v.area !== "北部林场" ? "中转须选择北部林场" : box !== null ? orderBoxBlock(box)
+      : !onHaul(carrier, v.area) ? "缺同区在岗的运输伙伴" : "");
+  const labels = [p?.name, job, v.area, !v.delivery ? "" : v.delivery === "self" ? "自送回营" : "中转交接"];
+  const next = (i) => { if (i !== step) go("D01", { ...v, step: i, focus: "dispatch-next" }); };
+  const chooseArea = (area) => change(() => {
+    if (v.area !== area) {
+      v.delivery = v.hauler = v.source = v.receiver = null;
+      v.area = area;
+    }
   });
-  debug("运输牛脱岗", () => {
-    S.pets[1].working = false;
-    S.pets[1].revision++;
+  const chooseDelivery = (relay) => change(() => {
+    v.delivery = relay ? "relay" : "self";
+    v.hauler = relay ? carrier?.id : null;
+    v.receiver = S.boxes[0];
+    v.source = relay ? S.boxes[3] : null;
   });
-  return `<div class="breadcrumbs">${steps.map((label, i) => btn(`<small>0${i + 1}</small>${label}<b>${[p.name, p.job, v.area || "北部林场", v.delivery === "self" ? "自送回营" : "中转交接"][i]}</b>`, set("step", i), i === step ? "selected" : "")).join("")}</div><div class="dispatch-layout"><section class="paper"><div class="section-heading"><h2>第 ${step + 1} 步 · ${steps[step]}？</h2>${tag("简单四步就开工")}</div><div class="dispatch-choices">${choices[step]}</div>${row(
-    primary(
-      step === 3 ? "确认开工" : "下一步 →",
-      change(() => (step === 3 ? runOrder() : (v.step = step + 1))),
-      step === 3 ? dispatchBlock(p) : "",
-    ),
-    btn("继续上次工作", change(continueOrder), "", ownerOnly()),
-  )}<div class="order-receipt">${art("paw")}<span>${S.orderStatus || "路线通畅 · 猪人采集，牛来运回"}</span></div></section><section class="paper route-scene"><h2>活跃路线与中转状态</h2><div class="route-visual"><div>${avatar(p)}<b>北林木牌</b><small>采集成熟树</small></div><span>→</span><div>${art("storage", "route-art")}<b>中转箱</b><small>${S.relay} 木头在途</small></div><span>→</span><div>${avatar(S.pets[1])}<b>一号主仓</b><small>仅最终入库记实收</small></div></div>${row(btn("模拟采集入箱", change(collect), "", ownerOnly()), primary("大壮搬运交接", change(handoff), ownerOnly()))}</section></div>${pane("离屏半日轻结算", offscreenPanel())}`;
+  let choices, reason = why;
+  if (!step) {
+    choices = row(...S.pets.map((candidate) => btn(
+      avatar(candidate, "tiny") + html(titleOf(candidate)) + " · " + html(candidate.job),
+      change(() => {
+        if (v.pet !== candidate.id) Object.assign(v, { pet: candidate.id, area: null,
+          delivery: null, hauler: null, receiver: null, source: null });
+      }), candidate.id === v.pet ? "selected" : "", dispatchBlock(candidate), "worker-" + candidate.id)));
+  } else if (step === 1) {
+    choices = row(btn(html(job || "重选伙伴"), () => next(2), "selected", why));
+  } else if (step === 2) {
+    choices = row(...["基地近林", "北部林场"].map((area) => btn(
+      art("forest") + "<b>" + area + "</b>", chooseArea(area), area === v.area ? "selected" : "",
+      why || (haul && area !== "北部林场" ? "运输需选择野外木牌" : ""))));
+    reason ||= areaReason;
+  } else {
+    const routeBox = html(S.boxes[0]?.name || "收货仓失效");
+    choices = row(
+      !haul ? btn("自己扛回 · " + routeBox, chooseDelivery(false), v.delivery === "self" ? "selected" : "",
+        why || areaReason || orderBoxBlock(0), "order-self") : "",
+      btn(html(S.boxes[3]?.name || "中转箱失效") + " → " + routeBox +
+        (haul ? "" : "<small>" + html(carrier?.name || "待安排") + "</small>"),
+        chooseDelivery(true), v.delivery === "relay" ? "selected" : "",
+        haul ? why || areaReason || (box !== null ? orderBoxBlock(box) : "") : relayReason, "order-relay"));
+    if (!why && v.area === "北部林场" && !haul && box === null && !onHaul(carrier, v.area))
+      choices += btn("补派运输伙伴 →", arrangeHaul, "primary", "", "order-repair");
+    if (box !== null && (!box || v.area === "北部林场"))
+      choices += btn("查看" + html(S.boxes[box]?.name || "仓库"), () => go("D02", { box }));
+    reason ||= areaReason || (!v.delivery ? "请选择交付方式"
+      : dispatchOrderBlock(p, v.delivery === "relay")) || (S.relay > 0 && !haul ? "请先交接在途木头" : "");
+  }
+  debug("收货箱已满", () => { S.boxes[0].qty = S.boxes[0].max; });
+  debug("运输牛脱岗", () => { S.pets[1].working = false; S.pets[1].revision++; });
+  return `<div class="breadcrumbs">${steps.map((label, i) =>
+    btn(`<small>0${i+1}</small>${label}<b>${html(labels[i] || "待选")}</b>`,
+      () => next(i), i === step ? "selected" : "", i > 0 ? why || (i > 2 ? areaReason : "") : "")
+  ).join("")}</div><div class="dispatch-layout"><section class="paper order-draft">
+    <div class="section-heading"><h2>第 ${step+1} 步 · ${steps[step]}？</h2>${tag("未确认草稿")}</div>
+    <div class="dispatch-choices">${choices}</div>
+    ${note("确认前不更改原安排。" + (old ? "当前：" + html(old.area) + (old.relay ? " · 中转" : " · 自送") : ""))}
+    ${row(btn(step === 3 ? "确认开工" : "下一步 →", step === 3 ? change(runOrder) : () => next(step+1),
+      "primary", reason, "dispatch-next"),
+      btn("继续上次工作", change(continueOrder), "", ownerOnly() || (!old && S.lastOrder?.pet !== v.pet ? "暂无可复用路线" : "")))}
+    </section>${activeRoutePanel(route)}</div>${pane("离屏半日轻结算", offscreenPanel())}`;
 };
 const presets = {
   开荒: { 木头: [20, 40], 肉丸: [2, 6], 饲料: [4, 8] },
@@ -744,7 +801,7 @@ function collection() {
       )
       .join(
         "",
-      )}</div><p class="muted">当前随行 ${followers().length}/${followCap()} · 营地 ${S.level}★ · 战阵随星级取前 1 / 2 / 3 宠。</p><div class="collection-grid">${S.pets
+      )}</div><p class="muted">当前随行 ${followers().length}/${followCap()} · 营地 Lv.${S.level} · 战阵按随行上限取前 ${followCap()} 宠。</p><div class="collection-grid">${S.pets
       .filter((p) => !v.element || elementOf(p) === v.element)
       .map(
         (p) =>

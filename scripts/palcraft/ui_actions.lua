@@ -120,25 +120,9 @@ function M.Handle(player, action, request)
             pet.pal_evolution_context = nil
             return result(ok, why)
         elseif action == "work_plan" and base then
-            local area = args.area_id ~= base.id and registry.Station(args.area_id) or nil
-            if args.area_id ~= base.id and not logistics.ManagedArea(base, area) then return nil, "AREA" end
-            if args.transport == "relay" then
-                local carrier = registry.Pal(args.carrier_id)
-                local zone = area and area.components.pal_workplace
-                local source
-                for _, box in ipairs(zone and logistics.FieldStorage(base, area) or {}) do if logistics.ID(box) == args.box_id then source = box end end
-                if not source or not carrier or carrier == pet or carrier.pal_species.id ~= "beefalo" or not pet.components.pal_worker:CanTakeOrder()
-                    or args.role ~= "auto" and pet.components.pal_worker:Level(args.role) <= 0
-                    or carrier.components.pal_companion.owner ~= player.userid or not carrier.components.pal_worker:CanTakeOrder() then return nil, "RELAY_CREW_OR_BOX" end
-                local ready, why = carrier.components.pal_worker:SetFollowOnly(false, base.inst)
-                if not ready then return nil, why end
-                carrier.components.pal_career:SetDuty("haul", "only")
-                zone:Assign(carrier, false)
-                zone.source = args.box_id
-            elseif area then area.components.pal_workplace.source = nil
-            end
-            local text = require("palcraft/work_plan").Apply(base, player, pet,
-                { role = args.role, area = area and args.area_id or "", destination = args.transport == "self" and args.box_id or nil })
+            if request.base_id ~= base.id then return nil, "营地已变化，请重新打开派工" end
+            local text, receipt = require("palcraft/work_plan").FromScreen(base, player, pet, args)
+            if not receipt or receipt.step then return nil, text end
             return { snapshot = management.BuildCampSnapshot(base, player), message = text }
         elseif action == "work_repeat" and base then
             local text = require("palcraft/work_plan").Continue(base, player, pet)

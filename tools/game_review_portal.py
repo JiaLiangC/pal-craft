@@ -7,6 +7,7 @@ import hashlib
 import html
 from html.parser import HTMLParser
 import json
+import math
 import os
 from pathlib import Path
 import posixpath
@@ -25,11 +26,31 @@ NAV = (
     ('index.html', '总览'), ('animations.html', '实机动画'),
     ('camp.html', '营地建筑'), ('ui.html', '界面与 HUD'), ('art.html', '原画详情'),
 )
+TOUR_IDS = tuple(f'cast{i}' for i in range(1, 10))
+TOUR_STAGES = dict(basic='基础动作', growth='成长', branch='进化分支', variant='特殊变异', skill='代表技能')
+VIDEO_NOTES = {
+    'logger': '劳作结算 · 行进、砍倒树木并收取原木',
+    'chop': '劳作结算 · 击中树干并采收原木',
+    'garden': '生活结算 · 检查种花落点、材料与花瓣消耗',
+    'haul': '运输结算 · 装载、送达、卸空',
+    'farm': '劳作结算 · 播种与农田照料',
+    'gather': '劳作结算 · 矿区采集',
+    'fish': '劳作结算 · 记录上钩和入仓',
+    'guard': '守营实战 · 守卫接敌、蝴蝶避险，战后恢复派工',
+    'combat': '战斗结算 · 查看技能命中与伤害',
+    'combat-live': '实战叠加演示 · 额外特效不结算伤害',
+    'pigman_fx': '特效演示 · 昼夜对照，不是额外可学招式',
+    'sleep': '营地生活 · 进食与夜宿',
+    'spa': '生活结算 · 温泉休息与恢复',
+    'evolve': '进化实录 · 换形与余辉',
+    'growth_ui': '详情页实录 · 进化确认与只读招式演示',
+    'camp-live': '场景演示 · 营地交互与昼夜灯光',
+}
 LIVE = (
     dict(id='camp-live', video='wave12-camp-live.mp4', poster='wave12-camp-day.webp',
          title='营地昼夜 · 建筑交互与夜间灯光', tag='昼夜营地 · 建筑交互'),
     dict(id='combat-live', video='wave12-combat-live.mp4', poster='wave12-hud-cooldowns.webp',
-         title='旗舰实战 · 40 FPS 招牌与进化伙伴', tag='旗舰实战 · 招牌动作'),
+         title='三犬围攻 · 额外元素演出样片', tag='实战叠加演出 · 额外特效不参与伤害'),
 )
 UI = (
     ('wave19-ui-beefalo-base.webp', '皮弗娄牛伙伴档案', '栗棕毛色、编织双叶额带与月纹，原版六面动作'),
@@ -38,9 +59,17 @@ UI = (
     ('wave18d-ui-rabbit.webp', '兔子伙伴档案', '新手绘伙伴、原始母版待机与底座留白'),
     ('wave12-hud-cooldowns.webp', '三宠常驻战斗 HUD', '真实三槽冷却、状态徽标、血条脉冲'),
     ('wave7d-ui-profile.webp', '动态伙伴详情页', '实时 UIAnim 演示动作与细体技能卡'),
-    ('wave12-ui-variants.webp', '物种图鉴与孵化巢', '特殊变异与遗传概率'),
+    ('wave12-ui-variants.webp', '物种图鉴与形态记录', '实得印章、未解锁立绘与下一步收集提示'),
     ('wave7d-ui-base.webp', '营地总览卷轴界面', '营地管理与伙伴派工'),
     ('wave7d-ui-hud.webp', '三犬实战同屏 HUD 布局', '伙伴队列与战斗信息'),
+)
+GROWTH_UI = (
+    ('growth-branches.webp', '选一条成长路线', '先看岗位、分支招式和材料，未知立绘不剧透'),
+    ('growth-learned.webp', '林场领班 · 顺手补种', '进化后的真实形态与当前预设、技能槽'),
+    ('skill-rehearsal.webp', '寒流吐息 · 单招演示', '冰猎犬的原生动作与冰系余辉。演示不消耗技能书'),
+    ('collection-clue.webp', '未见闻 · 寻找线索', '点选剪影查询栖息线索，不会增加见闻或点亮印章'),
+    ('work-planning.webp', '营地派工', '选择伙伴、工作、区域与收货路线'),
+    ('combat-wheel.webp', '按住 V · 选择守点', '按键时锁定地面位置，移动选择方向，不更换守点'),
 )
 PRIMARY = {
     'pigman': ('forest_foreman', 'pigman_foreman', '森林领班'),
@@ -118,6 +147,28 @@ def relative(page, target):
     return posixpath.relpath(target, posixpath.dirname(page) or '.')
 
 
+def check_chapters(record):
+    chapters = record.get('chapters')
+    if chapters is None or chapters == []:
+        return
+    if not isinstance(chapters, list) or len(record.get('species', [])) != 3:
+        raise ValueError(f'Invalid tour lineup: {record["id"]}')
+    previous = -1
+    for index, chapter in enumerate(chapters):
+        if not isinstance(chapter, dict):
+            raise ValueError(f'Invalid tour chapter: {record["id"]} #{index + 1}')
+        start, title, labels = (chapter.get(key) for key in ('start', 'title', 'labels'))
+        if (type(start) not in (float, int) or not math.isfinite(start)
+                or (not index and start != 0) or start <= previous
+                or start >= record.get('duration', math.inf)
+                or chapter.get('kind') not in TOUR_STAGES
+                or not isinstance(title, str) or not title.strip()
+                or not isinstance(labels, list) or len(labels) != 3
+                or not all(isinstance(label, str) and label.strip() for label in labels)):
+            raise ValueError(f'Invalid tour chapter: {record["id"]} #{index + 1}')
+        previous = start
+
+
 def species_catalog():
     """Read display metadata without importing builders or executing game code."""
     source = (ROOT / 'scripts/palcraft/species.lua').read_text(encoding='utf-8')
@@ -149,6 +200,8 @@ class Portal:
         self.species = species_catalog()
         self.art = {}
         self.motion = motion
+        self.by_id = {r['id']: r for r in motion}
+        self.ui = GROWTH_UI + UI if 'growth_ui' in self.by_id else UI
         evidence = stage / 'motion/capture-evidence.json'
         self.evidence = json.loads(evidence.read_text()) if evidence.exists() else None
         self.pets = []
@@ -257,23 +310,102 @@ class Portal:
             width, height = image.size
         versioned = target+'?v='+hashlib.sha256((self.stage/target).read_bytes()).hexdigest()[:12]
         art = Artwork(target, versioned, versioned, width, height, '')
-        return (f'<article class="card capture">{self.image(page, art, title)}<div class="info"><h3>{esc(title)}</h3>'
+        return (f'<article class="card capture" id="shot-{esc(Path(filename).stem)}">{self.image(page, art, title)}<div class="info"><h3>{esc(title)}</h3>'
                 f'<p>{esc(note)}</p><div class="meta">{width} × {height} · 实机截图</div>'
                 f'<a class="download" href="{esc(relative(page, versioned))}" download>下载截图原图 ↗</a></div></article>')
+
+    def media_url(self, page, filename):
+        asset = 'motion/' + filename
+        return relative(page, asset) + '?v=' + hashlib.sha256((self.stage / asset).read_bytes()).hexdigest()[:12]
 
     def video(self, page, record):
         title = record['title']
         species = ' / '.join(self.species[s]['name'] for s in record.get('species', []))
         tag = species or record.get('tag', '实机动作 · ' + record['id'])
-        src, poster = (esc(relative(page, 'motion/' + record[field])+'?v='
-                          +hashlib.sha256((self.stage/'motion'/record[field]).read_bytes()).hexdigest()[:12])
-                       for field in ('video', 'poster'))
-        return (f'<article class="card video-card"><video src="{src}" poster="{poster}" controls muted loop playsinline '
+        src, poster = (esc(self.media_url(page, record[field])) for field in ('video', 'poster'))
+        note = VIDEO_NOTES.get(record['id'], '静音实机录像 · 可循环播放')
+        return (f'<article class="card video-card" id="play-{esc(record["id"])}"><video src="{src}" poster="{poster}" controls muted loop playsinline '
                 f'preload="none" aria-label="{esc(title)}"></video><div class="info"><div class="eyebrow">{esc(tag)}</div>'
-                f'<h3>{esc(title)}</h3><p>静音实机录像 · 可循环播放</p><a class="download" href="{src}" download>'
+                f'<h3>{esc(title)}</h3><p>{esc(note)}</p><a class="download" href="{src}" download>'
                 '下载 MP4 ↗</a></div></article>')
 
-    def page(self, path, title, intro, body, *, active='art.html', crumbs=(), parent=None, back='返回上一级', tools=''):
+    def tour(self):
+        """One player, shared by both top-level pages. No video URLs in preload links."""
+        reels, positions, roster, options, direct = [], [], [], [], []
+        covered = set()
+        for number, key in enumerate(TOUR_IDS, 1):
+            record = self.by_id[key]
+            ids = record.get('species', [])
+            if len(ids) != 3 or any(s not in self.species for s in ids):
+                raise ValueError(f'Expected three known companions in {key}: {ids}')
+            covered.update(ids)
+            positions.append(f'<span class="tour-anchor" id="play-{key}"></span>')
+            pets, links, choices = [], [], []
+            for sid in ids:
+                name = self.species[sid]['name']
+                thumb = self.art['pets/' + BASE_ART.get(sid, sid + '_base') + '.png'].thumb
+                pets.append(dict(id=sid, name=name, thumb=thumb))
+                positions.append(f'<span class="tour-anchor" id="tour-{esc(sid)}"></span>')
+                links.append(f'<a href="#tour-{esc(sid)}" data-tour-pet="{esc(sid)}">{esc(name)}</a>')
+                choices.append(f'<option value="{esc(sid)}">{esc(name)}</option>')
+            title = ' / '.join(p['name'] for p in pets)
+            url, poster = (self.media_url('index.html', record[field]) for field in ('video', 'poster'))
+            chapters = record.get('chapters') or []
+            reels.append(dict(id=key, title=title, url=url, poster=poster, pets=pets, chapters=chapters))
+            roster.append(f'<li><span>{number:02}</span>{"".join(links)}</li>')
+            options.append(f'<optgroup label="第 {number} 组">{"".join(choices)}</optgroup>')
+            direct.append(f'<li><a href="{esc(url)}">{number:02} · {esc(title)}</a></li>')
+        if covered != set(self.species):
+            raise ValueError(f'Missing companions in action tour: {sorted(set(self.species) - covered)}')
+
+        first = reels[0]
+        labels = first['chapters'][0]['labels'] if first['chapters'] else [p['name'] for p in first['pets']]
+        seats = ''.join(
+            f'<a class="tour-seat" href="art/pet/{p["id"]}.html">'
+            f'<img src="{esc(p["thumb"])}" alt="" width="44" height="44" decoding="async">'
+            f'<span><b>{place} · {esc(p["name"])}</b><span>{esc(label)}</span></span></a>'
+            for place, p, label in zip(('左', '中', '右'), first['pets'], labels))
+        shortcuts = ''.join(f'<button type="button" data-tour-kind="{kind}">{label}</button>'
+                            for kind, label in TOUR_STAGES.items())
+        payload = json.dumps(reels, ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
+        return f'''<section id="lineups" class="tour" aria-label="27 种伙伴全动作实机巡礼">
+{''.join(positions)}
+<script type="application/json" id="tour-reels">{payload}</script>
+<div class="tour-stage">
+  <div class="tour-head">
+    <span class="tour-number" data-tour-number>01 / 09</span>
+    <h2 data-tour-title>{esc(first['chapters'][0]['title'] if first['chapters'] else '基础动作')}</h2>
+    <select class="tour-mobile" aria-label="选择巡礼伙伴">{''.join(options)}</select>
+    <a class="tour-download" href="{esc(first['url'])}" download>下载 MP4</a>
+  </div>
+  <video id="tour-player" src="{esc(first['url'])}" poster="{esc(first['poster'])}"
+    controls muted playsinline loop preload="none" aria-label="{esc(first['title'])}" aria-describedby="tour-context"></video>
+  <div class="tour-readout" aria-label="画面从左至右，点名字查看原画" aria-live="polite">{seats}</div>
+  <div class="tour-scrub" hidden>
+    <div class="tour-kinds" role="group" aria-label="按阶段跳转">{shortcuts}</div>
+    <div class="tour-chapters">
+      <button type="button" data-tour-step="-1" aria-label="上一章">←</button>
+      <select aria-label="跳转到指定章节"></select>
+      <button type="button" data-tour-step="1" aria-label="下一章">→</button>
+      <a class="tour-share" href="?chapter=1#tour-{esc(first['pets'][0]['id'])}">本章链接</a>
+    </div>
+  </div>
+  <p id="tour-context">实机动作演示，画面与下方名字从左到右对应。</p>
+</div>
+<aside class="tour-roster" aria-label="按伙伴名字选片">
+  <div class="tour-search"><label for="tour-search">伙伴索引</label>
+    <input id="tour-search" type="search" placeholder="搜索 27 种伙伴" autocomplete="off" aria-controls="tour-list"></div>
+  <ol id="tour-list">{''.join(roster)}</ol>
+  <p class="tour-empty" hidden role="status">没找到这个名字，试试输入“牛”或“猎犬”。</p>
+  <p class="tour-hint">每组三位，点名字切换录像。点画面下的伙伴看原画。</p>
+</aside>
+<div class="tour-foot"><span>巡礼展示动作与招式，不代表伤害或产出结算。</span>
+  <a href="animations.html#play-combat">看战斗命中 →</a><a href="animations.html#daily">看劳作实收 →</a>
+</div>
+<noscript>直接播放各组实机录像：<ol>{''.join(direct)}</ol></noscript>
+</section>'''
+
+    def page(self, path, title, intro, body, *, active='art.html', crumbs=(), parent=None, back='返回上一级', tools='', tour=False):
         nav = ''.join(f'<a href="{esc(relative(path, url))}"' + (' aria-current="page"' if url == active else '') +
                       f'>{label}</a>' for url, label in NAV)
         trail = [('index.html', '总览'), *crumbs]
@@ -284,7 +416,9 @@ class Portal:
             hierarchy = (f'<nav class="breadcrumbs" aria-label="面包屑"><ol>{breadcrumb}</ol></nav>'
                          f'<div class="return-bar"><a class="button back" href="{esc(relative(path, parent))}">← {esc(back)}</a>'
                          f'<a class="quiet" href="{esc(relative(path, "index.html"))}">返回总览</a>{tools}</div>')
-        css, js = (esc(relative(path, 'assets/gallery.' + ext)) for ext in ('css', 'js'))
+        css, js = (esc(relative(path, 'assets/' + name) + '?v=' + hashlib.sha256((ASSETS / name).read_bytes()).hexdigest()[:12])
+                   for name in ('gallery.css', 'gallery.js'))
+        heading = '27 种伙伴全动作实机巡礼' if tour else title
         proof_link = (f'<a href="{esc(relative(path, "motion/capture-evidence.json"))}">查看静音采集与冷却验证记录</a>'
                       if self.evidence else '')
         document = f'''<!doctype html>
@@ -294,10 +428,10 @@ class Portal:
 <body><a class="skip" href="#content">跳至内容</a><header class="site-header"><div class="header-inner">
 <a class="brand" href="{esc(relative(path, 'index.html'))}"><span class="brand-mark" aria-hidden="true">伴</span>
 <span>宠伴同行 Pal-Craft <small>· 实机与原画馆</small></span></a><nav class="primary" aria-label="主导航">{nav}</nav></div></header>
-<main id="content">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
-<h1>{esc(title)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
+<main id="content" class="{'tour-page' if tour else 'archive-page'}">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
+<h1>{esc(heading)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
 <footer><span>宠伴同行 · 手绘木刻档案</span><p>逐张收录原始画稿，保留绘制尺寸与透明通道。点击图像可全屏查看、1:1 放大与下载。</p>
-<small>{'Wave 19：牛与猎犬统一皮肤、搬运、战斗、睡眠、温泉、营地昼夜及相关界面已静音重拍；旧手绘步态表作为制作资料保留。' if self.evidence else '既有实机录像与原始美术；验证范围以各项采集说明为准。'}</small>
+<small>录像来自独立存档的静音客户端。动作巡礼用于查看姿势，特效样片不代表新增可学招式。旧手绘步态表只作制作资料。</small>
 <a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a>{proof_link}</footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-bar"><div><strong id="lightbox-title"></strong>
 <span id="lightbox-meta" aria-live="polite"></span></div><button type="button" id="lightbox-close" autofocus>关闭 ×</button></div>
@@ -316,7 +450,7 @@ class Portal:
                 f'<div class="{layout}">{"".join(cards)}</div></section>')
 
     def counts(self):
-        return dict(videos=len(self.motion) + len(LIVE), ui_captures=len(UI),
+        return dict(videos=len(self.motion) + len(LIVE), ui_captures=len(self.ui),
                     camp_captures=2, companions=len(self.pets), buildings=16,
                     signature_groups=len(SIGNATURES.keys() - NATIVE_HOUNDS),
                     pets=sum(key.startswith(('pets/', 'pets_hd/')) for key in self.art),
@@ -335,13 +469,19 @@ class Portal:
     def main_pages(self):
         count = self.counts()
         path = 'index.html'
+        tour = self.tour()
+        intro = ('九组同场实录 · 从基础动作、成长和分支，到特殊变异与代表招式。'
+                 if all(self.by_id[key].get('chapters') for key in TOUR_IDS)
+                 else '九组同场实录 · 按伙伴名字选片，查看走跑、劳作和休息等动作。')
         metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
             f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
                 ('33 位', '独立伙伴原画展位'), (f'{count["signature_groups"]} 组', '40 FPS 招牌与技能 FX'),
-                ('16 栋', '定基座动画建筑'), ('0', '缺动画 / Lua 异常 · Wave 18D 实拍') if self.evidence else ('26 包', '手绘伙伴与冲锋招牌'))
+                ('16 栋', '定基座动画建筑'), (str(count["ui_captures"]) + ' 张', '界面与 HUD 实拍'))
         ) + '</div>'
-        featured = self.section('featured', '最新实机精选', '从营地的晨昏，到伙伴并肩出战的瞬间。',
-                                [self.video(path, item) for item in LIVE], 'grid two')
+        growth = [self.by_id[k] for k in ('evolve','growth_ui') if k in self.by_id]
+        picks = [*growth, *LIVE] if 'growth_ui' in self.by_id else LIVE
+        featured = self.section('featured', '最新实机精选', '从分支选择与招式领悟，到营地晨昏和实战。',
+                                [self.video(path, item) for item in picks], 'grid two')
         entrances = [
             ('animations.html', 'pets/pigman_foreman.png', '实机动画与战斗',
              '招牌战斗、劳作日常，27 物种全动作录像。', f'{count["videos"] - 1} 段视频'),
@@ -355,24 +495,22 @@ class Portal:
         categories = self.section('collections', '四馆，一段同行之旅', '选择一个展馆，循着面包屑慢慢看。',
                                   [self.entrance_card(path, target, key, f'{i:02}', title, text, amount)
                                    for i, (target, key, title, text, amount) in enumerate(entrances, 1)], 'grid two')
-        self.page(path, '让每一笔手绘，都有自己的展位。',
-                  '走进宠伴同行的木刻世界。实机动画、营地日常与逐张高清原画，在这里依次展开。',
-                  metrics + featured + categories, active=path)
+        self.page(path, '27 种伙伴全动作实机巡礼', intro,
+                  tour + metrics + featured + categories, active=path, tour=True)
         path = 'animations.html'
         groups = [
-            ('flagship', '旗舰战斗与 40 FPS 招牌', '招牌演出、进化与协同战斗',
-             [LIVE[1], *(r for r in self.motion if r['id'] in ('pigman_fx', 'logger', 'chop', 'combat', 'evolve'))]),
+            ('growth', '进化与学招', '世界换形与详情页分开看，演示不会替换招式', growth),
+            ('flagship', '伐木与协同战斗', '真实劳作、实战与独立的昼夜特效样片',
+             [*(self.by_id[k] for k in ('logger','chop','combat','pigman_fx')), LIVE[1]]),
             ('daily', '营地日常与劳作', '农田、池塘、花圃、运输、采矿与夜宿',
-             [r for r in self.motion if r['id'] not in ('pigman_fx', 'logger', 'chop', 'combat', 'evolve') and not r['id'].startswith('cast')]),
-            ('lineups', '27 种伙伴全动作实机巡礼', '九组伙伴，以中文物种名逐一辨认',
-             sorted((r for r in self.motion if r['id'].startswith('cast')), key=lambda r: r['id'])),
+             [r for r in self.motion if r['id'] not in ('pigman_fx', 'logger', 'chop', 'combat', 'evolve','growth_ui', *TOUR_IDS)]),
         ]
-        tabs = '<nav class="tabs" aria-label="录像分类">' + ''.join(f'<a href="#{anchor}">{title}</a>' for anchor, title, _, _ in groups) + '</nav>'
-        body = tabs + ''.join(self.section(anchor, title, f'{description} · {len(records)} 段录像',
+        tabs = '<nav class="tabs" aria-label="录像分类"><a href="#lineups">全动作巡礼</a>' + ''.join(
+            f'<a href="#{anchor}">{title}</a>' for anchor, title, _, _ in groups) + '</nav>'
+        body = tabs + tour + ''.join(self.section(anchor, title, f'{description} · {len(records)} 段录像',
                                             [self.video(path, r) for r in records], 'grid two')
                                for anchor, title, description, records in groups)
-        self.page(path, '实机动画与战斗', f'{count["videos"] - 1} 段静音录像 · 旗舰招牌、日常劳作与 27 物种巡礼。',
-                  body, active=path, parent='index.html', back='返回总览')
+        self.page(path, '实机动画与战斗', intro, body, active=path, parent='index.html', back='返回总览', tour=True)
         path = 'camp.html'
         body = self.section('camp-live', '营地昼夜实机视频', '建筑交互与夜间灯光', [self.video(path, LIVE[0])], 'single')
         body += self.section('day-night', '昼夜客户端灯光实拍对比', '点击任意实拍，全屏对照原图。', [
@@ -388,8 +526,10 @@ class Portal:
         self.page(path, '营地建筑与交互', '昼夜灯光与营地日常，连接每一栋建筑的独立原画详情。', body,
                   active=path, parent='index.html', back='返回总览')
         path = 'ui.html'
-        body = self.section('captures', '界面与实时 HUD', '五张原始实拍，可放大查看、前后切换与下载。',
-                            [self.capture(path, filename, title, note) for filename, title, note in UI], 'grid two')
+        body = self.section('learning', '进化与学招', '点击播放查看确认、换形和技能预览。',
+                            [self.video(path, item) for item in growth], 'grid two')
+        body += self.section('captures', '界面与实时 HUD', f'{len(self.ui)} 张原始实拍，可放大查看、前后切换与下载。',
+                             [self.capture(path, filename, title, note) for filename, title, note in self.ui], 'grid two')
         self.page(path, '界面与 HUD', '三宠冷却、伙伴档案、物种图鉴与卷轴营地，一张张看清。', body,
                   active=path, parent='index.html', back='返回总览')
         path = 'art.html'
@@ -477,8 +617,7 @@ class Portal:
                     label = '攻击 / 技能 Skill · 16 帧原图'
                 sheets.append(self.art_card(page, key, label, pet['name'] + ' · 整张手绘帧表原图', large=True))
             native = pet['species'] in NATIVE_HOUNDS or pet['species']=='beefalo'
-            if native:
-                body += '<p><a class="button" href="../../animations.html#lineups">查看当前游戏动作 →</a></p>'
+            body += f'<p><a class="button" href="../../animations.html#tour-{pet["species"]}">查看当前游戏动作 →</a></p>'
             if sheets:
                 title = '02 / 冲锋招牌手绘原图' if native else '02 / 逐帧手绘原图'
                 body += self.section('sheets', title,
@@ -635,6 +774,18 @@ def inventory(folder):
                 disk_bytes=sum(path.stat().st_blocks * 512 for path in [folder, *folder.rglob('*')]) if folder.exists() else 0)
 
 
+def clean_capture(proof):
+    if not isinstance(proof, dict) or proof.get('pause_override_used') is not False:
+        return False
+    samples, logs = proof.get('audio'), proof.get('logs')
+    return (not proof.get('audio_failures') and not proof.get('residual_processes')
+            and isinstance(logs, dict) and set(logs) == {'Master', 'client'}
+            and all(isinstance(row, dict) and row and not any(row.values()) for row in logs.values())
+            and isinstance(samples, list) and bool(samples)
+            and all(isinstance(sample, dict) and all(key in sample and not sample[key] for key in
+                    ('streams', 'routes', 'physical_alsa_fds')) for sample in samples))
+
+
 def copy_motion(source, stage):
     records = json.loads((source / 'index.json').read_text(encoding='utf-8'))
     # The index selects the active hash; directory timestamps never resurrect old clips.
@@ -646,26 +797,34 @@ def copy_motion(source, stage):
         active[key] = record
     records = [active[key] for key in sorted(active)]
     expected = {'logger', 'garden', 'guard', 'chop', 'haul', 'farm', 'gather', 'fish',
-                'combat', 'sleep', 'spa', 'evolve', 'pigman_fx', *(f'cast{i}' for i in range(1, 10))}
+                'combat', 'sleep', 'spa', 'evolve', 'pigman_fx', *TOUR_IDS}
     if not expected <= set(active):
         raise ValueError(f'Missing active motion keys: {expected - set(active)}')
     for record in records:
         if not record['video'].endswith('.mp4') or not record['poster'].endswith('.webp'):
             raise ValueError(f'Expected one MP4 and one WebP poster: {record["id"]}')
+        if record['id'] in TOUR_IDS:
+            check_chapters(record)
     keep = {name for record in records for name in (record['video'], record['poster'])}
     keep.update(record[field] for record in LIVE for field in ('video', 'poster'))
     keep.update(name for name, _, _ in UI)
+    if 'growth_ui' in active:
+        keep.update(name for name, _, _ in GROWTH_UI)
     keep.add('wave12-camp-night.webp')
+    chaptered = any(active[key].get('chapters') for key in TOUR_IDS)
+    proof = {}
     if (source / 'capture-evidence.json').is_file():
         proof = json.loads((source / 'capture-evidence.json').read_text())
-        if (proof.get('pause_override_used') is not False or not proof.get('audio')
-                or proof.get('cooldown_verified') is not True or proof.get('damage_trail_verified') is not True
-                or proof.get('audio_failures') or proof.get('residual_processes')
-                or set(proof.get('logs', {})) != {'Master', 'client'}
-                or any(any(counts.values()) for counts in proof['logs'].values())
-                or any(sample['streams'] or sample['routes'] or sample['physical_alsa_fds'] for sample in proof['audio'])):
+        if not clean_capture(proof) or proof.get('cooldown_verified') is not True or proof.get('damage_trail_verified') is not True:
             raise ValueError('Live capture failed silence, cleanup or log audit')
         keep.add('capture-evidence.json')
+    for name, keys in (('featured', ('growth_ui', 'evolve', 'combat')), ('tour', TOUR_IDS)):
+        extra = proof.get(name + '_capture')
+        if extra is None and not (name == 'tour' and chaptered):
+            continue
+        if (not clean_capture(extra) or not all(k in active for k in keys)
+                or extra.get('reels') != {k: active[k]['video'] for k in keys}):
+            raise ValueError(f'{name.title()} retake has incomplete or invalid capture evidence')
     dest = stage / 'motion'
     dest.mkdir()
     for name in sorted(keep):

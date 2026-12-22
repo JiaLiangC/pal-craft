@@ -9,21 +9,20 @@ import re
 
 from PIL import Image, ImageDraw, ImageFont
 
-from build_pets import PET_ASSETS, motion_arguments, motion_options
+from build_pets import PET_ASSETS
 from motion_qa import encode, identity, report
-from petanim import catalog
 from petanim.core import FLOOR
 from petanim.qa_audit import audit_view, signature
 from petanim.qa_geometry import intersection
-from pose_preview import draw as draw_art, prepare
+from pose_preview import draw as draw_art, prepare, views_for
 
 
 PAPER = "#a79876"
 DARK = "#14221f"
 IVORY = "#f4e6cd"
-COLOURS = dict(head="#fdc674",hand="#faf8e7",blade="#fb8122",near="#8dda8a",far="#bfaaff")
+COLOURS = {"head": "#fdc674"}
 CELL = (262,294)
-SCHEMA = 2
+SCHEMA = 3
 
 
 @lru_cache(None)
@@ -56,22 +55,14 @@ def keyframes(action,count,events=()):
 
 
 def reference_frame(s):
-    """Keep only the numerical locations needed by the contact sheet."""
-    arcs = {}
-    for label,names in (("head",("head","face","mask")),("hand",("grip","near_wrist","claw")),
-                        ("near",("near_foot","foot","leg_0_hoof","fore_l_paw","paw0")),
-                        ("far",("far_foot","foot_far","leg_1_hoof","fore_r_paw","paw1"))):
-        for name in names:
-            if name in s.mats:
-                arcs[label] = s.mats[name][4:6] if label=="head" else s.pivot(name)
-                break
-    if "impact" in s.frame.markers:
-        arcs["blade"] = s.frame.markers["impact"]
-    return dict(arcs=arcs,com=s.com,support=s.support)
+    arcs = {"head": s.mats["head"][4:6]} if "head" in s.mats else {}
+    return dict(arcs=arcs, com=s.com)
 
 
 def ink_bounds(s):
     boxes = [i.box for i in s.masks.values() if i.area]
+    if not boxes:
+        return 0, 0, 400, 400
     left,top,right,bottom = zip(*boxes)
     return min(left)-18,min(top)-18,max(right)+18,max(FLOOR+18,max(bottom)+18)
 
@@ -88,15 +79,6 @@ def paint(s,elements,arcs,folder):
         if overlap:
             im.paste("#f01928",(overlap.x-x,overlap.y-y,*[t-o for t,o in zip(overlap.box[2:],(x,y))]),
                      overlap.mask.point([0]*255+[208]))
-    for e in s.events:
-        if e["kind"] in ("dislocation","socket","collapse"):
-            ev = e["evidence"]
-            u,v = ev["anchor"]
-            u -= x
-            v -= y
-            h = ev["radius"]+3
-            d.ellipse((u-h,v-h,u+h,v+h),outline="#332211",width=7)
-            d.ellipse((u-h+1,v-h+1,u+h-1,v+h-1),outline="#ffdf30",width=4)
     for key,color in COLOURS.items():
         start = max(0,s.i-5)
         prev = None
@@ -112,22 +94,20 @@ def paint(s,elements,arcs,folder):
             u,v = at
             d.ellipse((u-radius,v-radius,u+radius,v+radius),fill=color,outline="#49382b",width=1)
             prev = at
+    if s.com is None:
+        im.save(folder/f"{s.i}-qa.png")
+        return box
     cx,cy = s.com[0]-x,s.com[1]-y
     cyan = "#17e3f4"
     d.line((cx,cy,cx,FLOOR-y),fill="#123c43",width=5)
     d.line((cx,cy,cx,FLOOR-y),fill=cyan,width=2)
     d.ellipse((cx-6,cy-6,cx+6,cy+6),fill=cyan,outline="#123c43",width=2)
-    if s.support is not None:
-        lo,hi = s.support
-        d.line((lo-x,FLOOR-y,hi-x,FLOOR-y),fill=cyan,width=5)
-        for px in (lo,hi):
-            d.line((px-x,FLOOR-y-8,px-x,FLOOR-y+8),fill=cyan,width=4)
     im.save(folder/f"{s.i}-qa.png")
     return box
 
 
 def collect(draw,actions,context=False):
-    """Keep selected art while audit_view has its clip cached; never bake it again."""
+    """Keep selected art while audit_view has its clip cached."""
     selected = {action:([],[]) for action in actions}
     def visit(s):
         if s.action not in selected:
@@ -138,7 +118,6 @@ def collect(draw,actions,context=False):
         # Share its event list, retaining masks only for actual overlap highlights.
         tmp = copy(s)
         tmp.bounds = ink_bounds(s)
-        tmp.frame = None
         tmp.masks = {e[k]:s.masks[e[k]] for e in s.events if e["kind"]=="overlap"
                      for k in ("part_a","part_b")}
         samples.append((tmp,draw(s.action,s.i)))
@@ -157,7 +136,7 @@ def capture(draw,action,folder,frames=None,*,context=False,sample=None,reference
     folder.mkdir(exist_ok=True,parents=True)
     boxes = [paint(*samples[i],arcs,folder) for i in frames]
     data = dict(schema=SCHEMA,rules=rules(),context=context,
-                key=draw.rig.key,view=draw.rig.view,action=action,fps=clip["fps"],count=clip["count"],
+                key=draw.bank.key,view=draw.bank.view,action=action,fps=clip["fps"],count=clip["count"],
                 frames=frames,boxes=boxes,locations=arcs,errors=clip["errors"],score=clip["score"],
                 events=clip["events"])
     if reference is not None:
@@ -233,7 +212,7 @@ def compose_board(entries,dest,heat):
 
 
 def write_board(draw,action,out,before=None,*,context=False,sample=None):
-    tag = "--".join(checked(draw.rig.key,draw.rig.view,action))
+    tag = "--".join(checked(draw.bank.key,draw.bank.view,action))
     folder = out/"samples"/tag
     images = out/"boards"
     images.mkdir(parents=True,exist_ok=True)
@@ -273,15 +252,13 @@ def main():
     cli.add_argument("--action",default="chop",help="comma separated or all")
     cli.add_argument("--report",type=Path)
     cli.add_argument("--top",type=int,default=5)
-    cli.add_argument("--inputs",type=Path)
+    cli.add_argument("--inputs",type=Path,help="directory containing published pc_buddy_*.zip banks")
     cli.add_argument("--out",type=Path,required=True)
     cli.add_argument("--before",type=Path)
     cli.add_argument("--context",action="store_true",
                      help="audit all actions once per appearance/view, export only requested clips")
-    motion_arguments(cli)
     args = cli.parse_args()
     try:
-        options = motion_options(args)
         work = []
         if args.report:
             rows = json.loads(args.report.read_text(encoding="utf8"))["ranked"]
@@ -289,15 +266,11 @@ def main():
         for key in args.keys:
             key = PET_ASSETS.get(key,key)
             checked(key,"side","idle")
-            kind = next((k for k in sorted(catalog.FAMILY,key=len,reverse=True)
-                         if key==PET_ASSETS[k] or key.startswith((f"pet_{k}_",f"pet_evo_{k}_"))),None)
-            if kind is None:
-                raise ValueError(f"unknown appearance: {key}")
-            views = catalog.FACING[catalog.author(kind).facings(kind)]
+            views = views_for(key)
             for view in views if args.view=="all" else args.view.split(","):
                 if view not in views:
                     raise ValueError(f"{key}: unknown facing {view}")
-                for action in catalog.timing(kind) if args.action=="all" else args.action.split(","):
+                for action in args.action.split(","):
                     work.append(checked(key,view,action))
         if args.top<1 or not work:
             raise ValueError("provide an appearance or --report and a positive --top")
@@ -306,10 +279,9 @@ def main():
             groups.setdefault((key,view),[]).append(action)
         results = {}
         for (key,view),actions in groups.items():
-            draw = prepare(key,view,directory=args.inputs,**options)
-            kind = draw.rig.species
-            if view not in catalog.FACING[catalog.author(kind).facings(kind)]:
-                raise ValueError(f"{key}: unknown facing {view}")
+            draw = prepare(key,view,directory=args.inputs)
+            if "all" in actions:
+                actions = list(draw.clips)
             for action in actions:
                 if action not in draw.clips:
                     raise ValueError(f"{key}: unknown action {action}")
@@ -321,7 +293,7 @@ def main():
                 print(key,view,action,"hard",row["errors"],flush=True)
                 if row.get("new_unshown_hard"):
                     print("WARNING: B new hard frames outside sheet:",row["new_unshown_hard"],flush=True)
-        result = [results[k] for k in dict.fromkeys(work)]
+        result = list(results.values()) if args.action == "all" else [results[k] for k in dict.fromkeys(work)]
         (args.out/"boards/index.json").write_text(encode(result)+"\n",encoding="utf8")
     except (ValueError,OSError,KeyError,TypeError) as error:
         cli.error(str(error))

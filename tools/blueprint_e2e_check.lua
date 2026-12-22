@@ -112,9 +112,10 @@ local function advance(d, level, branch)
         skills.UnlockDefaults(d)
     end
 end
-local function pet(p, id, level, b, branch)
+local function pet(p, id, level, b, branch, shiny)
     local e = spawn(species.Get(id).prefab, 2)
     local d = ok(record.New(id, p.userid), "new record " .. id)
+    if shiny ~= nil then d.shiny = shiny end
     if level and level > 1 then advance(d, level, branch) end
     ok(e.components.pal_companion:ApplyRecord(d), "apply " .. id)
     e.components.pal_companion:RefreshOwner()
@@ -946,22 +947,86 @@ test("T11 explicit half-day conservative atomic settlement", function()
 end)
 
 test("T12 inventory all species animations saves balls gear buildings", function()
-    local function checkTracks(pal, id)
-        for name, clip in pairs(require("palcraft/motion_catalog")[id]) do
-            if type(clip) == "table" then
+    local router = require("palcraft/animations")
+    local native = require("palcraft/native_rig")
+    local catalog = require("palcraft/motion_catalog")
+    -- These five species keep a DST base build and install our art on top.
+    local bases = {beefalo="beefalo_build", hound="hound", firehound="hound_red", icehound="hound_ice", frostfirehound="hound"}
+    local shinyTints = {beefalo={.78,.85,1,1}, hound={.78,.65,.83,1}, firehound={.84,.70,.48,1},
+        icehound={.71,.65,.84,1}, frostfirehound={.78,.65,.83,1}}
+    local aliases = {caravan_leader="caravan", iron_horn_guard="iron", pack_leader="alpha",
+        hearth_chef="chef", frost_inspector="warden"}
+    local function checkSkin(pal, id, variant)
+        local shiny = variant == "shiny"
+        local branch = variant ~= "base" and not shiny
+        local stage, form = branch and "evolved" or "stage1", branch and variant or "base"
+        local style = ok(pal._pc_appearance, id .. " missing appearance")
+        local saved = ok(pal.components.pal_companion:GetRecord())
+        eq(pal.pal_species.id, id) eq(saved.species, id)
+        eq(saved.stage, stage) eq(saved.form, form) eq(saved.shiny, shiny)
+        eq(style.stage, stage) eq(style.form, form) eq(style.shiny, shiny) eq(style.everstone, false)
+        eq(pal._pal_stage:value(), stage) eq(pal._pal_form:value(), form) eq(pal._pal_shiny:value(), shiny)
+        local rig = native.Data[id]
+        local suffix = branch and "_" .. (bases[id] and aliases[variant] or variant) or shiny and not bases[id] and "_shiny" or ""
+        local skin = "pc_" .. id .. suffix .. "_skin"
+        local build = bases[id] or skin
+        if not bases[id] then
+            ok(rig, id .. " missing native rig")
+            local declared = rig.skin
+            if branch then declared = rig.forms[variant] elseif shiny then declared = rig.shiny end
+            eq(declared, skin, id .. " missing dedicated skin " .. variant)
+        end
+        local painted = "pc_buddy_" .. id .. (branch and "_" .. variant or shiny and not bases[id] and "_shiny" or "")
+        eq(style.build, build, id .. " regular build")
+        eq(style.painted, painted, id .. " authored fallback")
+        eq(pal.AnimState:GetBuild(), build, id .. " mounted build")
+        eq(pal._pc_native_skin, skin, id .. " mounted skin")
+        local tint = shiny and shinyTints[id] or {1,1,1,1}
+        for i=1,4 do near(style.skin[i], tint[i], id .. " tint " .. variant) end
+        return build, skin, painted
+    end
+    local function checkTracks(pal, id, variant)
+        local build, skin, painted = checkSkin(pal, id, variant)
+        local anim, spec = pal.AnimState, catalog[id]
+        local function play(name, frames, fps)
+            anim:PlayAnimation(name, false)
+            ok(anim:IsCurrentAnimation(name), id .. " missing " .. name)
+            near(anim:GetCurrentAnimationLength(), frames/fps, id .. " duration " .. name)
+        end
+        for name, entry in pairs(spec) do
+            if type(entry) == "table" and name ~= "signature" then
+                local action = name
+                if id == "butterfly" and name == "attack" then action = "idle" end
+                if spec.signature and spec.signature.clip == name then
+                    local authorized = spec.signature.banks and spec.signature.banks[painted]
+                        or not spec.signature.banks and spec.signature.bank == painted
+                    if not authorized then action = "cast" end
+                end
+                eq(router.Action(pal, name), action, id .. " route " .. name)
+                local clip = ok(router.Clip(pal, name), id .. " missing timing " .. name)
+                local regular = native.Clip(id, action)
+                local custom = id == "beefalo" and action == "sig_charge" or not bases[id] and not regular
+                local pre, fps = clip.preframes or 0, clip.fps or 30
                 for facing = 0, 7 do
                     pal.Transform:SetRotation(facing*45)
-                    local anim = pal.AnimState
-                    anim:PlayAnimation(name, false)
-                    ok(anim:IsCurrentAnimation(name), id .. " missing " .. name)
-                    ok(math.abs(anim:GetCurrentAnimationLength()-clip.frames*FRAMES) < .001, id .. " duration " .. name)
+                    local physical = router.Prepare(pal, name, clip.pre)
+                    if regular or custom then eq(physical, regular and regular.name or action, id .. " physical clip") end
+                    eq(anim:GetBuild(), custom and painted or build, id .. " playing build " .. name)
+                    eq(pal._pc_native_skin, not custom and skin or nil, id .. " playing skin " .. name)
+                    if clip.pre then play(clip.pre, pre, fps) end
+                    play(physical, clip.frames-pre, fps)
                     if clip.impact then
-                        anim:SetFrame(clip.impact)
-                        eq(anim:GetCurrentAnimationFrame(),clip.impact,id .. " contact " .. name)
+                        local contact = clip.impact-pre
+                        ok(contact >= 0 and contact < clip.frames-pre, id .. " invalid contact " .. name)
+                        anim:SetFrame(contact)
+                        eq(anim:GetCurrentAnimationFrame(),contact,id .. " contact " .. name)
                     end
                 end
             end
         end
+        router.Prepare(pal, "idle")
+        eq(anim:GetBuild(), build, id .. " restore build")
+        eq(pal._pc_native_skin, skin, id .. " restore skin")
     end
     local previous_failures = failed
     local p = player() allprogress(p)
@@ -969,9 +1034,9 @@ test("T12 inventory all species animations saves balls gear buildings", function
     eq(#species.Ordered, 27) eq(#gear.Ordered, 14)
     for _, id in ipairs(species.Ordered) do
         subtest("T12/species/" .. id, function()
-            local pal = pet(p, id, 1)
+            local pal = pet(p, id, 1, nil, nil, false)
             pal:StopBrain()
-            checkTracks(pal,id)
+            checkTracks(pal,id,"base")
             for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "sleep", "wake", "death" }) do
                 for facing = 0, 7 do
                     pal.Transform:SetRotation(facing * 45)
@@ -989,17 +1054,10 @@ test("T12 inventory all species animations saves balls gear buildings", function
         for _, form in ipairs(species.Get(id).forms) do variants[#variants + 1] = form.id end
         for _, variant in ipairs(variants) do
             subtest("T12/form/" .. id .. "/" .. variant, function()
-                local pal = pet(p, id, 12)
+                local shiny = variant == "shiny"
+                local pal = pet(p, id, shiny and 1 or 12, nil, not shiny and variant or nil, shiny)
                 pal:StopBrain()
-                local d = pal.components.pal_companion:GetRecord()
-                d.shiny = variant == "shiny"
-                if not d.shiny then
-                    d.form = variant
-                    d.rift_affinity = species.Form(id, variant).faction
-                end
-                ok(pal.components.pal_companion:ApplyRecord(d))
-                eq(pal._pc_appearance.build, "pc_buddy_" .. id .. "_" .. variant)
-                checkTracks(pal,id)
+                checkTracks(pal,id,variant)
                 for _, state in ipairs({ "idle", "walk", "run", "work", "attack", "hit", "pal_resting", "wake", "death" }) do
                     for facing = 0, 7 do
                         pal.Transform:SetRotation(facing * 45)

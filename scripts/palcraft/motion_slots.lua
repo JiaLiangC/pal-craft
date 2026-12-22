@@ -1,5 +1,5 @@
-local catalog = require("palcraft/motion_catalog")
 local appearance = require("palcraft/appearance")
+local rigs = require("palcraft/native_rig")
 local M = {}
 
 local sockets = { pc_large_pack = "slot_pack", pc_lunar_saddle = "slot_pack", pc_queen_crown = "slot_head" }
@@ -8,22 +8,23 @@ local FULL, HALF = "slot_cargo", "slot_cargo_half"
 
 function M.Init(inst)
     local id, anim = inst.pal_species.id, inst.AnimState
-    local motion = catalog[id]
-    local facings = id == "beefalo" and 6 or appearance.IsHound(id) and 4 or motion and motion.facings
-    if facings == 4 then inst.Transform:SetFourFaced()
-    elseif facings == 6 then inst.Transform:SetSixFaced()
-    else inst.Transform:SetTwoFaced() end
+    if rigs.Data[id] then return end
     for _, layer in ipairs(layers) do anim:Hide(layer) end
-    if id == "beefalo" then
-        anim:Hide(FULL)
-        anim:Hide(HALF)
-        anim:Hide("SADDLE")
-    end
+    if id == "beefalo" then anim:Hide("SADDLE") end
 end
 
 -- One existing gear net string selects one attachment from the equipment build.
 function M.RefreshGear(inst, rebind)
     local id, old, anim = inst._pal_gear:value(), inst._pc_effect_gear, inst.AnimState
+    -- These game rigs have no authored slot_gear/pack/head. Keep the actual
+    -- equipment in its net field and rebind only in a bank that has sockets.
+    if rigs.Data[inst.pal_species.id] and not inst._pc_painted then
+        if old then
+            anim:ClearOverrideSymbol(old.slot)
+            inst._pc_effect_gear = nil
+        end
+        return
+    end
     if not rebind and id == (old and old._gear or "") then return end
     local art = id ~= "" and require("palcraft/strings").GearArt[id]
     local slot = art and (sockets[id] or "slot_gear")
@@ -49,19 +50,14 @@ function M.RefreshCargo(pet, rebind)
     if not pet or not pet.pal_species or pet.pal_species.id ~= "beefalo" then return end
     local worker = pet.components.pal_worker
     if not worker then return end
-    local count, old = worker:CargoCount(), pet._pc_cargo_layer
+    local count = worker:CargoCount()
     local layer = count >= 12 and FULL or count > 0 and HALF or nil
-    if not rebind and layer == old then return end
-    if rebind then
-        if layer ~= FULL then pet.AnimState:Hide(FULL) end
-        if layer ~= HALF then pet.AnimState:Hide(HALF) end
-    elseif old then pet.AnimState:Hide(old) end
-    if layer then pet.AnimState:Show(layer) end
-    pet._pc_cargo_layer = layer
-    -- Native Beefalo has an animated saddle socket, no hand-drawn cargo slots.
-    -- AnimState replicates this override and visibility without client polling.
+    -- FULL/HALF are load markers only. During a painted charge the load
+    -- remains real, but there is no native saddle on which to draw it.
     local native = layer and not pet._pc_beefalo_signature
         and (layer == FULL and "native_cargo_full" or "native_cargo_half") or nil
+    if not rebind and layer == pet._pc_cargo_layer and native == pet._pc_native_cargo then return end
+    pet._pc_cargo_layer = layer
     if native then
         pet.AnimState:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", native)
         pet.AnimState:Show("SADDLE")
@@ -75,7 +71,7 @@ end
 function M.ApplyAppearance(inst, state)
     local previous = inst._pc_appearance
     local build = appearance.Apply(inst, state)
-    if not previous or previous.build ~= build then
+    if not rigs.Data[inst.pal_species.id] and (not previous or previous.build ~= build) then
         if inst.RefreshPalGear then inst:RefreshPalGear(true) end
         if TheWorld.ismastersim then M.RefreshCargo(inst, true) end
     end
@@ -124,7 +120,7 @@ function M.UnbindCargo(pet)
         pet:RemoveEventCallback("stacksizechange", stackChanged, item)
     end
     pet._pc_cargo_stacks = nil
-    if pet._pc_cargo_layer then pet.AnimState:Hide(pet._pc_cargo_layer) pet._pc_cargo_layer = nil end
+    pet._pc_cargo_layer = nil
     pet.AnimState:Hide("SADDLE")
     pet.AnimState:ClearOverrideSymbol("swap_saddle")
     pet._pc_native_cargo = nil

@@ -33,7 +33,7 @@ function M.Anchor(plan, userid)
     end
     return false
 end
-function M.OpenPoint(point, pet, userid)
+local function ground(point, pet, userid)
     local x, z, map = point.x, point.z, TheWorld.Map
     if not rules.SafeGround(x, 0, z) or map.CanPlantAtPoint and not map:CanPlantAtPoint(x, 0, z)
         or map.IsFarmableSoilAtPoint and map:IsFarmableSoilAtPoint(x, 0, z) then return false, "地形不可种" end
@@ -41,12 +41,54 @@ function M.OpenPoint(point, pet, userid)
     if map.IsDeployPointClear and not map:IsDeployPointClear(Vector3(x, 0, z), pet, layout.SPACING) then
         return false, "位置被占用"
     end
-    local nearby = TheSim:FindEntities(x, 0, z, 4, nil, exclude, blooms)
+    return true
+end
+
+local FLOWER_RADIUS, MATCH_RADIUS = 4, .2
+local function expectedFlower(point)
+    return point.flower == "wild" and "flower" or flowers.ByID[point.flower].prefab
+end
+
+function M.OpenPoint(point, pet, userid)
+    local ok, reason = ground(point, pet, userid)
+    if not ok then return false, reason end
+    local nearby = TheSim:FindEntities(point.x, 0, point.z, FLOWER_RADIUS, nil, exclude, blooms)
     if #nearby >= M.DENSITY then return false, "附近花朵过密" end
     for _, plant in ipairs(nearby) do
         if distanceSq(plant, point) < layout.SPACING^2 then return false, "位置已有花" end
     end
     return true
+end
+
+-- One client-side census for the whole footprint. Never pass this cache to
+-- OpenPoint: the server must re-query terrain, ownership and spacing at commit.
+function M.PreviewQuery(plan, points)
+    local reach = plan.kind == "free" and 8 or 0
+    for _, pt in ipairs(points) do
+        reach = math.max(reach, math.sqrt((pt.x-plan.x)^2 + (pt.z-plan.z)^2))
+    end
+    local nearby = {}
+    for _, plant in ipairs(TheSim:FindEntities(plan.x, 0, plan.z, reach+FLOWER_RADIUS, nil, exclude, blooms)) do
+        local x, _, z = plant.Transform:GetWorldPosition()
+        nearby[#nearby+1] = { x=x, z=z, prefab=plant.prefab }
+    end
+    return function(point)
+        local expected, count, close = expectedFlower(point), 0, false
+        for _, plant in ipairs(nearby) do
+            local dist = (plant.x-point.x)^2 + (plant.z-point.z)^2
+            if dist <= MATCH_RADIUS^2 and (plant.prefab == expected
+                or point.flower == "wild" and plant.prefab == "planted_flower") then
+                return "seen"
+            end
+            if dist <= FLOWER_RADIUS^2 then count = count + 1 end
+            if dist < layout.SPACING^2 then close = true end
+        end
+        if count >= M.DENSITY then return "blocked", "附近花朵过密" end
+        if close then return "blocked", "邻花过近或品种不同" end
+        local ok, reason = ground(point)
+        if not ok then return "blocked", reason end
+        return "open"
+    end
 end
 
 local function capabilities(pet)
@@ -73,8 +115,8 @@ end
 local function plantedCount(points, userid)
     local total = 0
     for _, pt in ipairs(points) do
-        local expected = pt.flower == "wild" and "flower" or flowers.ByID[pt.flower].prefab
-        for _, plant in ipairs(TheSim:FindEntities(pt.x, 0, pt.z, .2, gardenTags, exclude)) do
+        local expected = expectedFlower(pt)
+        for _, plant in ipairs(TheSim:FindEntities(pt.x, 0, pt.z, MATCH_RADIUS, gardenTags, exclude)) do
             local owned = plant.components.pal_garden_plant
             if owned and owned.owner == userid and plant.prefab == expected then
                 total = total + 1

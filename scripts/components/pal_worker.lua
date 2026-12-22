@@ -24,7 +24,6 @@ end)
 function PalWorker:Level(kind)
     return aptitude.Rank(self.inst, kind)
 end
-function PalWorker:EffectiveMode() return 1 end
 function PalWorker:SetStatus(state, text, action)
     self.status, self.status_text, self.fix_action = state, text, action
     local career = self.inst.components.pal_career
@@ -293,7 +292,6 @@ function PalWorker:FindThreat()
         end
     end
 end
-function PalWorker:UpdateAura() self.inst.components.pal_companion:UpdateAdventureAbilities() end
 function PalWorker:LeisureStep()
     if self.inst._pal_defense then return defense.Step(self.inst) end
     local owner = self.inst.components.pal_companion:GetOwnerPlayer()
@@ -352,7 +350,6 @@ function PalWorker:HasRoom()
     end
     return self:LoadCount() < self:Capacity()
 end
-function PalWorker:CanBatch() return self:HasRoom() end
 function PalWorker:CanPickup(target)
     local c = target and target:IsValid() and target.components
     return c and c.inventoryitem and not c.inventoryitem.owner and c.inventoryitem.canbepickedup ~= false

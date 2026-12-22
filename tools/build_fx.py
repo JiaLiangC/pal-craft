@@ -1,6 +1,6 @@
 """Original native 40 FPS FX: generate, compile, validate, and preview.
 
-python3 tools/build_fx.py --generate --preview /srv/pal-craft-preview/game-review
+python3 tools/build_fx.py --sheet /tmp/pal-fx.webp
 Image generation is opt-in; ordinary builds are entirely offline.
 """
 import argparse
@@ -8,7 +8,7 @@ from hashlib import sha256
 from concurrent.futures import ThreadPoolExecutor
 import json
 import re
-from math import cos, sin, pi, isfinite
+from math import atan2, cos, hypot, sin, pi, isfinite
 from pathlib import Path
 from random import Random
 import shutil
@@ -39,6 +39,10 @@ SCATTER_COUNTS.update(work_chips=4, work_chips_light=2, work_shards=4, soil_clod
                       smoke_drift=3, steam_drift=3, snow_fall=5, pollen=3)
 DIRECTIONAL_CLIPS = ("work_chips", "work_chips_light", "work_shards", "side_sparks", "burst2", "trail")
 SCATTER_BASE_LENGTHS = dict(SCATTER_LENGTHS)
+AIM_LENGTHS = {"aim_circle": 1, "aim_cone": 35, "aim_beam": 49}
+AIM_STITCHES = 32
+SCATTER_LENGTHS.update(AIM_LENGTHS)
+SCATTER_COUNTS.update(dict.fromkeys(AIM_LENGTHS, AIM_STITCHES))
 for _clip in DIRECTIONAL_CLIPS:
     for _direction in range(8):
         SCATTER_LENGTHS[f"{_clip}_d{_direction}"] = SCATTER_LENGTHS[_clip]
@@ -55,7 +59,7 @@ MAIN_PROFILES = dict(slash=(.025, .48, .62), burst=(.04, .82, .58),
                      fire=(.16, 1.15, .60), ice=(.10, 1.25, .56), bolt=(.06, .86, .62),
                      shadow=(.30, 1.10, .50), lunar=(.35, 1.20, .52), heal=(.45, .90, .30))
 CEL_COUNTS = dict(pc_fx_scatter=3, pc_fx_ground=5, pc_fx_slash=8, pc_fx_burst=8,
-                  pc_fx_ritual=4, pc_fx_proj=4)
+                  pc_fx_ritual=8, pc_fx_proj=4)
 CEL_COUNTS.update({"pc_fx_"+s: 3 for s in ELEMENTS})
 SCATTER = tuple(SCATTER_LENGTHS)
 SYMBOLS = {"pc_fx_slash": "fx_slash", "pc_fx_burst": "fx_burst",
@@ -81,7 +85,7 @@ PACKS["pc_fx_shards_lunar"] = ("build_only", "pc_fx_scatter")
 def pack_size(name):
     bank = PACKS[name][1]
     if bank == "pc_fx_proj": return 160
-    if bank == "pc_fx_ritual": return 224
+    if bank == "pc_fx_ritual": return 164  # 128 cels with gutters still fit one 2048 square
     if bank == "pc_fx_ground" or bank in {"pc_fx_" + s for s in ELEMENTS}:
         return 224
     return 128 if bank == "pc_fx_scatter" else 192
@@ -163,9 +167,10 @@ def register_sources(raw, only=None):
         print(f"Registered {path.name}: {cols}x{rows}, uniform scale {ratio:.4f}, transparent gutters")
 
 
-def source_images(raw):
+def source_images(raw, only=None):
     images = {}
     for item in manifest()["items"]:
+        if only is not None and "pc_"+item["id"] not in only: continue
         with Image.open(raw / item["out"]) as source:
             if source.mode != "RGBA":
                 raise ValueError(f"Expected transparent RGBA: {item['out']}")
@@ -186,7 +191,12 @@ def source_images(raw):
                     # Fixed canvas registration is shared across every build_only skin.
                     frames.append(im.resize((size, size), Image.Resampling.LANCZOS))
             bank = PACKS["pc_"+item["id"]][1]
-            if bank in {"pc_fx_"+s for s in ELEMENTS} or bank in ("pc_fx_ritual", "pc_fx_scatter"):
+            if bank == "pc_fx_ritual":
+                # Keep the artist's rising split, crest and falling flecks.
+                # These four drawings share the same foot line across all skins.
+                painted = [frames[i] for i in (2,4,6,9)]
+                frames = woodcut_cels(bank, size, item["id"]) + painted
+            elif bank in {"pc_fx_"+s for s in ELEMENTS} or bank == "pc_fx_scatter":
                 frames = woodcut_cels(bank, size, item["id"])
             elif bank == "pc_fx_ground":
                 frames += woodcut_cels(bank, size, item["id"])
@@ -373,6 +383,10 @@ def envelope(t, duration, rise=.06, fade=.3, peak=1):
 
 def faded(symbol, cel, alpha, x, y, sx, sy=None, angle=0):
     bank = next(k for k, v in SYMBOLS.items() if v == symbol)
+    if bank == "pc_fx_ritual" and cel < 4:
+        correction = 224/pack_size(bank)
+        sx = sx*correction
+        if sy is not None: sy = sy*correction
     cap = ALPHA_CAPS[bank.removeprefix("pc_fx_")]
     tiers = ALPHA_TIERS if bank == "pc_fx_scatter" else SOFT_ALPHA_TIERS
     tier = max(0, min(tiers-1, int(alpha/cap*(tiers-1)+1e-9)))
@@ -392,6 +406,30 @@ def particle_specs():
                  t0=0 if i < 4 else rng.uniform(.015,.15), speed=rng.uniform(68,145),
                  size=rng.uniform(.32,.68), spin=rng.choice((-1,1))*rng.uniform(2.4,7.5),
                  depth=rng.uniform(.42,.88), sway=rng.uniform(7,21)) for i in range(16)]
+
+
+def aiming_tracks():
+    """One paused ANIM per outline, each frame indexed by caster distance."""
+    rows = subprocess.check_output(["lua5.1", "tools/export_aim_tracks.lua"], cwd=ROOT, text=True)
+    frames = {name: [] for name in AIM_LENGTHS}
+    for row in rows.splitlines():
+        name, *values = row.split()
+        coords = iter(map(float, values))
+        points = list(zip(coords, coords))
+        edges = [(x,y,u-x,v-y,hypot(u-x,v-y)) for (x,y),(u,v) in zip(points,points[1:]+points[:1])]
+        step = sum(edge[-1] for edge in edges)/AIM_STITCHES
+        stroke, pos = [], step/2
+        for x,y,dx,dy,length in edges:
+            while pos < length and len(stroke) < AIM_STITCHES:
+                # A spark is 68 artwork pixels along its long axis. Leave a
+                # short gap between neighbouring strokes on the ground.
+                a = pos/length
+                stroke.append(faded("fx_particle", 0, .6, (x+a*dx)*150, (y+a*dy)*150,
+                                    .83*step*150/68, .72, atan2(dy,dx)))
+                pos += step
+            pos -= length
+        frames[name].append(stroke)
+    return [(name,255,FPS,frames[name]) for name in AIM_LENGTHS]
 
 
 def scatter_tracks():
@@ -521,6 +559,40 @@ def ground_tracks():
     return clips
 
 
+def unveil(frame, t, duration, crest):
+    """Hold the silhouette at the swap, then let the outer strands drift away."""
+    after = duration-crest
+    rise = smooth(t/crest)
+    fall = smooth((t-crest)/after)
+    energy = .52*smooth(t/(crest*.76))*(1-smooth((t-crest-.18)/(after-.18)))
+    blend = [smooth((t/crest-.25)/.37),smooth((t/crest-.65)/.35),
+             smooth(((t-crest)/after-.18)/.42)]
+    weights = [1-blend[0],blend[0]-blend[1],blend[1]-blend[2],blend[2]]
+    scale = 1.48+.68*rise+.14*fall
+    y = -(224-128)*pack_size("pc_fx_ritual")/256*scale - 16*fall
+    for i,weight in enumerate(weights):
+        if weight > 0:
+            frame.append(faded("fx_ritual",4+i,energy*weight,0,y,scale))
+    # The body covers the centre. Splay two shorter hand-painted wisps
+    # past the shoulders instead of brightening the whole character.
+    wings = .40*smooth((t-.14)/(crest-.14))*(1-smooth((t-crest)/(after*.68)))
+    for side in (-1,1):
+        angle = side*(.20+.26*rise+.18*fall)
+        height = 1.1+.48*rise
+        foot = (224-128)*pack_size("pc_fx_ritual")/256*height
+        x = side*(30+27*rise+29*fall) + foot*sin(angle)
+        frame.append(faded("fx_ritual",4,wings,x,-foot*cos(angle)-14*fall,.74,height,angle))
+    for i in range(6):
+        row = i//2
+        side = -1 if i%2 else 1
+        gather = smooth((t-.10*row)/(crest-.10*row))
+        sweep = smooth((t-crest)/(after*(1-.06*row)))
+        spread = 148-77*gather+69*sweep
+        a = envelope(t-.12*row,duration-.12*row,.38,after*.8,.5)
+        frame.append(faded("fx_ritual",2,a,side*(spread+9*row),
+                           -13-row*34-76*gather-83*sweep,.38+row*.095,angle=side*(.3+.9*gather)))
+
+
 def ritual_tracks():
     clips = []
     for clip, count in RITUAL_LENGTHS.items():
@@ -534,17 +606,11 @@ def ritual_tracks():
                 ring_alpha = .36*gather*(1-after)
                 halo_alpha = (.45*gather+.07*smooth((t-.9)/.8))*(1-after)
                 aura_alpha = .52*smooth((t-.7)/.5)*(1-after)
-                frame = [faded("fx_ritual",0,ring_alpha,0,-3,.48+.48*gather+.25*after),
-                         faded("fx_ritual",1,halo_alpha,0,-10-38*gather-9*after,
-                               .5+.3*gather+.45*after),
-                         faded("fx_ritual",3,aura_alpha,0,-37,.62+.24*after,.75+.15*after)]
-                for i in range(6):
-                    drift = max(0, t-1.7)
-                    angle = i*pi/3+drift*.32
-                    radius = 39+drift*12
-                    alpha = envelope(t-1.7,duration-1.7,.25,.9,.30)
-                    frame.append(faded("fx_ritual",2,alpha,cos(angle)*radius,
-                                       -27+sin(angle)*14-drift*(8+i),.14,angle=angle+.25*drift))
+                frame = [faded("fx_ritual",0,ring_alpha,0,-3,.60+.94*gather+.20*after,.48+.37*gather),
+                         faded("fx_ritual",1,halo_alpha,0,-10-60*gather-34*after,
+                               .6+.94*gather+.36*after,.66+.20*gather),
+                         faded("fx_ritual",3,aura_alpha,0,-96,1.94+.16*after,1.47+.18*after)]
+                unveil(frame,t,duration,1.2)
             else:
                 alpha = envelope(t,duration,.4,duration*.60,.48)
                 radius = 1.15-.9*smooth(u) if clip in ("capture","rift") else .45+.9*smooth(u)
@@ -552,6 +618,7 @@ def ritual_tracks():
                          faded("fx_ritual",1,alpha*.85,0,-25-12*smooth(u),radius*.9)]
                 if clip == "rift":
                     frame.append(faded("fx_ritual",3,alpha*.75,0,-35,.6-.2*smooth(u),.65))
+                    unveil(frame,t,duration,.9)
                 for i in range(6):
                     angle = i*pi/3+u*.8
                     radius = 80-65*smooth(u) if clip in ("capture","rift") else 14+65*smooth(u)
@@ -563,7 +630,7 @@ def ritual_tracks():
 
 
 def tracks(bank):
-    if bank == "pc_fx_scatter": return scatter_tracks()
+    if bank == "pc_fx_scatter": return scatter_tracks()+aiming_tracks()
     if bank == "pc_fx_ground": return ground_tracks()
     if bank == "pc_fx_proj":
         return [("flight",255,FPS,[[element("fx_proj",n,0,0,1)] for n in range(4)])]
@@ -911,13 +978,13 @@ def validate_contracts(root):
     """Static Lua whitelist/selector inspection, without running Lua or QA suites."""
     _, animations = validate_fx(root)
     expected = {"ground": set(GROUND_LENGTHS), "scatter": set(SCATTER_BASE_LENGTHS), "ritual": set(RITUAL_LENGTHS)}
-    paths = ("scripts/palcraft/motion_effects.lua", "scripts/prefabs/pc_fx_myth.lua", "scripts/prefabs/pc_skill_fx.lua")
+    paths = ("scripts/palcraft/motion_effects.lua", "scripts/prefabs/pc_fx_myth.lua")
     tuples = set()
     for rel in paths:
         source = (ROOT/rel).read_text()
         for resource in re.findall(r'"(pc_fx_[a-z_]+)"',source):
             if resource.endswith("_") or resource.endswith("_fx") or resource in {
-                    "pc_fx_afterimage", "pc_fx_projectile", "pc_fx_status"}: continue
+                    "pc_fx_projectile", "pc_fx_status"}: continue
             if resource not in PACKS and resource not in animations:
                 raise ValueError(f"{rel}: missing FX resource {resource}")
         for group, clips in expected.items():
@@ -949,6 +1016,11 @@ def validate_contracts(root):
                     ("ritual_lengths", {k:n/FPS for k,n in RITUAL_LENGTHS.items()})):
                 found = re.search(r"local "+table+r"\s*=\s*\{([^}]+)\}",source,re.S)
                 seconds = {k:float(v) for k,v in re.findall(r"(\w+)\s*=\s*([.\d]+)",found[1])}
+                if table == "ritual_lengths":
+                    scene = (ROOT/"scripts/palcraft/evolution_scene.lua").read_text()
+                    for key,profile in re.findall(r"(\w+)\s*=\s*evolution\.(\w+)\.duration",found[1]):
+                        value = re.search(r"\b"+profile+r"\s*=\s*\{[^}]*duration\s*=\s*([.\d]+)",scene)
+                        if value: seconds[key] = float(value[1])
                 if seconds != expected_lengths:
                     raise ValueError(f"Lua {table} disagree with encoded 40 FPS tracks")
     asset_paths = set(re.findall(r'"anim/(pc_fx_\w+)\.zip"',(ROOT/"scripts/palcraft/fx_assets.lua").read_text()))
@@ -962,114 +1034,47 @@ def validate_contracts(root):
     print(f"Static Lua bank/clip contracts: {len(tuples)} tuples, 3 source files, all valid")
 
 
-def preview(root, output, raw=None):
-    _,animations = validate_fx(root)
-    motion = output/"motion"
-    motion.mkdir(parents=True,exist_ok=True)
-    sources = source_images(raw or ROOT/"art_raw")
-    board = Image.new("RGB",(1024,((len(sources)+3)//4)*210),"#d9cfb7")
-    pen = ImageDraw.Draw(board)
-    for i,(name,images) in enumerate(sources.items()):
-        x,y = i%4*256,i//4*210
-        pen.text((x+6,y+5),name.removeprefix("pc_fx_"),fill="#211e1a")
-        sprites = next(iter(images.values()))[-CEL_COUNTS[PACKS[name][1]]:]
-        columns = 4 if len(sprites)>3 else 3
-        for k,im in enumerate(sprites):
-            thumb = im.resize((58,58),Image.Resampling.LANCZOS)
-            board.paste(thumb,(x+6+(k%columns)*61,y+25+(k//columns)*59),thumb)
-    board.save(motion/"fx-source-sheet.webp",quality=65,method=6)
-    variants = [(name,bank,clip) for name,(package,bank) in PACKS.items() if package!="anim_only"
-                for clip in animations[bank]]
-    decoded = {name:decoded_images(root,name) for name in PACKS if PACKS[name][0]!="anim_only"}
-    scenes = []
-    for night in (False,True):
-        for s in ELEMENTS:
-            particle = dict(fire="ember",ice="frost",bolt="spark",shadow="shadow_wisp",lunar="frost",heal="petal")[s]
-            clip = dict(fire="trail",ice="snow_fall",bolt="side_sparks",shadow="vortex",lunar="pollen",heal="pollen")[s]
-            scenes.append((s+" / 3 layers / "+("night" if night else "day"), night, False,
-                [("pc_fx_ground_"+s,"pc_fx_ground","shock"),("pc_fx_"+s,"pc_fx_"+s,"burst"),
-                 ("pc_fx_"+particle,"pc_fx_scatter",clip)]))
-    for label,particle,flip in (("slash RIGHT","chips",False),("slash LEFT","chips",True)):
-        scenes.append((label,False,flip,[("pc_fx_ground","pc_fx_ground","shock"),
-            ("pc_fx_slash","pc_fx_slash","burst"),("pc_fx_"+particle,"pc_fx_scatter","burst2")]))
-    scenes.append(("bounded lunar aura: pre / loop / pst",True,False,
-        [("pc_fx_ground_lunar","pc_fx_ground","rune_pre"),("pc_fx_frost","pc_fx_scatter","orbit_pre")]))
-    scenes.append(("bounded guard: pre / loop / pst",False,False,
-        [("pc_fx_ground","pc_fx_ground","rune_pre"),("pc_fx_shards","pc_fx_scatter","orbit_pre")]))
-    scenes += [(name[6:]+" / "+clip,False,False,[(name,bank,clip)]) for name,bank,clip in variants]
-
-    def tile(scene,n,still=False):
-        label,night,flip,layers = scene
-        canvas = Image.new("RGBA",(220,202),"#15202a" if night else "#d9cfb7")
-        for name,bank,clip in layers:
-            if clip in ("rune_pre","orbit_pre") and len(layers)>1:
-                prefix = "rune" if bank=="pc_fx_ground" else "orbit"
-                phase = "pre" if n<16 else "loop" if n<96 else "pst"
-                clip = prefix+"_"+phase
-                index = n if n<16 else (n-16)%80 if n<96 else n-96
-            else:
-                index = n%len(animations[bank][clip]) if clip.endswith("_loop") else n%120
-            frames = animations[bank][clip]
-            if still: index = len(frames)//2
-            if index < len(frames):
-                layer = render_frame(decoded[name],frames[index],ground=bank=="pc_fx_ground",
-                                     scale=.64 if len(layers)>1 and bank=="pc_fx_scatter" else 1,
-                                     flip=flip and (bank=="pc_fx_slash" or clip=="burst2"))
-                canvas.alpha_composite(layer,(0,20))
-        ImageDraw.Draw(canvas).text((5,3),label,fill="#d9cfb7" if night else "#211e1a")
-        return canvas
-
-    sheet = Image.new("RGB",(880,((len(scenes)+3)//4)*202),"#d9cfb7")
-    for i,scene in enumerate(scenes): sheet.paste(tile(scene,8,True),(i%4*220,i//4*202))
-    sheet.save(motion/"fx-40fps-sheet.webp",quality=65,method=6)
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        bundled = Path("/tmp/pc-careers-video-tools/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v9.0.2")
-        if bundled.is_file(): ffmpeg = str(bundled)
-    if not ffmpeg:
-        from imageio_ffmpeg import get_ffmpeg_exe
-        ffmpeg = get_ffmpeg_exe()
-    video = motion/"fx-40fps-preview.mp4"
-    command = [ffmpeg,"-y","-loglevel","error","-f","rawvideo","-pixel_format","rgb24",
-               "-video_size","880x808","-framerate","40","-i","-","-an","-c:v","libx264",
-               "-pix_fmt","yuv420p","-crf","20","-movflags","+faststart",str(video)]
-    process = subprocess.Popen(command,stdin=subprocess.PIPE)
-    try:
-        for page in range((len(scenes)+15)//16):
-            group = scenes[page*16:(page+1)*16]
-            for n in range(120):
-                canvas = Image.new("RGB",(880,808),"#d9cfb7")
-                for i,scene in enumerate(group):
-                    x,y = i%4*220,i//4*202
-                    canvas.paste(tile(scene,n),(x,y))
-                process.stdin.write(canvas.tobytes())
-    finally:
-        process.stdin.close()
-    if process.wait():
-        raise RuntimeError("FX preview video encoding failed")
-    (output/"fx-preview.html").write_text('''<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Pal-Craft | Woodcut FX</title>
-<style>body{margin:0;background:repeating-linear-gradient(14deg,#ded3bd,#ded3bd 3px,#e6dcc8 4px);color:#29241e;font:18px Georgia,serif}main{max-width:1000px;margin:auto;padding:24px}h1{font-size:clamp(28px,5vw,52px)}video,img{width:100%;height:auto;border:1px solid #82725d}a{color:#375d59}p{line-height:1.6}</style>
-<main><a href="./">Game review</a><h1>Woodcut in motion · 40 FPS</h1>
-<p>Wave 2A 原创木刻 FX · 六元素独立轮廓、地面环 / 主体 / 16 粒子三层、左右斩击、昼夜底色与有界光环。实际 BILD/ANIM 与 DXT5 包离线解码；地面透视为离线近似，夜间底色不模拟引擎 Bloom，非实机联机验收。</p>
-<video controls muted autoplay loop playsinline preload="metadata" src="motion/fx-40fps-preview.mp4"></video>
-<p>40 FPS 无音轨，每页 3 秒；24 包、23 张源图、86 种包与动作组合，另含 16 个合成场景。前页展示六元素昼夜三层、左右方向及 pre → loop → pst 生命周期；后页逐项展示全部动画。</p>
-<a href="motion/fx-source-sheet.webp">原画总览</a><img alt="Original hand-drawn source sheets" src="motion/fx-source-sheet.webp">
-<a href="motion/fx-40fps-sheet.webp">40 FPS 解码总览</a><img alt="All decoded FX variants" src="motion/fx-40fps-sheet.webp"></main></html>''',encoding="utf8")
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--art-raw",type=Path,default=ROOT/"art_raw")
     p.add_argument("--output",type=Path,default=ROOT)
     p.add_argument("--generate",action="store_true")
+    p.add_argument("--scatter-animation-only",action="store_true",help="Compile the animation-only scatter bank without rebuilding textures")
+    p.add_argument("--ritual-only",action="store_true",help="Compile only the evolution bank and its matching rift skins")
     p.add_argument("--register-sources",action="store_true",help="Re-register newly generated elemental/ground sheets")
     p.add_argument("--jobs",type=int,choices=range(1,5),default=4)
-    p.add_argument("--preview",type=Path)
     p.add_argument("--sheet",type=Path,help="Write the decoded soft FX motion contact sheet with zero endpoints")
     p.add_argument("--twice",action="store_true",help="Build twice and require every FX ZIP to be byte identical")
-    p.add_argument("--contracts",action="store_true",help="Inspect the three Lua bank/clip dispatch contracts offline")
+    p.add_argument("--contracts",action="store_true",help="Inspect the FX selector and prefab contracts offline")
     args = p.parse_args()
+    if args.ritual_only:
+        bank = "pc_fx_ritual"
+        names = [name for name,(_,base) in PACKS.items() if base == bank]
+        images = source_images(args.art_raw, names)
+        with TemporaryDirectory() as directory:
+            for name in names:
+                package = PACKS[name][0]
+                path = Path(directory,name+".zip")
+                encode(name,images[name],tracks(bank) if name == bank else [],path,package=package,bank=bank,
+                       atlas_pixels=2048**2)
+            (args.output/"anim").mkdir(parents=True,exist_ok=True)
+            for name in names:
+                shutil.copyfile(Path(directory,name+".zip"),args.output/"anim"/(name+".zip"))
+                print("Compiled:",name)
+        return
+    if args.scatter_animation_only:
+        name = "pc_fx_scatter_anim"
+        package, bank = PACKS[name]
+        size = pack_size(name)
+        images = {"fx_particle": [(size, size)] * (3 * ALPHA_TIERS)}
+        dest = args.output / "anim" / (name + ".zip")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory() as directory:
+            archive = Path(directory) / dest.name
+            encode(name, images, tracks(bank), archive, package=package, bank=bank)
+            shutil.copyfile(archive, dest)
+        print("Compiled native scatter and targeting tracks:", dest)
+        return
     if args.generate:
         generate(args.jobs)
     if args.register_sources:
@@ -1086,8 +1091,6 @@ def main():
         validate_contracts(args.output)
     if args.sheet:
         sheet(args.output,args.art_raw,args.sheet)
-    if args.preview:
-        preview(args.output,args.preview,args.art_raw)
 
 
 if __name__=="__main__":

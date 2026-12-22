@@ -10,7 +10,29 @@ if __package__:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
 
 from petanim.catalog import FAMILY
-from petanim.take import read_json
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON field: {key!r}")
+        result[key] = value
+    return result
+
+
+def _invalid_number(value):
+    raise ValueError(f"invalid nonfinite JSON number: {value}")
+
+
+def read_json(path):
+    path = Path(path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique,
+                          parse_constant=_invalid_number)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{path}: {error}") from error
+
 
 SCHEMA = read_json(Path(__file__).parent/"petanim/scripts/visual_review.schema.json")
 AXES = SCHEMA["$defs"]["grade"]["required"]
@@ -68,7 +90,8 @@ def request(folder,board,model):
     identity = {k:board[k] for k in ("key","view","action","frames")}
     identity["species"] = subject(board["key"])
     prompt = ("Compare A on left to B on right at matching exposures. The first sheet shows art, "
-              "the second adds red head intersections, yellow sockets, cyan centre and supports. "
+              "the second marks head intersections in red, the ink centroid in cyan, and visible "
+              "head-layer motion in gold. Do not infer joint pivots, foot locks or hit timing. "
               "Score each criterion 1-5, 1 unusable, 3 needs work, 5 convincing. Cite labelled frames "
               "and parts, especially each decline on B. Do not infer unshown events. "
               + json.dumps(identity))

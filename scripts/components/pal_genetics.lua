@@ -33,7 +33,6 @@ function PalGenetics:Has(id)
     for _, value in ipairs(self.abilities) do if id == value then return true end end
     return false
 end
-function PalGenetics:Multiplier(key) return traits.GetEffect(self.inst, key) end
 function PalGenetics:Bonus(key)
     if key == "planar" or key == "planar_damage" or key == "armor_pierce" or key == "honey_save" or key == "mood_regen" then return traits.GetEffect(self.inst, key) end
     return 0
@@ -65,7 +64,6 @@ function PalGenetics:RefreshStats()
     if c.planardamage then c.planardamage:SetBaseDamage(stats.planar_damage) end
     if stats.planar_defense > 0 and not c.planardefense and inst.AddComponent then inst:AddComponent("planardefense") end
     if c.planardefense then c.planardefense:SetBaseDefense(stats.planar_defense) end
-    if inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
     -- A legacy save may restore cargo before its mode. Defer a shrink until
     -- those slots are clear instead of spilling their contents on the ground.
     if c.container and c.container.GetNumSlots and c.container:GetNumSlots() ~= stats.pack
@@ -82,19 +80,35 @@ function PalGenetics:RefreshStats()
     end
     setnet(inst, "_pal_level", stats.level)
     setnet(inst, "_pal_nature", self.nature)
+    setnet(inst, "_pal_bond", math.floor(self.bond))
+    setnet(inst, "_pc_health", math.ceil(c.health:GetPercent() * 100))
+    self:RefreshAppearance(stats)
+end
+function PalGenetics:RefreshAppearance(stats)
+    local inst = self.inst
+    local scene = inst._pc_evolution
+    if self.invalid or scene and not scene.revealed then return end
+    stats = stats or growth.GetStats(inst)
+    if not stats then return end
+    if not inst.ApplyPalAppearance and inst.Transform then inst.Transform:SetScale(stats.scale, stats.scale, stats.scale) end
     setnet(inst, "_pal_shiny", self.shiny)
     setnet(inst, "_pal_stage", self.growth.stage)
-    setnet(inst, "_pal_form", self.growth.form)
+    local origin = self.career and self.career.ascended_from
+    local visual = self.growth.form
+    if self.growth.stage == "ascended" and origin then
+        visual = require("palcraft/appearance").VisualForm(inst.pal_species,
+            {stage="ascended", form=visual, ascended_from=origin}) or visual
+    end
+    -- The replicated field is for rendering; never replace the saved rift ID.
+    setnet(inst, "_pal_form", visual)
     setnet(inst, "_pal_everstone", self.growth.everstone)
     setnet(inst, "_pal_visual_scale", math.floor(stats.scale * 100 + .5))
-    setnet(inst, "_pal_bond", math.floor(self.bond))
     setnet(inst, "_pal_gear", self.gear or "")
     setnet(inst, "_pal_faction", stats.faction or "")
     setnet(inst, "_pal_rift_affinity", self.growth.rift_affinity or "")
     setnet(inst, "_pal_hot", inst._pal_heated == true)
-    setnet(inst, "_pc_health", math.ceil(c.health:GetPercent() * 100))
     if inst.ApplyPalAppearance then inst:ApplyPalAppearance({ species = self.species, stage = self.growth.stage, form = self.growth.form,
-        everstone = self.growth.everstone, shiny = self.shiny, scale = growth.GetVisualScale(inst), gear = self.gear,
+        everstone = self.growth.everstone, shiny = self.shiny, scale = stats.scale, gear = self.gear, ascended_from = origin,
         heated = inst._pal_heated == true, rift_affinity = self.growth.rift_affinity, faction = stats.faction }) end
     if inst.RefreshPalGear then inst:RefreshPalGear() end
 end

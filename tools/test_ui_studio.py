@@ -30,18 +30,26 @@ class StudioTest(unittest.TestCase):
 
     def test_dependencies(self):
         self.assertEqual(studio.affected([Path('pcworkplan.lua')]), ['jobs','roles','areas'])
-        self.assertEqual(studio.affected([Path('pccompanionprofile.lua')]),
-                         ['profile', 'talent', 'young', 'growth', 'evolved', 'branches', 'mentor', 'gear', 'gear_store', 'skills', 'medals'])
+        for widget in ('pccompanionprofile', 'pc_live_pet'):
+            self.assertEqual(studio.affected([Path(widget + '.lua')]),
+                             ['profile', 'talent', 'young', 'growth', 'evolved', 'branches', 'mentor',
+                              'gear', 'gear_store', 'skills', 'medals'])
         self.assertEqual(studio.affected([Path('pc_defensepages.lua')]),['defense','defense_active','battle_stock'])
         self.assertEqual(studio.affected([Path('pcgarden.lua')]), ['garden'])
-        for shared in ('pc_forge.tex', 'forgeui.lua', 'pcportrait.lua'):
+        for shared in ('pc_forge.tex', 'forgeui.lua', 'pcportrait.lua', 'ui_motion.lua'):
             self.assertEqual(studio.affected([Path(shared)]), list(studio.SCENES))
+        watched = studio.versions()
+        for name in ('widgets/pc_live_pet', 'palcraft/ui_motion'):
+            self.assertIsNotNone(watched[studio.ROOT / 'scripts' / (name + '.lua')])
 
     def test_private_modules_compile(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(studio.qa, 'QA', Path(tmp)), \
                 patch.object(studio.qa, 'client') as client:
             studio.reload_ui()
             client.assert_called_once()
+            bundle = (Path(tmp) / 'studio-bundle.lua').read_text()
+            for name in ('palcraft/ui_motion', 'widgets/pc_live_pet', 'widgets/pccompanionprofile'):
+                self.assertIn(f'factories["{name}"] = function(require, ...)', bundle)
 
     def test_preserve_last_good_images(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(studio.qa, 'QA', Path(tmp)), \

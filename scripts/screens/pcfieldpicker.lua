@@ -1,7 +1,7 @@
 local Screen = require("widgets/screen")
 local Widget = require("widgets/widget")
 local UI = require("palcraft/forgeui")
-local Picker = Class(Screen, function(self, submit, garden, back)
+local Picker = Class(Screen, function(self, submit, garden, back, options)
     Screen._ctor(self, "PalCraftFieldPicker")
     self.submit, self.radius, self.marks = submit, 4, {}
     local root = self:AddChild(Widget("FieldRadius"))
@@ -10,7 +10,7 @@ local Picker = Class(Screen, function(self, submit, garden, back)
     root:SetScaleMode(SCALEMODE_PROPORTIONAL)
     if garden then
         self.garden = require("palcraft/garden_preview")
-        self.garden.Init(self, root, garden, back)
+        self.garden.Init(self, root, garden, back, options)
         return
     end
     UI.Card(root, 0, -74, 630, 86)
@@ -26,10 +26,9 @@ local Picker = Class(Screen, function(self, submit, garden, back)
     end
 end)
 function Picker:OnUpdate(dt)
-    if not ThePlayer then return end
-    local point = TheInput:GetWorldPosition()
-    if not point then return end
+    local point = ThePlayer and TheInput:GetWorldPosition()
     if self.garden then return self.garden.Update(self, point, dt) end
+    if not point then return end
     local valid = require("palcraft/field_order").ValidPoint(ThePlayer, point.x, point.z, self.radius)
     if self.x == point.x and self.z == point.z and self.shown_radius == self.radius and self.valid == valid then return end
     self.x, self.z, self.shown_radius, self.valid = point.x, point.z, self.radius, valid
@@ -60,6 +59,7 @@ function Picker:OnControl(control, down)
 end
 function Picker:OnRawKey(key, down)
     if self.garden and self.drawing and key == KEY_ENTER then
+        self.armed = nil
         if not down then self.garden.Confirm(self) end
         return true
     end

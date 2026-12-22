@@ -17,14 +17,14 @@ const prototypes = {
   "A03": {
     "group": "野外捕捉与轻交互",
     "title": "V 键战斗轮盘与紧凑日志",
-    "art": "+----------------------------------------------------------------------+\n| 极简战斗轮盘 (长按 V 键可自定义 · 随行 2/2 铁三角 · 绝不劫持左键)    |\n|                        [ 护主 · 5格内 ]                              |\n|         [ 守点 · 驻防 ]  (策略:常规/稳妥)  [ 集火当前目标 ]          |\n|                        [ 全员紧急撤回 ]                              |\n+----------------------------------------------------------------------+\n| (盾) 护主 · 5 格 · 守卫主人周围，优先拦截近身敌人                    |\n|                                      [铃 伙伴动态 2] [正常/仅急/静]  |\n| 阅读中累计未读，收起恢复有效预警  | Boss 范围预警  [撤回]            |\n+----------------------------------------------------------------------+",
-    "help": "A02/A03 共用 Walter SpellWheel 式深木环与四枚黄铜圆章，悬停从 0.95 放大到 1.22 并点亮金边。A02 中央圆框肖像配姓名等级短带，操作抽屉在环下。A03 中央切策略，环下仅一条悬停说明。长按 `V` 键（`modinfo.lua` 可自定义）0.18 秒指挥随行 1～3 宠经典战阵（按监工台 Lv.1～5 对应 `1/1/2/3/3` 只，Lv.4 即满编 3 宠）；主人连击/举盾/法杖触发主宠默契配合，面对 Boss AoE 需主动按轮盘撤回走位。日志严格只发给主人。默认仅深木黄铜铃铛与未读数，新消息只留一行，6 秒消隐，遇袭、倒下、范围预警保留 12 秒。展开 30 条历史每页 5 条，可单宠静音。模态界面自动隐藏，返回 HUD 恢复，铃铛一键免打扰，流浪宠直达 F01。",
+    "art": "+----------------------------------------------------------------------+\n| 极简战斗轮盘 (长按 V 键可自定义 · 随行 2/2 铁三角 · 绝不劫持左键)    |\n|                        [ 护主 · 5格内 ]                              |\n|         [ 守点 · 驻防 ]  (策略:常规/稳妥)  [ 集火 · 按下时的目标 ]          |\n|                        [ 全员紧急撤回 ]                              |\n+----------------------------------------------------------------------+\n| 提示: 集火 · 猎犬 / 目标失效请重选 / 守点地面无效                    |\n|                                      [铃 伙伴动态 2] [正常/仅急/静]  |\n| 阅读中累计未读，收起恢复有效预警  | Boss 范围预警  [撤回]            |\n+----------------------------------------------------------------------+",
+    "help": "A02/A03 共用 Walter SpellWheel 式深木环与四枚黄铜圆章，悬停从 0.95 放大到 1.22 并点亮金边。A02 中央圆框肖像配姓名等级短带，操作抽屉在环下。A03 按下暂存目标和地面点，移动只选方向，松开确认；失效或取消时不改选，中央切策略，环下仅一条悬停说明。长按 `V` 键（`modinfo.lua` 可自定义）0.18 秒指挥随行 1～3 宠经典战阵（按监工台 Lv.1～5 对应 `1/1/2/3/3` 只，Lv.4 即满编 3 宠）；主人连击/举盾/法杖触发主宠默契配合，面对 Boss AoE 需主动按轮盘撤回走位。日志严格只发给主人。默认仅深木黄铜铃铛与未读数，新消息只留一行，6 秒消隐，遇袭、倒下、范围预警保留 12 秒。展开 30 条历史每页 5 条，可单宠静音。模态界面自动隐藏，返回 HUD 恢复，铃铛一键免打扰，流浪宠直达 F01。",
     "name": "01-field.md"
   },
   "B01": {
     "group": "营地沙盘与相性建造",
     "title": "开罗风营地沙盘首页",
-    "art": "+----------------------------------------------------------------------+\n| 暗影监工台 · 灰松营地 Lv.3 (经营或讨伐升级)    秋 第16天 · 距入冬 5天 |\n| 驻守 8/12 · 随行 2/2 (Lv.4开3宠) · 吃饱睡好零维护税 · 口粮可撑 9 天  |\n+----------------------------------------------------------------------+\n| 6大街区卡: [★黄金林场] [★香气厨房] [蜜蜂花园:缺花] [康复庭院:缺蜂]   |\n|            [物流中心:差1箱] [炉火工坊:未建] (网页mock另附营地示意图) |\n+----------------------------------------------------------------------+\n| 快捷提醒: [★ 循香流浪宠「霜牙」闻着肉香来到东口 · 端热饭收留 >]      |\n| 今日成果: 木头入库 +48 · 招牌肉丸 +6 · 街区 2/6 · [离屏摘要:就绪]    |\n+----------------------------------------------------------------------+\n| [1.我的伙伴] [2.派工路线] [3.建造升级] [4.仓库备货] [5.讨伐与世界]   |\n+----------------------------------------------------------------------+",
+    "art": "+----------------------------------------------------------------------+\n| 暗影监工台 · 灰松营地 Lv.3 (经营或讨伐升级)    秋 第16天 · 距入冬 5天 |\n| 驻守 8/12 · 随行 2/2 (Lv.4开3宠) · 吃饱睡好零维护税 · 口粮可撑 9 天  |\n+----------------------------------------------------------------------+\n| 6大街区卡: [★黄金林场] [★香气厨房] [蜜蜂花园:缺花] [康复庭院:缺蜂]   |\n|            [物流中心:差1箱] [炉火工坊:未建] (网页mock另附营地示意图) |\n+----------------------------------------------------------------------+\n| 快捷提醒: [木场 · 中转缺人 → 去安排运输] 或 [循香来访 → 端热饭收留]  |\n| 今日成果: 木头入库 +48 · 招牌肉丸 +6 · 街区 2/6 · [离屏摘要:就绪]    |\n+----------------------------------------------------------------------+\n| [1.我的伙伴] [2.派工路线] [3.建造升级] [4.仓库备货] [5.讨伐与世界]   |\n+----------------------------------------------------------------------+",
     "help": "游戏内打开监工台用中等暖木卷轴（不遮死四周真实营地视野），核心呈现 6 张相性街区小卡、唯一高优先提醒与底部 5 大主入口（分别直达 C01、D01、B02、D02 与 F01，点设施进 E02）；网页 `mock/` 另附轻量营地示意图模拟大世界冒泡。",
     "name": "02-camp.md"
   },
@@ -70,4 +70,2759 @@ const prototypes = {
     "help": "四个清晰页签一屏串联大世界长线：**循香流浪宠**（严格遵守图鉴见闻前置、零理智和平收留）、**猪王贡箱**（监工台扣超底线余料生成实体贡箱，派牛送去真猪王换特殊精灵球或一阶基础技能书，每周限 3 箱/同类限 1 箱，严禁刷金块或换高阶 Boss 书/装）、**四阶 Boss 头像图鉴卡**（4 行横向卡片：四季/强敌/暗影/月亮，未打呈剪影可点看解锁目标，打过彩色点亮+通关印章+参战功臣头像）与 **27 物种全图鉴及营地年鉴**。",
     "name": "06-reports.md"
   }
+};
+const companionCatalog = {
+  "moves": [
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "伐木提速 18%，鼓舞 6 格内同伴",
+      "id": "work_chant",
+      "kind": "生活自动",
+      "name": "干劲号子",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "砍大树少挥 2 刀，顺手劈树根",
+      "id": "timber_combo",
+      "kind": "生活自动",
+      "name": "连斧破木",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "完工顺手补种，遵守种子底线",
+      "id": "replant",
+      "kind": "生活自动",
+      "name": "顺手补种",
+      "preset": "camp",
+      "source": "mentor"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "采矿效率 +20%",
+      "id": "rock_smash",
+      "kind": "生活自动",
+      "name": "重锤碎石",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "优先高产矿点，15% 多 1 块矿石",
+      "id": "ore_scent",
+      "kind": "生活自动",
+      "name": "矿脉嗅觉",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "合并顺路货，装卸快 25%",
+      "id": "bulk_haul",
+      "kind": "生活自动",
+      "name": "大宗驮运",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "配送药品口粮与告急物资时移速 +25%",
+      "id": "rush_delivery",
+      "kind": "生活自动",
+      "name": "急单飞奔",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "背负食物腐败速度减半",
+      "id": "fresh_saddle",
+      "kind": "生活被动",
+      "name": "保鲜鞍囊",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "自动归拢 4 格内散落物",
+      "id": "tidy_pickup",
+      "kind": "生活自动",
+      "name": "顺手归拢",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "烹饪冶炼快 20%，出品易带营地香气",
+      "id": "hearth_cook",
+      "kind": "生活自动",
+      "name": "灶火掌勺",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "20% 几率省 1 份配料或燃料",
+      "id": "frugal_recipe",
+      "kind": "生活自动",
+      "name": "精打细算",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "扑灭一处火点，平日看护冰箱",
+      "extra": "冰块 ×1",
+      "extraFor": "冰猎犬",
+      "id": "frost_firefight",
+      "kind": "生活自动",
+      "name": "冰霜灭火",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "照料顺带催长花草，采蜜不惊蜂",
+      "id": "honey_tend",
+      "kind": "生活自动",
+      "name": "蜜香照料",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "按箱内样品归类，优先抢收月光碎片",
+      "id": "sample_sort",
+      "kind": "生活自动",
+      "name": "样品整理",
+      "preset": "camp",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "在指定范围内依次播种",
+      "id": "flower_sow",
+      "kind": "生活自动",
+      "name": "播撒花种",
+      "preset": "camp",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "按原品种补种花圃空位",
+      "id": "flower_maintain",
+      "kind": "生活自动",
+      "name": "花圃维护",
+      "preset": "camp",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "按预览图案逐点栽种",
+      "id": "flower_design",
+      "kind": "生活自动",
+      "name": "花艺造景",
+      "preset": "camp",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 20,
+      "effect": "遇险撤离时提速并减伤 3 秒",
+      "id": "pollen_mist",
+      "kind": "生活被动",
+      "name": "花粉迷雾",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 30,
+      "effect": "陪主人赏花，恢复 1 点精神",
+      "id": "fragrant_company",
+      "kind": "生活被动",
+      "name": "芬芳陪伴",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 0,
+      "effect": "照料时兼顾附近 1 株作物",
+      "id": "farm_care",
+      "kind": "生活自动",
+      "name": "农田照料",
+      "preset": "camp",
+      "source": "mentor"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 6,
+      "effect": "以自身属性反击，造成 80% 伤害",
+      "id": "instinct_strike",
+      "kind": "战斗主动",
+      "name": "本能反击",
+      "preset": "adventure",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bosses": [],
+      "cooldown": 8,
+      "effect": "回声造成 80% 暗伤并打断普通怪",
+      "id": "echo_strike",
+      "kind": "战斗主动",
+      "name": "回声震慑",
+      "preset": "adventure",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 6,
+      "effect": "扑击威胁主人的目标并标记",
+      "id": "pack_pounce",
+      "kind": "战斗主动",
+      "name": "群猎扑击",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 8,
+      "effect": "高防或标记目标受 135% 破甲伤害",
+      "id": "shadow_fang",
+      "kind": "战斗主动",
+      "levelAlternative": 12,
+      "name": "影牙破甲",
+      "preset": "adventure",
+      "source": "ancient"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 7,
+      "effect": "两次火焰咬击，烧网不烧家",
+      "id": "flame_combo",
+      "kind": "战斗主动",
+      "name": "炽焰连袭",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 3,
+      "bosses": [
+        "龙蝇"
+      ],
+      "cooldown": 14,
+      "effect": "范围高热爆发并融冻",
+      "id": "firestorm",
+      "kind": "战斗主动",
+      "name": "烈焰风暴",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 8,
+      "effect": "扇形减速 30%，潮湿普通怪冻结",
+      "extra": "冰块 ×1",
+      "extraFor": "冰猎犬",
+      "id": "cold_breath",
+      "kind": "战斗主动",
+      "name": "寒流吐息",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 2,
+      "bosses": [
+        "独眼巨鹿"
+      ],
+      "cooldown": 9,
+      "effect": "对减速冻结目标 150% 重击",
+      "id": "ice_shatter",
+      "kind": "战斗主动",
+      "name": "碎冰重击",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 8,
+      "effect": "打断普通怪，雨天连锁 3 敌",
+      "id": "thunder_interrupt",
+      "kind": "战斗主动",
+      "name": "雷鸣打断",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 2,
+      "bosses": [
+        "鹿鸭"
+      ],
+      "cooldown": 14,
+      "effect": "范围落雷麻痹减速",
+      "id": "thunder_descent",
+      "kind": "战斗主动",
+      "name": "苍雷降临",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 8,
+      "effect": "吸引 3 格仇恨，替低血队友分伤",
+      "id": "horn_intercept",
+      "kind": "战斗主动",
+      "name": "铁角截击",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 12,
+      "effect": "缩壳 4 秒减伤 60%，保护身后队友",
+      "id": "rock_shell",
+      "kind": "战斗主动",
+      "name": "岩盾缩壳",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 2,
+      "bosses": [
+        "蚁狮"
+      ],
+      "cooldown": 0,
+      "effect": "反弹受击伤害 20%，减速近敌",
+      "id": "thorn_aura",
+      "kind": "战斗被动",
+      "name": "反震荆棘",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 2,
+      "bosses": [
+        "熊獾"
+      ],
+      "cooldown": 10,
+      "effect": "震晕普通怪并破甲",
+      "id": "combo_slam",
+      "kind": "战斗主动",
+      "name": "连击重压",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 9,
+      "effect": "洒网减速 4 秒",
+      "extra": "蜘蛛丝 ×1",
+      "extraFor": "蜘蛛战士",
+      "id": "web_ambush",
+      "kind": "战斗主动",
+      "name": "织网伏击",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 1,
+      "bosses": [],
+      "cooldown": 6,
+      "effect": "低血友军回复 45% 生命并解减速",
+      "extra": "蜂蜜 ×1",
+      "extraFor": "蜜蜂",
+      "id": "honey_aid",
+      "kind": "战斗主动",
+      "name": "蜂蜜急救",
+      "preset": "adventure",
+      "source": "tribute"
+    },
+    {
+      "any": false,
+      "bookTier": 3,
+      "bosses": [
+        "蜂王"
+      ],
+      "cooldown": 16,
+      "effect": "附近友军 6 秒共回 30% 生命",
+      "extra": "蜂蜜 ×2",
+      "extraFor": "蜜蜂",
+      "id": "life_bloom",
+      "kind": "团队光环",
+      "name": "生命绽放",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": true,
+      "bookTier": 1,
+      "bosses": [
+        "克劳斯",
+        "邪天翁",
+        "帝王蟹",
+        "大霜鲨"
+      ],
+      "cooldown": 20,
+      "effect": "低于 35% 生命脱身，3 秒减伤 30%",
+      "id": "agile_escape",
+      "kind": "战斗被动",
+      "levelAlternative": 5,
+      "name": "灵动脱身",
+      "preset": "adventure",
+      "source": "growth"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "远古织影者"
+      ],
+      "cooldown": 18,
+      "effect": "4 格队友获 6 秒位面减伤，挡一次重击 40%",
+      "id": "shadow_curtain",
+      "kind": "团队光环",
+      "name": "暗影幕布",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "噩梦猪人"
+      ],
+      "cooldown": 10,
+      "effect": "高额位面暗影破甲猛击",
+      "id": "despair_hammer",
+      "kind": "战斗主动",
+      "name": "绝望重锤",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "墨荒三煞"
+      ],
+      "cooldown": 9,
+      "effect": "闪避弹道并位面背刺，对月亮 +25%",
+      "id": "void_raid",
+      "kind": "战斗主动",
+      "name": "虚空突袭",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "巨大洞穴蠕虫"
+      ],
+      "cooldown": 10,
+      "effect": "位面暗影伤，吸血 25%，破防 4 秒",
+      "id": "abyss_devour",
+      "kind": "战斗主动",
+      "name": "深渊吞噬",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "天体英雄"
+      ],
+      "cooldown": 10,
+      "effect": "穿透月辉射线并照明，对暗影 +25%",
+      "id": "enlightened_beam",
+      "kind": "战斗主动",
+      "name": "启迪光束",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "晶化巨鹿"
+      ],
+      "cooldown": 12,
+      "effect": "范围位面冰伤，获得临时冰盾",
+      "id": "crystal_burst",
+      "kind": "战斗主动",
+      "name": "晶霜爆裂",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "装甲熊獾"
+      ],
+      "cooldown": 12,
+      "effect": "位面月伤，5 秒抗击退并吸引仇恨",
+      "id": "lunar_stomp",
+      "kind": "战斗主动",
+      "name": "月震重踏",
+      "preset": "adventure",
+      "source": "boss"
+    },
+    {
+      "any": false,
+      "bookTier": 4,
+      "bosses": [
+        "附身座狼"
+      ],
+      "cooldown": 16,
+      "effect": "驱毒雾恐惧酸雨，回血并获 6 秒位面减伤",
+      "id": "lunar_shelter",
+      "kind": "团队光环",
+      "name": "月华庇护",
+      "preset": "adventure",
+      "source": "boss"
+    }
+  ],
+  "portraits": [
+    "bee_base",
+    "bee_medic",
+    "bee_medic_shiny",
+    "beefalo_base",
+    "beefalo_caravan",
+    "beefalo_caravan_shiny",
+    "bunnyman_base",
+    "butterfly_base",
+    "catcoon_base",
+    "cave_bat_shadow",
+    "crow_base",
+    "evo_bee_apiary_steward",
+    "evo_beefalo_iron_horn_guard",
+    "evo_bunnyman_moon_gardener",
+    "evo_butterfly_flower_rambler",
+    "evo_catcoon_warehouse_steward",
+    "evo_cave_bat_void_bat_king",
+    "evo_crow_camp_courier",
+    "evo_firehound_ash_hound",
+    "evo_frostfirehound_dual_temperature_keeper",
+    "evo_grassgekko_seedling_keeper",
+    "evo_hound_flame_wolf",
+    "evo_hound_lunar_wolf",
+    "evo_hound_shadow_hound",
+    "evo_icehound_frost_fang",
+    "evo_lavae_blazing_dragonfly",
+    "evo_lavae_furnace_master",
+    "evo_leif_ancient_warden",
+    "evo_lightninggoat_mountain_carrier",
+    "evo_lightninggoat_thunder_king",
+    "evo_mole_vein_seeker",
+    "evo_moonmoth_moonlight_moth",
+    "evo_otter_paddy_reaper",
+    "evo_otter_pond_fisher",
+    "evo_penguin_icehouse_keeper",
+    "evo_pigman_moon_pig",
+    "evo_rabbit_bush_scout",
+    "evo_rocky_enlightened_lobster",
+    "evo_rocky_rock_guard",
+    "evo_rocky_rock_miner",
+    "evo_rook_heavy_pathfinder",
+    "evo_rook_iron_rook",
+    "evo_rook_shadow_rook",
+    "evo_saladmander_radiant_salamander",
+    "evo_shadow_monkey_void_monkey",
+    "evo_spider_warrior_void_spider",
+    "evo_spider_warrior_web_sentry",
+    "evo_tallbird_field_patroller",
+    "evo_tallbird_watchtower_guard",
+    "firehound_base",
+    "firehound_chef",
+    "firehound_chef_shiny",
+    "frostfire_hound_base",
+    "grassgekko_base",
+    "hound_alpha",
+    "hound_alpha_shiny",
+    "hound_base",
+    "icehound_base",
+    "icehound_warden",
+    "icehound_warden_shiny",
+    "lavae_base",
+    "leif_base",
+    "lightninggoat_base",
+    "mole_base",
+    "moonmoth_lunar",
+    "otter_base",
+    "penguin_base",
+    "pigman_base",
+    "pigman_foreman",
+    "pigman_foreman_shiny",
+    "rabbit_base",
+    "rocky_base",
+    "rook_base",
+    "saladmander_lunar",
+    "shadow_monkey",
+    "shiny_bunnyman",
+    "shiny_butterfly",
+    "shiny_catcoon",
+    "shiny_cave_bat",
+    "shiny_crow",
+    "shiny_frostfirehound",
+    "shiny_grassgekko",
+    "shiny_lavae",
+    "shiny_leif",
+    "shiny_lightninggoat",
+    "shiny_mole",
+    "shiny_moonmoth",
+    "shiny_otter",
+    "shiny_penguin",
+    "shiny_rabbit",
+    "shiny_rocky",
+    "shiny_rook",
+    "shiny_saladmander",
+    "shiny_shadow_monkey",
+    "shiny_spider_warrior",
+    "shiny_tallbird",
+    "spider_warrior_base",
+    "tallbird_base"
+  ],
+  "species": [
+    {
+      "activity": "白天",
+      "allowed": [
+        "干劲号子",
+        "连斧破木",
+        "顺手补种",
+        "大宗驮运",
+        "急单飞奔",
+        "顺手归拢",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "沿林间小路找散落的木屋，白天看屋前。",
+      "damage": 28,
+      "defaults": [
+        "干劲号子",
+        "连斧破木"
+      ],
+      "diet": "杂食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "干劲号子",
+            "连斧破木",
+            "顺手补种",
+            "大宗驮运",
+            "急单飞奔",
+            "顺手归拢",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "forest_foreman",
+          "job": "伐木",
+          "name": "林场领班",
+          "options": [],
+          "role": "chop",
+          "skill": "顺手补种"
+        },
+        {
+          "allowed": [
+            "干劲号子",
+            "连斧破木",
+            "顺手补种",
+            "大宗驮运",
+            "急单飞奔",
+            "顺手归拢",
+            "本能反击",
+            "铁角截击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "faction": "lunar",
+          "id": "moon_pig",
+          "job": "强攻",
+          "moon": true,
+          "name": "月光狂猪",
+          "options": [
+            "月岩",
+            "纯粹辉煌"
+          ],
+          "role": "guard",
+          "skill": "铁角截击"
+        }
+      ],
+      "habit": "优先砍有树种可补的成熟树，按林场规划补栽。",
+      "habitat": "forest",
+      "health": 250,
+      "id": "pigman",
+      "job": "伐木",
+      "location": "森林",
+      "name": "猪人",
+      "role": "chop",
+      "talent": "人工林管家"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "大宗驮运",
+        "急单飞奔",
+        "顺手归拢",
+        "本能反击",
+        "岩盾缩壳",
+        "反震荆棘",
+        "连击重压",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "月震重踏"
+      ],
+      "canFight": true,
+      "clue": "沿草原上的粪堆和足迹寻找成群的大兽。",
+      "damage": 30,
+      "defaults": [
+        "大宗驮运",
+        "急单飞奔"
+      ],
+      "diet": "草食",
+      "element": "岩",
+      "forms": [
+        {
+          "allowed": [
+            "大宗驮运",
+            "急单飞奔",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "本能反击",
+            "岩盾缩壳",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "caravan_leader",
+          "job": "搬运",
+          "name": "商队头牛",
+          "options": [],
+          "role": "haul",
+          "skill": "保鲜鞍囊"
+        },
+        {
+          "allowed": [
+            "大宗驮运",
+            "急单飞奔",
+            "顺手归拢",
+            "本能反击",
+            "铁角截击",
+            "岩盾缩壳",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "bond": 75,
+          "cost": [],
+          "element": "岩",
+          "id": "iron_horn_guard",
+          "job": "守护",
+          "name": "铁角护卫",
+          "options": [],
+          "role": "guard",
+          "skill": "铁角截击"
+        }
+      ],
+      "habit": "搬运时优先整摞大宗货物，授权商路可合并多箱装货。",
+      "habitat": "plain",
+      "health": 480,
+      "id": "beefalo",
+      "job": "搬运",
+      "location": "草原",
+      "name": "皮弗娄牛",
+      "role": "haul",
+      "talent": "商队驮架"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "本能反击",
+        "群猎扑击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "荒野传来低吼时先留好退路，再观察来客。",
+      "damage": 32,
+      "defaults": [
+        "群猎扑击",
+        "灵动脱身"
+      ],
+      "diet": "肉食",
+      "element": "暗",
+      "forms": [
+        {
+          "allowed": [
+            "本能反击",
+            "群猎扑击",
+            "影牙破甲",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "暗",
+          "id": "pack_leader",
+          "job": "强攻",
+          "name": "群猎头犬",
+          "options": [],
+          "role": "guard",
+          "skill": "影牙破甲"
+        },
+        {
+          "allowed": [
+            "本能反击",
+            "群猎扑击",
+            "炽焰连袭",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "红宝石": 1
+          },
+          "element": "火",
+          "id": "flame_wolf",
+          "job": "强攻",
+          "name": "炽焰狼王",
+          "options": [],
+          "role": "guard",
+          "skill": "炽焰连袭"
+        },
+        {
+          "allowed": [
+            "本能反击",
+            "群猎扑击",
+            "影牙破甲",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "纯粹恐惧": 1
+          },
+          "element": "暗",
+          "faction": "shadow",
+          "id": "shadow_hound",
+          "job": "强攻",
+          "name": "暗影冥犬",
+          "options": [],
+          "role": "guard",
+          "skill": "影牙破甲"
+        },
+        {
+          "allowed": [
+            "本能反击",
+            "群猎扑击",
+            "寒流吐息",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "冰",
+          "faction": "lunar",
+          "id": "lunar_wolf",
+          "job": "强攻",
+          "name": "月辉雪狼",
+          "options": [
+            "纯粹辉煌",
+            "蓝宝石"
+          ],
+          "role": "guard",
+          "skill": "寒流吐息"
+        }
+      ],
+      "habit": "随行时嗅出附近的可疑土堆和猎物足迹。",
+      "habitat": "plain",
+      "health": 220,
+      "id": "hound",
+      "job": "强攻",
+      "location": "草原",
+      "name": "猎犬",
+      "role": "guard",
+      "talent": "循迹追猎"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手归拢",
+        "灶火掌勺",
+        "本能反击",
+        "群猎扑击",
+        "烈焰风暴",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "炎热时节的犬袭中，留意带火的身影。",
+      "damage": 34,
+      "defaults": [
+        "灶火掌勺",
+        "本能反击"
+      ],
+      "diet": "肉食",
+      "element": "火",
+      "forms": [
+        {
+          "allowed": [
+            "顺手归拢",
+            "灶火掌勺",
+            "精打细算",
+            "本能反击",
+            "群猎扑击",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "红宝石": 1
+          },
+          "element": "火",
+          "id": "hearth_chef",
+          "job": "生火",
+          "name": "灶火大厨",
+          "options": [],
+          "role": "kindle",
+          "skill": "精打细算"
+        },
+        {
+          "allowed": [
+            "顺手归拢",
+            "灶火掌勺",
+            "本能反击",
+            "群猎扑击",
+            "炽焰连袭",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "火",
+          "id": "ash_hound",
+          "job": "强攻",
+          "name": "灰烬猎犬",
+          "options": [],
+          "role": "guard",
+          "skill": "炽焰连袭"
+        }
+      ],
+      "habit": "先接手已有菜肴的锅，收菜后按库存缺口开锅。",
+      "habitat": "rock",
+      "health": 230,
+      "id": "firehound",
+      "job": "生火",
+      "location": "矿区",
+      "name": "火猎犬",
+      "role": "kindle",
+      "talent": "炉边鼻尖"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手归拢",
+        "冰霜灭火",
+        "本能反击",
+        "碎冰重击",
+        "灵动脱身",
+        "暗影幕布",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "寒冷时节的犬袭中，留意带霜的身影。",
+      "damage": 30,
+      "defaults": [
+        "冰霜灭火",
+        "本能反击"
+      ],
+      "diet": "肉食",
+      "element": "冰",
+      "forms": [
+        {
+          "allowed": [
+            "保鲜鞍囊",
+            "顺手归拢",
+            "冰霜灭火",
+            "本能反击",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "蓝宝石": 1
+          },
+          "element": "冰",
+          "id": "frost_inspector",
+          "job": "灭火",
+          "name": "冰霜巡查员",
+          "options": [],
+          "role": "extinguish",
+          "skill": "保鲜鞍囊"
+        },
+        {
+          "allowed": [
+            "顺手归拢",
+            "冰霜灭火",
+            "本能反击",
+            "寒流吐息",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "冰",
+          "id": "frost_fang",
+          "job": "牵制",
+          "name": "霜牙猎犬",
+          "options": [],
+          "role": "guard",
+          "skill": "寒流吐息"
+        }
+      ],
+      "habit": "优先扑灭冒烟自燃点，发现余火时继续巡查。",
+      "habitat": "ice",
+      "health": 230,
+      "id": "icehound",
+      "job": "灭火",
+      "location": "冰原",
+      "name": "冰猎犬",
+      "role": "extinguish",
+      "talent": "嗅烟巡查"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "蜜香照料",
+        "本能反击",
+        "生命绽放",
+        "灵动脱身",
+        "暗影幕布",
+        "月华庇护"
+      ],
+      "canFight": true,
+      "clue": "白天靠近开花的草地，别惊动蜂巢。",
+      "damage": 16,
+      "defaults": [
+        "蜜香照料",
+        "灵动脱身"
+      ],
+      "diet": "草食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "顺手归拢",
+            "蜜香照料",
+            "本能反击",
+            "生命绽放",
+            "灵动脱身",
+            "暗影幕布",
+            "月华庇护"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "apiary_steward",
+          "job": "养蜂采蜜",
+          "name": "蜂场管家",
+          "options": [],
+          "role": "apiary",
+          "skill": "顺手归拢"
+        },
+        {
+          "allowed": [
+            "蜜香照料",
+            "本能反击",
+            "蜂蜜急救",
+            "生命绽放",
+            "灵动脱身",
+            "暗影幕布",
+            "月华庇护"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "holy_honey_healer",
+          "job": "支援",
+          "name": "圣蜜医蜂",
+          "options": [
+            "蜂王浆"
+          ],
+          "rescue": true,
+          "role": "guard",
+          "skill": "蜂蜜急救"
+        }
+      ],
+      "habit": "轮流访问可采的蜂箱，只取真实产蜜。",
+      "habitat": "plain",
+      "health": 160,
+      "id": "bee",
+      "job": "养蜂采蜜",
+      "location": "草原",
+      "name": "蜜蜂",
+      "role": "apiary",
+      "talent": "蜂房轮巡"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "急单飞奔",
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "在草原洞口附近安静等一会儿。",
+      "damage": 12,
+      "defaults": [
+        "样品整理",
+        "灵动脱身"
+      ],
+      "diet": "草食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "急单飞奔",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "bush_scout",
+          "job": "浆果采集",
+          "name": "灌丛斥候",
+          "options": [],
+          "role": "gather",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "采集时循香寻找已成熟的浆果丛。",
+      "habitat": "plain",
+      "health": 120,
+      "id": "rabbit",
+      "job": "浆果采集",
+      "location": "草原",
+      "name": "兔子",
+      "role": "gather",
+      "talent": "灌丛寻香"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "顺手补种",
+        "顺手归拢",
+        "蜜香照料",
+        "农田照料",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "看见会逃跑的草丛了吗？先别急着采。",
+      "damage": 14,
+      "defaults": [
+        "蜜香照料",
+        "农田照料"
+      ],
+      "diet": "草食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "顺手补种",
+            "顺手归拢",
+            "蜜香照料",
+            "农田照料",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "seedling_keeper",
+          "job": "播种",
+          "name": "育苗师",
+          "options": [],
+          "role": "plant",
+          "skill": "顺手补种"
+        }
+      ],
+      "habit": "优先补齐已开垦的空田，种子不足时保留底线。",
+      "habitat": "plain",
+      "health": 150,
+      "id": "grassgekko",
+      "job": "播种",
+      "location": "草原",
+      "name": "草蜥蜴",
+      "role": "plant",
+      "talent": "育苗本能"
+    },
+    {
+      "activity": "黄昏",
+      "allowed": [
+        "顺手补种",
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "碎冰重击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "沿水边找成群活动的小动物。",
+      "damage": 22,
+      "defaults": [
+        "样品整理",
+        "本能反击"
+      ],
+      "diet": "肉食",
+      "element": "冰",
+      "forms": [
+        {
+          "allowed": [
+            "顺手补种",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "冰",
+          "id": "paddy_reaper",
+          "job": "收割",
+          "name": "水田收割手",
+          "options": [],
+          "role": "harvest",
+          "skill": "顺手补种"
+        },
+        {
+          "allowed": [
+            "顺手补种",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "bond": 75,
+          "cost": [],
+          "element": "冰",
+          "id": "pond_fisher",
+          "job": "钓鱼",
+          "name": "塘边渔夫",
+          "options": [],
+          "role": "fish",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "鱼库存不足时先找有鱼的池塘，用真实钓竿逐尾垂钓。",
+      "habitat": "marsh",
+      "health": 200,
+      "id": "otter",
+      "job": "收割",
+      "location": "湿地",
+      "name": "水獭",
+      "role": "harvest",
+      "talent": "水边猎手"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "顺手归拢",
+        "冰霜灭火",
+        "本能反击",
+        "碎冰重击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "入冬后沿海岸走，留意跳上岸的队伍。",
+      "damage": 16,
+      "defaults": [
+        "冰霜灭火",
+        "灵动脱身"
+      ],
+      "diet": "肉食",
+      "element": "冰",
+      "forms": [
+        {
+          "allowed": [
+            "保鲜鞍囊",
+            "顺手归拢",
+            "冰霜灭火",
+            "本能反击",
+            "碎冰重击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "冰",
+          "id": "icehouse_keeper",
+          "job": "制冷",
+          "name": "冰窖看守",
+          "options": [],
+          "role": "cool",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "看护冰箱时优先选择食物最接近腐坏的一箱。",
+      "habitat": "ice",
+      "health": 170,
+      "id": "penguin",
+      "job": "制冷",
+      "location": "冰原",
+      "name": "冰企鹅",
+      "role": "cool",
+      "talent": "冰窖巡守"
+    },
+    {
+      "activity": "洞穴",
+      "allowed": [
+        "重锤碎石",
+        "顺手归拢",
+        "本能反击",
+        "反震荆棘",
+        "连击重压",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "月震重踏"
+      ],
+      "canFight": true,
+      "clue": "在洞穴矿区找披着石甲的群居生物。",
+      "damage": 30,
+      "defaults": [
+        "重锤碎石",
+        "本能反击"
+      ],
+      "diet": "矿物",
+      "element": "岩",
+      "forms": [
+        {
+          "allowed": [
+            "重锤碎石",
+            "矿脉嗅觉",
+            "顺手归拢",
+            "本能反击",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "rock_miner",
+          "job": "采矿",
+          "name": "破岩矿工",
+          "options": [],
+          "role": "mine",
+          "skill": "矿脉嗅觉"
+        },
+        {
+          "allowed": [
+            "重锤碎石",
+            "顺手归拢",
+            "本能反击",
+            "岩盾缩壳",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": {
+            "大理石": 1
+          },
+          "element": "岩",
+          "id": "rock_guard",
+          "job": "守护",
+          "name": "岩盾卫士",
+          "options": [],
+          "role": "guard",
+          "skill": "岩盾缩壳"
+        },
+        {
+          "allowed": [
+            "重锤碎石",
+            "顺手归拢",
+            "本能反击",
+            "铁角截击",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": {
+            "充能月亮碎片": 1,
+            "纯粹辉煌": 1
+          },
+          "element": "岩",
+          "faction": "lunar",
+          "id": "enlightened_lobster",
+          "job": "守护",
+          "name": "启迪晶虾",
+          "options": [],
+          "role": "guard",
+          "skill": "铁角截击"
+        }
+      ],
+      "habit": "优先开采硬岩与已开放的再生矿脉。",
+      "habitat": "rock",
+      "health": 420,
+      "id": "rocky",
+      "job": "采矿",
+      "location": "矿区",
+      "name": "石虾",
+      "role": "mine",
+      "talent": "硬岩食客"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "连斧破木",
+        "顺手补种",
+        "本能反击",
+        "反震荆棘",
+        "连击重压",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "月震重踏"
+      ],
+      "canFight": true,
+      "clue": "留意棋盘地皮上的冲撞声，别站在正前方。",
+      "damage": 36,
+      "defaults": [
+        "连斧破木",
+        "本能反击"
+      ],
+      "diet": "机械",
+      "element": "岩",
+      "forms": [
+        {
+          "allowed": [
+            "干劲号子",
+            "连斧破木",
+            "顺手补种",
+            "本能反击",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "heavy_pathfinder",
+          "job": "伐木",
+          "name": "重装开路机",
+          "options": [],
+          "role": "chop",
+          "skill": "干劲号子"
+        },
+        {
+          "allowed": [
+            "连斧破木",
+            "顺手补种",
+            "本能反击",
+            "岩盾缩壳",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": {
+            "大理石": 1,
+            "齿轮": 1
+          },
+          "element": "岩",
+          "id": "iron_rook",
+          "job": "守护",
+          "name": "铁壁战车",
+          "options": [],
+          "role": "guard",
+          "skill": "岩盾缩壳"
+        },
+        {
+          "allowed": [
+            "连斧破木",
+            "顺手补种",
+            "本能反击",
+            "铁角截击",
+            "反震荆棘",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "月震重踏"
+          ],
+          "cost": {
+            "纯粹恐惧": 1,
+            "绝望石": 1
+          },
+          "element": "岩",
+          "faction": "shadow",
+          "id": "shadow_rook",
+          "job": "守护",
+          "name": "暗影战车",
+          "options": [],
+          "role": "guard",
+          "skill": "铁角截击"
+        }
+      ],
+      "habit": "沿当前朝向优先清理允许砍伐的成熟树，避开保护区。",
+      "habitat": "rock",
+      "health": 400,
+      "id": "rook",
+      "job": "伐木",
+      "location": "矿区",
+      "name": "发条战车",
+      "role": "chop",
+      "talent": "直线开路"
+    },
+    {
+      "activity": "夜间",
+      "allowed": [
+        "本能反击",
+        "织网伏击",
+        "灵动脱身",
+        "暗影幕布",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "成熟的巢穴受到惊扰时，守卫会现身。",
+      "damage": 30,
+      "defaults": [
+        "织网伏击",
+        "灵动脱身"
+      ],
+      "diet": "肉食",
+      "element": "暗",
+      "forms": [
+        {
+          "allowed": [
+            "本能反击",
+            "织网伏击",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "暗",
+          "id": "web_sentry",
+          "job": "牵制",
+          "name": "织网伏兵",
+          "options": [],
+          "role": "guard",
+          "skill": "本能反击"
+        },
+        {
+          "allowed": [
+            "本能反击",
+            "影牙破甲",
+            "织网伏击",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "暗影碎布": 1,
+            "纯粹恐惧": 1
+          },
+          "element": "暗",
+          "faction": "shadow",
+          "id": "void_spider",
+          "job": "牵制",
+          "name": "虚空织网蛛",
+          "options": [],
+          "role": "guard",
+          "skill": "影牙破甲"
+        }
+      ],
+      "habit": "能感知闯入近身范围的敌人并以蛛丝拖慢追兵。",
+      "habitat": "forest",
+      "health": 240,
+      "id": "spider_warrior",
+      "job": "牵制",
+      "location": "森林",
+      "name": "蜘蛛战士",
+      "role": "guard",
+      "talent": "守路蛛丝"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "顺手补种",
+        "保鲜鞍囊",
+        "顺手归拢",
+        "本能反击",
+        "连击重压",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "岩地鸟巢附近有个长腿守卫，先别碰蛋。",
+      "damage": 38,
+      "defaults": [
+        "本能反击",
+        "灵动脱身"
+      ],
+      "diet": "杂食",
+      "element": "岩",
+      "forms": [
+        {
+          "allowed": [
+            "顺手补种",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "本能反击",
+            "铁角截击",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "watchtower_guard",
+          "job": "强攻",
+          "name": "瞭望卫士",
+          "options": [],
+          "role": "guard",
+          "skill": "铁角截击"
+        },
+        {
+          "allowed": [
+            "顺手补种",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "连击重压",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "field_patroller",
+          "job": "收割",
+          "name": "田间巡守",
+          "options": [],
+          "role": "harvest",
+          "skill": "样品整理"
+        }
+      ],
+      "habit": "比普通伙伴更早发现逼近的敌人并向主人预警。",
+      "habitat": "rock",
+      "health": 300,
+      "id": "tallbird",
+      "job": "强攻",
+      "location": "矿区",
+      "name": "高脚鸟",
+      "role": "guard",
+      "talent": "高处警戒"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手补种",
+        "顺手归拢",
+        "蜜香照料",
+        "农田照料",
+        "本能反击",
+        "岩盾缩壳",
+        "反震荆棘",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "伐木时留意突然站起的老树。",
+      "damage": 26,
+      "defaults": [
+        "农田照料",
+        "蜜香照料"
+      ],
+      "diet": "草食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "顺手补种",
+            "顺手归拢",
+            "蜜香照料",
+            "农田照料",
+            "本能反击",
+            "岩盾缩壳",
+            "反震荆棘",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "ancient_warden",
+          "job": "农田照料",
+          "name": "古木守林者",
+          "options": [],
+          "role": "tend",
+          "skill": "顺手补种"
+        }
+      ],
+      "habit": "巡看农田时优先照料幼苗，兼顾附近需要照料的作物。",
+      "habitat": "forest",
+      "health": 340,
+      "id": "leif",
+      "job": "农田照料",
+      "location": "森林",
+      "name": "迷你树精",
+      "role": "tend",
+      "talent": "幼苗守护"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手归拢",
+        "灶火掌勺",
+        "本能反击",
+        "烈焰风暴",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "去熔岩池附近寻找炽热的幼体。",
+      "damage": 36,
+      "defaults": [
+        "灶火掌勺",
+        "灵动脱身"
+      ],
+      "diet": "燃料",
+      "element": "火",
+      "forms": [
+        {
+          "allowed": [
+            "顺手归拢",
+            "灶火掌勺",
+            "精打细算",
+            "本能反击",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": {
+            "红宝石": 1
+          },
+          "element": "火",
+          "id": "furnace_master",
+          "job": "冶炼",
+          "name": "熔炉大师",
+          "options": [],
+          "role": "smelt",
+          "skill": "精打细算"
+        },
+        {
+          "allowed": [
+            "顺手归拢",
+            "灶火掌勺",
+            "本能反击",
+            "炽焰连袭",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "火",
+          "id": "blazing_dragonfly",
+          "job": "强攻",
+          "name": "炽翼龙蝇",
+          "options": [],
+          "role": "guard",
+          "skill": "炽焰连袭"
+        }
+      ],
+      "habit": "优先照看有料可炼的熔炉，先完成已经开炉的批次。",
+      "habitat": "rock",
+      "health": 260,
+      "id": "lavae",
+      "job": "冶炼",
+      "location": "矿区",
+      "name": "小火龙蝇",
+      "role": "smelt",
+      "talent": "炉温看守"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手归拢",
+        "灶火掌勺",
+        "冰霜灭火",
+        "本能反击",
+        "炽焰连袭",
+        "寒流吐息",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "bredOnly": true,
+      "canFight": true,
+      "clue": "这页没有野外目击记录。试试冷暖两系猎犬。",
+      "damage": 26,
+      "defaults": [
+        "灶火掌勺",
+        "冰霜灭火"
+      ],
+      "diet": "杂食",
+      "element": "火",
+      "forms": [
+        {
+          "allowed": [
+            "顺手归拢",
+            "灶火掌勺",
+            "精打细算",
+            "冰霜灭火",
+            "本能反击",
+            "炽焰连袭",
+            "寒流吐息",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "火",
+          "id": "dual_temperature_keeper",
+          "job": "生火",
+          "name": "双温看守",
+          "options": [],
+          "role": "kindle",
+          "skill": "精打细算"
+        }
+      ],
+      "habit": "根据温度在供暖和制冷间切换，不能同时生效。",
+      "habitat": "ice",
+      "health": 250,
+      "id": "frostfirehound",
+      "job": "生火",
+      "location": "冰原",
+      "name": "冰火变种猎犬",
+      "role": "kindle",
+      "talent": "双温调节"
+    },
+    {
+      "activity": "夜间",
+      "allowed": [
+        "顺手补种",
+        "保鲜鞍囊",
+        "顺手归拢",
+        "蜜香照料",
+        "样品整理",
+        "农田照料",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "到地下村落等黄昏，先收好身上的肉。",
+      "damage": 24,
+      "defaults": [
+        "样品整理",
+        "农田照料"
+      ],
+      "diet": "草食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "顺手补种",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "蜜香照料",
+            "样品整理",
+            "农田照料",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "moon_gardener",
+          "job": "收割",
+          "name": "月下园丁",
+          "options": [],
+          "role": "harvest",
+          "skill": "顺手补种"
+        }
+      ],
+      "habit": "夜里先抢收成熟作物，再整理需要照料的田块。",
+      "habitat": "rock",
+      "health": 240,
+      "id": "bunnyman",
+      "job": "收割",
+      "location": "矿区",
+      "name": "兔人",
+      "role": "harvest",
+      "talent": "月下接班"
+    },
+    {
+      "activity": "黄昏",
+      "allowed": [
+        "重锤碎石",
+        "顺手归拢",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "黄昏把矿石放到草地，留意移动的土包。",
+      "damage": 16,
+      "defaults": [
+        "重锤碎石",
+        "灵动脱身"
+      ],
+      "diet": "矿物",
+      "element": "岩",
+      "forms": [
+        {
+          "allowed": [
+            "重锤碎石",
+            "矿脉嗅觉",
+            "顺手归拢",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "岩",
+          "id": "vein_seeker",
+          "job": "采矿",
+          "name": "探脉者",
+          "options": [],
+          "role": "mine",
+          "skill": "矿脉嗅觉"
+        }
+      ],
+      "habit": "随行时嗅出附近矿脉，作业时只开采浅层矿石。",
+      "habitat": "plain",
+      "health": 160,
+      "id": "mole",
+      "job": "采矿",
+      "location": "草原",
+      "name": "鼹鼠",
+      "role": "mine",
+      "talent": "地下嗅探"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "急单飞奔",
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "找一片空旷草地，鸟儿落地后再靠近。",
+      "damage": 14,
+      "defaults": [
+        "急单飞奔",
+        "样品整理"
+      ],
+      "diet": "种子",
+      "element": "暗",
+      "forms": [
+        {
+          "allowed": [
+            "急单飞奔",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "暗",
+          "id": "camp_courier",
+          "job": "搬运",
+          "name": "营地信使",
+          "options": [],
+          "role": "haul",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "在散落物中先找药品和口粮，优先递送急件。",
+      "habitat": "plain",
+      "health": 140,
+      "id": "crow",
+      "job": "搬运",
+      "location": "草原",
+      "name": "乌鸦",
+      "role": "haul",
+      "talent": "空中急送"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "播撒花种",
+        "花圃维护",
+        "花粉迷雾",
+        "芬芳陪伴",
+        "农田照料"
+      ],
+      "canFight": false,
+      "clue": "白天去花丛，留意在花瓣间停留的翅膀。",
+      "damage": 10,
+      "defaults": [
+        "播撒花种",
+        "花圃维护"
+      ],
+      "diet": "花蜜",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "播撒花种",
+            "花圃维护",
+            "花艺造景",
+            "花粉迷雾",
+            "芬芳陪伴",
+            "农田照料"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "flower_rambler",
+          "job": "花艺",
+          "name": "花田巡游者",
+          "options": [],
+          "role": "flower",
+          "skill": "花艺造景"
+        }
+      ],
+      "habit": "无需装备花艺技能也能按花谱种一株花，遇险撤离而不攻击。",
+      "habitat": "plain",
+      "health": 110,
+      "id": "butterfly",
+      "job": "花艺",
+      "location": "草原",
+      "name": "蝴蝶",
+      "role": "flower",
+      "talent": "繁花使者",
+      "young": [
+        "播撒花种",
+        "花粉迷雾",
+        "芬芳陪伴",
+        "农田照料"
+      ]
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "急单飞奔",
+        "保鲜鞍囊",
+        "本能反击",
+        "雷鸣打断",
+        "苍雷降临",
+        "灵动脱身",
+        "暗影幕布",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "穿过沙漠寻找成群活动的长角兽。",
+      "damage": 32,
+      "defaults": [
+        "雷鸣打断",
+        "急单飞奔"
+      ],
+      "diet": "草食",
+      "element": "雷",
+      "forms": [
+        {
+          "allowed": [
+            "急单飞奔",
+            "保鲜鞍囊",
+            "本能反击",
+            "雷鸣打断",
+            "苍雷降临",
+            "铁角截击",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "雷",
+          "id": "thunder_king",
+          "job": "牵制",
+          "name": "苍雷羊王",
+          "options": [],
+          "role": "guard",
+          "skill": "铁角截击",
+          "storm": true
+        },
+        {
+          "allowed": [
+            "大宗驮运",
+            "急单飞奔",
+            "保鲜鞍囊",
+            "本能反击",
+            "雷鸣打断",
+            "苍雷降临",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "雷",
+          "id": "mountain_carrier",
+          "job": "搬运",
+          "name": "山地驮手",
+          "options": [],
+          "role": "haul",
+          "skill": "大宗驮运"
+        }
+      ],
+      "habit": "运输途中不因雷声停工，雨中优先运送急件。",
+      "habitat": "plain",
+      "health": 300,
+      "id": "lightninggoat",
+      "job": "牵制",
+      "location": "草原",
+      "name": "伏特羊",
+      "role": "guard",
+      "talent": "引雷驮手"
+    },
+    {
+      "activity": "白天",
+      "allowed": [
+        "急单飞奔",
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "群猎扑击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "在落叶林的空心树桩附近等一等。",
+      "damage": 22,
+      "defaults": [
+        "样品整理",
+        "顺手归拢"
+      ],
+      "diet": "肉食",
+      "element": "草",
+      "forms": [
+        {
+          "allowed": [
+            "急单飞奔",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "群猎扑击",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "warehouse_steward",
+          "job": "理货",
+          "name": "仓库管家",
+          "options": [],
+          "role": "sort",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "先收与授权仓样品相符的散落物。",
+      "habitat": "forest",
+      "health": 210,
+      "id": "catcoon",
+      "job": "浆果采集",
+      "location": "森林",
+      "name": "浣猫",
+      "role": "gather",
+      "talent": "寻样归箱"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "蜜香照料",
+        "农田照料",
+        "本能反击",
+        "生命绽放",
+        "灵动脱身",
+        "暗影幕布",
+        "月华庇护"
+      ],
+      "canFight": true,
+      "clue": "前往月岛，观察月树附近的微光。",
+      "damage": 16,
+      "defaults": [
+        "月华庇护",
+        "蜜香照料"
+      ],
+      "diet": "花蜜",
+      "element": "草",
+      "faction": "lunar",
+      "forms": [
+        {
+          "allowed": [
+            "蜜香照料",
+            "农田照料",
+            "本能反击",
+            "蜂蜜急救",
+            "生命绽放",
+            "灵动脱身",
+            "暗影幕布",
+            "月华庇护"
+          ],
+          "cost": [],
+          "element": "草",
+          "id": "moonlight_moth",
+          "job": "支援",
+          "name": "月华灵蛾",
+          "options": [],
+          "role": "guard",
+          "skill": "蜂蜜急救"
+        }
+      ],
+      "habit": "随身柔光照明，帮助净化暗影毒雾与酸雨。",
+      "habitat": "rift",
+      "health": 160,
+      "id": "moonmoth",
+      "job": "支援",
+      "location": "裂隙",
+      "name": "月蛾",
+      "role": "guard",
+      "sphere": "辉煌球",
+      "talent": "月光净护"
+    },
+    {
+      "activity": "全天",
+      "allowed": [
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "炽焰连袭",
+        "烈焰风暴",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "在月岛的石果灌丛附近寻找温热的身影。",
+      "damage": 32,
+      "defaults": [
+        "炽焰连袭",
+        "样品整理"
+      ],
+      "diet": "草食",
+      "element": "火",
+      "faction": "lunar",
+      "forms": [
+        {
+          "allowed": [
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "炽焰连袭",
+            "烈焰风暴",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "火",
+          "id": "radiant_salamander",
+          "job": "强攻",
+          "name": "炽辉蝾螈",
+          "options": [],
+          "role": "guard",
+          "skill": "保鲜鞍囊"
+        }
+      ],
+      "habit": "常温以草态采果，靠近热源切换火态。",
+      "habitat": "marsh",
+      "health": 230,
+      "id": "saladmander",
+      "job": "强攻",
+      "location": "湿地",
+      "name": "沙拉蝾螈",
+      "role": "guard",
+      "sphere": "辉煌球",
+      "talent": "迎热变色"
+    },
+    {
+      "activity": "洞穴",
+      "allowed": [
+        "急单飞奔",
+        "保鲜鞍囊",
+        "顺手归拢",
+        "样品整理",
+        "本能反击",
+        "群猎扑击",
+        "灵动脱身",
+        "暗影幕布",
+        "绝望重锤",
+        "虚空突袭",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "洞穴进入梦魇阶段时，观察猴群的变化。",
+      "damage": 31,
+      "defaults": [
+        "样品整理",
+        "急单飞奔"
+      ],
+      "diet": "草食",
+      "element": "暗",
+      "faction": "shadow",
+      "forms": [
+        {
+          "allowed": [
+            "急单飞奔",
+            "保鲜鞍囊",
+            "顺手归拢",
+            "样品整理",
+            "本能反击",
+            "群猎扑击",
+            "影牙破甲",
+            "灵动脱身",
+            "暗影幕布",
+            "绝望重锤",
+            "虚空突袭",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "暗",
+          "id": "void_monkey",
+          "job": "强攻",
+          "name": "虚空影猴",
+          "options": [],
+          "role": "guard",
+          "skill": "影牙破甲"
+        }
+      ],
+      "habit": "优先回收可拾取的裂隙战利品，不碰玩家保留的物资。",
+      "habitat": "rift",
+      "health": 220,
+      "id": "shadow_monkey",
+      "job": "强攻",
+      "location": "裂隙",
+      "name": "暗影猴",
+      "role": "guard",
+      "sphere": "虚空球",
+      "talent": "遗迹回收"
+    },
+    {
+      "activity": "洞穴",
+      "allowed": [
+        "顺手归拢",
+        "本能反击",
+        "回声震慑",
+        "灵动脱身",
+        "暗影幕布",
+        "深渊吞噬",
+        "启迪光束",
+        "晶霜爆裂"
+      ],
+      "canFight": true,
+      "clue": "黄昏留意洞穴入口上方的黑翼。",
+      "damage": 28,
+      "defaults": [
+        "回声震慑",
+        "灵动脱身"
+      ],
+      "diet": "肉食",
+      "element": "暗",
+      "faction": "shadow",
+      "forms": [
+        {
+          "allowed": [
+            "顺手归拢",
+            "本能反击",
+            "回声震慑",
+            "影牙破甲",
+            "灵动脱身",
+            "暗影幕布",
+            "深渊吞噬",
+            "启迪光束",
+            "晶霜爆裂"
+          ],
+          "cost": [],
+          "element": "暗",
+          "id": "void_bat_king",
+          "job": "牵制",
+          "name": "虚空蝠王",
+          "options": [],
+          "role": "guard",
+          "skill": "影牙破甲"
+        }
+      ],
+      "habit": "回声探查矿脉与裂隙，在黑暗中命中敌人可汲取生命。",
+      "habitat": "rock",
+      "health": 210,
+      "id": "cave_bat",
+      "job": "牵制",
+      "location": "矿区",
+      "name": "洞穴蝙蝠",
+      "role": "guard",
+      "sphere": "虚空球",
+      "talent": "回声定位"
+    }
+  ],
+  "xp": [
+    0,
+    25,
+    60,
+    105,
+    160,
+    220,
+    285,
+    355,
+    435,
+    525,
+    625,
+    735,
+    845,
+    955,
+    1065,
+    1175,
+    1285,
+    1390,
+    1495,
+    1600
+  ]
 };

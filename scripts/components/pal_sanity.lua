@@ -52,6 +52,7 @@ function PalSanity:UpdateSleep(progress)
 end
 function PalSanity:BeginSleep()
     if self.sleeping then return end
+    require("palcraft/evolution_scene").Cancel(self.inst)
     self.sleeping = true
     local worker = self.inst.components.pal_worker
     self.sleep_station = worker and worker.rest_target

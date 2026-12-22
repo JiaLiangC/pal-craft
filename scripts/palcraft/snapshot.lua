@@ -119,7 +119,9 @@ function M.Pal(data, inst, player, base, gear_cache)
     local g = inst and inst.components.pal_genetics or data
     local row = { id = data.id, species_id = data.species, name = data.nickname, nature = data.nature,
         level = data.level, stage = data.stage, form = data.form, shiny = data.shiny, everstone = data.everstone,
-        attribute = stats.element, faction = stats.faction, health = data.health * stats.health, maxhealth = stats.health,
+        attribute = stats.element, faction = stats.faction, rift_affinity = data.rift_affinity,
+        ascended_from = data.career and data.career.ascended_from,
+        health = data.health * stats.health, maxhealth = stats.health,
         role = stats.role, work_percent = math.floor(stats.work*100+.5),
         attack = math.floor(stats.damage+.5), cargo = stats.cargo, pack = stats.pack,
         hunger = data.hunger, mood = data.mood, bond = data.bond, xp = data.xp,
@@ -187,9 +189,57 @@ function M.Pal(data, inst, player, base, gear_cache)
     row.ascend_reason = not row.can_ascend and row.ascension_choices[1].reason or nil
     return row
 end
+local function campNotice(camp)
+    local defense = camp.defense or {}
+    if defense.active then
+        return {text=defense.alert or "营地受到威胁，请核对守卫排班", page="defense", label="查看防线"}
+    end
+    if camp.priority_notice then return camp.priority_notice end
+    local visitor = camp.wanderers[1]
+    if visitor then return {text=visitor.name.." 来访 · 剩余 "..visitor.days_left.." 天", page="wanderers", label="接待访客"} end
+    local blocked
+    for _, pal in ipairs(camp.pals) do
+        if pal.owned and pal.active and not pal.downed then
+            local plan, name = pal.plan or {}, pal.name or "伙伴"
+            if plan.area and plan.area ~= "" and plan.role ~= "haul" and not pal.order_reason then
+                for _, area in ipairs(camp.routes) do
+                    if area.id == plan.area and area.bound and area.source and not area.has_hauler then
+                        for _, relay in ipairs(camp.relays) do
+                            if relay.area_id == area.id and relay.box_id == area.source and not relay.reason then
+                                return {text=name.." · "..area.name.." 中转缺人", label="安排运输", page="jobs",
+                                    pal_id=pal.id, step=4, area_id=area.id, role=plan.role, box_id=area.source}
+                            end
+                        end
+                    end
+                end
+            end
+            if pal.state == "blocked" and not blocked then
+                local text = name.." · "..(pal.status or "工作受阻")
+                if pal.action == "warehouse" then
+                    blocked = {text=text, label="查看仓库", page="warehouse", box_id=plan.destination}
+                elseif pal.action == "facilities" or pal.action == "feeder" then
+                    blocked = {text=text, label="查看设施", page="facilities"}
+                elseif not pal.order_reason then
+                    blocked = {text=text, label="调整派工", page="jobs", pal_id=pal.id, role=plan.role,
+                        step=plan.role and 3 or 2}
+                end
+            end
+        end
+    end
+    if blocked then return blocked end
+    if camp.stock and camp.stock.urgent then
+        return {text=S.ItemName(camp.stock.urgent).." · 备货不足", page="warehouse", label="查看备货"}
+    end
+    if (camp.upgrade and camp.upgrade.available) or (camp.industry_upgrade and camp.industry_upgrade.available) then
+        return {text="监工台已满足升级条件", page="upgrade", label="查看升级"}
+    end
+end
+
 function M.Camp(snapshot, base, player)
     local logistics = require("palcraft/logistics")
     local world = require("palcraft/pal_world_loop")
+    local work = require("palcraft/work_plan")
+    local registry = require("palcraft/registry")
     snapshot.areas, snapshot.warehouses, snapshot.wanderers = snapshot.routes, {}, {}
     snapshot.worker_limit, snapshot.follower_limit = snapshot.workers_limit, snapshot.followers_limit
     snapshot.workers = require("palcraft/registry").CountStationed(nil, base.inst)
@@ -210,6 +260,15 @@ function M.Camp(snapshot, base, player)
     for _, entry in ipairs(snapshot.pals) do
         local pet = require("palcraft/registry").Pal(entry.id)
         local row = M.Pal(entry.record, pet, player, base, gear_cache)
+        row.order_reason = work.OrderReason(base,player,pet)
+        row.fighting = pet and (pet._pal_defense or pet.components.combat and pet.components.combat.target)
+            and true or nil
+        row.can_haul = pet and pet.pal_species.id == "beefalo" and pet.components.pal_worker:Level("haul") > 0 or nil
+        if pet and not row.order_reason then
+            local reasons = { auto=work.RoleReason(pet,"auto") }
+            for _, role in ipairs(row.roles) do reasons[role] = work.RoleReason(pet,role) end
+            if next(reasons) then row.role_reasons = reasons end
+        end
         if not pet or pet.components.pal_worker.base ~= base.inst then
             row.guard, row.guard_post, row.stationed = false, nil, false
         end
@@ -356,18 +415,34 @@ function M.Camp(snapshot, base, player)
     end
     snapshot.relays = {}
     for _, area in ipairs(snapshot.routes) do
-        for _, source in ipairs(area.sources or {}) do
-            local before = #snapshot.relays
-            for _, pal in ipairs(snapshot.pals) do
-                if pal.species_id == "beefalo" then snapshot.relays[#snapshot.relays + 1] = {
-                    name = source.name, box_id = source.id, carrier_id = pal.id, carrier_name = pal.name, area_id = area.id } end
+        local post = registry.Station(area.id)
+        local zone = post and post.components.pal_workplace
+        if not area.bound then area.reason = "木牌未绑定到本营地"
+        elseif area.destination and not logistics.Find(base,area.destination) then area.reason = "收货仓失效，请先重选" end
+        local carriers = {}
+        for _, id in ipairs(area.haulers or {}) do
+            local carrier = registry.Pal(id)
+            if carrier and base.workers[carrier] and not carrier.components.pal_worker.returning
+                and require("palcraft/outpost").CanHaul(base,carrier,zone) then
+                area.has_hauler = true
+                if carrier.pal_species.id == "beefalo" and carrier.components.pal_companion.owner == player.userid then
+                    carriers[#carriers+1] = { id=id, name=carrier.components.pal_career:Name() }
+                end
             end
-            if #snapshot.relays == before then
-                snapshot.relays[before+1] = { name=source.name, box_id=source.id, area_id=area.id,
-                    reason="请先安排运输伙伴在岗" }
+        end
+        for _, source in ipairs(area.sources or {}) do
+            local reason = area.reason or work.SourceReason(base,player,zone,source)
+            for _, carrier in ipairs(carriers) do
+                snapshot.relays[#snapshot.relays + 1] = { name=source.name, box_id=source.id,
+                    carrier_id=carrier.id, carrier_name=carrier.name, area_id=area.id, reason=reason }
+            end
+            if #carriers == 0 then
+                snapshot.relays[#snapshot.relays+1] = { name=source.name, box_id=source.id, area_id=area.id,
+                    reason=reason }
             end
         end
     end
+    snapshot.priority_notice = campNotice(snapshot)
     snapshot.offscreen = { days = snapshot.offscreen_summary and snapshot.offscreen_summary.days or 0, items = {} }
     for id, count in pairs(snapshot.offscreen_summary and snapshot.offscreen_summary.received or {}) do
         snapshot.offscreen.items[#snapshot.offscreen.items + 1] = { name = S.ItemName(id), count = count }

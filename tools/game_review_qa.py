@@ -367,6 +367,29 @@ def garden_camera():
     client(f'PCShotsClient.Camera(14,{float(x)},{float(z)})')
 
 
+def trigger_evolution():
+    """Wait for this pig's reveal, not a previous take or an interrupted ritual."""
+    path = QA / 'Master-output.log'
+    with path.open('rb') as log:
+        log.seek(0, os.SEEK_END)
+        server('print("SHOT_EVOLUTION_START", PCShots.evolver.GUID); PCShots.TriggerEvolution()')
+        deadline = time.monotonic() + 8
+        pending, guid = b'', None
+        while time.monotonic() < deadline:
+            lines = (pending + log.read()).split(b'\n')
+            pending = lines.pop()
+            for line in lines:
+                match = re.search(rb'SHOT_EVOLUTION_(START|REVEALED)\s+(\d+)\s*$', line)
+                if not match:
+                    continue
+                if match[1] == b'START':
+                    guid = match[2]
+                elif match[2] == guid:
+                    return
+            time.sleep(.05)
+    raise TimeoutError(f'Evolution reveal not observed for the staged pig: {guid!r}')
+
+
 def wait_garden(offset):
     path = QA / 'Master-output.log'
     start = time.monotonic()
@@ -581,7 +604,7 @@ def capture(part=None):
                 time.sleep(.35)
                 subprocess.run(['xdotool', 'mousemove', '318', '235'], env=ENV, check=True)
             if scene=='ActionEvolve':
-                server('PCShots.TriggerEvolution()')
+                trigger_evolution()
             take(name)
             if scene=='ActionCombat':
                 client('ThePlayer.HUD.controls.pc_combat_wheel:Cancel()')

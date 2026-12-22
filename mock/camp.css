@@ -12,14 +12,14 @@
   font-size: 18px;
   letter-spacing: 2px;
 }
-.fame {
+.district-progress {
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: 11px;
   color: var(--muted);
 }
-.fame .meter {
+.district-progress .meter {
   width: 150px;
   height: 5px;
 }
@@ -233,6 +233,30 @@
   left: 24%;
   bottom: 8%;
   font-size: 55px;
+}
+.order-draft .dispatch-choices {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+}
+.order-draft .dispatch-choices .btn {
+  flex: 1 1 136px;
+  min-width: 0;
+  white-space: normal;
+  padding: 10px;
+}
+.order-draft .dispatch-choices > .btn {
+  flex-basis: auto;
+}
+.order-draft .btn .blocked,
+.dispatch-layout .route-scene .blocked,
+.dispatch-layout .paper .blocked {
+  display: block;
+  color: #793b23;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.35;
 }
 .reminder {
   display: flex;
@@ -466,38 +490,22 @@
   font-size: 10px;
   color: #6f784a;
 }
-.star-track {
+.level-track {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
-.star-track .paper {
+.level-track .paper {
   padding: 18px 12px;
 }
-.star-track .current {
+.level-track .current {
   outline: 2px solid #c4a559;
 }
-.star-track h3 {
+.level-track h3 {
   margin: 10px 0;
 }
-.star-track p {
+.level-track p {
   font-size: 12px;
-}
-.direction-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-.direction-grid .btn {
-  flex-direction: column;
-  min-height: 130px;
-}
-.direction-grid img {
-  height: 50px;
-  width: 50px;
-}
-.direction-grid small {
-  font-size: 10px;
 }
 @media (min-width: 1100px) {
   .camp-status {
@@ -763,16 +771,13 @@
   .district span {
     font-size: 9px;
   }
-  .star-track {
+  .level-track {
     grid-template-columns: 1fr 1fr;
   }
-  .star-track .paper:last-child {
+  .level-track .paper:last-child {
     grid-column: 1/-1;
   }
-  .direction-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  .star-track h3 {
+  .level-track h3 {
     font-size: 16px;
   }
 }

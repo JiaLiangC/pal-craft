@@ -7,7 +7,6 @@ import json
 from math import cos, pi
 from pathlib import Path
 from struct import pack_into, unpack_from
-import tempfile
 from types import SimpleNamespace
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -331,16 +330,13 @@ def compile_character(kind, manifest, output):
     if encoded != archive_bytes(payload):
         raise ValueError("Non-deterministic archive serialization")
     verification = verify_pack(kind, encoded, timing, character, groups, baseline)
-    output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="pc-batch2-build-", dir=output) as folder:
-        target = Path(folder) / f"{name}.zip"
-        target.write_bytes(encoded)
-        target.replace(output / target.name)
+    from build_wave11b_sigs import publish_bank
     report = dict(bank=name, bytes=len(encoded), sha256=sha256(encoded).hexdigest(),
         world_height=character["world_height"], native_idle_bounds=character["native_idle_bounds"],
         original_sha256=character["master_sha256"], original_bank_cel=0, **stats,
         frames=frame_count, elements=elements, max_elements=peak,
         body_cels=len(cels), timing=timing, registration=registration, verification=verification)
+    publish_bank(output, kind, encoded, report, cels)
     print(kind, json.dumps({key: report[key] for key in ("bytes", "sha256", "world_height", "verification")}), flush=True)
     return report, (kind, cels, groups)
 
@@ -379,18 +375,20 @@ def main():
     parser.add_argument("--walks-only", action="store_true")
     args = parser.parse_args()
     manifest = json.loads(MANIFEST.read_text())
-    characters, reports = [], {}
-    for kind in KINDS:
-        if args.walks_only:
-            cels, groups, _ = load_character(kind, manifest, walks_only=True)
-            characters.append((kind, cels, groups))
-        else:
-            reports[kind], character = compile_character(kind, manifest, args.output)
-            characters.append(character)
-    contact_sheet(characters, args.sheet, args.walks_only)
-    if reports:
-        args.sheet.with_suffix(".json").write_text(json.dumps(reports, indent=2)+"\n")
-    print("Contact sheet:", args.sheet, args.sheet.stat().st_size, "bytes", flush=True)
+    from build_wave11b_sigs import staged_output
+    with staged_output(None if args.walks_only else args.output) as stage:
+        characters, reports = [], {}
+        for kind in KINDS:
+            if args.walks_only:
+                cels, groups, _ = load_character(kind, manifest, walks_only=True)
+                characters.append((kind, cels, groups))
+            else:
+                reports[kind], character = compile_character(kind, manifest, stage)
+                characters.append(character)
+        contact_sheet(characters, args.sheet, args.walks_only)
+        if reports:
+            args.sheet.with_suffix(".json").write_text(json.dumps(reports, indent=2)+"\n")
+        print("Contact sheet:", args.sheet, args.sheet.stat().st_size, "bytes", flush=True)
 
 
 if __name__ == "__main__":

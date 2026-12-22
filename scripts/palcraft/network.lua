@@ -19,7 +19,9 @@ M.Actions = {
     scavenge = { "quick", {} }, pet = { "quick", {} }, follow = { "quick", {} }, release = { "quick", {} },
     stay = { "quick", {} }, recall = { "quick", { unload = "bool" } }, bag = { "quick", {} }, feed = { "quick", {} },
     open_profile = { "management", {} }, open_management = { "management", {} },
-    work_plan = { "management", { role = "id", area_id = "id", transport = "transport", box_id = "id?", carrier_id = "id?" } },
+    work_plan = { "management", { role = "id", area_id = "id", transport = "transport", box_id = "id?",
+        carrier_id = "id?", source_id = "id?", destination_id = "id?", collector_id = "id?",
+        previous_role = "id?", previous_area = "id?", previous_destination = "id?", previous_assignment = "id?" } },
     work_repeat = { "management", {} },
     guard_duty = { "management", { enabled="bool", post="guid?" } },
     supply_policy = { "management", { box_id="id", purpose="supplyPurpose", mode="supplyMode", limit="count" } },
@@ -44,7 +46,7 @@ M.Actions = {
     dnd = { "preferences", { mode = "dnd" } }, mute_pal = { "preferences", { id = "id", muted = "bool" } },
 }
 local enums = { upgradeRoute = {boss=true,industry=true}, faction = { shadow = true, lunar = true }, order = { protect = true, hold = true, focus = true, retreat = true },
-    strategy = { normal = true, cautious = true }, transport = { self = true, relay = true },
+    strategy = { normal = true, cautious = true }, transport = { self = true, relay = true, staff = true },
     loadout = { camp = true, adventure = true },
     preset = { pioneer = true, winter = true, expedition = true }, tribute = { timber = true, meals = true, honey_ore = true },
     adopt = { meal = true, visit = true }, dnd = { normal = true, urgent = true, silent = true } }

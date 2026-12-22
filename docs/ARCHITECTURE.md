@@ -50,107 +50,150 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 `combat_replication.lua` 在 `SetPristine()` 前声明热字段：三技能槽各占 5 bit，合入一个 `net_ushortint`；0 表示无可显示技能，1～30 表示量化剩余比例，31 表示就绪。每槽另用一个 byte 携带 6 bit 技能 ID 和 2 bit 施放序号，状态位集同步减速、破甲、标记、持续治疗和护盾。服务端每 0.25 秒按真实已装备技能、解锁槽位、兼容性、技能期限和直伤共享间隔计算，只写变化值；暂停停止推进，不以动作动画推算冷却。`pc_party_hud` 显示三槽冷却点、状态图标及生命受击/治疗脉冲，保留低频发现与刷新兜底；拖动位置和折叠偏好经本地持久化保存并限制在屏幕安全区。
 
-`pc_live_pet` 为 C01 当前伙伴创建单个 `UIAnim`，使用 `appearance.Resolve` 的实际 bank/build；“演示动作”依次选择可用签名、攻击、工作、行走和施法，攻击/施法配本地元素 FX，结束后锁回待机首帧。隐藏、换宠和销毁清理演示，加载失败回退静态头像；不生成世界实体或提交技能请求。中文界面统一称“特殊变异”，存档字段 `shiny` 与资源后缀 `_shiny` 保持兼容。
+`pc_live_pet` 在 C01 仅为当前伙伴创建一个角色 `UIAnim`。详情页、换招抽屉与世界共用形态和动作解析；演示只读，可以预览指定技能或兼容候选，不能调用世界结算。原生待机保留原生循环，静态手绘待机才锁单格。角色收招不截断本地尾迹；换宠、换招、关闭时取消。资源缺失显示头像与原因。中文统一“特殊变异”，存档键 `shiny` 不变。
 
 ## 营地建筑交互与持续表现
 
-Waves 15C–16B：`ui_motion.lua` 统一可取消的面板/按钮微动效；`audio.lua` 提供 tab/confirm/deny/unlock/evolve 五类 UI 声及 0/1/2 帧三层声音，退出/受击取消，营地按邻域限额。`music.lua` 对本地玩家触发官方 Boss 动态音乐，服从原版开关。HUD 主血条 0.14 秒追随，伤害底条延迟 0.20 秒后用 0.40 秒收束，状态徽标独立弹出；成长庆祝不改变成长结算。`flame_combo` 四拍为预备、42% 轻击、间隔、58% 重击，两次命中相隔 0.20 秒，服务端权威结算。
+`ui_motion.lua` 统一面板、徽章与提示的可取消过渡，详见[界面节奏](design/visual-and-ui.md#dst-ui-reference)。`audio.lua` 区分切页、确认、拒绝、解锁和进化；动作发力、接触和回响分别触发，中断取消未播放的声音。`music.lua` 只对本地玩家触发 Boss 动态音乐，服从原版开关。
 
-普通 chop/mine/dig/pick/tend/haul/fish/attack 只保留成功接触的少量碎屑/火星/水滴；禁止 ground/shock、glow、fountain、身体插槽光环及震屏。技能采用横向火浪、顶落雷电、内收暗影、放射冰刺、低矮呼吸治疗环和曲线斩弧；16 档 BILD Alpha 含真实零端点，八方向散射保留垂直重力。闪光通过已有 `colouradder` 独立键叠加并清理，技能震屏分 light/medium/heavy 三级并受预算限制。
-
-独立营地 bank `anim/pc_camp_ambient.zip` 由 `tools/art/camp-fx.json` 的 15 个 40 FPS 片段与 `art_raw/camp_fx/` 的 16 张 PNG（含水滴）确定性编译，全部片段解码端点透明。Wave 18B 的三缕 `spa_steam*`、两缕 `chimney_smoke*` 和 `cool_mist` 独立错峰、非循环，中心与上下边缘逐帧严格上升、膨胀后溶至零 Alpha；温泉建筑只保留固定盆体与局部水纹。烟、炉光、巢光和交接碎屑不引用战斗 bank、不缩放整栋建筑。`asset_contracts.validate_camp_ambient` 校验原图、16 阶透明度、归档字节、全部原生帧和运行时 bank/clip。
+独立营地 bank `anim/pc_camp_ambient.zip` 由 `tools/art/camp-fx.json` 的 15 个 40 FPS 片段与 `art_raw/camp_fx/` 的 16 张 PNG（含水滴）确定性编译，全部片段解码端点透明。三缕 `spa_steam*`、两缕 `chimney_smoke*` 和 `cool_mist` 独立错峰、非循环，中心与上下边缘逐帧严格上升、膨胀后溶至零 Alpha；温泉建筑只保留固定盆体与局部水纹。烟、炉光、巢光和交接碎屑不引用战斗 bank、不缩放整栋建筑。`asset_contracts.validate_camp_ambient` 校验原图、16 阶透明度、归档字节、全部原生帧和运行时 bank/clip。
 
 `camp_state.lua` 声明设施类型、工作阶段、等级、昼夜、就绪状态及带序号/时间戳的交互事件；服务端从真实容器、工人和设施状态更新。`camp_hooks.lua` 包装既有生产、搬运、用餐、恢复与收藏入口，只在成功交互后发送表现；离屏虚拟账本不补演、不重复扣料。`camp_visuals.lua` 在非专服端展开火光、蒸汽、水纹、花瓣、运输连线与声音，处理 dirty、休眠、焚毁和移除清理。
 
 原版箱子等没有营地网络字段的设施由专用 `pc_camp_fx.lua` 提供联网载体，通过父节点和 owner 字段跟随。载体 `persists=false`（不写存档），可随设施持续存活，**不受战斗 FX 的 6 秒上限约束**；owner 移除/烧毁即回收。`camp.Init` 的 Light、netvar 和客户端监听均在 `SetPristine()` 前建立；夜灯与夜光花卉同样在双方可执行的构造路径创建 Light/Bloom，再由昼夜状态控制，不能只在服务端初始化。
 
-Wave 11A 的 **16 个固定地基、局部动画包**由 `tools/build_camp_anims.py` 和 `tools/art/camp-anims.json` 编译：11 个通用建筑/设施包（含补给箱）加监工台 Lv.1～5。静态 `body` 与掩膜 `body_local` 分离，火苗、蛋、符文、水面、粮食及垫子在局部变格，地基矩阵固定；保留 bank、五个 clip 名和交互接口，避免整体 ±1.5% Y 缩放。`build_world.py` 默认保留这些 ZIP，空暂存目录复制已认可版本，缺包明确报错并指向专用编译器；仅显式 `--force-legacy` 或 API 的 `force_legacy=True` 允许旧式重建。
+**16 个固定地基、局部动画包**由 `tools/build_camp_anims.py` 和 `tools/art/camp-anims.json` 编译：11 个通用建筑/设施包（含补给箱）加监工台 Lv.1～5。静态 `body` 与掩膜 `body_local` 分离，火苗、蛋、符文、水面、粮食及垫子在局部变格，地基矩阵固定；保留 bank、五个 clip 名和交互接口，禁止整体位移或缩放。`build_world.py` 只把已认可的 ZIP 复制到暂存目录；重做时使用建筑专用编译器。缺包或空包立即报错，不再提供整体晃动的替代流程。
+
+**伙伴成品与离线诊断。** [伙伴构建器](../tools/build_pets.py)只暂存清单列出的 79 个 `pc_buddy_*` 包，并继续生成共享 FX、装备、货物和技能书。26 个有专用制作入口的包由对应工具维护；其余 53 个分支或变异在替换前作为冻结输入，丢失时从版本库恢复。通用发布到仓库根时不回写这些输入。猪人和牛的招牌包只提取已嵌入的手绘 ANIM，缺少片段时禁止推导替代动作。伏特羊、蜘蛛战士、树精、发条战车、熔岩虫的基础批次先暂存，再由[招牌编译器](../tools/build_wave11b_sigs.py)补齐并核对 41 + 16 格和播放顺序，不允许基础包直接覆盖完整包。完整角色包、独立皮肤和原画身份不是同一个计数。
+
+[成品预览](../tools/pose_preview.py)、[数值报告](../tools/motion_report.py)、[缺陷排行](../tools/motion_qa.py)和 [A/B 拼图](../tools/motion_sheet.py)按实际 ANIM/BILD 与图集读取，可用 `--inputs` 指定另一份包含伙伴 ZIP 的目录。只比较同规则、同方向和相同采样时钟的成品。常驻挂点不是命中事件，重复画格不等于命中停顿；缺少原始关节、支撑相位、斧刃数据时标为不可测，不再生成替身动作。这些检查不代表原生 Bank、实际皮肤、状态图或客户端演出已通过验收。
 
 ## 美术物料强绑定契约 (Asset Binding Contract)
 
-`tools/art/` 下的 `mvp-0.8.json`、`pack-0.9.json`、`pack-0.10.json`、`pack-tierc.json`、`flowers.json` 索引既有 179 张定稿；`fx-40fps.json` 登记 `art_raw/fx/` 的 23 张原创 FX 帧表，202 张是该阶段清单基线，后续手绘表另见[资源清单](design/asset-inventory.md#2-宠物全生命周期动作与外界交互资源22-类)。保留既有身份原画与全部 98 套伙伴立绘；当前动画包按原生 rig 与自定义包分流。完整基础重建先运行 `python3 tools/art_pipeline.py --output /tmp/pc-stage`，默认复制已认可的手绘伙伴/建筑 ZIP，再用各专用编译器更新所需增量；`tools/build_fx.py --output /tmp/pc-stage` 追加独立 FX。仅更新仓库 FX 时不重编伙伴。所有伙伴、建筑、球、装备和补给均绑定自定义 `pc_*` 资源，背包和配方必须引用所属 XML 中的真实纹理。
+`art_raw/pets/` 下的原始定稿是身份依据，保持原样。伙伴、分支、特殊变异、建筑、精灵球、装备和补给引用 `pc_*` 原创资源，背包与配方使用各自 XML 中真实存在的纹理。画廊立绘、世界皮肤和动作片段分别计数。不得以皮肤数量证明动作覆盖，或以手绘片数证明已在真实客户端播放。
 
-当前 **26 个受保护手绘包**由 **24 个整身伙伴包 + 2 个牛冲锋包**构成。`build_pets.HANDDRAWN_PACKS` 默认保留/复制原 ZIP，缺包报错并指向专用编译器。Wave 20 删除 17 个猎犬旧整身包、4 个猎犬签名包及 2 个牛闲置外观包；默认构建不再枚举这些包。`build_beefalo_signatures.py` 只用两张保留冲锋表生成基础/商队牛的 16 cel、32 帧 / 40 FPS `sig_charge` 和同步基础牛兼容签名索引；保留符号、挂点、变换及入口 455/489px 定标。牛冲锋不允许 `--force-legacy` 覆盖。旧旗舰入口转入冲锋构建，Batch 3 与进化旗舰默认构建排除原生猎犬/牛旧包。
+| 包 | 文件 | 唯一职责 |
+|---|---|---|
+| `build_only` | `build.bin`、`atlas-*.tex`，无 `anim.bin` | 将作者绘制的身体、装备或材质绑定到既有符号。更换兼容 Build 不重建 ANIM |
+| `anim_only` | 仅 `anim.bin` | 给目标 Bank 增加独立命名的动作，或提供共享的效果轨道。不是每种皮肤一个动作包 |
+| `build+anim` | `build.bin`、`atlas-*.tex`、`anim.bin` | 独立特效、自带符号体系的专用演出等。与 L3 不一一对应 |
 
-Wave 19 的原生 rig 由 `appearance.NativeAssets` 显式预载，覆盖世界预制体、洞穴、客户端与 UI。牛使用六面 `beefalo` / `beefalo_build`，基础/幼崽/不变之石始终覆盖 `pc_beefalo_skin`，进化覆盖 `pc_beefalo_caravan_skin` 或 `pc_beefalo_iron_skin`；七个关键符号及原版其余符号的完整 BILD v6 几何、UV、索引保持原字节。正常乘色为白，特殊变异保持皮肤并叠加银蓝色。基础/商队的 `sig_charge` 临时使用对应手绘 bank；实际不透明高度为原生 611px、基础签名入口 455px、商队入口 489px，标准精灵缩放 0.60，签名分别为 0.805714/0.749693。铁角无匹配签名时使用原生技能动作以保留装甲。退出、死亡、睡眠、冰冻及移除恢复原生 bank/facing，切换以 `SetBuild` + `SetBankAndPlayAnimation` 原子完成。
+**资产入口。** [资源清单](design/asset-inventory.md#motion-inventory)列出工种和制作项。`tools/native_catalog.py` 读取可用原生片段和挂点数据；`tools/build_native_skins.py` 生成独立皮肤及 `native_catalog.lua`。牛和猎犬走各自的 `build_beefalo_skin.py`、`build_hound_skins.py`，沿用项目中已登记的几何、UV 和符号索引，不复用原版像素。`appearance.NativeAssets` 与 `appearance.RigAssets` 是资源预载入口，不表示清单内每种素材都已完成实机验收。工具、资源、脚本的可用状态以[计划](PLAN.md#motion-rollout)为准。
 
-四种猎犬的所有阶段、分支与特殊变异统一使用 `hound_basic` / 四面 `hound` bank；基础 build 分别为 `hound/hound_red/hound_ice/hound`，始终覆盖四基础或三主进化 `pc_*hound*_skin`。次分支保留对应物种基础皮肤，禁止回退旧手绘长细腿。精灵缩放 0.86，世界与 `pc_live_pet` 共用 `HoundStyle`；圆形眼白、瞳孔和柔和眉线只改纹理，不改 BILD。`animations` 使用真实 ANIM 时序：跑步 8 帧、攻击 14 帧预备 + 9 帧动作，接触按官方 `SGhound` 总 F16（动作 F2）；工作为进食、施法为 howl、守卫为 taunt、突袭为 jump + jump_pst。技能效果继续使用独立 40 FPS FX，不切回 `pc_buddy_*hound` bank。采集断言把逻辑动作映射为真实片段，并减去预备帧核对物理接触帧。`vanilla_skin.py` 直接读取 ANIM 层级、矩阵及 BILD 分块 UV 合成预览，两个编译器以 `--twice` 校验确定性；资源契约逐字节对照原版几何。牛的在途货物绑定真实原版 `swap_saddle`/`SADDLE`，既有 `pc_prop_cargo_logs` 增加三个朝向索引均可用的半载/满载符号别名；原图、纹理和原有 ANIM 不变，构建幂等。货物依真实堆叠事件显隐，由 AnimState 复制，独立于装备槽且不新增客户端实体/轮询。兔子保持整身手绘及母版单格待机；27/27 展示高度与原生牛犬演示边界独立维护。
+**不要把布局数据当作可交付的外观。** `native_catalog.py --layout-only` 会写入运行时目录，使用的是原生姿势边界，没有经过项目皮肤成品校准。完整构建时，`build_native_skins.py` 从基础皮肤合成的待机图估算各物种 `height/width/center/bottom` 与 `scale`；这不是所有分支、方向或挥击的最大外包围盒。原生展示读这些参数，临时手绘倍率另参考 `native_rig.PaintHeight`。分支应额外核对不透明像素、足底、飞行高度和 UI 边缘。登记缺包会早于运行时降级，必须先满足[启动条件](PLAN.md#启动前的阻塞项)。
 
-Wave 18C 的斩弧/冲击/火/冰/雷/暗影/月亮/治疗片长分别为 0.6/1.0/1.6/1.6/1.0/1.6/1.8/2.0 秒；16 阶 Alpha 与缩放独立、端点为零，普通技能 LightOverride 为 0.45–0.62 并叠加平滑光衰。`evolve` 为 128 帧 / 40 FPS，即 3.2 秒：0–0.9 秒汇聚、0.9–1.7 秒绽光、1.7–3.2 秒余辉；载体超时为片长加 0.1 秒，保证完整尾迹。ZIP 时钟、Lua 运行时和回收路径均由契约测试核对。
+**注册边界。** 用 `SetBuild` 选整套外观；需要保留特定底层时用 `AddOverrideBuild` 分层覆盖；只替换工具、鞍包或少数部位用 `OverrideSymbol`。换装先清本功能原有覆盖，最后重绑当前挂件，不能把覆盖层摆错顺序。首播、跨库与池复用用 `SetBankAndPlayAnimation` 原子设置 Bank 和片段。同库换皮不从第零帧重播；同库同素材的重复快照不得触发卸载重挂。仅用 `SetMultColour` 调色不能作为一套原创皮肤。
 
-**7/27 物种保留手绘 40 FPS 签名**：猪人、牛，以及 Wave 11B 的战车、蜘蛛战士、伏特羊、树精、小火龙蝇。`motion_catalog.signature` 按 bank 白名单路由，森林领班与商队牛允许各自包内签名，圣蜜医蜂不新增签名。四种猎犬全阶段技能只走原生 jump/atk/howl 与独立 FX；其旧整身签名路由和兼容包已经删除。
+**纹理与构建。** 身份与世界图像由 `tools/art/` 的清单索引；界面、背包、头像与首领卡的图集分别为 `images/pc_forge`、`images/inventoryimages/pc_items`、`images/ui/pc_portraits`、`images/ui/pc_bosses`。使用原生 BILD v6、ANIM v4、Klei DXT5（BC3）KTEX；先预乘透明度，再逐级缩小、翻转和编码。`tools/dxt5.py` 可用 C99 编码器或 Python 后备。包内文件、引用、符号、帧索引和材质须成套交付；源画和已批准包不得被通用重建覆盖。变更前核对对应编译器，缺资源不能用无关原版物品占位。
 
-`species.Ordered` 和 `def.forms` 定义 27 个基础种、44 个分支和 27 个物种特殊变异。当前共 79 个 `pc_buddy_*` 包：77 套其他伙伴外观及 2 个牛冲锋包；牛与四种猎犬由 `appearance.Resolve` 直接返回原生 build，立绘选择独立保留。世界模型和头像共用 `appearance.Resolve`。进化或升华后优先显示物种特殊变异，否则显示对应分支，旧档缺失或未知分支回退首个形态。进阶手绘本体与头像的乘色固定为纯白 `(1,1,1,1)`。仅幼崽、一阶、蜕变或不变之石锁定基础外观时按特殊变异调色板着色。裂隙亲和与沙拉蝾螈加热仍使用独立叠加光效。
+## 实体动作管线
 
-图集只保留四对 XML/TEX。界面使用 `images/pc_forge.xml` 和 `images/pc_forge.tex`，背包与精灵球共用 `images/inventoryimages/pc_items`，头像与 Boss 卡分别使用 `images/ui/pc_portraits` 和 `images/ui/pc_bosses`。四张图集与所有带外观动画包的 `atlas-0.tex` 均采用 Klei DXT5 (BC3) KTEX。生成器先预乘透明度，逐级用盒式滤波缩至 1×1，编码前逐层上下翻转。原有 166 包加 24 个解耦 FX 包的 190 包为 Wave 2A 基线，后续签名/FX 增量另计；`anim_only` 不携带纹理。实际数量与大小以对应清单及本次构建为准。
+**设计基准**：[蓝图 §24](BLUEPRINT.md#s24)。以下是目标职责与当前模块的对照，不代表各层已经完全解耦。文中的“方案”“动作名示例”是制作约定，不是新建的 Lua API、联机字段或已投产的资源。实现范围见[动作推进与验收](PLAN.md#motion-rollout)。
 
-`tools/dxt5.py` 用 GCC 按需编译 C99 编码器，按源码 SHA-256 在系统临时目录缓存动态库。无 GCC 时自动使用 Python 实现。`python3 tools/art_pipeline.py --check-only` 在临时目录核对图集集合、KTEX 标志、逐级尺寸、行跨度和字节数。
+### 六层和三条数据流
 
-CI 入口 `sh tools/check.sh` 通过 `tests/run.lua` 加载 `tests/assets.lua`。Lua 5.1 实例化预制体、配方和头像，Python 3 与 Pillow 核对清单、ZIP 内容、图集元素、终端层级、全部 KTEX 结构及合成图编码的保真度与确定性。重复、缺失、原版占位或着色回归均阻断检查。
+```text
+玩家指令 / AI 意图 ──→ SG（有效性、时间、取消）──→ 服务端玩法模块
+                          │ 请求方案 ↑                 │ 结果
+                          ↓         │                 ↓
+                    Motion Router ──┘            表现事件 → FX
+                         │       │                    ↑
+                       Bank    Build ──────挂点和当前朝向┘
+                         └──┬────┘
+                        AnimState
+```
+
+1. **决策流**：行为树、派工、指挥和受击反应共用意图入口。至少明确动作、目标或地面点、任务或技能身份。目标失效不能悄悄换人；AI 重新选择必须产生新意图。具体仇恨、技能资格和物资规则仍由各玩法模块持有。
+2. **播放流**：SG 以逻辑动作查询 Motion Router。路由选取合法的原生片段、同库增量或完整演出；播放器分别读取 Bank 和 Build。切换玩家指令不触发资源编译；换皮不新建世界伙伴；不同皮肤共用动作前必须通过部件兼容检查。
+3. **事件流**：SG 推进到预备、接触、恢复或中断时通知表现层。预备只允许提示。近战或劳动在有效接触时核验，投射物区分发射和抵达，玩法模块确认有效结果后才派发成功反馈；失败撤预警，不播放成功冲击。客户端可以不显示次要装饰，不得以灯光、动画结束、声音或画廊回调触发第二次结算。
+
+| 层 | 现有入口 | 维护边界 |
+|---|---|---|
+| AI 行为 | `brains/pc_grassgekkobrain.lua`、`pal_worker`、`skill_cast`、`gardening` | 决定做什么、对谁做、何时改令。不得写死某张皮肤或某段动画 |
+| 动作状态图 SG | `SGpc_grassgekko`、`motion_timeline`、`motion_dash` | 持有这次动作、有效目标、节拍与未提交回调；接触委托玩法组件，负责恢复控制和清场 |
+| 动作选择 Motion Router | `animations.lua`、`native_rig.lua`、`appearance.lua` | `Name/Clip/Timing` 区分物理片段、播放规格和逻辑时钟；`Signature/CastAction` 限定技能与形态；`Prepare/Restore` 是有副作用的边界，查询不应构造实体 |
+| 动作资源 Bank | 游戏本地 ANIM、项目增量 ANIM、`native_catalog`、`motion_catalog` | 唯一识别片段、朝向、预备段与有效帧。只编译项目原创增量，不导出原版姿势或素材 |
+| 外观资源 Build | `appearance.VisualForm/Resolve`、`motion_slots`、`companion_factory` | 解析可见分支、皮肤、倍率、层显隐和挂件；同一解析服务世界、头像、C01 与画廊 |
+| 表现 FX | `motion_effects`、`evolution_scene`、`pc_fx_myth`、`audio` | 只负责可见与可听反馈，按持有者和阶段回收。地面半径、命中目标取自玩法数据，不反向修改玩法 |
+
+### 选择与回退
+
+每项动作先登记一行：**物种 / 可见分支 / 逻辑动作或技能 / L0–L3 / Bank / 起手、核心、收尾 / 方向 / Build 支持的符号与索引 / 接触与恢复标记 / FX / 回退与退出**。登记信息可分布在现有目录与 Lua 表中；不要增加一套进度数据库。动作标识不写入长期存档。
+
+| 决策 | 必须满足 | 失败时 |
+|---|---|---|
+| L0 直接复用 | 原生片段存在，动作语义、受力部位、所需方向和接触都成立 | 名字相近不算兼容；兔子受击不能代替攻击，草蜥蜴断尾不能代替攻击 |
+| L1 附加表现 | 姿势已经正确，缺少的只是武器反馈、元素、治疗、声响或预警 | 次要特效缺失时可保留原动作；不能给玩家画出与判定相反的危险区 |
+| L2 同库增量 | 原生起手、核心接缝和收招可用同一个 Bank 与兼容 Build 表达；变体都有握点和对应索引 | 只对已登记的形态启用；缺皮肤或方向时选语义正确的专用替代，不能硬播别的分支 |
+| L3 完整演出 | 完整节奏或剪影不可拆，进入和退出契约、手绘来源、各阶段时钟均明确 | 优先同库完整原创片段；确需临时独立 Bank 才切换，必须能恢复 |
+
+**制作选最低适用等级，运行时按登记顺序选方案。** 制作时从 L0 的语义、方向和接触要求查缺口，不用成本最高的资源抢占更适合的姿势。运行时先由玩法模块验证资格，路由按“该形态的主方案 → 明确列出的兼容备选”依次取第一个满足条件者；绝不按 L3、L2、L1、L0 从高到低盲选。回退只改表现，不跨分支借皮、不增加或取消技能资格，也不能因某个特效未载入而提前命中。
+
+例：同一牛的负重移动始终走 L0，即使它有冲锋片段也不能拿来演跑步。铁角没有兼容冲锋核心时，只能用本分支获准的原生发力与反馈；不借商队的手绘冲锋。没有安全的演示时 C01 显示“无独立动作”或静态说明；实际世界动作缺少必要接触定义时阻断交付，不能以假姿势或虚构结果掩盖。
+
+### 同 Bank 补片段
+
+Bank 是动作命名空间，不等于某个 ZIP。Build 是符号和图集的对应关系，不等于动作。**同 Bank 不代表同一套部件天然兼容。**
+
+1. 先确定原生 Bank、逻辑动作、原生朝向和所有拟支持的 Build。从本机只读参考中核对部件名、帧索引及持续范围、局部原点、层名、方向和工具锚点。新建原创 RGBA 部件，不把官方图像、其他模组代码、动画或贴图打进发行包。
+2. 只为缺失部分编写动作。新名采用 `pc_<物种或共享族>_<动作>_<阶段>`，例如 `pc_pigman_chop_core`。同一 Bank 内不得与原版、其它模组或自身已有名字和方向冲突。不要重定义 `atk`、`walk_loop`、`idle`；不同 Bank 不能仅靠同名互换片段。 **片段名和符号名必须分开处理**：复用原生部件时保留其实际符号名与索引，例如 `beefalo_body`，否则动画找不到它。新增的局部工具、特效挂点和整身演出使用项目专属符号，例如 `pc_pigman_axe`、`pc_pigman_cleave_body`，不得借用通用 `body/head` 覆盖其他角色。已有合法挂点（如 `swap_saddle`）仍按协议挂接，不改名。
+3. 将兼容的补充轨道编为 `anim_only`，根 Bank 指向要扩展的原生库，动作只引用现有部件或明确新增的独立工具符号。皮肤独立编为 `build_only`。把依赖注册给模组与伙伴预制体，确保服务端、客户端、洞穴和未生成该物种时的 UI 都能访问。**不对野生同物种全局替换 Build 或 SG。**
+4. 由 SG 经路由衔接 `原生准备 → pc_* 核心 → 原生恢复`。用单段完成事件处理单段，用队列完成事件或明确的阶段标记处理多段；不要在准备段刚播完时误判整招结束。起手末帧与核心首帧、核心末帧与收招首帧都要核对脚底、身体朝向、工具握点、遮挡和速度。同库但需要在段间重绑外观的动作也不能盲目排队。
+5. **部件增量与整身增量是两种制作方式，不是第五个等级。** 方式 A 优先直接驱动现有部件，新增核心属于 L2，完整原创长动作也可以属于 L3。方式 B 只用于有必要的完整手绘演出：用专属符号引用对应外观的原创帧，切换时仅接管本角色的指定层，核准第一帧、最后一帧、方向与可见高度。重命名 Bank 无法把单张主体变成有头、角、四肢和尾针的原生结构。无法同库兼容时才使用已批准的临时独立 Bank，明确中断恢复。两种方式都不复制角色叠在原实体上。
+6. 分层变更的最小重建范围：改外观只重编相关 Build；改发力只重编相应增量并核对标记；改元素只重编对应 FX；改 AI 不编图。只有部件协议本身变化时才联动检查引用它的所有形态、片段和附件。
+
+### 生命周期与结算
+
+| 节点 | SG 与服务端 | 客户端与表现 |
+|---|---|---|
+| 进入 | 记录本次动作和目标，校验距离、权限、岗位、战斗资格和所需物品；创建可取消的上下文 | 选首段、朝向和正确 Build，清上次动作独占的临时覆盖 |
+| 预备 | 目标仅按技能定义跟踪或锁点。预约不等于成功，也不预支命中产出 | 在预警时间显示方向与范围；发力声可领先触点，不能据此判命中 |
+| 接触 | `workImpact/attackImpact/castImpact` 分送工种、攻击或战技逻辑。以本次动作、目标、击次去重。投射物分开发射与到达；多段按各拍重验 | 成功后才发命中、落物、树木反应或治疗反馈；主命中和副目标分档 |
+| 恢复 | 显式标记可移动、可接下一指令。未完成的合法后续击由本次动作持有；禁止因释放控制重复提交 | 人物可先回待机，已经产生的合法余辉等自身播完，不为装饰锁住玩家 |
+| 中断 / 离场 | 取消未提交的延迟击、预约与突进，清速度覆盖，恢复临时状态。已提交的击次不撤销、不补发 | 撤预警、停循环音，解绑监听和临时附件；恢复当前应有的朝向、倍率、皮肤与货物，不能复活死亡姿势 |
+
+**时间只换算一次。** 服务端 SG 使用游戏时钟，物理动画按自身 FPS 播放。逻辑接触前后分别映射到可见片段的接触点与收招点；累计帧包括已经入队的前摇，切入主片时扣掉前摇帧数。例：名义 40 FPS 的第 16 个帧间隔是 0.4 秒，在 30 Hz 下对应 12 个游戏时钟间隔，不是同一编号的第 16 个游戏 tick。变速、慢动作回看和录屏采样不改变判定。不能把所有物种的命中统一写死在第 12 帧，也不能用 `animover` 代替业务接触。 `motion_timeline.HitBeats` 优先使用有效的 `hit_beats`；炽焰连袭第二拍取显式延迟 0.20 秒，而非备用的 `hit_interval`。多段技能的权重分配同一次技能的伤害预算，不生成多份冷却。
+
+**多次进入和退出必须幂等。** 迟到回调先确认实体有效且仍属于本次动作；不能只依赖 `onexit`，收球或隐藏可能直接停止状态图。处理改令、受击、死亡、冰冻、入睡、实体休眠、`enterlimbo`、移除及重新出现。恢复依据最新外观和库存重新解析，而非回写进场时的陈旧快照。受击闪色、进化亮色和阵营底色各用独立具名层；卸载只清自己持有的层。装备、岗位工具和背货互不覆盖。
+
+**区分提交点。** 预备提示不付费。一次有效施放只提交一次冷却，伤害、治疗、强化或物资产出按各自规则发生。发射不等于命中：到达时还要检查目标，同一击不在两处扣血；多击技能按动作、对象和击次去重，不因中断重复扣费或无条件退还已提交的冷却。持续治疗不按画面每帧重选目标。进化按服务器成功提交的记录揭幕，离屏生产只由账本提交。回营只恢复姿态和库存对应的货物。详情页、技能排演、静态合成都不能给玩家存档授招或装卸物品，独立演示存档内的真实操作应另行标明。
+
+**尚未解耦：投射物。** 目前 [技能入口](../scripts/palcraft/pal_skills.lua) 先提交冷却，调用 [motion_effects.LaunchProjectile](../scripts/palcraft/motion_effects.lua) 创建 `pc_fx_projectile`。[服务端飞行载体](../scripts/prefabs/pc_fx_myth.lua) 更新位置，到达或兜底时先防重、核对有效性，再调用 `on_arrive`；最终扣血在技能回调内。发射创建失败时当前仍可能走即时命中路径，和“飞行时机独立于显示资源”的目标有差距。目标实现应让服务端战技持有飞行、到达和失效处理，纯表现只取其事件与位置。客户端隐藏或回收尾迹时，服务器的到达时点、目标和次数必须不变。
 
 ## 原生 2D 解耦与 40 FPS 世界 FX
 
-正式模板采用 Myth Words 等成熟 DST 工坊作品的结构思路：外观、动作和世界 FX 分离。全部代码、原画、符号表和二进制由本项目原创生成，禁止复制第三方模组代码、贴图或 `.bin`。仅使用原生 BILD v6 / ANIM v4 / KTEX DXT5；自定义 `.ksh` 为零。3D、Image-to-3D、Blender、网格烘焙和相关导出路线永久弃用，不进入主动工作流。既有手绘木刻 `art_raw/` 与全部伙伴、世界、UI 的 2D `pc_*` 资源必须保留。
+L0 保留原生片段时钟。自制招牌与独立世界 FX 采用 40 FPS；手绘格数、编码帧数、游戏计时和录像采样分别记录。表现强度按动作语义、距离和同屏预算决定，不按 L0–L3 自动放大。基础攻击和劳作只在有效接触处保留少量局部材料反馈。详见[视觉标准](design/visual-and-ui.md#dst-combat-readability)和[效果清单](design/asset-inventory.md#fx-inventory)。
 
-| 包类型 | ZIP 精确成员 | 适用边界 |
-|---|---|---|
-| `build_only` | `build.bin`、`atlas-*.tex`，无 `anim.bin`；原生牛保留原版两张图集 | 元素、阵营、外观换皮；与共享 bank 的符号 hash、索引及尺寸完全匹配，不重复动画 |
-| `anim_only` | 仅 `anim.bin` | 向已有 bank 注入增量技能或共享散射/环绕/下落动作，不重写基础移动 |
-| `build+anim` | `anim.bin`、`build.bin`、`atlas-0.tex` | 完整伙伴基础包、旗舰爆发 FX |
+**渲染初始化。** 联网可见实体在 `SetPristine()` 和客户端提前返回前声明全部网络字段，并完成适用的朝向、地面方向、层级、排序、Bloom、LightOverride 和 Light 组件配置。纯装饰层只在非专服创建，首次播放前完成配置。仅用原版 `shaders/anim.ksh`；镜像用 `AnimState:SetScale(-1, 1)`，不对 Transform 施加负缩放。按物种与片段选择两面、四面或六面等真实支持的朝向，不能把一张侧面图当成六面素材。
 
-`encoder.encode(..., package="build+anim", bank=None)` 保持旧调用与二进制输出兼容。`build_only` 的 clips 必须为空；`anim_only` 的 images 可仅声明符号的 `(width,height)` 列表，不创建贴图。`bank` 指定动画根 hash，与输出包名解耦；例如 `pc_fx_scatter_anim.zip` 注册 `pc_fx_scatter` bank。增量包的 clip/facing 不得与已加载动作重名覆盖。
+**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip,opts}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，战技按需组合地面、主体和非对称散射。普攻和劳作不使用这些魔法层；群攻副目标只做轻量属性反馈，连击末段另给重音。蓄力与护盾的循环环通过 `opts.attach=owner`、`entity:SetParent(owner.entity)` 和局部 `(0,0,0)` 跟随伙伴移动转身，主人死亡、休眠或移除即清理。有效目标的地面冲击固定 `(tx,0,tz)`；非地面冲击沿目标朝攻击者的单位向量偏移 `min(1.4, radius×0.85)`，高度由目标半径与体型标签决定，限制在基准上方 0.25～1.15，不随机跳高，缺半径固定回退 0.5，重合位置回退朝向。重击首段和投射物到达复用同一表面接触规则；无目标仍回退前方 `0.65 × 体型` 单位。斩击与前向散射按攻击向量旋转；small/medium/large/boss 尺度为 0.7/1/1.35/1.75，并乘成长尺度；非接触主体垂直锚点为 0.04/0.12/0.24/0.4，地面为零，散射按材料和接触强度分档。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
+**几何与时钟。** `skill_area.lua` 定义候选区域。服务端仍先纳入主目标，再查询以目标为心的圆盘；寒流吐息与向前的 90° 扇形相交，启迪光束与向前半宽 1 的带相交。坐标重合回退圆形，友方取施法者为心。蜂蜜急救筛选最低血量占比，生命绽放只在发招时选定受术者，并非站在圈内就不断选人。原生动作缺失 windup 时仅为技能提升合成的预备拍，不重写命中帧或损耗。
 
-标准伙伴走跑、工作与休息保持 **30 FPS** 和现有 Tier-1 几何 QA。招牌技能增量与所有独立世界 FX 使用 **40.0 FPS**。提高帧率只改变表现采样，不改变 SG 接触时刻、工效、伤害、资源或冷却；Wave 2A 只升级世界 FX，不重编伙伴基础动作。
+`area_preview.lua` 在地面代理 pristine 前声明技能序号与两个实体引用。客户端按引用跟随目标，只创建一个无 Network 的本地地贴。轮廓由 `tools/export_aim_tracks.lua` 从同一几何导出，`tools/build_fx.py --scatter-animation-only` 编为 `pc_fx_scatter` 的三个定帧片段。每帧 32 笔，距离间隔 1/8 世界单位，显示为近似值，判定不量化。命中、打空、施法中断、死亡、入睡、收球及实体离场清理；不为每个顶点复制实体，不使用额外着色器。
 
-**三档 Myth 帧预算（80/20 正式标准）。** FPS 是原生播放时钟，独立原画数除以片长才是整段有效换格率；不得用 40 FPS 文件头掩盖 1-on-4 / 1-on-5 的低密度动作。80% 精修工时投向核心动作与反馈，20% 维护低频状态、兼容性与 QA。此帧预算与既有物种 Tier-1、模板 A/B/C 分别计量。
+**成长与演示。** `pal_growth` 校验扣料后，`evolution_scene.Prepare` 只延缓外观；成长、技能、驮包和收藏按服务器结果提交。`Play` 依据成长记录的 `rift_affinity` 选择普通或裂隙时钟。`pal_evolution_started → pal_evolution_revealed → pal_evolution_finished` 是表现事件，不是三次结算。无法开场时可直接发送结果，演出中断时按已提交状态恢复，实体已移除时不能依赖结束通知做存档。附着光束随换形重新补偿缩放，颜色分键清理。C01 按位演示，不调用战斗、学习或消费函数。
 
-| 档位 | 适用资产 | 固定规格 | 预算理由 |
-|---|---|---|---|
-| 红档：高密度整身手绘 | `sig_cleave/sig_pounce/sig_charge`；旗舰伙伴 `walk/run/chop`；旗舰 `fire/ice/bolt/shadow/lunar/heal` 爆发 | 技能与 FX **40 FPS**，走跑/劳动 **30 FPS**；每核心动作 **12–16+ 张独立整身原画**，16 格采用 **4×4** 表；高速斩弧/冲刺按 **1s**（30–40 有效 FPS），蓄力/步幅按 **1s–2s**（15–20+ 有效 FPS）；主导爆发尺度 **192–224 px**；旗舰伙伴永久退出纸片切骨路线 | 玩家视线集中于步幅、砍击与爆发；核心运动低于 15 有效 FPS 会读成卡顿/PPT。冲击短停顿可明确保留，不以其替代高速动作 |
-| 黄档：少贴图、高曲线 | 碎屑、火星、花瓣、霜片、涡流、旋转地面符文/震环（`OnGround`） | **40 FPS** 时钟，**1–7 张手绘素材**；**14–18 个错峰粒子**，多元素非对称拖曳/重力/螺旋/喷泉曲线，**8 档原生 BILD Alpha** 淡出 | 以轨迹采样获得密集流动，节省图集；不要求每个粒子绘制 16 格 |
-| 绿档：极简低格数 | `idle/sleep_loop/guard/hit/frozen/death` 与调色/进化换皮 | 旗舰待机固定单格、`sx=sy=1`；睡眠单格纵向呼吸最大 **0.6%**；其余状态 **1–4 张独立原画**；兼容换皮采用轻量 **`build_only`**，符号、索引与尺寸须匹配共享 bank | 周边与慢状态不占 16 格预算，把美术和图集留给红档 |
+**生命周期。** `pc_fx_myth.lua` 区分联网代理和客户端可见层。`fx_budget.lua` 限制并发散射、灯光、连线、声音与震屏；本地池最多保留 32 个实体。复用前清理父子关系、染色、方向、图层、播放状态和任务；`animover` 跳过已回池的实体，派发中被取消的监听再次执行前要检查有效性与所有者。一次性效果使用真实片长，安全超时严格大于片长。蓄力按 `pre → loop → pst` 幂等收束，已经生效的护盾按真实状态而非下一次普通动作清除。
 
-**原生 DST 客户端渲染铁律。** 联网可见实体的所有视觉/渲染初始状态必须在客户端也执行的专用 prefab 构造器中，置于 `SetPristine()` 和 `if not TheWorld.ismastersim` 提前返回之前：`AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)`、`SetLayer(LAYER_BACKGROUND)`、`SetSortOrder`、`SetBloomEffectHandle("shaders/anim.ksh")`、`SetLightOverride`、`Transform:SetTwoFaced()`、`entity:AddLight()`。纯代理在此边界前声明 netvar；其不联网可见子层在专用客户端构造路径首次播放前配置全部渲染状态。服务端专用初始化不会替远端客户端配置这些渲染状态；后续表现更新也须有明确的客户端执行路径。
-
-自定义 `.ksh` 数量固定为零，Bloom 只允许原版 `"shaders/anim.ksh"`。朝向使用原生 `SetTwoFaced()` 与 `Transform:SetRotation(angle)`，显式水平镜像使用 `AnimState:SetScale(-1, 1)`，禁止负数 `Transform:SetScale`；升级后的整身手绘伙伴禁止 3D、Blender 及旧切骨分件。重型招牌技能的标准组合为 **40 FPS 手绘剪辑 + `Physics:SetMotorVel` 有界突进 + 三段前进的 `OnGround`/发光震波链 + 有守卫条件的 `ShakeAllCameras`**；`motion_dash.lua` 不生成角色复制残影，接触、回收、退出与中断均制动，专服或缺少相机时安全退化。该标准不改变服务端判定，也不把文档要求冒充已完成的客户端实机验收。
-
-| 木刻模板 | 动作与资源 | Wave 2A |
-|---|---|---|
-| A 独立爆发轮廓 | `build+anim`，16 编码帧 / 0.40 秒，缩入、爆发、停顿和缓出 | `pc_fx_slash`、`pc_fx_burst` 保留八张物理笔触；`pc_fx_fire/ice/bolt/shadow/lunar/heal` 各有独立 bank、符号和十二张原画，分别为火柱、冰簇、叉雷、墨涡、月玻璃和植物光柱。落雷先导闪固定在柱顶，火/治疗尾部光点继续上飘 |
-| B 少贴图、多曲线 | `pc_fx_scatter_anim`，16 粒子，固定种子、错峰、拖曳、重力、自旋和深度排序 | `burst1/2` 各 24 帧；`fall/fountain` 各 28 帧；`vortex` 32 帧；`orbit_pre/loop/pst` 为 12/40/12 帧。六种三纹理 `build_only` 材质 |
-| C 共享地面几何与斩击换皮 | `pc_fx_ground` 完整包 + 六元素地面 `build_only`；暗影/月亮斩击仍共享物理 bank | 地面 `shock` 16 帧、`rune_pre/loop/pst` 为 12/40/12 帧；三张俯视空心环，各派生八档 Alpha，共 24 个 BILD 帧，运行时投到地面并原生淡出。旧元素冲击星换皮及对应 PNG/ZIP 已移除 |
-
-**运行时接口。** `motion_effects.Resolve(cue)` 返回 `{bank,build,clip,opts}` 列表，输入沿用 `pal_motion_cue={id,clip,skill,target,frame}`。`OnCue` 保留 `pc_motion_fx` 身体挂点和 `trees.Impact`，每次成功接触另生成三层：地面震环、主体、非对称散射。蓄力与护盾的循环环通过 `opts.attach=owner`、`entity:SetParent(owner.entity)` 和局部 `(0,0,0)` 跟随伙伴移动转身，主人死亡、休眠或移除即清理。有效目标的地面冲击固定 `(tx,0,tz)`；非地面冲击沿目标朝攻击者的单位向量偏移 `min(1.4, radius×0.85)`，高度为目标基准 `y+0.55±0.225`，缺半径固定回退 0.5，重合位置回退朝向。重击首段和投射物到达复用同一表面接触规则；无目标仍回退前方 `0.65 × 体型` 单位。斩击与前向散射按攻击向量旋转；small/medium/large/boss 尺度为 0.7/1/1.35/1.75，并乘成长尺度；非接触主体垂直锚点为 0.04/0.12/0.24/0.4，地面为零，散射使用主体 0.64 倍尺度。无世界、客户端、缺少生成器、失败生成和休眠实体安全退化。
-
-Waves 8–11 的 `pc_fx_myth.lua` 将地面、主体与散射的可见层放到客户端：联网代理只复制白名单配置及 Transform，非专服创建无 `Network` 子层，主机不重复播放；专服不创建可见层或视觉淡出任务。`fx_budget.lua` 提供每世界/进程的全局表现预算，限制散射、可见层、Light、连线、声音与震屏；客户端可见层池最多缓存 32 个实体，复用前清父节点、颜色、层级、动画与任务。瞬时/蓄力 FX 继续按片长和有界循环回收；仍有联网代理，伙伴实体上的有界事件批次与真实视口性能测量留作后续，不能称为零网络流量。
-
-Wave 13A 修正纯本地层的客户端动画状态：首次播放、跨 bank 池复用及散射阶段切换均使用官方 `SetBankAndPlayAnimation`，营地装饰与事件层采用相同入口。拆开的 `SetBank` / `PlayAnimation` 会让客户端使用未初始化 bank（`FROMNUM`），或在切 bank 时查询上一段 clip。`rune_*` 只属于 `pc_fx_ground`，八种散射 clip 只属于 `pc_fx_scatter`，元素 glow bank 只播 `burst`。`tests/fx_runtime.lua` 从实际 ZIP 读取表，检查三份发射源码的静态引用、全部白名单组合、池复用、营地状态/事件及 11 类实机错配反例；离线通过不替代重新录制实机。
-
-`pc_fx_status` 也在 `pc_fx_myth.lua` 注册，按受术者与状态键去重复用减速、破甲、标记和持续治疗覆盖层，由真实状态剩余时长刷新，**不套用 6 秒战斗光环上限**；目标睡眠、死亡、离场或状态到期清理。父节点挂接保留局部零偏移，`parentScale` 补偿父级成长/体型缩放，避免挂接层被重复放大。前进震波逐段和沿途采样可通行地面，遇海洋/断崖取消后续段。炽焰连袭按真实两拍命中（间隔 0.18 秒）逐拍播放命中 FX/音效，第二拍仍重验目标，中断取消未提交回调，不在首拍提前结算两次。
+`pc_fx_status` 也在 `pc_fx_myth.lua` 注册，按受术者与状态键去重复用减速、破甲、标记和持续治疗覆盖层，由真实状态剩余时长刷新，**不套用 6 秒战斗光环上限**；目标睡眠、死亡、离场或状态到期清理。父节点挂接保留局部零偏移，`parentScale` 补偿父级成长/体型缩放，避免挂接层被重复放大。前进震波逐段和沿途采样可通行地面，遇海洋/断崖取消后续段。炽焰连袭按技能表的两拍命中（42% / 58%，相隔 0.20 秒）逐拍播放命中 FX/音效，第二拍仍重验目标，中断取消未提交回调，不在首拍提前结算两次。
 
 `motion_effects.Vocals` 已覆盖 **27/27 物种**并核对官方原生事件，四种猎犬共用原生猎犬表；物种发力声与武器/元素声分轨，经预算合并密集重复音。待机鸣声仍按 18–30 秒、清醒饱食且无工作/战斗的门控播放，劳作不滥用战斗发力声。
 
-`pc_skill_fx:SetFX(bank,build,clip,opts)` 只接受白名单组合，支持 `scale/y_offset/rotation/flip/ground/bloom/light/loop/duration/owner`。`ground=true` 设置 `ANIM_ORIENTATION.OnGround`、`LAYER_BACKGROUND`、排序 3。元素使用原生 `SetBloomEffectHandle("shaders/anim.ksh")` 及 0.45～0.65 的 LightOverride，方法缺失时安全退化；仓库不含自定义 shader。实体有 `Transform`、`AnimState`、`Network`、`FX/NOCLICK`，无物理或玩法组件、不持久化。一次性 FX 在 `animover` 回收，安全超时 2.5 秒；光环按 `pre → loop → pst` 播放，`FinishFX(pst_clip)` 幂等收束，pst 另有 0.5 秒兜底，总生存硬上限 6 秒。命中、换状态结束蓄力；已命中的护盾保留声明时长，新护盾替换旧护盾，普通动作不提前撤掉护盾表现。主人 `onremove/death/entitysleep` 立即清理，注销监听、计时器及持有者的 FX 引用。命中可调用有保护的原版音效，战斗目标加色闪光 0.09 秒后恢复原色，重叠闪光与目标离场均安全回收，劳作不新增目标计时器。专服无需音频设备；所有表现都不结算玩法。
-
-**构建与验收。** `python3 tools/build_fx.py` 纯离线编译；显式 `--generate --jobs 4` 才调用 `sub2api-image`，以 `gpt-image-2.6-flare`、`dst-woodcut`、透明背景生成原创帧表，凭据仅从技能环境读取。新生成表可加 `--register-sources`：从真实透明行列间隙裁出完整笔触，整表统一缩放、注册为固定 256 格，保留帧间大小变化；地面居中、元素落脚线对齐。编译缩至 128×128，alpha/bbox/边距检查拒绝裁边、格框和不透明背景。`tests/assets.lua` 原样执行旧 166 包检查，再检查全部 24 个 FX 包的精确成员、原生版本、40 FPS、DXT5 mip 链和跨包符号引用。Python 还检查六元素 alpha 非克隆、16 粒子、方向锥、循环接缝与离线确定性。
-
-`art_pipeline.py` 和底层验证器按当前 147 个基础完整包、四图集的契约构建；完整资源适配器另纳入 36 个 FX 包、1 个营地环境包、10 个原生皮肤包、2 个兼容签名包和第五张 Myth UI 图集，共 196 包。`asset_contracts.py` 登记 360 张非工坊源图、26 个受保护手绘包及 16 个固定地基建筑包。旧 manifest 的已退休猎犬/牛动作快照只保留制作历史，不再列为活跃源图。运行测试必须由用户当轮明确授权。
-
-`python3 tools/build_fx.py --preview /srv/pal-craft-preview/game-review` 从实际 ZIP 解码 86 个包/clip 组合及 16 个合成场景，40 FPS、21 秒、无音轨。视频与 WebP 包含六元素昼夜底色、三层、左右方向和光环生命周期；地面透视为离线近似，夜底色不模拟引擎 Bloom。小于 120 KB 的原画总览用于人工风格与透明度 QA。[浏览器预览](https://pal-craft-2f692e95.sslip.io/game-review/fx-preview.html)是离线证据，真实双客户端、洞穴、昼夜渲染与长期负载验收仍待完成。生产分配遵守上表三档 80/20 标准。
+**边界与成本。** `motion_effects` 将地面、发光、斩击和散射效果交给 `pc_fx_myth.lua` 内对应实体的 `ConfigureFX`，只允许登记的 Bank、Build、片段和选项。装饰实体不可用或配置失败时放弃该效果，不改投射物、命中、消耗或冷却。地面冲击使用 `OnGround` 和背景排序；命中闪光、阵营底色与进化脉冲分键管理。纯装饰 FX 不提供生存照明，不改变物理碰撞；专服不创建只用于渲染的子实体。优先保证预警、角色剪影与有效命中可读，资源紧张时先减少重复灯光、尾迹和次要音效。
 
 <a id="dst-reference-patterns"></a>
 
-### 主流开源模组与官方引擎工程精华（DST 对照基准）
+### 动作与外观的参考依据
 
-以下仅提炼 `/jialiangc/bigdata/prjs/dst-mod-refs/` 四个只读源码快照的结构，不复制实现或资源；Wave 8A 首先采用下列五项，后续完成状态与剩余工作见 [Waves 8–11 进度与待办](PLAN.md#wave8-reference-backlog)。代码完成不代表客户端观感或性能验收。
+以下只记录接口和设计依据，不引入外部作品的贴图、动作包或代码。Lua 注册 `Asset("ANIM", ...)` 本身不能证明是纯动作包，必须区分资源成员和实际使用的 Bank。
 
-| Wave 8A 已实现 | 边界 |
-|---|---|
-| ReForged 表面接触锚点 | 原创半径偏移与小幅随机接触高度；地面独立，重击首段/远程到达共用，不改伤害 |
-| 官方/勋章客户端 FX 与原生挂接 | 散射联网代理＋不联网可见子层；蓄力/护盾零偏移父节点挂接，显式镜像仅改 AnimState |
-| 官方精英猪人双轨音效 | 重击/招牌蓄力时由攻击者播放低音量物种发力声，另保留武器/元素声；劳作无发力声。`motion_effects.Vocals` 使用官方事件，四种猎犬共表；伏特羊用 DLC001 `bleet`、蜘蛛战士用 `attack_grunt`，浣猫亲昵用官方幼猫 `emote_nuzzle`，不虚构 attack/purr 路径 |
-| 官方精英猪人恢复取消 | `attack/pal_cast` 只在成功接触后的 recover 且无突进/睡眠/冻结时移除 attack/busy；允许移动和后续指令，已排队技能可在窗口接续。普攻无原生 recover 时仅扩展本次调度副本，不改共享 catalog |
-| 官方小宠物生活反应 | `oneat/pal_fed/feed/petted/celebrate/celebration` 安全触发 0.6 秒 `pal_joy`，可被移动/战斗/工作打断，声音与原创花瓣不改数值；待机按 18–30 秒冷却，仅清醒、饱食且无工作/战斗时低声鸣叫，身体姿态与缩放不变 |
+| 来源 | 可核对的事实 | 对本项目的含义 |
+|---|---|---|
+| 官方 `prefabs/beefalo.lua` | `beefalo_basic`、`beefalo_actions`、`beefalo_actions_domestic`、`beefalo_actions_quirky` 等动作包共享 `beefalo`；外观另有 `beefalo_build` | 按动作族组织资源，避免每换一次皮肤就复制走跑 |
+| FunctionalMedal 的 `medal_beeguard.lua` | 普通与炸毛状态选择不同 Build，运行时选择 `bee_guard` | 换外观不等于换动作，不能仅由文件名推断其 ZIP 类型 |
+| ReForged 的 `forge_assets.lua` | `lavaarena_peghook_cultist_actions` 给 `peghook` 补 `castspell`；`lavaarena_boaron_undead_actions` 给 `boaron` 补 `spawn_undead` | 只交付新增片段；项目新增名必须有命名空间 |
+| Uncompromising Mode 的 `SGmagmahound.lua` | `clayhound` 上先用 `atk_pre`，再接 `magmaanims` 中的 `atk_magma`；第 14 游戏帧响声、16 帧攻击，结束按状态收招 | 复用首尾，新增核心；借鉴顺序，不复制帧数作为通用规则 |
+| [Wuzzy 机制拆解](design/visual-and-ui.md#wuzzy-presentation) | 蜂种共用动作库，拟态换局部件，踩踏另有动作资源，治疗光与弹道独立 | 角色皮肤、动作片段、状态图和职业效果分离 |
 
 #### FX：复制触发与状态，装饰在客户端展开
 
@@ -179,151 +222,6 @@ Wave 13A 修正纯本地层的客户端动画状态：首次播放、跨 bank �
 - `combat_replication.IsPaused()` 在主模拟与专服只读取 `TheNet:IsServerPaused()`，忽略专服前端的 `IsPaused()`；客户端另检查本地暂停。HUD 与复制任务复用此入口，真实服务器暂停仍停表。
 - 官方 `scripts/widgets/redux/skilltreewidget.lua` 管面板层级与说明，`skilltreebuilder.lua` 管按钮状态、焦点和短命 `UIAnim`。沿用这个边界：数据适配不操纵玩法，控件负责状态映射与动画回收；勋章的拖动坐标/折叠偏好留在本地，隐藏时停止装饰更新。字体、展示与战斗层级采用[视觉对照标准](design/visual-and-ui.md#dst-ui-reference)。
 
-## 实体动作管线
-
-**先做一个完整动作，再推广骨架。** 不用「能播放」「有很多层」「武器跟手」「60 FPS」替代动作验收。角色在实际游戏镜头下，即使没有特效，玩家也应能分清蓄力、发力方向、接触、余势和复位。第一轮基准是林木工头连续砍倒一棵成熟常青树。
-
-### 从参考到成片
-
-1. **定动作来源。** 走、跑、待机、受击和睡眠用项目自制的体型步态与关键姿势，不依赖外部录像，也不复制其他游戏的分件或动画曲线。特殊技能才按需使用有权改编的轨迹。先标支撑脚、身体转轴、接触点和运动弧线；没有实际位移的跑步机表演不能证明不滑步。
-2. **先排大姿势。** 在骨架上画负重、蹬地、甩出、碰撞和制动，不先给每根骨头加正弦函数。分开记录重心与工具：先由脚和髋启动，肩带、肘和远端逐级跟随；收势不能把出招倒播。紧张、释放和停顿需要不对称的时间分配。
-3. **锁定物理约束。** 工具是一个刚体，两只手共用一根柄，辅助手可沿柄换握；不能给两只手各画一把工具。站立时脚掌锁地，抬脚才改变支撑；腾空由真实足相决定。检查投影前后的转角、手臂可达性、头部净空、支撑点速度、姿势穿插。接触靠真实墨线边沿，不用透明画布边界。
-4. **检查连续性。** 调参默认用数值报告比较接触前后、循环接缝、状态切换及最坏视角，不必每改一项就启动客户端或录屏。支撑脚、握点、接触、停顿和共边网格优先于跟随。用调试台切换原画、骨架和叠加，人工检查轮廓时再用三视图。不能用闪光掩盖关节翻面。
-5. **最终实机验收。** 区分数值验收与观感验收。实机还要正常速度、半速、逐帧对照空闲→接近→工作→继续工作→收工、目标移除、改令、受击、不同成长速度、进化、特殊变异和前后朝向。帧号同时取自动作和目标回调。看到了动作还要核对物品、耗材和冷却；未录制的新动作不能用服务端日志或旧录像冒充。
-
-### 猪人基准
-
-**当前 Wave 4A 整身手绘基准优先于下列旧骨骼诊断记录。** 基础猪人与森林领班各使用三张 `1024×1024 / 4×4 / 16-cel` 红档动作表（walk/chop/cleave），既有 `1024×512 / 4×2` 状态表与原始身份图逐字节保留。`tools/build_handdrawn_pet.py` 只处理整格原画、正比例注册和脚底基线，右向 `side=5`，原生双向镜像；不调用旧切骨模块。每包含 57 张本体图（原画 1 + 动作 48 + 状态 8），目标图集不超过 `2048×2048`，必要时上限 `4096×2048`，尺寸与压缩 ZIP 字节数以当前编译报告为准。
-
-16 格动作保持既有运行时长度：run 为 16 帧全 1s（30 有效 FPS）；walk 为 24 帧交替 2s/1s（20 有效 FPS）；haul/secondary 为 30 帧（16 有效 FPS）；chop/work 为 30 帧、F15–16 接触停顿，高速下挥 F12–14 全 1s；attack/cast 为 24 帧、F12 首次接触；sig_cleave 为 32 帧 / 40 FPS，F12–15 全 1s 下挥、F16–18 三帧冲击停顿，标记 F6/F16/F24。动作表 cel 10 对应三类精确接触，cel 11 起回收。idle 固定原始身份图 body[0] 24 帧、缩放恒为 1；sleep_loop 使用卧姿单格加最大 0.6% 纵向呼吸，不新增状态表。走跑搬运不叠加程序拉伸，重劈冲击也不缩身；站立/接触高度为原始高度的 0.99–1 倍，只有过顶武器将整格高度扩至 1.05–1.18 倍。四种旗舰伙伴 idle 保留 50 帧，猎犬固定 body[0]，牛固定右向 states[0]，不切换其他状态图。双方基础包嵌入重劈，`pc_sig_pigman.zip` 同步相同基猪重劈与 body 索引。默认 `python3 -u tools/build_handdrawn_pet.py` 只编译这三个包，生成 `/tmp/pigman-16cel-sheet.webp` 及相邻构建报告；不会发布预览或隐式运行测试套件。
-
-旧版侧视工头在第 4→5 帧上臂突转约 80°，手腕却始终握住斧头。原因是握点接近肩膀投影，逐帧独立的平面 IK 丢失朝向连续性，且躯干和腰带共用刚性旋转。只查一个关键帧会漏检接触前后的跳变。
-
-- `tools/petanim/woodcut.py` 与 `tools/petanim/scripts/woodcut.json` 用 30 帧循环：0～3 低位预备，髋先向后蓄力，8～11 斧头抬至高点，12～14 加速，15 接触，16～17 整体停顿。18～20 躯干继续制动，斧柄绕锁住的刃口回弹，随后拔斧回到低位。近侧手沿柄滑动，髋与肩的拐点错开。伐木挥动的 30% 分给躯干与头。伐木有阻力，战斗挥斧有跟进，不能复用触树停顿。走路起伏增益 2.5、疾跑 1.25，摆幅 ±8°，前进速度不变。疾跑不照搬重步增益，否则悬空时会把双腿拉成直杆。
-- `haft.py` 在原画分件投影后处理镜头里的握柄、指关节与肩胛。侧面避开脸和冠冕，正背面解开透视重叠，握点反推手腕、肘和肩。持柄整体旋转，不能把两只手和工具各做一条互不相关的轨道。背视工具允许固定镜像，跨帧翻面则单独报错。标记锁定后还要核实同一个实际刃口像素，不能靠修改标记点修正画面。
-- `mechanics.py` 提供非等距、保形三次 Hermite 控制曲线；手、肩固定后，肘部在上臂与前臂两球的交圆上选解。`continuity.py` 在每帧候选肘位间找代价最低的闭合路径，同时考虑头部净空、三个相机角度下的投影长度、相邻角速度与末首拼接，不能为一个视角牺牲另一个。生成时每条轨迹求一次，不在客户端搜索。
-- `tools/stroke_review.py` 仅用 Pillow 输出小尺寸多视角关节点复核图，帧号从 0 起算；不再包含外部建模工程导出。没有测试导入该复核脚本，保留 `--out` 图板入口。
-- 回归用 `tools/test_pet_motion.py`：检查所有视角与循环接缝，上臂、前臂、柄的单帧转角须小于 49°，重点查蓄力第 4→5 帧；双手落在斧柄上、双蹄站稳，四套原画的刃口在停驻期偏移不超过 3 制作单位。这里的阈值只约束这一条表演，不是昆虫和其他动物的生理参数。
-
-### 接口边界
-
-| 层 | 负责 | 不负责 |
-|---|---|---|
-| `core.Rig / Pose / Frame` | 统一 400×400 绑定画布，父子 FK、平面两段 IK、端点投影、关节遮罩和最短弧混合；`deform.Ribbon` 用共边三角形处理柔软轮廓 | 物种职业、冷却、打包 |
-| 体型模块、`dynamics`、`layers` | `facings(kind)` 与 `build(rig)`；`rig.action` 注册专属表演，`rig.socket` 定挂点，`frame.markers` 给出刃口等位置；默认技能复用动作或上身遮罩。支撑相匀速反向补偿，摆动相平滑回收，冲击后可用衰减振动 | 掉落、命中和资源支付 |
-| `script / stylize / take` | 校验导演参数，保留猪人的专属姿态、前后景和握持，按需叠加特殊轨迹。跟踪点以世界坐标相对首帧，扣除已跟踪父骨的位移，不给子骨重复加一次 | 重新定义服务端时钟或导入任意代码 |
-| `playback / solver.js / second_order.js` | 烘焙与浏览器共用同一份解算代码；一个 Node 进程逐片段计算，绑定矩阵只用来求挂点，居中矩阵直接送编码器，避免脚底因重复逆变换跨过量化中点 | 启动游戏、运行时模拟、捆绑 Node |
-| `catalog / compiler / encoder` | 一套时钟、矩阵、朝向、描边投影、打包和校验；侧视原画面向左，导出同时反射贴图与矩阵，正背面不反射。以根部 (200,380) 为原点，按物种统一尺寸。BC3 按块留边、MaxRects 排图、稀疏裁片、子像素量化 | 运行时 IK、每肢体实体 |
-| `motion_catalog / motion_skin` | 自动生成的时长、速度、接触标记、方向数和基础外观可染色部件；后者从 BILD 符号表复核，排除所有 `slot_*` | 手改配表、改变存档 |
-| `motion_timeline / SGpc_grassgekko` | SG 只唤醒到下个稀疏事件；同一接触先判定再发 `pal_motion_cue`，打断、失效或过期不追补，退出复原倍率；走跑换挡保留相位 | 每帧轮询、在客户端结算 |
-| `pal_worker / gardening / skill_cast` | 服务端在接触时重验目标、权限、距离、物资和模式。伐木采矿按工效调周期，一次性工种长准备只播一次接触。战斗请求先检查、到第 12 帧重验后再提交。普通攻击最多衔接一个可用技能 | 装备显示、特效和贴图 |
-| `motion_slots / motion_effects` | 一个逻辑装备槽选头、身体或背袋挂点；牛的半载/满载由实际任务库存决定。保留身体提示，另以 `{bank,build,clip,opts}` 生成三层 40 FPS FX；方向、体型、原生夜光、音效和有界光环均只负责表现 | 修改技能效果、重复结算、无限跟随实体 |
-
-**推广原则**：共享时钟与约束，不共享所有动作曲线。四足看肩胯错拍、承重和背部弹性；飞行动物看翼根驱动、翼端延迟和滑翔；鸟看支撑腿、颈部反向稳定与啄击；软体看局部体积传递。两向使用左右镜像，四向及六向增加独立前后姿势，不能把单张侧面算作多个视角。持续烹饪、制冷等站点按生产进度，离屏 A-Life 按账本，不为补演动画重做生产。
-
-### 双足绑定
-
-`tools/petanim/scripts/biped.json` 把根、颈、肩、肘、手、髋、足锚点与轮廓分开。以 400 像素制作画布为标尺，`biped_rig.Binding` 归一到骨盆坐标，按端点推导肢段长度；继承顺序为物种默认、外观覆盖、朝向覆盖。共用骨链、Z 层与 ROM（活动度）按角色命名，镜像肩和正面下沉必须同时作用于墨线和锚点。服装上的裙边不是解剖髋点。此接口先覆盖猪人、兔人和暗影猴，不代表其他七类体型已迁完。
-
-`biped_skin.py` 用真实鬃毛、肩口、纹身与衣料分件补齐被工具盖住的区域；沿骨轴法线收窄前后臂，不移动端点，股骨、胫骨与蹄部留出实际覆盖。支撑腿由 `dynamics.plant` 先分配髋位和屈膝，`biped_gait.reseat` 与共享 `solver.js` 在风格化和二阶跟随后分别合拢胫骨与脚踝。暗影猴支撑手只在走跑时参与足相。休息与倒地由 `biped_rest.py` 分段求解：屈膝、伸臂支撑、骨盆翻滚、头落到支撑面；睡前/睡中/醒来要连贯，死亡终姿与睡眠不能共用刚体旋转。
-
-既有非旗舰分件外观的维护可交分层 2D 原画，提供躯干遮挡补全、耳尾、上臂、前臂、握持手、股/胫/足、道具和挂点的独立透明 PNG 层，以原创 JSON 描述父子、枢轴、像素尺寸、层次与曝光表，适配至 `Rig.part`、`Rig.socket` 和同一绑定坐标。此维护接口不适用于红档旗舰整身手绘升级，不得把猪人等已升级伙伴送回切骨路线。导入器需以参考姿势逐层对齐、比较遮罩和极端姿势后方可替代现有切件。可选 ktools/krane 仅用于核对自有 BILD/ANIM；目前未接入自动导入，也不是玩家依赖。
-
-### 三级动作审计
-
-旧的转角、滑步、待机变号和矩阵完好性检查不能看见切件穿插。新审计用 Python 标准库和 Pillow 处理最终姿势；姿势仍来自同一套 Node 解算器。审核不启动游戏。
-
-1. **几何门禁。** `qa_geometry.Snapshot` 使用居中矩阵、全局有符号坐标和 64/255 的透明度边界。用遮罩交集除以两者较小面积，并额外检查可识别的眼区；可被头部正常挡住的后层不当成前景遮脸。关节在半径 6～14 像素的圆域内测共有墨线，低于 8% 复核，整片交集不到 4 像素时判脱节。物理连接不一定等同 FK 父子，例如树皮到脚根、跗骨到脚掌。缺少必需部件或持斧轨迹不是零错误。
-2. **诊断板。** `motion_sheet.py` 为 Top-K 或指定动作选至多 8 个关键帧。橙色刃口轨迹和头、手、双脚的近 5 帧洋葱线与红色交叠、黄色锚点、青色重心及支撑区间分层显示。A/B 共用帧号和取景框。展示的告警数是整段计数，不是图中可见帧数。加 `--context` 以整个同外观同视角为参照，才能比较相近的两段动作；前后两侧必须使用相同审计规则与上下文。新增的画外问题帧也会显式列出。
-3. **视觉判读。** 使用 `tools/petanim/scripts/visual_review.schema.json`，对解剖、握持与穿插、语义、重心节奏各打 1～5 分，附前后侧、帧号、部件与依据。任一项下降、修后低于 3 分、对照缺失、重复或证据不落在展示帧均不能通过。评分是观察者判断，不能从几何损失自动换算。默认使用本地图板；`--batch` 只写出兼容 Vision 的离线请求 JSONL，不访问网络、不携带凭据。`--responses` 读取已有批量结果。
-
-其中 `qa_ink.py` 从绑定图透明度二阶中心矩求主轴与长宽，按 AΣAᵀ 投影，核对骨轴夹角、质心偏移、薄腿、厚臂与可见补块。`qa_rom.py` 覆盖八体型，以父骨局部轴和有向折角分辨反折；二维透视不确定值作为警告。`qa_support.py` 用真正承重脚的鞋底窄带估计支撑区间，按视角、速度与足相预留动态重心余量；不能把飞行或摆动算作站立。`qa_semantic.py` 比较躯干坐标中的相对折叠、站姿对照高度、重心离地高度及 48×48 位图剪影差，拦截站睡、刚体倒地、静止动作和跨动作雷同。数值 QA 仍需多视角原画人工复核。
-
-常用命令（先按下节生成 `/tmp/pet-refs`；输出放在模组外）：
-
-```sh
-python3 tools/motion_qa.py --inputs /tmp/pet-refs --jobs 3 --details --out /tmp/motion-a
-python3 tools/motion_sheet.py --inputs /tmp/pet-refs --context --report /tmp/motion-a/defect_leaderboard.json --top 8 --out /tmp/boards-a
-python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --context --action chop,walk,run,sleep_loop,death --out /tmp/pilot-a
-python3 tools/optimize_motion.py pet_pigman_foreman --inputs /tmp/pet-refs --actions chop --budget 48 --out /tmp/motion-search
-python3 tools/motion_sheet.py pet_pigman_foreman --inputs /tmp/pet-refs --context --action chop,walk,run,sleep_loop,death --before /tmp/pilot-a --out /tmp/pilot-b
-python3 tools/review_motion.py /tmp/pilot-b/boards --reviews /tmp/grades.json
-python3 tools/publish_motion_qa.py --boards /tmp/pilot-b/boards --dest /tmp/game-review-diagnostics
-```
-
-先生成 A，变更绑定或参数并选定候选后再生成 B。若需历史回放，取 Git 中的旧作者模块和旧配置，使用**当前相同**的 `motion_qa.py`、`motion_sheet.py`、`petanim/qa_*.py`、指标模块和同一原画输入测量；不是拿旧版缺少检测项的分数比较。全量排行输出 `defect_leaderboard.json`；`--details` 另写逐帧 `defects.jsonl.gz`。按同体型、同规则、同部件对，涉及至少两种物种记为 `archetype`，只观测到一种记为 `species_only`，这是定位线索而非已证实的制作根因。榜单保留每个签名的最坏帧、受影响帧、出现次数及证据。
-
-`qa_audit.py` 将逐帧违约量的均值与峰值等权混合，叠加弧线反折和发力节奏偏差。硬错误先于分数，警告权重为 1/4。寻优器在副本中做有界坐标搜索，保留多目标非支配候选，拒绝改变命中/停帧、恶化时钟、显著缩小动作幅度等试验。输出 `report.json`、`winner/` 和 `frontier/`。通过 `--woodcut DIR/woodcut.json --preset DIR/presets.json` 在调试台、复核器或烘焙器试用；不能只凭工头一段的低损失覆盖整个家族。此次保留头/尾 2/4 帧和原二阶预设，只采纳通过对照的五处挥斧关键点。
-
-迭代时按外观、`--action`、`--view` 局部检查。最后一次 `sh tools/check.sh` 生成全量排行榜并强制双足无硬错误；可用 `PALCRAFT_QA_INPUTS`、`PALCRAFT_QA_JOBS`、`PALCRAFT_QA_REPORTS` 指定输入、进程数和输出。设置 `PALCRAFT_QA_BASELINE` 指向旧姿势在相同规则下的榜单时，还会拦截覆盖缺失、时钟变化、新增或加重的逐帧硬错误、超出 0.05 或旧分 5% 较大者的片段损失增长。单独运行 `motion_qa.py --strict` 会对所有家族执行零硬错要求；并非所有家族已完成迁移。
-
-### 参数与复核
-
-制作环境：Python 3.10+、Pillow、Node.js 18+。普通动作不需要 PyTorch、客户端或外部视频。玩家只装生成好的模组。
-
-- `tools/petanim/scripts/presets.json` 是全局预设。八体型各有 `f`（自然频率 Hz）、`z`（阻尼比）、`r`（阶跃响应）、`squash_factor`、`anticipation_frames`、`head_lag`、`tail_lag`、`root_weight`、`overshoot_damping`。另外两组是待机和附属跟随。体型名与 `catalog.FAMILIES` 一致。调试页完整导入导出这份 JSON，不覆盖 `motion.json` 的物种特写与 `woodcut.json` 的原画姿势。
-- 发力默认以 30 帧中 12 帧为蓄力，按总长缩放并四舍五入边界，命中固定在中点。20/24/30 帧分别为 8+2+10、10+2+12、12+3+15。脚步与睡眠不套发力时间扭曲。根部权重 0.60 指新增表现的混合权重，不是把位移放大 60%。纵向形变量限制在 0.8～1.25，横向按纵向的平方根倒数补偿。头滞后 2 帧，耳尾和整组武器跟随滞后 4 帧；不能推迟握点或命中。
-- `second_order.js` 与 `second_order.py` 使用分段常值输入的解析响应，循环直接解周期稳态，非循环从首帧静止开始；旋转走最短弧。双足默认 `(3.5,0.45,-0.8)`，附属跟随 `(2,0.5,0.5)`。负响应不保证在低采样率下单独形成可见预备帧，仍保留明确的蓄力姿势。待机从中性姿势取一轮 50 帧、30 FPS 的单正弦，`(1.2,1,0)` 是滤波参数，不是每秒呼吸次数。滤波后归一，纵向不超 0.96～1.04，脚锁定，不混入随机抖动。
-- `metrics.py` 在挂点完成后、反射和量化前记录每帧末端速度、躯干纵向尺度、重心、最大转角、接触与停顿。末端优先用动作标记，无标记时按墨线上的固定点估算，重心是按透明度面积加权的代理值。待机闭环角速度变号忽略不超过 0.05° 的噪声，每周期超过 4 次报警；单帧转角超过 49° 也报警。侧视步态的漂移按连续承重帧的足底位移减去前进补偿计算；只统计同一支撑期，无足相或采样不足记为不可测，不能当作零。解包后再检查足部逐帧完全一致、待机角速度和尺度，尺度允许编码器的半步量化误差。
-
-用缓存输入做一次调参循环（目录取未使用的路径；第一条仅在初次或换原画后执行）：
-
-```sh
-python3 tools/pose_preview.py --cache /tmp/pet-refs
-python3 tools/build_motion_tuner.py --inputs /tmp/pet-refs --out /tmp/tuner.html --data-out /tmp/rig.json
-python3 tools/motion_report.py pet_pigman_foreman --inputs /tmp/pet-refs --action idle,walk,run,chop --format summary
-python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --preset /tmp/motion-presets-pigman.json --output /tmp/pc-pig
-```
-
-在本地生成的 `/tmp/tuner.html` 中选动作，拖动滑块再导出预设；上例的 `--preset` 填实际导出路径。未指定则走仓库默认值。`--data-out` 是可重放的数值输入，不含图片；`--script` 指物种导演文件，不能拿它代替 `--preset`。可在命令行给 `build_motion_tuner.py` 加首个位置参数指定其他物种或外观。页面只预览侧面分件与示意目标，非客户端着色器、服务器判定或实机视频。浏览器测试需 Playwright Core 和 Chrome，运行 `CHROME=/usr/bin/google-chrome node tools/test_motion_tuner.cjs /tmp/tuner.html`，检查默认猪人的矩阵、导出回读、桌面与手机布局，不抓取像素。
-
-两种构建都会输出最多 30 行摘要。`build_pets.py` 默认将 `motion_metrics.json` 与 `motion_metrics.csv` 放在输出目录的 `reports/`；`art_pipeline.py` 默认放在项目 `.tmp/pet-motion/`，可传 `--metrics-dir` 指向发布目录外。正式构建覆盖全部动作和朝向；`--check-only` 无显式报告路径时不留文件。用 `motion_report.py --species all --view all --action all --format json --out /tmp/all.json` 可单独复核。普通调参不重新录屏。
-
-### 叠加录像
-
-旧猪人动作合集是原画与骨架同时显示的静音 MP4，不计入实机清单，也不再进入正式门户。行走和疾跑各走 5 轮，伐木连续 5 刀。全片按 30 FPS 逐帧取样，低帧率片段按原时长重复曝光，冻结和倒地末姿另作停留。15 个章节精确到视频帧，不以秒数取整跳转。
-
-可在独立暂存目录单独重录，不需要客户端。安装 Playwright Core，设置 `CHROME` 指向 Chrome，`FFMPEG` 指向带 libx264 的 FFmpeg（默认从 PATH 取 `ffmpeg`）。旧截图审计发布必须显式指定 `--legacy-shots` 并使用独立 `--dest`；`--overlay`、`--tuner`、`--qa-boards` 仅用于该兼容流程。现代门户不生成这些开发页面。
-
-```sh
-python3 tools/build_motion_tuner.py --out /tmp/game-review/tuner.html
-node tools/record_pigman_overlay.cjs /tmp/game-review/tuner.html /tmp/game-review/motion
-```
-
-发布时先同步 `motion/pigman-overlay-<内容哈希>.mp4` 与 `motion/overlay.json`，再替换同级的 `overlay.html`。不覆盖实机 `motion/index.json`，不将录像打进模组。
-
-### 可选视频轨迹
-
-仅处理有权使用与改编的素材。常规动作不走视频追踪。特殊轨迹限 `cast`、`guard`、`haul`；动作和侧面物种必须匹配。用固定镜头、尽量恒定帧率的短片，首帧选 4～5 个始终可见的真实分件，不得选装备槽、网格三角或遮挡的关节。仅当需要视频输入时在独立环境安装 PyAV、NumPy、PyTorch，以及所选版本的 [CoTracker3 源码](https://github.com/facebookresearch/co-tracker)依赖；[源码许可](https://github.com/facebookresearch/co-tracker/blob/main/LICENSE.md)和[权重](https://huggingface.co/facebook/cotracker3)标注 CC BY-NC 4.0，不能默认用于商业用途。工具不下载依赖、不随模组分发模型，仅加载用户指定的可信本地源码和权重。
-
-调试台右上角点「标点」，选择浏览器支持的本地 MP4 或 WebM，选择战技、防护或搬运。首帧选 4～5 个部件，在对应位置点击。拖动时间线，按「设为接触」再「导出点位」。视频只在本机解码，不上传；关闭面板会清除本次标点。导出的文件包含物种、目标动作、源尺寸、点位和接触秒数。脚本按解码得到的时间戳选帧，不假设视频帧率等于游戏帧率。请使用同一视频，画面尺寸、物种或动作不匹配会拒绝处理。
-
-也可手写最小点文件：`{"points":{"body":[143,142],"head":[111,55],"near_arm":[69,102],"far_arm":[220,97]}}`。坐标单位为源像素，左上为原点，向下为正。手写文件需另传 `--contact 12`，表示从 0 起算的**源**接触帧，可覆盖标点工具给出的秒数。`--scale` 是每个源像素对应的绑定单位，朝右运动可用 `--flip-x`。若只有手工轨迹，可用 `--tracks points-track.json --contact 12` 替换视频、源码、权重、授权与首帧点选项；顶层 `tracks` 中每个部件提供等长的 `[x,y,可见度]` 数组，纯数值入口只依赖标准库。
-
-```sh
-python3 tools/test_cotracker3.py --source /path/to/co-tracker --checkpoint /path/to/scaled_offline.pth
-python3 tools/track_motion.py --video /tmp/skill.mp4 --confirm-rights --points /tmp/points-pigman-cast.json --source /path/to/co-tracker --checkpoint /path/to/scaled_offline.pth --species pigman --action cast --scale 0.5 --out /tmp/take.json
-python3 tools/build_motion_tuner.py --take /tmp/take.json --out /tmp/skill-tuner.html
-python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --take /tmp/take.json --output /tmp/pc-take
-```
-
-第一条只使用本地生成的标定片，不依赖第三方视频。可加 `--browser-fixture /tmp/calibration.mp4` 生成浏览器用的测试片（需要 libx264），再给浏览器测试命令传环境变量 `MOTION_TEST_VIDEO=/tmp/calibration.mp4`，会额外检查四点选取、第五点撤销、时间定位与导出。每条轨迹按首帧、接触、末帧三锚点对齐到项目时钟，在区间内做二阶平滑。首尾及接触必须可见，默认不补丢点，`--max-gap` 最多允许 2 帧。累计不得超过 240 帧或 6400 万像素。导入只改变指定动作与物种的侧面，同名不同外观同步验证，其他视角不硬套。每轴偏移上限 160 制作单位，父子偏差过大则报错。摄像机平移、遮挡、透视翻转和语义错点不能靠滤波自动修复；先稳定镜头或重选锚点。
-
-### 本地复核
-
-```sh
-python3 tools/stroke_review.py --out /tmp/woodcut.webp
-python3 tools/pose_preview.py pet_pigman_foreman --action chop --frames 10 --cols 5 --zoom .68 --out /tmp/chop.webp
-python3 tools/petanim/catalog.py --write
-python3 tools/art_pipeline.py --output /tmp/pc-stage
-python3 tools/build_fx.py --output /tmp/pc-stage
-python3 tools/check_pet_banks.py --root /tmp/pc-stage
-sh tools/check.sh
-```
-
-原画标准化较慢，反复调姿时先用 `python3 tools/pose_preview.py --cache /tmp/pet-refs` 建新目录，随后给预览器传 `--inputs /tmp/pet-refs`；`python3 tools/build_pets.py --inputs /tmp/pet-refs --species pigman --output /tmp/pc-pig` 只写指定物种和共享效果到空目录。正式交付仍须全量构建。缓存不随原画自动刷新。打包后的动画和服务端模块改动需要冷启动；UI 热重载不能代替。
-
-**公开方法参考**（独立实现，不附带外部游戏资源或其运行库）：[Skullgirls：在有限帧内设计预备、强关键姿势与节奏](https://www.gdcvault.com/play/1020575/Animation-Bootcamp-Fluid-and-Powerful)、[Overgrowth：关键姿势与过程动画结合](https://www.gdcvault.com/play/1020583/Animation-Bootcamp-An-Indie-Approach)、[Horizon Zero Dawn：从动物参考到机械兽行为和打磨](https://www.gdcvault.com/play/1025040/Animation-Bootcamp-Bringing-Life-to)、[Ubisoft：Motion Matching 与动作标记](https://www.gdcvault.com/play/1022985/Motion-Matching-and-The-Road)、[Godot 的混合、遮罩和时间缩放](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html)、[ozz-animation 的局部到模型空间计算](https://github.com/guillaumeblanc/ozz-animation/blob/master/src/animation/runtime/local_to_model_job.cc)、[MaxRects](https://github.com/juj/RectangleBinPack)。这里采用的是离线曲线与闭环选解，不部署整套运动匹配数据库。
 
 ## 调度与资源
 
@@ -383,28 +281,20 @@ sh tools/check.sh
 
 ### 录制伙伴动作
 
-QA 客户端用 `client_audio_null.c` 选择 FMOD 的无设备混音后端，启动时在独立存档目录编译并仅对该客户端注入；保留 SDL dummy、ALSA null 与断开的 Pulse/PipeWire 配置，不改变其他应用或系统音量。`game_review_refresh.py --output /tmp/wave18d-live` 每 0.5 秒调用 `qa.audio()`，三项实际路由指标必须为零；成功或异常均执行 `qa.stop()` 并核对零 DST/Xvfb 残留。当前引擎的 `-nosound` 会在音效库加载阶段崩溃，不能替代这个后端。
+QA 客户端用 `client_audio_null.c` 选择 FMOD 的无设备混音后端，启动时在独立存档目录编译并仅对该客户端注入；保留 SDL dummy、ALSA null 与断开的 Pulse/PipeWire 配置，不改变其他应用或系统音量。`tools/game_review_refresh.py` 每 0.5 秒调用 `qa.audio()`，三项实际路由指标必须为零；成功或异常均执行 `qa.stop()` 并核对零 DST/Xvfb 残留。当前引擎的 `-nosound` 会在音效库加载阶段崩溃，不能替代这个后端。
 
 图形客户端默认 `PALCRAFT_QA_RENDERER=auto`。优先用 `vglrun -d egl0 -c proxy` 把显卡离屏画面送回 QA 的 Xvfb，找不到时回退软件渲染。明确指定 `gpu` 时，探测失败或客户端实际 `GL_RENDERER` 仍是软件渲染会报错；`software` 则强制使用 CPU。需在测试用户下能访问 GPU、`glxinfo` 和 [VirtualGL](https://github.com/VirtualGL/virtualgl/releases)；可设置 `PALCRAFT_VGLRUN` 指向可执行文件，或将核验过 SHA-256 的官方 amd64 deb 解包至 `.tmp/virtualgl`。只接受 `PALCRAFT_QA_GPU=egl0` 一类离屏设备名，不使用用户桌面。探测结果不能代替游戏实际日志；每轮记录真实渲染器和静音证据。不要在运行中替换加载中的 Lua、动作包或材质，正式验收需重新冷启动。
 
-猪人整身帧入口：`python3 tools/art/generate_pigman.py --jobs 4` 使用 `tools/art/pigman-handdrawn.json` 和 sub2api-image，统一 `gpt-image-2.6-flare`、high 质量。walk 绑定原画并先完成；chop/cleave 绑定原画和对应已认可 walk 双参考。默认只生成六张 `art_raw/pets_hd/` 红档 4×4 帧表，拒绝重画两张既有状态表；`--only` 可限定重绘，既有工头 walk 可保留。`--register-only` 只按真实透明间隙取出完整轮廓、整表统一缩放并注册到每格 y=216，保留至少 40 px 空边，不调用 API。`python3 -u tools/build_handdrawn_pet.py --sheet /tmp/pigman-upright-sheet.webp` 编译两个独立 BILD 6 / ANIM 4 / DXT5 本体包并同步 `pc_sig_pigman.zip`，不导入旧双足作者；每个外观单图集预算 2048²，整身 `body` 加独立透明装备/提示槽。原画完整休止姿势注册为 280 动画单位高，逐格底部锁定 Y=0，卧姿按统一状态表比例缩放。标准动作 30 FPS，`sig_cleave` 40 FPS；相邻 JSON 记录原画哈希、独立格数、帧序、接触、实际图集尺寸与 ZIP 字节。全 96 格预览只写相邻紧凑 WebP，不触碰共享发布目录；仅限基础与森林领班，其他外观仍保留其既有包。
+满足[启动条件](PLAN.md#启动前的阻塞项)并获准录制后，使用 `python3 tools/game_review_refresh.py --output <新目录>` 为正式画廊采集。不要覆盖旧原片。`tools/game_review_motion.lua` 组织基础动作，`tools/game_review_tour.lua` 编排成长、分支、特殊变异和技能；字幕和章节来自真实时间表。九组巡礼覆盖 27 种伙伴，每组三个位置与物种标签一致。每组必须保留片段、Bank、Build、朝向、可见姿势和实际演示动作的采集记录。对应工具接入与成片发布是两个不同的状态。
 
-在已载入 `PCShots` 与 `PCShotsClient.Poll()` 的独立 QA 测试世界运行 `python3 tools/game_review_motion.py`，也可指定 `logger chop combat pigman_fx cast1` 只刷新重点场次。录制器检查静音后仅采集 Xvfb :93，不录音。需带有 x11grab、libx264、WebP 的 FFmpeg，可从 PATH 或 Python 包 imageio-ffmpeg 取得。不要和工作台同时抢占同一 QA 会话。
-
-十二段日常场景录像（含猪人走跑伐木、花圃、守卫与池塘垂钓）取自实际任务，另有 `pigman_fx` 专用演出。Wave 3 的后者以 40 FPS 采集基础猪人和森林领班各自包内的 `sig_cleave`、昼夜与五类 FX，并按双方 build 回读客户端签名片段；演出不授予猪人额外元素技能。`combat` 保留火犬和冰犬的进化技能条件，以基础猎犬展示签名扑击。原生 DST 没有 `AnimState:HasAnimation` 时，状态图在启动时间线前以实际片段长度探测签名；未列入签名 banks 的进化及特殊变异外观仍安全回退。
-
-九组近拍在客户端隐藏角色与 HUD，依次演示原生动作；服务器逐一检查三只伙伴的播放状态，普通蝴蝶在攻击片段继续工作。录像按内容哈希命名，输出到 `/tmp/palcraft-final-shots-raw/motion/`。录完按原流程停止 QA。正式门户以目标目录 `motion/index.json` 为活跃版本的唯一索引；更新录像时先将选定 MP4、poster 和相应索引一起放入目标 `motion/`，然后执行 `python3 tools/publish_game_review.py --prune`，不会隐式读取或合并旧临时采集目录。
+战斗和生活实录须保留真实位移、目标接触、收货或受术证据。训练靶、技能排演、独立元素样片及互斥分支并列展示须注明用途，不声称实际伤害、额外领悟或重复进化。基础动作与成长可分段录制，按原速合成。中途失败保留已录原片和上一版线上内容；旧录像不得作为新资源的验收结果。
 
 ### 实机与原画馆发布
 
-`publish_game_review.py` 默认调用 `game_review_portal.py`，从仓库 `art_raw/` 与目标中已有活跃录像生成门户，不依赖临时 `audits.json`，不启动游戏或检查套件。`validate_capture` 继续由原模块导出，供采集 QA 使用。`--legacy-shots --source <目录> --dest <独立目录>` 才进入旧截图审计流程。
+`python3 tools/publish_game_review.py --prune --motion-source <新目录>/motion` 调用 `game_review_portal.py`，从完整采集目录与 `art_raw/` 构建门户。制作与发布分别授权；文档更新不触发录制或发布。
 
 导航为 `index.html` → `animations.html` / `camp.html` / `ui.html` / `art.html`；原画再分为 `art/pets.html`、`art/buildings.html`、`art/fx.html`、`art/misc.html`，单伙伴与单建筑分别进入 `art/pet/<id>.html` 和 `art/building/<id>.html`。页面共用 `assets/gallery.css` / `gallery.js`，保留面包屑、上一级、返回总览和原图灯箱。`art/raw/` 原样复制 PNG 并核对内容哈希；`art/thumb/` 仅为入口网格生成轻量 WebP，详情页的手绘帧表直接使用完整 PNG。`assets/catalog.json` 保存精确数量、尺寸与来源。
 
-每次发布都从空的相邻暂存目录构建，校验所有 HTML 的本地链接、媒体、锚点、页面可达性与中文术语后替换整棵目录；失败保留旧门户，切换异常时恢复。只复制索引每个活跃 ID 的一对录像／poster 与指定昼夜、HUD 实拍；旧骨架叠加、诊断板、工作台、形态联系表和历史哈希不会累积。`--prune` 明确执行相同的清理流程。
+从相邻空暂存目录构建，检查本地链接、章节、媒体、锚点、页面可达性和中文术语，再原子替换整棵目录。索引按内容哈希选活跃录像和海报，失败保留旧门户。清理只针对发布目录淘汰的文件，不删除源画或独立的录制证据。改变人物、技能、仪式或建筑后重拍所有受影响的巡礼、温泉、进化和营地 / 战斗等镜头，不能只改标题。
 
-同一存档执行 `python3 tools/review_pet_forms.py`，或追加物种 ID 只重拍某几行。基础、分支、特殊变异各取 4 个姿势，客户端读回外观包名、动作名、帧号、可见坐标后才允许裁切实机像素。输出到临时 `forms/`，仅旧审计流程校验种类、尺寸、清单和哈希；现代门户不收录这些形态联系表。这不是手绘预览器生成的图片，也不是 392 场实际生产。普通蝴蝶只展示飞行和工作。
-
-实机成本对照：`python3 tools/bench_pet_motion.py --seconds 5` 在同一相机下按原生、伙伴、伙伴、原生顺序测试 18 个可见角色。记录每组客户进程 FPS 的中位数、最小采样值及两进程 CPU 用时占一核的百分比。双方停用行为树，运行各自原生动作，测到的是整场景而非 GPU 单次绘制耗时。帧率受 60 FPS 限制，不能据此宣称超过原版。
-
-正式重拍：在有 `PCShots`、`PCShotsClient.Poll()` 的专用存档执行 `python3 tools/game_review_qa.py capture`，也可单独传 `world`、`lineups`、`ui`、`panels`、`careers` 或 `actions`。花圃和警报属于 `careers`。客户端与服务器角色列表一致后才录制视频；工作台重绘、截图批次与录像使用同一把会话锁。正式发布需通过全部 39 张的场景核验。工作台显示 34 个布局状态，其中模拟数据单独标明。
+性能验收单列：同场景、镜头、角色数量和硬件对照主模拟与客户端开销，记录可见实体数、灯光、音效、网络负载、帧时间与回收情况。静音录屏、空渲染专服和离线合成都不能代替双客户端、洞穴与长期运行验收。

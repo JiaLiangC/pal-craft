@@ -220,9 +220,11 @@ function M.UnlockDefaults(inst)
     s.career, s.learned_skills = s.career or {}, s.learned_skills or {}
     local skill = M.DefaultSkillFor(definition(inst).id, g.stage, branch(inst))
     if not M.Compatible(inst, skill) then skill = nil end
-    if skill and not contains(s.learned_skills, skill) then s.learned_skills[#s.learned_skills + 1] = skill end
+    local learned = skill and not contains(s.learned_skills, skill) and skill or nil
+    if learned then s.learned_skills[#s.learned_skills + 1] = learned end
     M.NormalizePresets(inst, skill)
     if s.species == "butterfly" then require("palcraft/flowers").Normalize(s, s.career) end
+    return learned
 end
 -- v4 "skills" remains authoritative. Only the inactive array needs a new
 -- field, lazily seeded from the shared learned pool on its first use.

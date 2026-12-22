@@ -166,6 +166,11 @@ local function declared(assets)
     local anim = {}
     local native = { beefalo_basic=true, beefalo_actions=true, beefalo_build=true,
         hound_basic=true, hound=true, hound_red=true, hound_ice=true }
+    for _, rig in pairs(require("palcraft/native_rig").Data) do
+        for _, name in ipairs(rig.assets) do
+            if not name:match("^pc_") then native[name] = true end
+        end
+    end
     for _, asset in ipairs(assets or {}) do
         if asset.kind == "ANIM" and asset.path ~= "anim/ui_chest_3x3.zip" then
             local name = asset.path:match("^anim/(.+)%.zip$")
@@ -229,57 +234,88 @@ local white = { 1, 1, 1, 1 }
 H.test("Assets: native skins and custom banks match all 98 portrait appearances", function()
     require("ui_support")()
     local Portrait = require("widgets/pcportrait")
+    local native = require("palcraft/native_rig")
+    local expressions = require("palcraft/motion_expressions")
     local anim = registered()
     local forms, seen = 0, {}
+    local function registeredPortrait(key)
+        local image = "pc_" .. key .. ".tex"
+        assert(sources[key], key)
+        H.equal(UI.assets[key].atlas, portraits)
+        H.equal(UI.assets[key].texture, image)
+        texture(portraits, image)
+        seen[image] = true
+        return image
+    end
     H.equal(#Species.Ordered, 27)
     for _, id in ipairs(Species.Ordered) do
         local def, pet = Species.Get(id), S.entity(id)
         pet.pal_species = def
         local widget = Portrait({ species = id })
-        local function check(state, suffix, key, tint)
-            local bank = "pc_buddy_" .. id .. suffix
-            local hound = appearance.IsHound(id)
-            if hound then bank = appearance.Hound.builds[id]
-            elseif id == "beefalo" then bank = appearance.Beefalo.build end
-            assert(anim[bank], "Unregistered " .. bank)
-            H.equal(appearance.Apply(pet, state), bank)
-            H.equal(pet.bank, id == "beefalo" and "beefalo" or hound and "hound" or bank)
-            H.equal(pet.build, id == "beefalo" and "beefalo_build" or hound and appearance.Hound.builds[id] or bank)
-            if hound then
-                local color, override = appearance.HoundStyle(id, state)
-                H.equal(pet.override_builds[override], true)
-                for i=1,4 do H.equal(pet.tint[i], color[i]) end
+        local rig = native.Data[id]
+        local function check(state, suffix, key)
+            local tint = state.shiny and appearance.Shiny[id] or white
+            local bank, build, skin
+            if appearance.IsHound(id) then
+                bank, build = "hound", appearance.Hound.builds[id]
+                tint, skin = appearance.HoundStyle(id, state)
+            elseif id == "beefalo" then
+                bank, build = "beefalo", "beefalo_build"
+                tint, skin = appearance.BeefaloStyle(state)
+            else
+                bank, build = rig.bank, rig.skin
+                if suffix ~= "" then
+                    build = assert(rig.forms[suffix:sub(2)])
+                elseif state.shiny then
+                    build, key, suffix, tint = rig.shiny, "pet_"..id.."_shiny", "_shiny", white
+                end
+                skin = build
             end
-            H.equal(pet._pc_appearance.shiny_tier, 1)
+            assert(anim[build], "Unregistered " .. build)
+            assert(anim[skin], "Unregistered " .. skin)
+            H.equal(appearance.Apply(pet, state), build)
+            H.equal(pet.bank, bank)
+            H.equal(pet.build, build)
+            H.equal(pet._pc_native_skin, skin)
+            if not rig then H.equal(pet.override_builds[skin], true) end
+            H.equal(pet._pc_appearance.shiny, state.shiny)
+            H.equal(#expressions.Eyelids(pet), 0)
             state.species = id
             widget:SetSpecies(state)
-            local image = "pc_" .. key .. ".tex"
-            assert(sources[key], key)
-            H.equal(UI.assets[key].atlas, portraits)
-            H.equal(UI.assets[key].texture, image)
+            local image = registeredPortrait(key)
             H.equal(widget.image.atlas, portraits)
             H.equal(widget.image.texture, image)
-            texture(portraits, image)
-            seen[image] = true
             for i = 1, 4 do
-                if id == "beefalo" then
-                    H.equal(pet.tint[i], appearance.BeefaloStyle(state)[i])
-                elseif hound then H.equal(pet.tint[i], appearance.HoundStyle(id,state)[i])
-                else H.equal(pet.symbol_tints.body[i], tint[i]) end
+                H.equal(pet.tint[i], tint[i])
                 H.equal(widget.image.tint[i], tint[i])
-                for _,symbol in ipairs((id == "beefalo" or hound) and {} or require("palcraft/motion_skin")[id]) do
-                    assert(not symbol:match("^slot_"), "attachments must not use the shiny palette")
-                    if state.shiny or pet.symbol_tints[symbol] then
-                        H.equal(pet.symbol_tints[symbol][i], tint[i])
-                    end
+                if rig then H.equal(pet.symbol_tints.body[i], white[i]) end
+            end
+            if rig then
+                local painted = "pc_buddy_" .. id .. suffix
+                assert(anim[painted], "Unregistered " .. painted)
+                native.Switch(pet, true, "idle")
+                H.equal(pet.bank, painted)
+                H.equal(pet.build, painted)
+                for i = 1, 4 do
+                    H.equal(pet.tint[i], white[i])
+                    H.equal(pet.symbol_tints.body[i], tint[i])
                 end
+                for symbol in pairs(pet.symbol_tints) do
+                    assert(not symbol:match("^slot_"), "attachments must not use the shiny palette")
+                end
+                native.Restore(pet)
+                H.equal(pet.bank, bank)
+                H.equal(pet.build, build)
+                H.equal(#expressions.Eyelids(pet), 0)
             end
         end
         local base = "pet_" .. (id == "frostfirehound" and "frostfire_hound" or id)
         if sources[base .. "_base"] then base = base .. "_base" end
-        check({ stage = "stage1" }, "", base, white)
+        -- Cow and hound portraits keep the branch and use a shiny tint.
+        if not rig then registeredPortrait("pet_" .. id .. "_shiny") end
+        check({ stage = "stage1" }, "", base)
         for _, stage in ipairs({ "cub", "stage1", "morphed", "ascended" }) do
-            check({ stage = stage, shiny = true, everstone = stage == "ascended" }, "", base, appearance.Shiny[id])
+            check({ stage = stage, shiny = true, everstone = stage == "ascended" }, "", base)
         end
         for index, form in ipairs(def.forms) do
             forms = forms + 1
@@ -287,12 +323,12 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
             local key = "pet_" .. (aliases[form.id] or "evo_" .. id .. suffix)
             if not aliases[form.id] then H.equal(sources[key], "pets/evo_" .. id .. suffix .. ".png") end
             for _, stage in ipairs({ "evolved", "ascended" }) do
-                check({ stage = stage, form = form.id }, suffix, key, white)
-                check({ stage = stage, form = form.id, shiny = true }, "_shiny", "pet_" .. id .. "_shiny", white)
+                check({ stage = stage, form = form.id }, suffix, key)
+                check({ stage = stage, form = form.id, shiny = true }, suffix, key)
             end
             if index == 1 then
-                check({ stage = "evolved" }, suffix, key, white)
-                check({ stage = "ascended", form = "obsolete" }, suffix, key, white)
+                check({ stage = "evolved" }, suffix, key)
+                check({ stage = "ascended", form = "obsolete" }, suffix, key)
             end
         end
     end
@@ -403,8 +439,8 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
     end
     local files = { pc_garden_flowers = true, pc_supplies = true, pc_sphere_bag = true, pc_structures = true, pc_pal_sphere = true,
         pc_pal_gear = true, pc_pal_vein = true, pc_pal_archive = true, pc_pals = true, pc_grassgekko = true,
-        pc_skill_fx = true, pc_fx_myth = true, pc_camp_fx = true }
-    local carriers = { pc_fx_scatter_fx = true, pc_fx_afterimage = true, pc_fx_status = true, pc_camp_fx = true }
+        pc_fx_myth = true, pc_camp_fx = true }
+    local carriers = { pc_fx_scatter_fx = true, pc_fx_status = true, pc_camp_fx = true }
     local defaults = { pc_fx_ground_fx = "pc_fx_ground", pc_fx_glow_fx = "pc_fx_fire",
         pc_fx_slash_fx = "pc_fx_slash", pc_fx_projectile = "pc_fx_proj", pc_fx_ritual = "pc_fx_ritual" }
     local prefabs, placers = {}, {}
@@ -412,12 +448,9 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
         assert(files[file], "Unexpected or duplicate PrefabFile " .. file)
         files[file] = nil
         for _, def in ipairs({ dofile("scripts/prefabs/" .. file .. ".lua") }) do
+            assert(def.name ~= "pc_fx_afterimage", "Character afterimages must not be registered")
             local inst = def.fn and def.fn() or def
             local name = def.name:gsub("_placer$", "")
-            if file == "pc_skill_fx" then
-                H.equal(inst.bank, nil)
-                H.equal(inst:SetFX("pc_fx_burst", "pc_fx_burst", "burst"), true)
-            end
             if carriers[name] then
                 H.equal(inst.bank, nil) H.equal(inst.persists, false)
                 H.equal(inst:HasTag("FX"), true) H.equal(inst:HasTag("NOCLICK"), true)
@@ -428,7 +461,7 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 H.equal(inst.facings, 4)
             else
                 bundle(inst.bank)
-                H.equal(inst.bank, defaults[name] or (file == "pc_skill_fx" and "pc_fx_burst" or expected(name)))
+                H.equal(inst.bank, defaults[name] or expected(name))
                 H.equal(inst.build, inst.bank)
             end
             if def.fn then
@@ -448,7 +481,7 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 elseif file=="pc_garden_flowers" then
                     H.equal(inst.animation,"idle")
                     texture(inventory, name .. ".tex")
-                elseif not buildings[name] and file ~= "pc_skill_fx" and file ~= "pc_fx_myth" and file ~= "pc_camp_fx" then
+                elseif not buildings[name] and file ~= "pc_fx_myth" and file ~= "pc_camp_fx" then
                     local skill = name:match("^pc_skillbook_(.+)")
                     itemIcon(inst, skill and "pc_skillbook_" .. Strings.SkillArt[skill] or inst.bank)
                     if file == "pc_supplies" or file == "pc_sphere_bag" then
@@ -468,6 +501,18 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
         end
     end
     assert(not next(files), "Missing PrefabFile " .. tostring(next(files)))
+    H.equal(prefabs.pc_skill_fx, nil)
+    for _, name in ipairs({ "pc_fx_ground_fx", "pc_fx_glow_fx", "pc_fx_slash_fx", "pc_fx_scatter_fx" }) do
+        local fx = assert(prefabs[name], name)
+        H.equal(type(fx.ConfigureFX), "function")
+        H.equal(fx.persists, false)
+        H.equal(fx:HasTag("FX") and fx:HasTag("NOCLICK"), true)
+    end
+    local glow = prefabs.pc_fx_glow_fx
+    H.equal(glow:ConfigureFX("pc_fx_burst", "pc_fx_burst", "burst"), true)
+    H.equal(glow.bank, "pc_fx_burst") H.equal(glow.build, glow.bank) H.equal(glow.animation, "burst")
+    H.equal(anim[glow.bank], true)
+    H.equal(type(prefabs.pc_fx_projectile.Launch), "function")
     H.equal(count(companions), 27)
     for name in pairs(companions) do assert(prefabs[name], "Missing companion " .. name) end
     for name in pairs(buildings) do
