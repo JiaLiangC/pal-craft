@@ -1,6 +1,7 @@
 local members = {}
 local bases = {}
 local stations = {}
+local care_stations
 local supplies = {}
 local identities, owners = {}, {}
 local M = {}
@@ -17,9 +18,21 @@ function M.RemoveSupply(inst) supplies[inst] = nil end
 function M.Owned(userid) return pairs(owners[userid] or {}) end
 function M.AddBase(inst) bases[inst] = true end
 function M.RemoveBase(inst) bases[inst] = nil end
-function M.AddStation(inst) stations[inst] = true end
-function M.RemoveStation(inst) stations[inst] = nil end
+function M.AddStation(inst) stations[inst], care_stations = true, nil end
+function M.RemoveStation(inst) stations[inst], care_stations = nil, nil end
 function M.Stations() return pairs(stations) end
+-- Share the index, never the answer: food, free seats and permission are
+-- checked for each candidate, including when another pet just took a seat.
+function M.CareStations()
+    if not care_stations then
+        care_stations = {}
+        for station in pairs(stations) do
+            local c = station:IsValid() and station.components
+            if c and (c.pal_feeder or c.pal_rest) then care_stations[#care_stations+1] = station end
+        end
+    end
+    return ipairs(care_stations)
+end
 function M.Pal(id)
     local inst = id ~= nil and identities[id] or nil
     return inst ~= nil and inst:IsValid() and not inst.components.health:IsDead() and inst or nil

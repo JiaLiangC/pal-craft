@@ -796,6 +796,7 @@ end
 
 local function hide(pet)
     local w = pet.components.pal_worker
+    w:ForgetDecisions()
     w.virtual = true
     pet.components.pal_sanity.invalid = true
     w:CancelJob()
@@ -881,8 +882,9 @@ local function resume(base,pet,a)
     local state = a.schedule or a.state
     local motion
     if state == "sleeping" or state == "spa" or state == "sheltering" then
-        motion = "pal_resting"
         w.rest_requested = true
+        -- RecoveryStep must acquire a real seat before entering pal_resting.
+        -- A full facility can instead leave us walking to the next one.
         w:RecoveryStep()
     elseif state == "eating" then motion = "eat"
     else

@@ -16,6 +16,7 @@ end
 local function eligible(base, pet)
     local w = living(pet) and pet.components.pal_worker
     return w and w.base == base.inst and base.workers[pet] and not w.followonly and not w.standby
+        and not (pet.sg and pet.sg:HasStateTag("frozen"))
         and not w.pending_release and not w.virtual and not w.quick and not w.returning
         and base:IsMember(access.Owner(pet)) and inside(base, pet)
 end
@@ -361,6 +362,7 @@ local function canHeal(pet)
     return false
 end
 
+local utility = require("palcraft/utility_ai")
 local function plan(base, awake_workers, fires, enemies, giant)
     local queue, selected, patients = {}, {}, allies(base, base.inst, base.radius)
     local alarm = giant or fires[1] or enemies[1]
@@ -387,12 +389,13 @@ local function plan(base, awake_workers, fires, enemies, giant)
                 end
                 if target then
                     queue[#queue + 1] = { pet = pet, target = target, kind = kind,
-                        score = priority * 100 + (pet._pal_defense and 10 or 0) + w:Level("guard") }
+                        priority = priority, score = utility.ResponseScore(w, target) }
                 end
             end
         end
     end
     table.sort(queue, function(a, b)
+        if a.priority ~= b.priority then return a.priority > b.priority end
         return a.score > b.score or a.score == b.score and a.pet.GUID < b.pet.GUID
     end)
     local count = 0

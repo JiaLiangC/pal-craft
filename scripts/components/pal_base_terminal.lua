@@ -1,5 +1,6 @@
 local farmTarget = require("palcraft/pal_alife_policies").FarmTarget
 local talents = require("palcraft/talents")
+local utility = require("palcraft/utility_ai")
 local ecology = require("palcraft/ecology")
 local tuning = require("palcraft/tuning")
 local registry = require("palcraft/registry")
@@ -255,9 +256,9 @@ function PalBaseTerminal:StationTarget(pet, kind)
         w:SetStatus("blocked", "授权仓缺少可用种子或已达保留底线", "warehouse")
         return
     end
-    local best, dist
+    local best, bestScore
     for _,target in ipairs(logistics.Targets(self,zone)) do
-        if target:IsValid() and not target:IsInLimbo() and matchesStation(target,kind)
+        if target:IsValid() and not target:IsInLimbo() and not utility.Avoid(w, target) and matchesStation(target,kind)
             and not target:HasTag("burnt") and not target:HasTag("fire") and not target:HasTag("smolder")
             and (not zone or zone:Includes(target)) and self.inst:GetDistanceSqToInst(target) <= self.radius^2
             and (self:CanReserve(target) or self.reservations[target].pet == pet)
@@ -265,8 +266,8 @@ function PalBaseTerminal:StationTarget(pet, kind)
             and (not target._pal_cooler or target._pal_cooler == pet) then
             local owner = access.Owner(target)
             if not owner or self:IsMember(owner) and access.BaseFor(target,owner) == self.inst then
-                local d = math.sqrt(pet:GetDistanceSqToInst(target)) - talents.Preference(pet, kind, target, self)
-                if not dist or d < dist then best,dist = target,d end
+                local _, score = utility.WorkScore(w, kind, target, talents.Preference(pet, kind, target, self))
+                if utility.Better(target, score, best, bestScore) then best, bestScore = target, score end
             end
         end
     end
@@ -274,6 +275,10 @@ function PalBaseTerminal:StationTarget(pet, kind)
 end
 
 local productionGoals = { chop = "log", mine = "rocks", fish = "fish" }
+local thresholds = {
+    log = { start = 40, target = 80 }, rocks = { start = 20, target = 50 },
+    fish = { start = 4, target = 8 }, meatballs = { start = 4, target = 10 },
+}
 function PalBaseTerminal:JobFor(pet)
     local worker = pet.components.pal_worker
     local delivery = worker.tribute_delivery
@@ -281,28 +286,42 @@ function PalBaseTerminal:JobFor(pet)
     local cargo = worker:Cargo()
     if cargo then
         local box, reason = self:StorageFor(cargo, pet)
-        if box then return { kind = "deliver", target = box } end
+        if box then
+            if utility.Avoid(worker, box) then
+                worker:SetStatus("blocked", "送货路线受阻，保留货物稍后重试", "warehouse")
+                return
+            end
+            return { kind = "deliver", target = box }
+        end
         worker:SetStatus("blocked", reason, "warehouse") return nil
     end
     local zone = logistics.Zone(self, pet)
+    if zone and not zone:Allows(pet) or not zone and worker.plan and (worker.plan.area or "") ~= "" then return end
     if zone and zone.source and zone:Contains(zone.haulers, pet.components.pal_companion:GetRecord().id) then
         local job, reason = require("palcraft/outpost").Job(self, pet, zone)
         if reason then worker:SetStatus("blocked", reason, "warehouse") end
         return job
     end
-    local plan, found, rank, cache = worker.plan or { role = "auto" }, nil, nil, {}
-    if require("palcraft/pal_alife_policies").Stations[plan.role] then
-        local target = self:StationTarget(pet,plan.role)
-        if target then return { kind=plan.role, target=target } end
+    local profile = pet.components.pal_career and pet.components.pal_career.profile
+    local role = worker.plan and worker.plan.role or profile and profile.duty_mode == "only" and profile.duty_role or "auto"
+    if require("palcraft/pal_alife_policies").Stations[role] then
+        local target = self:StationTarget(pet,role)
+        if target then return { kind=role, target=target } end
         return nil
     end
+    local found, bestTier, bestScore, cache = nil, nil, nil, {}
     local needs = {}
     local function needed(prefab)
-        if needs[prefab] == nil then needs[prefab] = self:NeedsProduct(prefab) end
-        return needs[prefab]
+        if needs[prefab] == nil then
+            local room = self:ProductRoom(prefab)
+            local cap = self.production_targets[prefab] or (prefab == "log" and self.wood_target) or thresholds[prefab].target
+            needs[prefab] = math.min(1, room / math.max(1, cap))
+        end
+        return needs[prefab] > 0
     end
     for _, target in ipairs(logistics.Targets(self, zone)) do
-        if target:IsValid() and self:CanReserve(target) and (target._pal_work_cooldown or 0) <= GetTime() and (not zone or zone:Includes(target)) then
+        if target:IsValid() and not target:IsInLimbo() and not utility.Avoid(worker, target)
+            and self:CanReserve(target) and (target._pal_work_cooldown or 0) <= GetTime() and (not zone or zone:Includes(target)) then
             local c, kind = target.components, nil
             if target:HasTag("smolder") and worker:Level("extinguish") > 0 then kind = "extinguish"
             elseif c.inventoryitem and worker:CanPickup(target) and (worker:Level("haul") > 0 or worker:Level("gather") > 0 or worker:Level("chop") > 0) then
@@ -324,10 +343,13 @@ function PalBaseTerminal:JobFor(pet)
             elseif target.prefab == "farm_soil" and worker:Level("plant") > 0 and self:SeedSource() then kind = "plant"
             elseif target:HasTag("farm_plant") and worker:Level("water") > 0 then kind = "water" end
             if kind and ecology.AllowsTarget(pet, kind, target) and farmTarget(target, kind)
-                and (plan.role == "auto" or plan.role == kind or kind == "extinguish" or kind == "haul") then
-                local priority = kind == "extinguish" and 1000 or target.prefab == "moonglass_charged" and 900 or kind == "haul" and 100 or 10
-                priority = priority + talents.Preference(pet, kind, target, self, cache) - math.sqrt(pet:GetDistanceSqToInst(target))
-                if not rank or priority > rank then found, rank = { kind = kind, target = target }, priority end
+                and (role == "auto" or role == kind or kind == "extinguish"
+                    or role == "chop" and kind == "haul" and forestry.IsWood(target)) then
+                local tier, score = utility.WorkScore(worker, kind, target,
+                    talents.Preference(pet, kind, target, self, cache), needs[productionGoals[kind]])
+                if utility.Better(target, score, found and found.target, bestScore, tier, bestTier) then
+                    found, bestTier, bestScore = { kind = kind, target = target }, tier, score
+                end
             end
         end
     end
@@ -355,10 +377,6 @@ function PalBaseTerminal:JobFor(pet)
     if not found then worker:SetStatus("resting", "库存达标休息或等待成熟资源", "work_plan") end
     return found
 end
-local thresholds = {
-    log = { start = 40, target = 80 }, rocks = { start = 20, target = 50 },
-    fish = { start = 4, target = 8 }, meatballs = { start = 4, target = 10 },
-}
 function PalBaseTerminal:ProductRoom(prefab, current)
     -- A confirmed forecast of zero is not the legacy "no limit" setting.
     if self.production_targets[prefab] == 0 then self.production_active[prefab] = false return 0 end

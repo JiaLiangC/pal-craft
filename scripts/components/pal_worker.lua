@@ -8,6 +8,22 @@ local progress = require("palcraft/camp_progress")
 local defense = require("palcraft/defense")
 local aptitude = require("palcraft/aptitude")
 local slots = require("palcraft/motion_slots")
+local utility = require("palcraft/utility_ai")
+local forget_events = { "death", "enterlimbo", "freeze", "pal_record_applied" }
+
+local function headingTo(move, point)
+    local dest = move.dest
+    if not dest then return false end
+    local x, z
+    if dest.GetPoint then
+        local px, _, pz = dest:GetPoint()
+        x, z = px, pz
+    else
+        x, z = dest.x, dest.z
+    end
+    return x and z and (point.x - x) ^ 2 + (point.z - z) ^ 2 <= .25 ^ 2
+end
+
 local PalWorker = Class(function(self, inst)
     self.inst, self.working, self.status = inst, false, "idle"
     self.followonly, self.standby = false, false
@@ -15,9 +31,17 @@ local PalWorker = Class(function(self, inst)
     local sleepfn = inst.OnEntitySleep
     inst.OnEntitySleep = function(entity)
         if sleepfn then sleepfn(entity) end
+        self:ForgetDecisions()
         defense.Stop(inst)
         if not self.virtual and self.base and self.base:IsValid() then alife.Tick(self.base,0) end
-        if not self.virtual then self:CancelJob() end
+        if not self.virtual then self:CancelJob() self:ExitRoutine() end
+    end
+    self._forget = function()
+        self:ForgetDecisions()
+        if not self.virtual and self.in_routine then self:ExitRoutine() end
+    end
+    for _, event in ipairs(forget_events) do
+        inst:ListenForEvent(event, self._forget)
     end
 end)
 function PalWorker:Level(kind)
@@ -136,6 +160,7 @@ end
 function PalWorker:SetStandby(value)
     if value and not alife.Detach(self.inst) then return false end
     if value then defense.Stop(self.inst) end
+    self:ForgetDecisions()
     self:CancelJob() self:ExitRoutine()
     self.standby, self.quick, self.scavenge, self.returning = value == true, nil, nil, nil
     if value then self.inst.pal_combat_order = nil end
@@ -180,6 +205,7 @@ function PalWorker:SetFollowOnly(enabled, requested_base, requested_mode)
     require("palcraft/pal_skills").SetPreset(self.inst, enabled and "adventure" or "camp")
     self:CancelJob() self:ExitRoutine()
     if self.base and self.base:IsValid() then self.base.components.pal_base_terminal.workers[self.inst] = nil end
+    self:ForgetDecisions()
     self.base, self.followonly, self.standby = destination, enabled == true, false
     self.quick, self.scavenge, self.pending_base_id, self.returning = nil, nil, nil, nil
     if self.inst._pal_followonly then self.inst._pal_followonly:set(self.followonly) end
@@ -201,6 +227,7 @@ function PalWorker:StartScavenge()
 end
 function PalWorker:Retreat(threat)
     self:CancelJob()
+    if self.in_routine or self.rest_reservation then self:ExitRoutine() end
     if self.inst.components.combat then self.inst.components.combat:SetTarget(nil) end
     local player = self.inst.components.pal_companion:GetOwnerPlayer()
     if not player then return false end
@@ -216,6 +243,7 @@ function PalWorker:ReturnHome()
     if not self.base or not self.base:IsValid() then return false, "请先加入营地" end
     if not alife.Detach(self.inst) then return false,"CARGO_BLOCKED" end
     defense.Stop(self.inst)
+    self:ExitRoutine()
     self:CancelJob() self.returning, self.standby = true, false
     return true
 end
@@ -233,17 +261,36 @@ end
 function PalWorker:NeedsRecovery()
     if self.inst._pal_defense or self.inst.components.health:IsDead() or self.standby then return false end
     local needs = self.inst.components.pal_sanity
-    return self.rest_requested or needs and (needs.hunger or 100) < 20 or self:NightRestDue()
+    return self.rest_requested or needs and (needs.hunger or 100) < 20
+        or self.base and not self.followonly and self.inst.components.health:GetPercent() < .3
+        or self:NightRestDue()
 end
 function PalWorker:RequestRest()
     local ok, reason = self:CanTakeOrder()
     if not ok then return false, reason end
     if not alife.Detach(self.inst) then return false,"CARGO_BLOCKED" end
+    self:ForgetDecisions()
     self:CancelJob() self.rest_requested, self.standby = true, false
     return true, "已安排回窝吃饭休息，恢复后继续工作"
 end
 function PalWorker:InterruptRest() self.rest_requested = nil self:ExitRoutine() end
+function PalWorker:ClearApproach()
+    local station = self.rest_reservation
+    local rest = station and station:IsValid() and station.components.pal_rest
+    if rest then rest:CancelReservation(self.inst) end
+    local move = self.inst.components.locomotor
+    if move and self.recovery_dest and move.dest == self.recovery_dest and not self.virtual then
+        move:Stop()
+    end
+    self.recovery_dest = nil
+    self.rest_reservation, self.recovery_goal, self.recovery_distance, self.recovery_moved = nil, nil, nil, nil
+end
+function PalWorker:ForgetDecisions()
+    self:ClearApproach()
+    self._failed_paths, self.decision, self.invite_until = nil, nil, nil
+end
 function PalWorker:ExitRoutine()
+    self:ClearApproach()
     local rest = self.rest_target and self.rest_target:IsValid() and self.rest_target.components.pal_rest
     if rest then rest:Release(self.inst) end
     if self.in_routine and (self.status == "resting" or self.status == "blocked" and self.fix_action == "facilities") then
@@ -256,29 +303,69 @@ function PalWorker:ExitRoutine()
     if needs then needs.sleeping = false end
     if self.inst.sg and self.inst.sg.currentstate.name == "pal_resting" then self.inst.sg:GoToState("idle") end
 end
-function PalWorker:RecoveryStep()
-    if not self:NeedsRecovery() then self:ExitRoutine() return false end
-    self:CancelJob() self.in_routine = true
-    local needs = self.inst.components.pal_sanity
-    local best, score
-    for station in registry.Stations() do
-        if station:IsValid() and access.CanShare(station, self.inst) then
-            local rest, feeder = station.components.pal_rest, station.components.pal_feeder
-            local hungry = needs and needs.hunger < 70
-            if hungry and feeder and feeder:HasFoodFor(self.inst) or not hungry and rest and rest:CanRest(self.inst) then
-                local distance = self.inst:GetDistanceSqToInst(station)
-                if not score or distance < score then best, score = station, distance end
-            end
-        end
+function PalWorker:RecoveryStep(station, purpose)
+    local pet, c = self.inst, self.inst.components
+    if self.virtual then return false end
+    if not purpose then
+        -- The offscreen handoff can request immediate recovery before the next brain tick.
+        if not self:NeedsRecovery() then self:ExitRoutine() return false end
+        station = utility.Recovery(self)
     end
-    if best and score > 3 ^ 2 then self.inst.components.locomotor:GoToPoint(best:GetPosition(), nil, true) return true end
-    self.inst.components.locomotor:Stop()
-    if best and best.components.pal_rest then
-        self.rest_target = best best.components.pal_rest:Claim(self.inst)
-        if self.inst.sg and self.inst.sg.currentstate.name ~= "pal_resting" then self.inst.sg:GoToState("pal_resting") end
-        self:SetStatus("resting", "窝里休息，暂停饥饿掉血")
-    else self:SetStatus("blocked", "请在营地补充食槽和空窝", "facilities") end
-    if self.rest_requested and needs and needs.hunger >= 70 and (needs.mood or 100) >= 75 and self.inst.components.health:GetPercent() >= 0.5 then self.rest_requested = nil end
+    local needs = c.pal_sanity
+    if purpose and self.rest_requested and needs.hunger >= 70 and needs.mood >= 75 and c.health:GetPercent() >= .5 then
+        self.rest_requested = nil
+        if not self:NeedsRecovery() then self:ExitRoutine() return false end
+    end
+    if (self.recovery_goal and self.recovery_goal ~= station)
+        or (self.rest_target and self.rest_target ~= station) then
+        self:ExitRoutine()
+    end
+    if not station then
+        if self.job or self.working then self:CancelJob() end
+        self.in_routine = true
+        c.locomotor:Stop()
+        self:SetStatus("blocked", "请在营地补充食槽和空窝", "facilities")
+        return true
+    end
+    if not utility.StationAllowed(self, station) then self:ExitRoutine() return false end
+    local rest, feeder = station.components.pal_rest, station.components.pal_feeder
+    local dist = pet:GetDistanceSqToInst(station)
+    if self.rest_target and dist > 3 ^ 2 then self:ExitRoutine() end
+    if (rest and not rest:Reserve(pet)) or (not rest and not (feeder and feeder:HasFoodFor(pet))) then
+        self:ExitRoutine()
+        return false
+    end
+    if self.job or self.working then self:CancelJob() end
+    self.in_routine, self.recovery_goal = true, station
+    if dist > 3 ^ 2 then
+        if not self.recovery_distance or dist < self.recovery_distance - .2 then
+            self.recovery_distance, self.recovery_moved = dist, GetTime()
+        elseif GetTime() - self.recovery_moved >= utility.STALL then
+            utility.Failed(self, station)
+            self:ExitRoutine()
+            c.locomotor:Stop()
+            return false
+        end
+        local point = station:GetPosition()
+        if not headingTo(c.locomotor, point) then
+            c.locomotor:GoToPoint(point, nil, true)
+            self.recovery_dest = c.locomotor.dest
+        end
+        return true
+    end
+    self.recovery_distance, self.recovery_moved, self.recovery_dest = nil, nil, nil
+    c.locomotor:Stop()
+    if rest then
+        if self.rest_target ~= station then
+            if not rest:Claim(pet) then self:ExitRoutine() return false end
+            self.rest_target = station
+        end
+        if pet.sg and pet.sg.currentstate.name ~= "pal_resting" then pet.sg:GoToState("pal_resting") end
+        self:SetStatus("resting", rest.spa and "温泉休养" or "窝里休息，暂停饥饿掉血")
+    else
+        -- The feeder owns consumption and inventory accounting.
+        self:SetStatus("resting", "在食槽等候进食")
+    end
     return true
 end
 function PalWorker:FindThreat()
@@ -291,20 +378,25 @@ function PalWorker:FindThreat()
         end
     end
 end
+function PalWorker:MayInvite()
+    if self.invite_until and GetTime() < self.invite_until then return true end
+    local society = TheWorld.components.pal_society
+    local genes = self.inst.components.pal_genetics
+    local owner = self.inst.components.pal_companion.owner
+    local baseid = self.base and self.base:IsValid() and self.base.components.pal_base_terminal.id or owner
+    return society and genes and genes.id and society:MayInvite(baseid, owner, genes.id)
+end
 function PalWorker:LeisureStep()
-    if self.inst._pal_defense then return defense.Step(self.inst) end
     local owner = self.inst.components.pal_companion:GetOwnerPlayer()
     if not owner or self.standby or self.inst.components.health:IsDead() or self.inst.components.combat.target
         or self.inst:GetDistanceSqToInst(owner) > 12 ^ 2 then self.invite_until = nil return false end
-    if self.invite_until then
-        if GetTime() < self.invite_until then return true end
-        self.invite_until = nil return false
-    end
+    if self.invite_until and GetTime() < self.invite_until then return true end
+    self.invite_until = nil
     local society, record = TheWorld.components.pal_society, self.inst.components.pal_companion:GetRecord()
-    local settings = society and society.notifications[self.inst.components.pal_companion.owner]
-    if not society or not record or settings and settings.muted[record.id] then return false end
-    local baseid = self.base and self.base.components.pal_base_terminal.id or record.owner
-    if not society:CanInvite(baseid, record.owner) then return false end
+    if not society or not record then return false end
+    local baseid = self.base and self.base:IsValid() and self.base.components.pal_base_terminal.id or record.owner
+    if not society:CanInvite(baseid, record.owner, record.id) then return false end
+    self.inst.components.locomotor:Stop()
     self.invite_until = GetTime() + 8
     self.inst:PushEvent("pal_daily_invitation", { owner = owner, expires = self.invite_until, nature = record.nature })
     owner:PushEvent("pal_daily_invitation", { pal = self.inst, expires = self.invite_until })
@@ -705,19 +797,6 @@ function PalWorker:StationStep(kind, target, dt)
     return self:Complete()
 end
 
-local function headingTo(move, point)
-    local dest = move.dest
-    if not dest then return false end
-    local x, z
-    if dest.GetPoint then
-        local px, _, pz = dest:GetPoint()
-        x, z = px, pz
-    else
-        x, z = dest.x, dest.z
-    end
-    return x and z and (point.x - x) ^ 2 + (point.z - z) ^ 2 <= .25 ^ 2
-end
-
 function PalWorker:Step(dt)
     if self.virtual then return false end
     local job = self.job
@@ -726,7 +805,7 @@ function PalWorker:Step(dt)
     if job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then self:CancelJob("mode_changed") return false end
     require("palcraft/field_skills").Tick(self.inst, true, self.inst.components.pal_companion:GetOwnerPlayer())
     if self.inst.IsAsleep and self.inst:IsAsleep() then self:CancelJob() return false end
-    if not job.target:IsValid() or GetTime() > self.deadline or self.inst.components.health:IsDead()
+    if not job.target:IsValid() or job.target:IsInLimbo() or GetTime() > self.deadline or self.inst.components.health:IsDead()
         or self.inst.components.combat.target then self:CancelJob("blocked") return false end
     if not job.field and not self:CanWork() then self:CancelJob() return false end
     local target, move = job.seed_source or job.target, self.inst.components.locomotor
@@ -745,7 +824,11 @@ function PalWorker:Step(dt)
     if distance > range ^ 2 then
         if timed and sg.currentstate.name == "work" then sg:GoToState("idle") end
         if not self.lastdistance or distance < self.lastdistance - 0.2 then self.lastdistance, self.lastmove, self.deadline = distance, GetTime(), GetTime() + 120
-        elseif GetTime() - self.lastmove > 20 then self:CancelJob("blocked") return false end
+        elseif GetTime() - self.lastmove > 20 then
+            utility.Failed(self, target)
+            self:CancelJob("blocked")
+            return false
+        end
         -- Follow can leave a valid but unrelated destination in the locomotor.
         if not headingTo(move, point) then
             move:GoToPoint(point, nil, true)
@@ -810,6 +893,7 @@ local function restoreParcel(worker)
 end
 
 function PalWorker:OnLoad(saved)
+    self:ForgetDecisions()
     if not saved or saved.version ~= 4 then return end
     self.followonly, self.standby, self.scavenge = saved.followonly == true, saved.standby == true, saved.scavenge == true
     self.plan, self.last_plan, self.route_open = saved.plan, saved.last_plan, saved.route_open == true
@@ -872,6 +956,10 @@ function PalWorker:LoadPostPass(ents)
     self._loaded_tool = nil
 end
 function PalWorker:OnRemoveFromEntity()
+    for _, event in ipairs(forget_events) do
+        self.inst:RemoveEventCallback(event, self._forget)
+    end
+    self:ForgetDecisions()
     slots.UnbindCargo(self.inst)
     defense.Release(self.inst)
     self:CancelJob()

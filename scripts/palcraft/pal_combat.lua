@@ -446,6 +446,12 @@ function M.ApplyOrder(owner_userid, order_type, target_or_pos)
                 position = order_type == "hold" and { x = target_or_pos.x, y = 0, z = target_or_pos.z } or nil, radius = order_type == "guard" and 5 or nil }
             if c.pal_worker.CancelJob then c.pal_worker:CancelJob() end
             if c.combat then c.combat:SetTarget(order_type == "focus" and target_or_pos or nil) end
+            if order_type == "retreat" then
+                -- Hand movement back immediately. UpdateOrder still owns recall
+                -- eligibility, distance and the actual transfer into the ball.
+                c.pal_worker:InterruptRest()
+                if not (inst.sg and inst.sg:HasStateTag("frozen")) then M.Escape(inst) end
+            end
         end
         if inst.PushEvent then inst:PushEvent("pal_combat_order", inst.pal_combat_order) end
     end

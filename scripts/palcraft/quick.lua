@@ -1,5 +1,6 @@
 local registry = require("palcraft/registry")
 local logistics = require("palcraft/logistics")
+local utility = require("palcraft/utility_ai")
 local M = { Quadrants = {
     { id = "orders", label = "指令", actions = { "scavenge", "follow", "stay", "home", "continue" } },
     { id = "work", label = "派工", actions = { "work_plan", "station" } },
@@ -70,7 +71,7 @@ function M.Step(pet, dt)
     local x, z, radius = quick.x or px, quick.z or pz, quick.radius or 40
     local selected, best, kind
     for _, target in ipairs(TheSim:FindEntities(x, 0, z, radius, nil, { "INLIMBO", "FX", "NOCLICK", "player", "pal_companion" })) do
-        if safeField(pet, target) then
+        if not utility.Avoid(worker, target) and safeField(pet, target) then
             local c, action = target.components, nil
             local mixed = quick.kind == "scavenge"
             if (mixed or quick.kind == "haul") and worker:CanPickup(target) then action = "haul"
@@ -81,8 +82,8 @@ function M.Step(pet, dt)
                 action = "chop"
             end
             if action then
-                local distance = pet:GetDistanceSqToInst(target)
-                if not best or distance < best then selected, best, kind = target, distance, action end
+                local _, score = utility.WorkScore(worker, action, target, 0)
+                if utility.Better(target, score, selected, best) then selected, best, kind = target, score, action end
             end
         end
     end

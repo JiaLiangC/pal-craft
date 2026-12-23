@@ -88,11 +88,15 @@ function PalSociety:SetNotifications(userid, mode, palid, muted)
     if type(palid) == "string" then data.muted[palid] = muted == true and true or nil end
     return true
 end
-function PalSociety:CanInvite(baseid, userid)
-    local today = TheWorld.state.cycles or 0
+function PalSociety:MayInvite(baseid, userid, palid)
     local settings = self.notifications[userid]
-    if settings and settings.mode ~= "normal" or self.invitations[baseid] == today then return false end
-    self.invitations[baseid] = today
+    return baseid ~= nil and (not settings or settings.mode == "normal"
+        and not (settings.muted and settings.muted[palid]))
+        and self.invitations[baseid] ~= (TheWorld.state.cycles or 0)
+end
+function PalSociety:CanInvite(baseid, userid, palid)
+    if not self:MayInvite(baseid, userid, palid) then return false end
+    self.invitations[baseid] = TheWorld.state.cycles or 0
     return true
 end
 function PalSociety:OnSave()
