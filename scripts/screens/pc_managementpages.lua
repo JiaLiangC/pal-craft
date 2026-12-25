@@ -203,10 +203,11 @@ function pages.pals(self, data, pal)
         end
     end
     local profile = self:Keep("profile", function()
-        local widget = self.content:AddChild(require("widgets/pccompanionprofile")(pal, function(action, args)
-            local current
-            for _, entry in ipairs(self.snapshot.pals or {}) do if entry.id == self.selected_pal then current = entry end end
-            if not current then return end
+        local widget
+        widget = self.content:AddChild(require("widgets/pccompanionprofile")(pal, function(action, args)
+            if self.page ~= "pals" or self.controls.profile ~= widget then return end
+            local current = widget.pal
+            if not current or current.id ~= self.selected_pal then return end
             if action == "work" then self:Navigate("jobs", current)
             else
                 local id = args and args.teacher_id or current.id
@@ -252,12 +253,12 @@ function pages.facilities(self, data)
         for i,p in ipairs(nursery.parents or {}) do parents[p.slot or i] = p end
         local a, b = parents[1], parents[2]
         local advanced, shared, rainbow = nursery.advanced == true, nursery.shared == true, nursery.has_rainbow == true
-        local ready = a and b and a.id ~= b.id and not nursery.locked and nursery.ready ~= false
+        local ready = a and b and a.id ~= b.id and nursery.plan and not nursery.locked and nursery.ready ~= false
         local draft = self.nursery_draft
         if not draft or draft.parent1 ~= (a and a.id) or draft.parent2 ~= (b and b.id)
             or draft.advanced ~= advanced or draft.shared ~= shared or draft.rainbow ~= rainbow
-            or self.nest_id ~= nursery.id then
-            draft = { parent1=a and a.id, parent2=b and b.id, advanced=advanced, shared=shared, rainbow=rainbow }
+            or self.nest_id ~= nursery.id or draft.plan ~= nursery.plan then
+            draft = { plan=nursery.plan, parent1=a and a.id, parent2=b and b.id, advanced=advanced, shared=shared, rainbow=rainbow }
             self.nursery_draft, self.nest_id = draft, nursery.id
             self:InvalidateConfirmation("nursery_start")
         end
@@ -284,7 +285,8 @@ function pages.facilities(self, data)
                     self:Render()
                 end or nil, draft[key] ~= nil, nil, canPick and "点击切换可继承的特性" or text)
                 local owner = p.owned == false and "队友" or "我的"
-                self:Label("parentAuth"..slot, owner.."伙伴"..(shared and (p.approved and " · 已授权" or " · 待授权") or ""), 15, x, -83, 255, C.ink)
+                local changed = draft.trait1 and draft.trait1 ~= a.selected or draft.trait2 and draft.trait2 ~= b.selected
+                self:Label("parentAuth"..slot, owner.."伙伴"..(shared and (p.approved and not changed and " · 已授权" or " · 待授权") or ""), 15, x, -83, 255, C.ink)
             else
                 self:Image("absent"..slot, "sphere", x, 33, 78)
                 self:Label("parentEmpty"..slot, "在巢的第 "..slot.." 格放入伙伴球", 17, x, -41, 245, C.muted, 50)
@@ -305,8 +307,10 @@ function pages.facilities(self, data)
         else self:Label("shiny", a and b and ("特殊变异概率 "..(a.shiny and b.shiny and "10%" or (a.shiny or b.shiny) and "5%" or "0.5%")) or "等待双亲",15,0,-86,255,C.teal) end
         local cost = nursery.cost or (advanced and "蜂王浆x1" or "蜂蜜x3")
         self:Card("recipe", -117, -135, 600, 47, "inset")
-        self:Label("recipe", (advanced and "高级" or "普通").." · "..cost.."    "..(shared and "双人联姻 · 幼崽归左槽主人" or "单人孵化"), 16, -117, -135, 579)
-        self:Button("nurseryStart", nursery.locked and "双亲已锁定" or shared and "授权并开孵" or "开始孵化", 304, -135, 227, 44,
+        local recipe = nursery.locked and "已扣除材料，双亲与幼崽已锁定"
+            or (advanced and "高级" or "普通").." · "..cost.."    "..(shared and "双人联姻 · 幼崽归左槽主人" or "单人孵化")
+        self:Label("recipe", recipe, 16, -117, -135, 579)
+        self:Button("nurseryStart", nursery.locked and "双亲已锁定" or shared and "确认联姻方案" or "开始孵化", 304, -135, 227, 44,
             ready and (a.owned ~= false or b.owned ~= false) and function()
                 self:Confirm("锁定双亲 · "..cost..(shared and " · 双方同意后交给左槽主人" or " · 确认开孵？"), "nursery_start", nil, draft)
             end or nil, true, nil, nursery.reason, "primary")

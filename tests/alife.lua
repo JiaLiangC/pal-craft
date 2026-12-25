@@ -80,7 +80,7 @@ H.test("AL02: both couriers materialize walking at 50, latch until 68",function(
         H.equal(pet._pc_cargo_layer,kind=="beefalo" and "slot_cargo_half" or nil)
         if kind=="beefalo" then
             H.equal(pet.layers.SADDLE,true)
-            H.equal(pet.overrides.swap_saddle.source,"native_cargo_half")
+            H.equal(pet.overrides.swap_saddle.source,"pc_parcel_half")
         end
         H.equal(w:Cargo().prefab,"log")
         for _,d in ipairs({52,65,52,65,67,68,65,52}) do
@@ -238,6 +238,113 @@ H.test("AL04: Radiant schedules respond to ecology, equipment and seasons",funct
     check({rift_lunar=true},{modifiers={faction="shadow"}},"patrolling")
     a.role = "gather"
     check({rift_lunar=true},{},"rush_harvest")
+end)
+
+H.test("AL05: itemlose revoking membership during capture cannot hide a detached worker",function()
+    local b,pet,w,id,p = scene()
+    b.owner,b.members[p.userid] = "other",true
+    local cargo = w:Cargo()
+    pet:ListenForEvent("itemlose",function()
+        assert(b:SetMember(p.userid,false))
+    end)
+    H.equal(host.VirtualizeAgent(b,pet,{}),false)
+    H.equal(w.base,nil)
+    H.equal(w.virtual,nil)
+    H.equal(pet:HasTag("NOCLICK"),false)
+    H.equal(b.alife_agents[id],nil)
+    H.equal(w:Cargo(),cargo)
+    H.equal(w:CargoCount(),3)
+end)
+
+H.test("AL05: removing the terminal from itemget hands off the lot once",function()
+    local b,pet,w,id = scene()
+    host.Tick(b,0)
+    local a = b.alife_agents[id]
+    pet:ListenForEvent("itemget",function() b:OnRemoveFromEntity() end)
+    H.equal(host.MaterializeAgent(b,pet,a),false)
+    H.equal(w.virtual,nil)
+    H.equal(w.base,nil)
+    H.equal(a.escrow,nil)
+    H.equal(w:CargoCount(),3)
+    local total = 0
+    for _,item in pairs(Ents) do
+        if item.prefab == "log" then total = total + logistics.Quantity(item) end
+    end
+    H.equal(total,3)
+end)
+
+H.test("AL05: an itemget error after a real handoff cannot reissue the lot",function()
+    local b,pet,w,id,p = scene()
+    host.Tick(b,0)
+    local a = b.alife_agents[id]
+    pet:ListenForEvent("itemget",function(_,event)
+        assert(p.components.inventory:GiveItem(event.item))
+        error("handoff callback failed")
+    end)
+    local ok = pcall(host.MaterializeAgent,b,pet,a)
+    H.equal(ok,false)
+    H.equal(a.escrow,nil)
+    H.equal(items.Count(p.components.inventory,"log"),3)
+    assert(host.MaterializeAgent(b,pet,a,true))
+    H.equal(w:Cargo(),nil)
+end)
+
+H.test("AL05: restoring a pack lot waits for its original bag and cannot be re-entered by itemget",function()
+    local b,pet,w,id = scene()
+    pet:AddComponent("container")
+    local pack = pet.components.container
+    assert(pack:GiveItem(w:Cargo()))
+    host.Tick(b,0)
+    local a = b.alife_agents[id]
+    pet.components.container = nil
+    H.equal(host.MaterializeAgent(b,pet,a),false)
+    H.equal(items.Count(pet.components.inventory,"log"),0)
+    H.equal(a.escrow.count,3)
+    pet.components.container = pack
+    local nested
+    pet:ListenForEvent("itemget",function()
+        if nested == nil then
+            nested = true
+            nested = host.MaterializeAgent(b,pet,a)
+        end
+    end)
+    assert(host.MaterializeAgent(b,pet,a))
+    H.equal(nested,false)
+    H.equal(a.escrow,nil)
+    H.equal(items.Count(pack,"log"),3)
+end)
+
+H.test("AL05: proxy delivery leaves the promised quantity for the live carrier",function()
+    local b,pet,w,id,p,box = scene()
+    box.components.pal_storage_owner.limit = 5
+    local courier = S.pet("beefalo",p)
+    local other = courier.components.pal_worker
+    assert(other:SetFollowOnly(false,b.inst))
+    assert(courier.components.inventory:GiveItem(S.item("log",4)))
+    assert(other:Assign({kind="deliver",target=box}))
+    host.Tick(b,100)
+    H.equal(items.Count(box.components.container,"log"),1)
+    H.equal(b.alife_agents[id].escrow.count,2)
+    H.equal(other:Unload(b,box),4)
+    H.equal(items.Count(box.components.container,"log"),5)
+end)
+
+H.test("AL05: a receiving callback may revoke the worker, not discard a partial delivery",function()
+    local b,pet,w,id,p,box = scene()
+    b.owner,b.members[p.userid] = "other",true
+    box.components.pal_storage_owner.limit = 1
+    box:ListenForEvent("itemget",function()
+        assert(b:SetMember(p.userid,false))
+    end)
+    host.Tick(b,100)
+    H.equal(items.Count(box.components.container,"log"),1)
+    H.equal(b.alife_state.received.log,1)
+    H.equal(w.pending_release,true)
+    H.equal(b.alife_agents[id].escrow.count,2)
+    b:Dispatch()
+    H.equal(w.base,nil)
+    H.equal(b.alife_agents[id],nil)
+    H.equal(w:CargoCount(),2)
 end)
 
 H.test("AL05: ten sleep/save/restore/wake cycles preserve every lot",function()
@@ -965,6 +1072,24 @@ local function remoteField()
     box.components.container:GiveItem(S.item("pc_pal_ration",20))
     return b,pet,w,id,p,box,field,zone
 end
+
+H.test("AL15: an item consumed on loading cannot start a second proxy lot",function()
+    local b,pet,w,id,p,box,field = remoteField()
+    assert(field.components.container:GiveItem(S.item("berries",2)))
+    local consumed = 0
+    pet:ListenForEvent("itemget",function(_,event)
+        if event.item.prefab == "berries" then
+            consumed = consumed + logistics.Quantity(event.item)
+            event.item:Remove()
+        end
+    end)
+    host.Tick(b,2)
+    H.equal(consumed,2)
+    H.equal(b.alife_agents[id].escrow,nil)
+    H.equal(w:Cargo(),nil)
+    H.equal(items.Count(field.components.container,"berries"),0)
+    H.equal(items.Count(box.components.container,"berries"),0)
+end)
 
 H.test("AL15: sleeping terminal dispatches a remote hauler after loading",function()
     local b,pet,w,id,p,box,field = remoteField()

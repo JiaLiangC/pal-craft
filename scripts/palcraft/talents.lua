@@ -378,7 +378,7 @@ function M.Adventure(pet, owner)
             or (enemy._pal_tripwire_until or 0) > GetTime() or (enemy._pal_slow_until or 0) > GetTime()
             or pet:GetDistanceSqToInst(enemy) > 4 ^ 2 or not require("palcraft/rules").CanFight(pet, enemy) then return false end
         enemy._pal_tripwire_until = GetTime() + 12
-        require("palcraft/pal_combat").SkillEffects(pet, enemy, { slow = .8, duration = 2 })
+        require("palcraft/pal_combat").SkillEffects(pet, enemy, { id = "tripwire", slow = .8, duration = 2 })
         return true
     end
     if id ~= "hound" and id ~= "tallbird" and id ~= "mole" and id ~= "cave_bat" then return false end

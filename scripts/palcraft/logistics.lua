@@ -177,7 +177,7 @@ function M.Priority(inst, item)
     local storage = inst.components.pal_storage_owner
     return storage ~= nil and storage.filter == category(item) and 500 or 0
 end
-local function acceptsItem(inst, item)
+local function acceptsItem(inst, item, pending)
     if inst and M.IsLiveFish(item) ~= (inst.prefab == "fish_box") then return false, 0 end
     if inst == nil or not inst:IsValid() or not inst.components.container
         or item == nil or not item:IsValid() or item:HasTag("irreplaceable")
@@ -189,13 +189,13 @@ local function acceptsItem(inst, item)
         and not (filter == "fuel" and item.components.fuel ~= nil) then
         return false, 0, inst.prefab == "fish_box" and M.FISH_FILTERED or nil
     end
-    local room = item.components.stackable and item.components.stackable:StackSize() or 1
+    local room = (item.components.stackable and item.components.stackable:StackSize() or 1) + (pending or 0)
     if storage ~= nil and (storage.limit or 0) > 0 then
         room = math.min(room, storage.limit - items.Count(container, item.prefab))
     end
     if room <= 0 then return false, 0 end
     if container.CanAcceptCount ~= nil then
-        room = math.min(room, container:CanAcceptCount(item))
+        room = math.min(room, container:CanAcceptCount(item, room))
         return room > 0, math.max(0, room)
     end
     for slot = 1, container:GetNumSlots() do
@@ -211,9 +211,9 @@ local function acceptsItem(inst, item)
     return false, 0
 end
 
-function M.Accepts(base, inst, item)
+function M.Accepts(base, inst, item, pending)
     if not localStore(base, inst) then return false, 0 end
-    return acceptsItem(inst, item)
+    return acceptsItem(inst, item, pending)
 end
 function M.FieldAccepts(base, sign, inst, item)
     if not fieldStore(base, sign, inst) then return false, 0 end

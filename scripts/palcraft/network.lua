@@ -24,8 +24,8 @@ M.Actions = {
         previous_role = "id?", previous_area = "id?", previous_destination = "id?", previous_assignment = "id?" } },
     work_repeat = { "management", {} },
     guard_duty = { "management", { enabled="bool", post="guid?" } },
-    supply_policy = { "management", { box_id="id", purpose="supplyPurpose", mode="supplyMode", limit="count" } },
-    warehouse_authorize = { "management", { box_guid = "guid", enabled = "bool" } },
+    supply_policy = { "management", { box_id="id", box_guid="guid", purpose="supplyPurpose", mode="supplyMode", limit="count" } },
+    warehouse_authorize = { "management", { box_guid = "guid", box_id = "id?", enabled = "bool" } },
     warehouse_rename = { "management", { box_guid = "guid", name = "name" } },
     warehouse_limits = { "management", { box_id = "id", item = "id", minimum = "count", maximum = "count" } },
     warehouse_samples = { "management", { box_id = "id", samples = "ids" } },
@@ -39,9 +39,9 @@ M.Actions = {
     squad_swap = { "archive", { slot = "squad" } },
     archive_store = { "archive", { entry_id = "id" } }, archive_take = { "archive", { entry_id = "id" } },
     archive_refresh = { "archive", {} }, archive_close = { "archive", {} },
-    nursery_start = { "management", { parent1 = "id", parent2 = "id", advanced = "bool", shared = "bool", rainbow = "bool", trait1 = "id?", trait2 = "id?" } },
+    nursery_start = { "management", { plan = "revision", parent1 = "id", parent2 = "id", advanced = "bool", shared = "bool", rainbow = "bool", trait1 = "id?", trait2 = "id?" } },
     vein_maintain = { "management", { vein_id = "id" } },
-    revive = { "management", {} },
+    revive = { "management", { state = "revival" } },
     preferences_get = { "preferences", {} },
     dnd = { "preferences", { mode = "dnd" } }, mute_pal = { "preferences", { id = "id", muted = "bool" } },
 }
@@ -52,6 +52,7 @@ local enums = { upgradeRoute = {boss=true,industry=true}, faction = { shadow = t
     adopt = { meal = true, visit = true }, dnd = { normal = true, urgent = true, silent = true } }
 enums.supplyPurpose = {guard=true,adventure=true}
 enums.supplyMode = {off=true,manual=true,auto=true}
+enums.revival = {lost=true,ready=true}
 local function valid(kind, value)
     if kind:sub(-1) == "?" then
         if value == nil then return true end
@@ -77,6 +78,7 @@ local function valid(kind, value)
     if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false end
     if kind == "coordinate" then return math.abs(value) <= 100000 end
     if value % 1 ~= 0 then return false end
+    if kind == "revision" then return value >= 1 and value <= 4294967295 end
     if kind == "slot" or kind == "squad" then return value >= 1 and value <= 3 end
     if kind == "days" then return value == 3 or value == 5 or value == 15 end
     return value >= 0 and value <= (kind == "guid" and 4294967295 or 9999)
@@ -90,7 +92,7 @@ function M.Validate(action, args)
     if action == "guard_duty" and not args.enabled and args.post then return false end
     if action == "supply_policy" and (args.limit<1 or args.limit>20) then return false end
     if action == "terminal_upgrade" and (args.level<2 or args.level>5 or args.level==2 and args.route~="boss") then return false end
-    if action == "nursery_start" and (args.parent1 == args.parent2 or not args.advanced and args.trait1 and args.trait2) then return false end
+    if action == "nursery_start" and (args.parent1 == args.parent2 or not args.advanced and args.trait2) then return false end
     if action == "combat_order" then
         if args.order == "focus" and not args.target_guid then return false end
         if args.order == "hold" and (not args.x or not args.z) then return false end
@@ -103,6 +105,9 @@ function M.Bind(action, handler)
 end
 function M.Subscribe(owner, callback) M.listeners[owner] = callback end
 function M.Unsubscribe(owner) M.listeners[owner] = nil end
+function M.Forget(id)
+    if id then M.pending[id] = nil end
+end
 local function emit(message)
     for _, callback in pairs(M.listeners) do callback(message) end
 end
@@ -118,12 +123,14 @@ function M.Request(action, context, args, reference)
     for _, key in ipairs({ "base_id", "pal_id", "facility_id" }) do
         if request[key] ~= nil and not valid("id", request[key]) then return false end
     end
-    M.pending[request.request_id] = { action = action, time = G.GetTime() }
-    for id, pending in pairs(M.pending) do if G.GetTime() - pending.time > 15 then M.pending[id] = nil end end
     if reference then
         if type(reference) ~= "table" or type(reference.key) ~= "string"
             or M.Actions[action][2][reference.key] ~= "guid" and M.Actions[action][2][reference.key] ~= "guid?"
             or not reference.entity or not reference.entity:IsValid() then return false end
+    end
+    M.pending[request.request_id] = { action = action, time = G.GetTime() }
+    for id, pending in pairs(M.pending) do if G.GetTime() - pending.time > 15 then M.pending[id] = nil end end
+    if reference then
         -- Entity RPC parameters are translated by the engine between peer GUID spaces.
         G.SendModRPCToServer(rpc, json.encode(request), reference.key, reference.entity)
     else G.SendModRPCToServer(rpc, json.encode(request)) end
@@ -246,7 +253,7 @@ function M.Install(env)
             if not player or not player:IsValid() or not player.userid or player:HasTag("playerghost")
                 or type(payload) ~= "string" or #payload > 4096 then return end
             local ok, request = pcall(json.decode, payload)
-            if not ok or type(request) ~= "table" or request.version ~= 4 or not valid("guid", request.request_id)
+            if not ok or type(request) ~= "table" or request.version ~= 4 or not valid("guid", request.request_id) or request.request_id == 0
                 or not M.Validate(name, request.args) then return end
             local client_reference
             if reference_key ~= nil then
@@ -307,7 +314,12 @@ function M.Install(env)
         buffers[serial] = nil
         local ok, message = pcall(json.decode, table.concat(buffer.chunks))
         if not ok or type(message) ~= "table" or message.version ~= 4 or not valid("guid", message.request_id) then return end
-        M.pending[message.request_id] = nil
+        -- ID zero is reserved for unsolicited opens and gameplay notifications.
+        if message.request_id ~= 0 then
+            local pending = M.pending[message.request_id]
+            if not pending or pending.action ~= message.action or now - pending.time > 15 then return end
+            M.Forget(message.request_id)
+        end
         open_result(message)
     end)
     function M.Reply(player, response)

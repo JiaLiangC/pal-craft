@@ -9,6 +9,8 @@ local defense = require("palcraft/defense")
 local aptitude = require("palcraft/aptitude")
 local slots = require("palcraft/motion_slots")
 local utility = require("palcraft/utility_ai")
+local navigation = require("palcraft/work_navigation")
+local leases = require("palcraft/work_leases")
 local forget_events = { "death", "enterlimbo", "freeze", "pal_record_applied" }
 
 local function headingTo(move, point)
@@ -43,6 +45,12 @@ local PalWorker = Class(function(self, inst)
     for _, event in ipairs(forget_events) do
         inst:ListenForEvent(event, self._forget)
     end
+    self._cancel = function()
+        if not self.virtual and self.job then self:CancelJob(nil, true) end
+    end
+    inst:ListenForEvent("death", self._cancel)
+    inst:ListenForEvent("freeze", self._cancel)
+    inst:ListenForEvent("enterlimbo", self._cancel)
 end)
 function PalWorker:Level(kind)
     return aptitude.Rank(self.inst, kind)
@@ -76,6 +84,15 @@ function PalWorker:HasRod()
     return c and c.fishingrod and c.finiteuses and c.finiteuses:GetUses() >= 1
         and c.inventoryitem and c.inventoryitem:GetGrandOwner() == self.inst
 end
+local tools = { chop = true, mine = true }
+local function reach(inst, job)
+    local target = job.target
+    if not tools[job.kind] then return job.kind == "deliver" and target.prefab == "fish_box" and 4.5 or 3 end
+    local body = inst.GetPhysicsRadius and inst:GetPhysicsRadius(.5) or .5
+    local obstacle = target.GetPhysicsRadius and target:GetPhysicsRadius(0) or 0
+    return math.max(1.4, body + obstacle + .35)
+end
+
 function PalWorker:Assign(job)
     if job and job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then return false end
     self:CancelJob()
@@ -112,6 +129,16 @@ function PalWorker:Assign(job)
             end
         end
     end
+    if not leases.Acquire(self, job, reach(self.inst, job)) then
+        if self.base and self.base:IsValid() then self.base.components.pal_base_terminal:ReleaseTarget(job.target, self.inst) end
+        if job.kind == "deliver" then
+            self:SetStatus("blocked", "收货位暂不可用，保留货物等待卸货", "warehouse")
+        else
+            utility.Failed(self, job.target)
+            self:SetStatus("blocked", "工作位置或取料暂不可用，稍后重试")
+        end
+        return false
+    end
     self.job, self.progress, self.deadline = job, 0, GetTime() + 120
     self.lastmove, self.lastdistance = GetTime(), nil
     self:SetStatus("departed", "已出发干活")
@@ -134,7 +161,13 @@ function PalWorker:SetCooler(target)
     return true
 end
 function PalWorker:CancelJob(reason, recovering)
-    if self.job and self.base and self.base:IsValid() then self.base.components.pal_base_terminal:ReleaseTarget(self.job.target, self.inst) end
+    local path, move = self._work_path, self.inst.components.locomotor
+    if path and move and path.dest and path.dest == move.dest then move:Stop() end
+    leases.Release(self)
+    self._work_path = nil
+    if self.job and not self.job.leased and self.base and self.base:IsValid() then
+        self.base.components.pal_base_terminal:ReleaseTarget(self.job.target, self.inst)
+    end
     self:SetCooler(nil)
     self.job, self.progress, self.working = nil, 0, false
     if reason then self:SetStatus(reason) end
@@ -475,48 +508,87 @@ function PalWorker:StowScavenge()
         end
     end
 end
+local function deliveryRoom(worker, base, target, cargo)
+    local pet = worker.inst
+    if not base or worker.base ~= base.inst or not base.inst:IsValid() or not target or not target:IsValid()
+        or not base:IsMember(pet.components.pal_companion.owner) then return 0 end
+    if logistics.IsLiveFish(cargo) then
+        local _, room, reason = logistics.Accepts(base, target, cargo)
+        return room, nil, reason
+    end
+    local zone, relay, id = base:DeliveryRoute(pet)
+    if relay then
+        if not require("palcraft/outpost").IsDrop(base, pet, target) then return 0 end
+        local _, room = logistics.FieldAccepts(base, zone.inst, target, cargo)
+        return room, zone
+    end
+    if id and id ~= "" and logistics.ID(target) ~= id then return 0 end
+    local room = leases.DeliveryRoom(base, target, cargo, pet)
+    return room
+end
+local function transferParcel(self, base, target, cargo, count, zone)
+    local job, pack = self.job, self.inst.components.container
+    local fromPack = pack and pack:GetItemSlot(cargo)
+    local origin = fromPack and pack or self.inst.components.inventory
+    local slot = fromPack or origin:GetItemSlot(cargo)
+    local part = items.DetachFrom(origin, cargo, count)
+    if not part then return 0 end
+    -- Removing an item raises synchronous callbacks. A revoked route must
+    -- return the detached parcel, not commit it to the old destination.
+    local delivered = 0
+    if logistics.Quantity(part) == count and not part.components.inventoryitem.owner and self.job == job
+        and leases.Valid(self, part == cargo and cargo or nil) then
+        local remaining, relay = deliveryRoom(self, base, target, part)
+        if relay == zone and remaining >= count then
+            if target.components.container:GiveItem(part, nil, nil, false) then return count end
+            delivered = count - logistics.Quantity(part)
+        end
+    end
+    if part:IsValid() and not part.components.inventoryitem.owner then
+        if fromPack then part._alife_route = self.inst.components.pal_genetics.id end
+        local stack = cargo ~= part and cargo:IsValid() and cargo.components.stackable
+        if stack and origin:GetItemSlot(cargo) and (not stack.CanStackWith or stack:CanStackWith(part)) then
+            part = stack:Put(part)
+        end
+        if part and not origin:GiveItem(part, slot, nil, false) and part:IsValid() then items.Drop(part, self.inst) end
+    end
+    return delivered
+end
 function PalWorker:Unload(base, target)
+    if self._unloading or self._loading_relay or not leases.Valid(self) then return 0 end
     local cargo = self:Cargo()
-    if not cargo or not target or not target:IsValid() then return 0 end
-    local field = require("palcraft/outpost").IsDrop(base, self.inst, target)
-    local zone = logistics.Zone(base, self.inst)
-    local ok, room, reason
-    if field then ok, room, reason = logistics.FieldAccepts(base, zone.inst, target, cargo)
-    else ok, room, reason = logistics.Accepts(base, target, cargo) end
-    if not ok or room <= 0 then
-        if logistics.IsLiveFish(cargo) then
+    if not cargo then return 0 end
+    local room, zone, reason = deliveryRoom(self, base, target, cargo)
+    if room <= 0 then
+        if target and logistics.IsLiveFish(cargo) then
             self:SetStatus("blocked", reason or (target.prefab == "fish_box" and logistics.FISH_FULL or logistics.FISH_HINT), "warehouse")
         end
         return 0
     end
-    local available, pack = logistics.Quantity(cargo), self.inst.components.container
-    local count, prefab = math.min(room, available), cargo.prefab
-    local part
-    if count == available and pack and pack:GetItemSlot(cargo) then
-        -- RemoveFromOwner only checks inventory on a pet with both components.
-        part = pack:RemoveItem(cargo, true)
-    else
-        part = items.TakeAmount(cargo, count)
+    local lease = self._work_lease
+    if lease and lease.cargo then
+        if lease.job.target ~= target or lease.cargo ~= cargo or lease.amount <= 0 then return 0 end
+        room = math.min(room, lease.amount)
     end
-    if not part then return 0 end
-    local accepted = target.components.container:GiveItem(part)
-    if not accepted then
-        local remaining = logistics.Quantity(part)
-        count = count - remaining
-        if part:IsValid() and not self.inst.components.inventory:GiveItem(part) then items.Drop(part, self.inst) end
-    end
+    local prefab, source = cargo.prefab, self.haul_source_id or self.inst.components.pal_genetics.id
+    self._unloading = true
+    local ok, count = pcall(transferParcel, self, base, target, cargo, math.min(room, logistics.Quantity(cargo)), zone)
+    self._unloading = nil
+    if not ok then error(count, 0) end
     if count > 0 then
-        if field then require("palcraft/outpost").RecordDrop(base, self.inst, zone, target, prefab, count)
+        if lease and lease.cargo then lease.amount = 0 end
+        if zone then require("palcraft/outpost").RecordDrop(base, self.inst, zone, target, prefab, count)
         else
             logistics.Record(base, "received", prefab, count)
-            base:RecordRoute((self.haul_source_id or self.inst.components.pal_companion:GetRecord().id) .. ":" .. prefab, count)
+            base:RecordRoute(source .. ":" .. prefab, count)
+            if not self:Cargo() then self.haul_source_id = nil end
             base:MarkActivity("delivered", base.inst, self.inst)
             require("palcraft/field_skills").Cooperate(self.inst, "delivered", base.inst)
             if self.inst.pal_species.id == "catcoon" or self.inst.pal_species.id == "rabbit" then require("palcraft/field_skills").Cooperate(self.inst, "sorted", base.inst) end
         end
-        self.route_open = true
+        if self.base == base.inst and not self.pending_release then self.route_open = true end
         slots.RefreshCargo(self.inst)
-        if not self.virtual then alife.RecordOnlineStep(base,self.inst,true) end
+        if not self.virtual and self.base == base.inst then alife.RecordOnlineStep(base,self.inst,true) end
     end
     return count
 end
@@ -549,20 +621,11 @@ local function workLoot(worker, target, amount)
     return ok
 end
 
-local tools = { chop = true, mine = true }
 local single = { gather = true, harvest = true, plant = true, tend = true, water = true, haul = true, deliver = true, fish = true }
 local function units(kind) return kind == "fish" and 8 or 2 end
 
 local function timedJob(job)
     return job and (tools[job.kind] or single[job.kind])
-end
-
-local function reach(inst, job)
-    local target = job.target
-    if not tools[job.kind] then return job.kind == "deliver" and target.prefab == "fish_box" and 4.5 or 3 end
-    local body = inst.GetPhysicsRadius and inst:GetPhysicsRadius(.5) or .5
-    local obstacle = target.GetPhysicsRadius and target:GetPhysicsRadius(0) or 0
-    return math.max(1.4, body + obstacle + .35)
 end
 
 local function jobSpeed(worker, job)
@@ -587,6 +650,7 @@ end
 function PalWorker:BeginSwing(mem)
     local job = self.job
     if not timedJob(job) then return end
+    if not leases.Valid(self) or not leases.InPosition(self) then return false end
     local target = job.target
     if job.seed_source or job.alife_path or self.virtual or not target:IsValid() or target:IsInLimbo()
         or self.inst:GetDistanceSqToInst(target) > reach(self.inst, job) ^ 2 then return false end
@@ -607,7 +671,7 @@ end
 
 function PalWorker:OwnsSwing(mem)
     local job = self.job
-    if not job or job ~= mem.job or not self.working or self.virtual or job.seed_source or job.alife_path
+    if not job or job ~= mem.job or not leases.Valid(self) or not self.working or self.virtual or job.seed_source or job.alife_path
         or self.base ~= mem.base or self.base and not self.base:IsValid()
         or self.plan ~= mem.plan or self.quick ~= mem.quick or (self.plan and self.plan.role) ~= mem.role
         or job.kind ~= mem.kind or job.target ~= mem.target then return false end
@@ -623,7 +687,7 @@ local function canStrike(worker, mem)
     -- An awake harvester can reach a dormant crop outside the player bubble.
     -- Complete revalidates the plot and pickability; tools still require an
     -- awake workable. Never use a crop's sleep flag as a proxy for the worker.
-    if not worker:OwnsSwing(mem) or inst:IsAsleep() or GetTime() > worker.deadline
+    if not worker:OwnsSwing(mem) or not leases.InPosition(worker) or inst:IsAsleep() or GetTime() > worker.deadline
         or not job.target:IsValid() or job.target:IsInLimbo()
         or job.target:IsAsleep() and not job.target:HasTag("farm_plant")
         or mem.workable and workable(job) ~= mem.workable
@@ -653,10 +717,16 @@ function PalWorker:SwingImpact(mem)
 end
 
 function PalWorker:Complete(recovering)
+    if self._unloading or self._loading_relay then return false end
     local job = self.job
     if not job or not job.target:IsValid() then self:CancelJob() return false end
     local target, kind = job.target, job.kind
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
+    if job.field and self.quick and (kind == "haul" or kind == "gather" or kind == "chop")
+        and not require("palcraft/quick").InField(self.inst, target) then
+        self:CancelJob("blocked")
+        return false
+    end
     -- Another worker may have filled the order in transit. Manual field
     -- actions and deliveries of existing goods are not production orders.
     if job.production_goal and not job.field and (not base or job.production_base ~= base.id
@@ -808,6 +878,7 @@ function PalWorker:Step(dt)
     if not job.target:IsValid() or job.target:IsInLimbo() or GetTime() > self.deadline or self.inst.components.health:IsDead()
         or self.inst.components.combat.target then self:CancelJob("blocked") return false end
     if not job.field and not self:CanWork() then self:CancelJob() return false end
+    if not leases.Valid(self) then self:CancelJob("blocked") return false end
     local target, move = job.seed_source or job.target, self.inst.components.locomotor
     if not target:IsValid() then self:CancelJob("blocked") return false end
     local sg = self.inst.sg
@@ -817,14 +888,16 @@ function PalWorker:Step(dt)
     local boatDelivery = job.kind == "deliver" and target == job.target and target.prefab == "fish_box"
     local point = not timed and not boatDelivery and not job.seed_source and job.point or target:GetPosition()
     point = alife.RoutePoint(self,job,point)
+    local slot = not job.alife_path and not job.seed_source and leases.Approach(self)
+    if slot then point = slot end
     local here = self.inst:GetPosition()
     local distance = (here.x - point.x) ^ 2 + (here.z - point.z) ^ 2
     local range = timed and not job.alife_path and reach(self.inst, job)
         or boatDelivery and not job.alife_path and 4.5 or 3
-    if distance > range ^ 2 then
+    local arrival = slot and self._work_lease.arrival or range
+    if distance > arrival ^ 2 or slot and self.inst:GetDistanceSqToInst(target) > range ^ 2 then
         if timed and sg.currentstate.name == "work" then sg:GoToState("idle") end
-        if not self.lastdistance or distance < self.lastdistance - 0.2 then self.lastdistance, self.lastmove, self.deadline = distance, GetTime(), GetTime() + 120
-        elseif GetTime() - self.lastmove > 20 then
+        if not navigation.Advancing(self, target, point, here, distance) then
             utility.Failed(self, target)
             self:CancelJob("blocked")
             return false
@@ -832,16 +905,19 @@ function PalWorker:Step(dt)
         -- Follow can leave a valid but unrelated destination in the locomotor.
         if not headingTo(move, point) then
             move:GoToPoint(point, nil, true)
+            if self._work_path then self._work_path.dest = move.dest end
             -- The native locomotor stops between half-second brain visits.
             -- Each new GoToPoint resets arrive_dist, including the return trip.
-            if timed and tools[job.kind] and not job.alife_path then move.arrive_dist = range end
+            if slot or timed and tools[job.kind] and not job.alife_path then move.arrive_dist = arrival end
         end
         return true
     end
+    navigation.Arrived(self)
     if timed and sg.currentstate.name == "work" and sg.statemem.job == job then return true end
     move:Stop()
     if job.seed_source then
         local base = self.base and self.base.components.pal_base_terminal
+        if job.leased and not leases.TakeSource(self) then self:CancelJob("blocked") return false end
         local escrow = base and logistics.Extract({ { inst = job.seed_source, component = job.seed_source.components.container, base = base } }, { [job.seed_name] = 1 })
         if not escrow then self:CancelJob("blocked") return false end
         local seed = escrow[1] and escrow[1].item
@@ -956,6 +1032,9 @@ function PalWorker:LoadPostPass(ents)
     self._loaded_tool = nil
 end
 function PalWorker:OnRemoveFromEntity()
+    self.inst:RemoveEventCallback("death", self._cancel)
+    self.inst:RemoveEventCallback("freeze", self._cancel)
+    self.inst:RemoveEventCallback("enterlimbo", self._cancel)
     for _, event in ipairs(forget_events) do
         self.inst:RemoveEventCallback(event, self._forget)
     end

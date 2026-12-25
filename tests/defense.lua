@@ -234,6 +234,25 @@ H.test("Defense: real aggro suspends a production job, keeps its plan and restor
     H.equal(p.events.pal_defense_alert.active, false)
 end)
 
+H.test("Defense: a fire already extinguished this dispatch cannot cancel the next carrier's order", function()
+    local p, b = camp()
+    local first = worker(p, b, "icehound", true)
+    local second, w = worker(p, b, "icehound", true)
+    second.x = 8
+    local box = S.box(p, b)
+    assert(second.components.inventory:GiveItem(S.item("log", 4)))
+    assert(w:Assign({ kind = "deliver", target = box }))
+    local job, lease = w.job, w._work_lease
+    local flame = fire(1)
+    b:Dispatch()
+    H.equal(supply.Burning(flame), false)
+    H.equal(first._pal_defense.kind, "fire")
+    H.equal(second._pal_defense, nil)
+    H.equal(w.job, job)
+    H.equal(w._work_lease, lease)
+    H.equal(w:CargoCount(), 4)
+end)
+
 H.test("Defense: at most three responders, ordinary butterfly and injured workers flee, giant never pulled", function()
     local p, b = camp()
     local butterfly = worker(p, b, "butterfly")
@@ -685,6 +704,28 @@ H.test("Defense: medic support prioritizes the three most injured allies and exc
     local group = combat.Allies(bee, 4)
     H.equal(#group, 3)
     for i = 1, 3 do H.equal(group[i], patients[i]) end
+end)
+
+H.test("Defense: three active blooms do not displace a fourth eligible patient", function()
+    local p, b = camp()
+    local bee = healer(p, b, "life_bloom")
+    local patients = {}
+    for i = 1, 4 do
+        patients[i] = worker(p, b, "mole")
+        patients[i].components.health:SetPercent(i / 10)
+    end
+    enemy(p)
+    b:Dispatch()
+    H.equal(bee._pal_defense.kind, "aid")
+    local bloom = skills.Skills.life_bloom
+    local first = S.pet("bee", p, 5)
+    combat.Support(first, bloom, { patients[1], patients[2], patients[3] })
+    local targets = assert(combat.SupportTargets(bee, bloom))
+    H.equal(#targets, 1)
+    H.equal(targets[1], patients[4])
+    assert(skills.TriggerSkill(bee, bloom.id))
+    H.equal(patients[4]._pal_hot_until[bloom.id], GetTime() + bloom.duration)
+    H.equal(combat.SupportTargets(bee, bloom), nil)
 end)
 
 H.test("Supply: extra web requires a successful hit and a second legal controllable foe", function()

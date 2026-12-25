@@ -28,7 +28,8 @@ local function warehouse(self, data)
     end
     local pending = self.pending
     if pending and pending.operation == "warehouse_authorize" and
-        (not box or not box.can_edit or pending.args.box_guid ~= box.guid or pending.args.enabled == box.authorized) then
+        (not box or not box.can_edit or pending.args.box_id ~= box.id or pending.args.box_guid ~= box.guid
+            or pending.args.enabled == box.authorized) then
         self:InvalidateConfirmation("warehouse_authorize")
     end
     for i = 1, 4 do
@@ -62,7 +63,7 @@ local function warehouse(self, data)
             if h>125 then self:Label("stockLimits","保留 "..(box.minimum or 0).." · 上限 "..(box.maximum or 100),16,-219,top-60,338,C.muted) end
         end
         self:Button("authorize", box.authorized and "撤销授权" or "设为授权仓", -321, -174, 178, 32,
-            box.can_edit and function() self:Confirm((box.authorized and "撤销" or "允许") .. "营地从「" .. box.name .. "」取料？", "warehouse_authorize", nil, { box_guid = box.guid, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
+            box.can_edit and function() self:Confirm((box.authorized and "撤销" or "允许") .. "营地从「" .. box.name .. "」取料？", "warehouse_authorize", nil, { box_guid = box.guid, box_id = box.id, enabled = not box.authorized }) end or nil, false, nil, nil, box.authorized and "danger" or "primary")
         self:Button("rename", "改名 / 样品 / 底线", -122, -174, 198, 32, box.can_edit and function() self:Navigate("box_detail") end or nil, false, nil, box.reason)
     else
         self:Image("emptyStorage","storage",-218,48,122)
@@ -126,8 +127,8 @@ local function box_detail(self, data)
     for _, entry in ipairs(data.warehouses or {}) do if entry.id == self.selected_box then box = entry end end
     if not box then self:Label("lostBox", "这个箱子已经不在营地里，请返回刷新。", 22, 0, 0, 750) return end
     local draft = self.box_draft
-    if not draft then
-        draft = { name = box.name, minimum = box.minimum or 0, maximum = box.maximum or 100, samples = {} }
+    if not draft or draft.box_id ~= box.id or draft.guid ~= box.guid then
+        draft = { box_id = box.id, guid = box.guid, name = box.name, minimum = box.minimum or 0, maximum = box.maximum or 100, samples = {} }
         for i, id in ipairs(box.samples or {}) do draft.samples[i] = id end
         self.box_draft = draft
     end
@@ -136,7 +137,7 @@ local function box_detail(self, data)
     self:Card("examplesGroup",0,-126,840,149,"inset")
     self:Image("boxIcon","storage",-381,140,51)
     self:Card("nameEdit", -80, 140, 540, 42, "inset")
-    local edit = self:Keep("boxNameEdit", function()
+    local edit = self:Keep("boxNameEdit:" .. box.id .. ":" .. tostring(box.guid), function()
         local control = self.content:AddChild(require("widgets/textedit")(BODYTEXTFONT, 21, draft.name))
         control:SetPosition(-80, 140)
         control:SetRegionSize(510, 32)

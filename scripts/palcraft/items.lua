@@ -34,6 +34,22 @@ function M.TakeAmount(item, count)
     return item
 end
 
+-- DST's itemlose can transfer a stack before the old container clears owner.
+-- A nil owner after RemoveItem is therefore not sufficient proof of custody.
+function M.DetachFrom(holder, item, count)
+    if not item or not item:IsValid() or not holder:GetItemSlot(item) then return nil end
+    local stack = item.components.stackable
+    if count and stack and stack:StackSize() > count then return stack:Get(count) end
+    local moved = false
+    local function transferred() moved = true end
+    item:ListenForEvent("onputininventory", transferred)
+    local ok, part = pcall(holder.RemoveItem, holder, item, true)
+    item:RemoveEventCallback("onputininventory", transferred)
+    if not ok then error(part, 0) end
+    if moved or part ~= item or not item:IsValid() or item.components.inventoryitem.owner then return nil end
+    return part
+end
+
 function M.Drop(item, inst)
     if item.components.inventoryitem ~= nil and item.components.inventoryitem.owner ~= nil then
         item.components.inventoryitem:RemoveFromOwner(true)

@@ -278,7 +278,7 @@ function M.Camp(snapshot, base, player)
     for _, entry in ipairs(snapshot.revival or {}) do
         local row = M.Pal(entry.record)
         row.downed, row.health, row.owned = true, 0, true
-        row.revival = { state = entry.state, remaining = entry.remaining, seconds = entry.seconds, cost = copy(entry.cost),
+        row.revival = { base_id = base.id, state = entry.state, remaining = entry.remaining, seconds = entry.seconds, cost = copy(entry.cost),
             cost_text = require("palcraft/balance").CostText(entry.cost), can_claim = entry.can_claim, claim_reason = entry.claim_reason }
         row.status = "倒下 · " .. (entry.state == "lost" and "等待开始复活" or entry.state == "healing" and "恢复中" or "可领回原球")
         if not snapshot.priority_notice then snapshot.priority_notice = {
@@ -383,7 +383,7 @@ function M.Camp(snapshot, base, player)
         local nest = snapshot.nursery
         local ingredient = container:GetItemInSlot(3)
         nest.advanced = ingredient ~= nil and ingredient.prefab == "royal_jelly"
-        nest.ready = nursery.ready
+        nest.ready, nest.plan = nursery.ready, nursery.plan
         for slot = 1, 2 do
             local entity = container:GetItemInSlot(slot)
             local capture = entity and entity.components.pal_capture
@@ -400,10 +400,8 @@ function M.Camp(snapshot, base, player)
             nest.shared = a.owner ~= b.owner
             nest.guaranteed = (nursery.misses or 0) >= 9
             for i,parent in ipairs(nest.parents) do
-                local auth = (nursery.authorizations or {})[i]
-                local selected = (nursery.selection or {})[i]
-                parent.selected = selected and selected.id == parent.id and selected.ability or nil
-                parent.approved = auth ~= nil and auth.id == parent.id and auth.owner == parent.owner and auth.recipient == a.owner
+                parent.selected = nursery["trait"..i]
+                parent.approved = nursery["approved"..i] and nursery.recipient == a.owner
             end
             local family = species.Get(a.species_id).family
             local extra = family == "bird" and "高脚鸟蛋" or family == "lavae" and "龙蝇蛋" or nest.has_rainbow and "彩虹宝石"

@@ -25,7 +25,8 @@ function M.Handle(player, action, request)
     end
     local pet = request.pal_id and registry.Pal(request.pal_id)
     local base = request.base_id and management.Authorize(player, request.base_id)
-    if not base then local inst = access.BaseFor(player, player.userid) base = inst and inst.components.pal_base_terminal end
+    local field = request.base_id == "field-" .. player.userid
+    if not request.base_id then local inst = access.BaseFor(player, player.userid) base = inst and inst.components.pal_base_terminal end
     if action == "mentor_share" then
         local pupil = registry.Pal(args.pupil_id)
         if not pet or not pupil or pupil.components.pal_companion.owner ~= player.userid
@@ -131,6 +132,7 @@ function M.Handle(player, action, request)
             return result(world.RegisterMentor(player.userid, pet, args.shared))
         end
     end
+    if action == "refresh" and field and pet then return result(true) end
     if not base or not logistics.CanManage(base, player) then return nil, "NO_CAMP_PERMISSION" end
     if action=="guard_duty" or action=="supply_policy" then
         if request.base_id~=base.id then return nil,"NO_CAMP_PERMISSION" end
@@ -140,15 +142,25 @@ function M.Handle(player, action, request)
             return result(require("palcraft/defense").Assign(base,player,pet,args.enabled,post))
         end
         local box=logistics.Find(base,args.box_id)
-        return result(require("palcraft/battle_supply").Configure(base,player,box,args.purpose,args.mode,args.limit))
-    elseif action == "refresh" then return result(true)
+        if not box or box.GUID ~= args.box_guid or not logistics.AllowsWithdrawal(base, box)
+            or access.Owner(box) ~= player.userid then return nil, "WAREHOUSE_PERMISSION" end
+        local supply = require("palcraft/battle_supply")
+        local rule = supply.Snapshot(base, box)[args.purpose]
+        if rule and rule.mode == args.mode and rule.limit == args.limit then return nil, "战备授权已生效，无需重复设置。" end
+        return result(supply.Configure(base,player,box,args.purpose,args.mode,args.limit))
+    elseif action == "refresh" then
+        if request.base_id ~= base.id then return nil, "NO_CAMP_PERMISSION" end
+        return result(true)
     elseif action == "terminal_upgrade" then return result(base:Upgrade(player,args.route,args.level))
     elseif action == "warehouse_authorize" or action == "warehouse_rename" then
         local box = Ents[args.box_guid]
         local storage = near(player, box) and box.components.pal_storage_owner
-        if not storage or storage.owner ~= player.userid or not logistics.IsWarehouse(box)
-            or box:GetDistanceSqToInst(base.inst) > base.radius ^ 2 then return nil, "WAREHOUSE_PERMISSION" end
+        if request.base_id ~= base.id or not storage or storage.owner ~= player.userid
+            or args.box_id and args.box_id ~= storage.id or logistics.Find(base, storage.id) ~= box then
+            return nil, "WAREHOUSE_PERMISSION"
+        end
         if action == "warehouse_authorize" then
+            if storage.auto == args.enabled then return nil, "仓库授权已变化，请刷新后核对。" end
             storage.auto = args.enabled
             if not storage.auto then require("palcraft/battle_supply").Revoke(storage) end
         else
@@ -161,7 +173,7 @@ function M.Handle(player, action, request)
     elseif action == "warehouse_limits" or action == "warehouse_samples" then
         local box = logistics.Find(base, args.box_id)
         local storage = box and box.components.pal_storage_owner
-        if not storage or storage.owner ~= player.userid then return nil, "WAREHOUSE_PERMISSION" end
+        if request.base_id ~= base.id or not storage or storage.owner ~= player.userid then return nil, "WAREHOUSE_PERMISSION" end
         if action == "warehouse_limits" then storage.reserve, storage.limit = args.minimum, args.maximum
         else
             base.storage_samples = base.storage_samples or {}
@@ -214,37 +226,17 @@ function M.Handle(player, action, request)
         end
         return result(world.AdoptStray(entity, player, sphere))
     elseif action == "nursery_start" then
-        local nursery
-        for station in registry.Stations() do
-            local n = station.components.pal_nursery
-            if n and (not request.facility_id or n.id == request.facility_id) and access.BaseFor(station, player.userid) == base.inst then nursery = n break end
-        end
-        if not nursery then
-            for _, entity in pairs(Ents) do
-                local n = entity.components.pal_nursery
-                if n and (not request.facility_id or n.id == request.facility_id) and near(player, entity) then nursery = n break end
+        if request.base_id ~= base.id or not request.facility_id then return nil, "NURSERY" end
+        local x, y, z = player.Transform:GetWorldPosition()
+        for _, entity in ipairs(TheSim:FindEntities(x, y, z, 6, nil, { "INLIMBO" })) do
+            local nest = entity.components.pal_nursery
+            if nest and nest.id == request.facility_id and access.BaseFor(entity, nest.owner) == base.inst then
+                local ok, why = nest:Confirm(player, base.id, args)
+                if not ok then return nil, why end
+                return { snapshot = management.BuildCampSnapshot(base, player), message = why or "已开孵，双亲与幼崽已锁定。" }
             end
         end
-        if not nursery then return nil, "NURSERY" end
-        local a, b, _, advanced, rainbow = nursery:Parents()
-        if not a or a.id ~= args.parent1 or b.id ~= args.parent2 or advanced ~= args.advanced or rainbow ~= args.rainbow then return nil, "PARENTS_OR_MATERIALS_CHANGED" end
-        if args.shared ~= (a.owner ~= b.owner) then return nil, "PARENTS_OR_MATERIALS_CHANGED" end
-        if player.userid ~= a.owner and player.userid ~= b.owner then return nil, "PARENT_OWNER_REQUIRED" end
-        for slot, data in ipairs({ a, b }) do
-            local selected = args["trait" .. slot]
-            if selected then
-                local owned = false for _, id in ipairs(data.abilities) do if id == selected then owned = true end end
-                if not owned or data.owner ~= player.userid then return nil, "PARENT_OWNER_REQUIRED" end
-            end
-        end
-        for slot, data in ipairs({ a, b }) do
-            if data.owner == player.userid then
-                if not nursery:AuthorizeParent(player, slot, a.owner) then return nil, "BUSY_OR_TOO_FAR" end
-                local selected = args["trait" .. slot]
-                if selected then nursery.selection[slot] = { id = data.id, ability = selected } end
-            end
-        end
-        return result(nursery:Begin(player))
+        return nil, "请靠近本营地的原孵化巢。"
     elseif action == "vein_maintain" then
         local vein = Ents[tonumber(args.vein_id)]
         if not near(player, vein) or vein.owner ~= player.userid or not vein.Maintain then return nil, "VEIN" end
@@ -253,8 +245,10 @@ function M.Handle(player, action, request)
         return result(vein:Maintain(item, player))
     elseif action == "revive" then
         local entry = TheWorld.components.pal_society.revivals[request.pal_id]
-        if not entry then return nil, "REVIVAL" end
-        local text = require("palcraft/revival").Handle(base, player, entry.deadline and "revive_claim" or "revive_start", request.pal_id)
+        if request.base_id ~= base.id or not entry or entry.record.owner ~= player.userid then return nil, "REVIVAL" end
+        local state = not entry.deadline and "lost" or entry.deadline <= GetTime() and "ready" or "healing"
+        if state ~= args.state or state == "healing" then return nil, "复活状态已变化，请刷新后核对。" end
+        local text = require("palcraft/revival").Handle(base, player, state == "ready" and "revive_claim" or "revive_start", request.pal_id)
         return { snapshot = management.BuildCampSnapshot(base, player), message = text }
     end
     return nil, "ACTION_UNAVAILABLE"

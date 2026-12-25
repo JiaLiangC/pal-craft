@@ -6,6 +6,8 @@ local skills = require("palcraft/pal_skills")
 local tuning = require("palcraft/tuning")
 local rules = require("palcraft/rules")
 local area = require("palcraft/skill_area")
+local slows = require("palcraft/slow_effect")
+local incoming = require("palcraft/incoming_damage")
 M.Elements = {
     fire = { name = "火", strong = { ice = true, grass = true } },
     ice = { name = "冰", strong = { fire = true, rock = true } },
@@ -72,21 +74,23 @@ local function activeBuffs(inst)
     end
     return result
 end
-function M.Defense(inst)
-    local stats = growth.GetStats(inst)
+function M.Defense(inst, attacker, playerCover)
+    local stats = not playerCover and growth.GetStats(inst)
     local reduction, planar, shell, heavy = stats and stats.reduction or inst.reduction or 0, stats and stats.planar_defense or inst.planar_defense or 0, false
     local component = inst.components and inst.components.planardefense
-    if not stats and component and component.GetDefense then planar = component:GetDefense() end
+    if playerCover then reduction, planar = 0, 0
+    elseif not stats and component and component.GetDefense then planar = component:GetDefense() end
     for id, b in pairs(activeBuffs(inst)) do
         reduction = 1 - (1 - reduction) * (1 - (b.reduction or 0))
         planar = math.max(planar, (stats and stats.planar_defense or 0) + (b.planar_defense or 0))
         shell = shell or b.shell
         if b.heavy_block and not b.spent then heavy = { id = id, value = b.heavy_block } end
     end
-    if inst._pal_guard and alive(inst._pal_guard.inst) and inst._pal_guard.until_time > now() then
-        reduction = 1 - (1 - reduction) * (1 - inst._pal_guard.share)
+    local link = incoming.Link(inst, attacker)
+    if link then
+        reduction = 1 - (1 - reduction) * (1 - link.share)
     end
-    return math.min(shell and 0.65 or 0.5, reduction), planar, heavy
+    return math.min(shell and 0.65 or 0.5, reduction), planar, heavy, link
 end
 local function noDamage()
     return 0, { physical = 0, planar = 0, raw_physical = 0, raw_planar = 0, total = 0 }
@@ -95,6 +99,24 @@ function M.EffectScale(inst)
     local stats = growth.GetStats(inst)
     return stats and math.min(1, stats.combat_scale) or 1
 end
+local powerConditions = {
+    marked_or_armored = function(target)
+        return (target._pal_mark or 0) > now() or target.high_armor
+            or target.components and target.components.planardefense
+    end,
+    slowed_or_frozen = function(target, buffs)
+        local freezable = target.components and target.components.freezable
+        return buffs.pal_slow or tag(target, "frozen") or freezable and freezable:IsFrozen()
+    end,
+}
+
+local function powerFor(skill, target, buffs)
+    if not skill then return 1 end
+    local condition = powerConditions[skill.power_condition]
+    if condition and condition(target, buffs) then return skill.conditional_power end
+    return skill.power
+end
+
 function M.ComputeDamage(attacker, target, base_dmg, skill_id, native_multiplier, hit_weight)
     if type(base_dmg) ~= "number" or base_dmg ~= base_dmg or base_dmg <= 0 or base_dmg == math.huge then return noDamage() end
     local d, stats = skills.Skills[skill_id], growth.GetStats(attacker)
@@ -109,10 +131,8 @@ function M.ComputeDamage(attacker, target, base_dmg, skill_id, native_multiplier
     -- in that swing still lands, but cannot stack another enhanced hit on it.
     local charged = stats and not d and not skills.RecentAttack(attacker, tuning.COMPANION_ATTACK_PERIOD)
     local physical = (charged and stats.damage or naked) * share
-    local power = d and d.power or 1
     local buffs = activeBuffs(target)
-    if skill_id == "shadow_fang" and (target._pal_mark and target._pal_mark > now() or target.high_armor or (target.components and target.components.planardefense)) then power = 1.35 end
-    if skill_id == "ice_shatter" and (buffs.pal_slow or tag(target, "frozen") or (target.components and target.components.freezable and target.components.freezable:IsFrozen())) then power = 1.5 end
+    local power = powerFor(d, target, buffs)
     local element = d and d.element or attacker.pal_element or stats and stats.element or M.Element(attacker)
     local multiplier = M.ElementMultiplier(element, target)
     -- DST passes either electric damage or an area-hit fraction to CalcDamage.
@@ -139,7 +159,7 @@ function M.ComputeDamage(attacker, target, base_dmg, skill_id, native_multiplier
     end
     if native_multiplier and native_multiplier < 1 then physical = physical * math.max(0, native_multiplier) end
     local raw_physical, raw_planar = physical, planar
-    local reduction, defense, heavy = M.Defense(target)
+    local reduction, defense, heavy = M.Defense(target, attacker)
     local pierce = ((d and d.armor_pierce or 0) + traits.GetEffect(attacker, "armor_pierce")) * effect
     local blocked = heavy and physical >= (target.components and target.components.health and target.components.health.maxhealth or 100) * 0.15
     physical = physical * (1 - reduction * (1 - math.min(1, pierce))) * (blocked and 1 - heavy.value or 1)
@@ -164,11 +184,26 @@ function M.CanTarget(inst, target)
     local stats = growth.GetStats(inst)
     return not stats or stats.mode == "combat"
 end
+-- DST's public GetAttacked can discard the internal boolean. Observe the
+-- synchronous block on that target without bypassing other mods' wrappers.
+local function submitHit(attacker, target, damage, special)
+    local combat = target.components.combat
+    local blocked, observer
+    if combat.GetAttacked_Internal and target.ListenForEvent and target.RemoveEventCallback then
+        observer = function(_, event)
+            if event and event.attacker == attacker and not event.from_doattack then blocked = true end
+        end
+        target:ListenForEvent("blocked", observer)
+    end
+    local ok, result = pcall(combat.GetAttacked, combat, attacker, damage, nil, nil, special)
+    if observer then target:RemoveEventCallback("blocked", observer) end
+    if not ok then return false, result end
+    return true, not blocked and result ~= false
+end
+
 function M.DealDamage(inst, target, parts)
     if not M.CanTarget(inst, target) then return false end
     local c = target.components
-    local companion = inst.components and inst.components.pal_companion
-    if companion then target._pal_last_player, inst._pal_boss_target = companion.owner, target end
     -- The engine applies its armor and planar defense once. Pal reductions have
     -- already been calculated here; do not also install a health absorb modifier.
     local planar = parts.planar
@@ -177,16 +212,29 @@ function M.DealDamage(inst, target, parts)
     end
     local previous = target._pal_calculated_damage
     local before = c.health.currenthealth
+    local charge = parts.heavy_block and target._pal_combat_buffs and target._pal_combat_buffs[parts.heavy_block]
+    if charge and (charge.spent or charge.until_time <= now()) then return false end
+    if charge then charge.spent = true end
+    local link = incoming.Link(target, inst)
+    -- Death listeners may run inside GetAttacked. Publish the candidate credit
+    -- before that call, but never retain it for a rejected strike.
+    local companion = inst.components and inst.components.pal_companion
+    local owner = companion and companion.owner
+    local oldOwner, oldTarget = target._pal_last_player, inst._pal_boss_target
+    if owner then target._pal_last_player, inst._pal_boss_target = owner, target end
     target._pal_calculated_damage = true
-    local ok, result = pcall(c.combat.GetAttacked, c.combat, inst, parts.physical, nil, nil, planar > 0 and { planar = planar } or nil)
+    local ok, result = submitHit(inst, target, parts.physical, planar > 0 and { planar = planar } or nil)
     target._pal_calculated_damage = previous
-    if not ok then error(result, 0) end
-    if parts.heavy_block and target._pal_combat_buffs and target._pal_combat_buffs[parts.heavy_block] then target._pal_combat_buffs[parts.heavy_block].spent = true end
-    local link = target._pal_guard
-    if link and link.until_time > now() and alive(link.inst) and link.inst ~= inst and link.inst.components.combat then
-        link.inst.components.combat:GetAttacked(inst, parts.raw_physical * link.share)
+    if not ok or result == false then
+        if charge then charge.spent = nil end
+        if owner and target._pal_last_player == owner then target._pal_last_player = oldOwner end
+        if owner and inst._pal_boss_target == target then inst._pal_boss_target = oldTarget end
+        if not ok then error(result, 0) end
+        return false, 0
     end
-    return result ~= false, math.max(0, before - c.health.currenthealth)
+    local actual = math.max(0, before - c.health.currenthealth)
+    if link and actual > 0 then incoming.Transfer(link, inst, parts.raw_physical) end
+    return true, actual
 end
 local visuals = require("palcraft/fx_lifecycle")
 function M.Buff(inst, id, effect, duration)
@@ -194,14 +242,17 @@ function M.Buff(inst, id, effect, duration)
     local b = { until_time = now() + (duration or 4) }
     for key, value in pairs(effect) do b[key] = value end
     inst._pal_combat_buffs[id] = b
+    if tag(inst, "player") and (effect.heavy_block or effect.planar_defense or effect.reduction) then
+        incoming.Install(inst, M, b.until_time)
+    end
     if effect.slow and effect.slow < 1 then visuals.Status(inst, "slow", duration or 4) end
     if effect.vulnerability and effect.vulnerability > 0 then visuals.Status(inst, "shred", duration or 4) end
     if inst.PushEvent then inst:PushEvent("pal_combat_buff", { id = id, duration = duration, effect = effect }) end
 end
 local function position(inst) return inst.Transform:GetWorldPosition() end
 local function distance(a, b) return a.GetDistanceSqToInst and a:GetDistanceSqToInst(b) or 0 end
-function M.Allies(inst, radius)
-    if inst._pal_defense then return require("palcraft/defense").Allies(inst, radius) end
+function M.Allies(inst, radius, eligible)
+    if inst._pal_defense then return require("palcraft/defense").Allies(inst, radius, eligible) end
     local result, userid = { inst }, ownerid(inst)
     local companion = inst.components and inst.components.pal_companion
     local owner = companion and companion:GetOwnerPlayer()
@@ -211,18 +262,25 @@ function M.Allies(inst, radius)
             if pet ~= inst and alive(pet) and distance(inst, pet) <= radius ^ 2 then result[#result + 1] = pet end
         end
     end
-    return result
-end
-function M.SupportTargets(inst, d)
-    local result = {}
-    for _, ally in ipairs(M.Allies(inst, d.radius or 4)) do
-        local health = ally.components and ally.components.health
-        local covered = d.hot and ally._pal_hot_until and (ally._pal_hot_until[d.id] or 0) > now()
-        if health and alive(ally) and not tag(ally, "playerghost") and not covered
-            and (not d.heal or d.cleanse or health:GetPercent() < 1 and not (health.IsInvincible and health:IsInvincible())) then
-            result[#result + 1] = ally
+    if eligible then
+        for i = #result, 1, -1 do
+            if not eligible(result[i]) then table.remove(result, i) end
         end
     end
+    return result
+end
+local function injured(health)
+    if health.IsHurt then return health:IsHurt() end
+    return health:GetPercent() < 1
+end
+function M.CanSupport(ally, d)
+    local health = ally.components and ally.components.health
+    local covered = d.hot and ally._pal_hot_until and (ally._pal_hot_until[d.id] or 0) > now()
+    return health and alive(ally) and not tag(ally, "playerghost") and not covered
+        and (not d.heal or d.cleanse or injured(health) and not (health.IsInvincible and health:IsInvincible()))
+end
+function M.SupportTargets(inst, d)
+    local result = M.Allies(inst, d.radius or 4, function(ally) return M.CanSupport(ally, d) end)
     if #result > 0 then return result end
 end
 function M.EnemiesNear(inst, center, radius)
@@ -261,10 +319,7 @@ function M.SkillTargets(inst, target, d)
 end
 function M.Cleanse(ally, all)
     local c = ally.components or {}
-    if c.locomotor then c.locomotor:RemoveExternalSpeedMultiplier(ally, "pal_slow") end
-    if ally._pal_combat_buffs then ally._pal_combat_buffs.pal_slow = nil end
-    ally._pal_slow_until = nil
-    visuals.Status(ally, "slow", 0)
+    slows.Clear(ally)
     if all then
         for _, id in ipairs({ "shadow_poison", "fear", "acidrain", "shadow_fear", "acid_burn" }) do
             if c.debuffable then c.debuffable:RemoveDebuff(id) end
@@ -272,6 +327,48 @@ function M.Cleanse(ally, all)
         end
     end
 end
+-- Healing belongs to the patient. Removing the caster does not revoke a
+-- committed bloom, but death must not let pending ticks heal a revived patient.
+local function startBloom(ally, d, heal)
+    local deadlines = ally._pal_hot_until or {}
+    ally._pal_hot_until = deadlines
+    if (deadlines[d.id] or 0) > now() then return false end
+    local finish = now() + d.duration
+    deadlines[d.id] = finish
+    local tasks, stopped = {}, false
+    local function stop()
+        if stopped then return end
+        stopped = true
+        if ally.RemoveEventCallback then
+            ally:RemoveEventCallback("death", stop)
+            ally:RemoveEventCallback("enterlimbo", stop)
+            ally:RemoveEventCallback("onremove", stop)
+        end
+        if deadlines[d.id] == finish then
+            deadlines[d.id] = nil
+            visuals.Status(ally, "regen", 0)
+        end
+        for _, task in pairs(tasks) do task:Cancel() end
+    end
+    if ally.ListenForEvent and ally.RemoveEventCallback then
+        ally:ListenForEvent("death", stop)
+        ally:ListenForEvent("enterlimbo", stop)
+        ally:ListenForEvent("onremove", stop)
+    end
+    visuals.Status(ally, "regen", d.duration)
+    for tick = 1, d.duration do
+        local beat = tick
+        tasks[beat] = ally:DoTaskInTime(beat, function()
+            tasks[beat] = nil
+            if stopped then return end
+            if not alive(ally) or tag(ally, "playerghost") then return stop() end
+            heal(beat)
+            if beat == d.duration then stop() end
+        end)
+    end
+    return true
+end
+
 function M.Support(inst, d, allies)
     allies = allies or M.SupportTargets(inst, d)
     if not allies then return end
@@ -300,16 +397,9 @@ function M.Support(inst, d, allies)
                 if d.hot and ally.DoTaskInTime then
                     -- A second caster may serve a different patient, never add
                     -- another copy of a running effect to the same patient.
-                    ally._pal_hot_until = ally._pal_hot_until or {}
-                    ally._pal_hot_until[d.id] = now() + d.duration
-                    visuals.Status(ally, "regen", d.duration)
-                    recipients[ally] = true
-                    for tick = 1, d.duration do
-                        local beat = tick
-                        ally:DoTaskInTime(beat, function()
-                            heal(health.maxhealth * d.heal * healing / d.duration, beat)
-                        end)
-                    end
+                    recipients[ally] = startBloom(ally, d, function(beat)
+                        heal(health.maxhealth * d.heal * healing / d.duration, beat)
+                    end) or nil
                 else heal(health.maxhealth * d.heal * healing) end
             end
             if d.planar_defense or d.heavy_block then
@@ -326,13 +416,15 @@ function M.ProtectAllies(inst, d)
         if ally ~= inst then M.Buff(ally, "rock_shell_cover", { reduction = cover }, d.duration) end
     end
 end
-function M.Taunt(inst, radius, duration)
-    local share = 0.2 * M.EffectScale(inst)
+function M.Taunt(inst, radius, duration, shareDamage)
     for _, enemy in ipairs(M.EnemiesNear(inst, inst, radius)) do enemy.components.combat:SetTarget(inst) end
     M.Buff(inst, "taunt", { knockback_resist = true }, duration)
+    if not shareDamage then return end
+    local share = shareDamage * M.EffectScale(inst)
     for _, ally in ipairs(M.Allies(inst, radius)) do
         if ally ~= inst and ally.components.health:GetPercent() < 0.5 then
             ally._pal_guard = { inst = inst, until_time = now() + duration, share = share }
+            if tag(ally, "player") then incoming.Install(ally, M, ally._pal_guard.until_time) end
         end
     end
 end
@@ -357,13 +449,7 @@ function M.SkillEffects(inst, target, d)
     if d.melt and c.freezable and c.freezable:IsFrozen() then c.freezable:Unfreeze() end
     if d.slow and c.locomotor then
         local slow = 1 - (1 - d.slow) * effect
-        c.locomotor:SetExternalSpeedMultiplier(target, "pal_slow", slow)
-        M.Buff(target, "pal_slow", { slow = slow }, d.duration or 2)
-        local deadline = now() + (d.duration or 2)
-        target._pal_slow_until = deadline
-        target:DoTaskInTime(d.duration or 2, function()
-            if target._pal_slow_until == deadline then c.locomotor:RemoveExternalSpeedMultiplier(target, "pal_slow") end
-        end)
+        slows.Apply(target, inst, d.id, slow, d.duration or 2)
     end
     local boss = tag(target, "epic") or tag(target, "boss")
     if not boss and (d.freeze_wet and M.IsWet(target) or d.interrupt) and (target._pal_control_after or 0) <= now() then
@@ -516,10 +602,13 @@ function M.OnAttacked(inst, event)
             if id == "thorn_aura" and skills.CanUseSkill(inst, id) then
                 local stats = growth.GetStats(inst)
                 local reflected = math.min((event.damage or 0) * .2 * math.min(1, stats.combat_scale), stats.base_damage)
+                if reflected <= 0 then return end
                 inst._pal_reflect = true
-                attacker.components.combat:GetAttacked(inst, reflected)
+                local ok, accepted = submitHit(inst, attacker, reflected)
                 inst._pal_reflect = nil
-                M.SkillEffects(inst, attacker, { slow = 0.9, duration = 2 })
+                if not ok then error(accepted, 0) end
+                if accepted == false then return end
+                M.SkillEffects(inst, attacker, { id = id, slow = 0.9, duration = 2 })
                 break
             end
         end

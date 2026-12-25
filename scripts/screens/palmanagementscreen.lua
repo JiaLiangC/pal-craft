@@ -29,11 +29,26 @@ local Management = Class(Screen, function(self, snapshot, page)
     self.controls, self.history, self.page = {}, {}, page or "base"
     self:UpdateSnapshot(snapshot)
     network.Subscribe(self, function(result)
+        if self.closing or self.cleaned then return end
+        if self.refresh_id and self.refresh_id == result.request_id then
+            self.refresh_id = nil
+            if self.checking then
+                if result.ok and self.snapshot == result.snapshot then
+                    self.checking = nil
+                    self.notice = "已刷新实际结果，请核对后再操作。"
+                else
+                    self.notice = "暂时无法核对。将自动刷新，也可关闭后重新打开。"
+                end
+                self:Render()
+            end
+            return
+        end
+        if not self.waiting or self.waiting ~= result.request_id then return end
         if result.message then self.notice = result.message end
         local request = self.staff_request
         if request and request.id == result.request_id then
             self.staff_request = nil
-            if result.ok and request.draft == self.work_plan and request.draft.repair == request.repair then
+            if result.ok and self.page == "jobs" and request.draft == self.work_plan and request.draft.repair == request.repair then
                 local draft = request.draft
                 for _, relay in ipairs(self.snapshot.relays or {}) do
                     if relay.area_id == draft.area_id and relay.box_id == request.box_id and
@@ -48,11 +63,9 @@ local Management = Class(Screen, function(self, snapshot, page)
                 if draft.repair then self.notice = "未确认原路线的运输岗位，请检查区域与中转箱。" end
             end
         end
-        if self.waiting == result.request_id then
-            if result.ok == false then UI.PlayUI("deny") end
-            self.waiting = nil
-            self:Render()
-        end
+        if result.ok == false then UI.PlayUI("deny") end
+        self.waiting = nil
+        self:Render()
     end)
     self.refresh_task = self.inst:DoPeriodicTask(4, function()
         if TheFrontEnd:GetActiveScreen() == self and not self.waiting then self:Send("refresh") end
@@ -176,11 +189,24 @@ function Management:Navigate(page, pal, context)
 end
 function Management:Send(action, palid, args)
     if self.closing or self.cleaned then return false end
-    if self.waiting and action ~= "refresh" then UI.PlayUI("deny") return false end
+    if self.waiting or self.checking and action ~= "refresh" then UI.PlayUI("deny") return false end
+    if action == "refresh" and self.refresh_id and GetTime() - self.refresh_since <= 8 then return false end
+    if action == "refresh" and self.checking and self.refresh_id then
+        self.notice = "核对超时，正在重新刷新。也可关闭后重新打开。"
+        self:Render()
+    end
+    if action == "refresh" and ThePlayer and self.snapshot.id == "field-" .. ThePlayer.userid then
+        palid = self.selected_pal
+    end
+    network.Forget(self.refresh_id)
+    self.refresh_id = nil
     local ok, request = network.Request(action, { base_id = self.snapshot.id, pal_id = palid, facility_id = self.snapshot.facility_id }, args or {})
-    if action == "refresh" then return ok end
+    if action == "refresh" then
+        if ok then self.refresh_id, self.refresh_since = request, GetTime() end
+        return ok
+    end
     if not ok then UI.PlayUI("deny") end
-    if ok and action ~= "refresh" then self.waiting, self.waiting_since = request, GetTime() end
+    if ok then self.waiting, self.waiting_since = request, GetTime() end
     if ok and action == "work_plan" and args and args.transport == "staff" then
         self.staff_request = {id=request, draft=self.work_plan, repair=self.work_plan.repair,
             carrier_id=palid, box_id=args.box_id}
@@ -190,12 +216,12 @@ function Management:Send(action, palid, args)
     return ok
 end
 function Management:Confirm(message, operation, palid, args)
-    if self.pending or self.waiting then return end
+    if self.pending or self.waiting or self.checking then return end
     -- Confirmation actions only carry scalar RPC fields. Never retain the editable draft.
     local frozen = {}
     for key, value in pairs(args or {}) do frozen[key] = value end
     self.pending = { message = message, operation = operation, palid = palid, args = frozen,
-        facility = self.snapshot.facility_id }
+        base = self.snapshot.id, page = self.page, facility = self.snapshot.facility_id }
     if self.page == "jobs" then
         local key = self:FocusKey()
         self.pending.focus = key and key:sub(2)
@@ -210,11 +236,11 @@ function Management:InvalidateConfirmation(operation)
 end
 function Management:UpdateSnapshot(data)
     if self.closing or self.cleaned then return end
+    if self.snapshot and data.id ~= self.snapshot.id then return end
     self.snapshot = data
     local first = (data.pals or {})[1]
     if not find(data.pals, self.selected_pal) then self.selected_pal = first and first.id end
     if data.message then self.notice = data.message end
-    if self.page ~= "jobs" and not self.staff_request then self.waiting = nil end
     self:Render()
 end
 function Management:Render()
@@ -250,7 +276,11 @@ function Management:Render()
         local pending = self.pending
         self:Card("confirm", 0, -232, 866, 44, "strip")
         self:Label("confirm", pending.message, 17, -90, -232, 630, C.red, 38)
-        self:Button("confirmYes", "确认", 276, -232, 80, 31, function() self:Send(pending.operation, pending.palid, pending.args) self:Render() end, false, nil, nil, "primary")
+        self:Button("confirmYes", "确认", 276, -232, 80, 31, function()
+            if self.pending ~= pending or pending.page ~= self.page or pending.base ~= self.snapshot.id then return end
+            self:Send(pending.operation, pending.palid, pending.args)
+            self:Render()
+        end, false, nil, nil, "primary")
         self:Button("confirmNo", "取消", 369, -232, 80, 31, function() self:Back() end)
     end
     self:Label("notice", self.notice or "Esc 逐层返回 · 打开卷轴时世界继续运转", 16, 0, -266, 850, C.ink)
@@ -347,8 +377,10 @@ end
 function Management:OnUpdate(dt)
     if self.closing or self.cleaned then return end
     if self.waiting and GetTime() - self.waiting_since > 8 then
-        self.waiting, self.staff_request = nil, nil
-        self.notice = "暂未收到回话，刷新查看实际结果后再操作。"
+        network.Forget(self.waiting)
+        self.waiting, self.staff_request, self.checking = nil, nil, true
+        self.notice = "暂未收到回话，正在刷新实际结果。"
+        self:Send("refresh")
         self:Render()
     end
     return Management._base.OnUpdate(self, dt)
@@ -357,6 +389,8 @@ function Management:Cleanup()
     Motion.CancelTree(self.root)
     if self.cleaned then return end
     self.cleaned = true
+    network.Forget(self.waiting)
+    network.Forget(self.refresh_id)
     if self.refresh_task then self.refresh_task:Cancel() self.refresh_task = nil end
     network.Unsubscribe(self)
     self:StopUpdating()

@@ -635,7 +635,8 @@ H.test("T12: battle stock sends frozen per-purpose settings and abandons a revok
     local rules=response.snapshot.warehouses[1].battle
     H.equal(rules.guard.mode,"auto")
     H.equal(rules.adventure.mode,"manual")
-    screen:UpdateSnapshot(response.snapshot)
+    TheFrontEnd.active = screen
+    env.clientrpc.PC_UI_RESULT(unpack(env.sent.args))
     screen.controls.bpolicy3.onclick()
     H.equal(screen.pending.args.mode,"auto")
     box.components.pal_storage_owner.auto=false
@@ -644,7 +645,7 @@ H.test("T12: battle stock sends frozen per-purpose settings and abandons a revok
     H.equal(screen.controls.bconfirmYes,nil)
     H.equal(screen.controls.bpolicy3.onclick(),false)
     for _, patch in ipairs({{limit=0},{limit=21},{purpose="all"},{mode="free"},{extra=true}}) do
-        local args={box_id="store",purpose="guard",mode="auto",limit=3}
+        local args={box_id="store",box_guid=box.GUID,purpose="guard",mode="auto",limit=3}
         for k,v in pairs(patch) do args[k]=v end
         H.equal(network.Validate("supply_policy",args),false)
     end
@@ -742,7 +743,7 @@ end)
 H.test("T12: nursery uses real slots and freezes costs until cancellation or invalidation", function()
     environment()
     require("ui_support")()
-    local nursery={id="nest",ready=true,parents={
+    local nursery={id="nest",plan=1,ready=true,parents={
         {id="left",slot=1,name="小火",species_id="firehound",abilities={"tough_claws","keen"}},
         {id="right",slot=2,name="小冰",species_id="icehound",abilities={}}}}
     local data={pals={},nursery=nursery,facility_id="nest"}

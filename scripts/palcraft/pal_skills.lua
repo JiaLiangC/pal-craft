@@ -42,13 +42,13 @@ add("farm_care", "农田照料", "life", "work", { "flower", "tend", "plant", "w
 add("instinct_strike", "本能反击", "combat", "active", { "all_combat" }, 6, "以自身属性反击，造成 80% 伤害", { power = 0.8, no_book = true, source = "growth" })
 add("echo_strike", "回声震慑", "combat", "active", { "control" }, 8, "回声造成 80% 暗伤并打断普通怪", { element = "dark", power = 0.8, interrupt = true, no_book = true, source = "growth" })
 add("pack_pounce", "群猎扑击", "combat", "active", { "attack" }, 6, "扑击威胁主人的目标并标记", { element = "dark", power = 1, mark = 6 })
-add("shadow_fang", "影牙破甲", "combat", "active", { "attack" }, 8, "高防或标记目标受 135% 破甲伤害", { element = "dark", power = 1, conditional_power = 1.35, armor_pierce = 0.25, source = "ancient", level_alternative = 12 })
+add("shadow_fang", "影牙破甲", "combat", "active", { "attack" }, 8, "高防或标记目标受 135% 破甲伤害", { element = "dark", power = 1, power_condition = "marked_or_armored", conditional_power = 1.35, armor_pierce = 0.25, source = "ancient", level_alternative = 12 })
 add("flame_combo", "炽焰连袭", "combat", "active", { "attack" }, 7, "两次火焰咬击，烧网不烧家", { element = "fire", power = 1.4, hits = 2, hit_interval = .18,
     hit_beats = { { delay = 0, weight = .42, intensity = "light" }, { delay = .20, weight = .58, intensity = "heavy" } },
     melt = true, burn_web = true })
 add("firestorm", "烈焰风暴", "combat", "active", { "attack" }, 14, "范围高热爆发并融冻", { element = "fire", power = 1.8, radius = 3, melt = true, burn_web = true, tier = 3, bosses_all = { "dragonfly" } })
 add("cold_breath", "寒流吐息", "combat", "active", { "control" }, 8, "扇形减速 30%，潮湿普通怪冻结", { element = "ice", power = 1, cone = true, radius = 3, slow = 0.7, duration = 4, freeze_wet = true })
-add("ice_shatter", "碎冰重击", "combat", "active", { "attack", "control" }, 9, "对减速冻结目标 150% 重击", { element = "ice", power = 1, conditional_power = 1.5, tier = 2, bosses_all = { "deerclops" } })
+add("ice_shatter", "碎冰重击", "combat", "active", { "attack", "control" }, 9, "对减速冻结目标 150% 重击", { element = "ice", power = 1, power_condition = "slowed_or_frozen", conditional_power = 1.5, tier = 2, bosses_all = { "deerclops" } })
 add("thunder_interrupt", "雷鸣打断", "combat", "active", { "control" }, 8, "打断普通怪，雨天连锁 3 敌", { element = "thunder", power = 1, interrupt = true, chain = 3 })
 add("thunder_descent", "苍雷降临", "combat", "active", { "control" }, 14, "范围落雷麻痹减速", { element = "thunder", power = 1.5, interrupt = true, radius = 3, slow = 0.7, duration = 4, tier = 2, bosses_all = { "moose" } })
 add("horn_intercept", "铁角截击", "combat", "active", { "guard" }, 8, "吸引 3 格仇恨，替低血队友分伤", { element = "rock", power = 1, taunt = 3, share_damage = 0.2, duration = 4 })
@@ -567,7 +567,7 @@ function M.TriggerSkill(inst, skill_id, target, manual)
             beat(1)
         end
     end
-    if d.taunt then combat.Taunt(inst, d.taunt, d.duration or 4) end
+    if d.taunt then combat.Taunt(inst, d.taunt, d.duration or 4, d.share_damage) end
     if not projectile then enhance() end
     if inst.PushEvent then inst:PushEvent("pal_skill_used", { skill = skill_id, target = target }) end
     return true, dealt, projectile, primary_hit

@@ -89,17 +89,27 @@ function M.DropTarget(base, zone, item)
     return source
 end
 
-local function pick(base, pet, zone, source)
+local function roomFor(base, pet, dest, item)
     local logistics = require("palcraft/logistics")
+    if not dest then return 0 end
+    if logistics.IsLiveFish(item) then
+        local _, room = logistics.Accepts(base, dest, item)
+        return math.min(room, logistics.Quantity(item))
+    end
+    return require("palcraft/work_leases").DeliveryRoom(base, dest, item, pet)
+end
+
+local function pick(base, pet, source)
     local reserve = source.components.pal_storage_owner.reserve or 0
     local reason
     for _, item in pairs(source.components.container.slots) do
         if item:IsValid() and item.components.inventoryitem and item.components.inventoryitem.owner == source then
             local free = require("palcraft/items").Count(source.components.container, item.prefab) - reserve
-            local dest = base:StorageFor(item, pet)
-            local accepted, room = logistics.Accepts(base, dest, item)
-            if accepted and free > 0 then return item, math.min(room, free) end
-            reason = free <= 0 and "暂存箱已达到保留量。" or "营地收货箱已满或过滤规则拒收。"
+            local dest, unavailable = base:StorageFor(item, pet)
+            local room = roomFor(base, pet, dest, item)
+            if room > 0 and free > 0 then return item, math.min(room, free), dest end
+            reason = free > 0 and unavailable or reason
+                or (free <= 0 and "暂存箱已达到保留量。" or "营地收货箱已满或过滤规则拒收。")
         end
     end
     return nil, reason
@@ -130,45 +140,104 @@ function M.Job(base, pet, zone)
     local source = selected(base, zone)
     if not source then return nil, "暂存箱不可用，请检查取用授权。" end
     if not base:CanReserve(source) or (source._pal_work_cooldown or 0) > GetTime() then return nil end
-    local item, reason = pick(base, pet, zone, source)
+    local item, reason = pick(base, pet, source)
     if not item then return nil, reason end
     return { kind = "haul", target = source, outpost = true }
 end
 
-function M.Load(base, pet, target)
-    local zone = base and require("palcraft/logistics").Zone(base, pet)
-    local worker = pet.components.pal_worker
-    if not M.CanHaul(base, pet, zone)
-        or not target or selected(base, zone) ~= target or pet:GetDistanceSqToInst(target) > 3 ^ 2
-        or not zone:Allows(pet) or worker:Cargo() then return false end
-    local item, room = pick(base, pet, zone, target)
-    if not item then return false end
-    local amount = math.min(room, worker:Capacity() - worker:LoadCount())
-    if amount < 1 then return false end
+local function returnParcel(pet, target, storage, slot, item, parcel, amount)
     local items = require("palcraft/items")
-    local parcel = items.TakeAmount(item, amount)
-    if not parcel then return false end
-    if pet.components.inventory:GiveItem(parcel) then
-        worker.batch_started = nil
-        local sourceid = require("palcraft/logistics").ID(target)
-        local handoff = base.handoffs and base.handoffs[sourceid]
-        if handoff and handoff.prefab == parcel.prefab and handoff.remaining > 0 then
-            local producer = require("palcraft/registry").Pal(handoff.collector)
-            if producer and producer.components.pal_worker.base == base.inst then
-                handoff.remaining = math.max(0, handoff.remaining - amount)
-                producer.components.pal_worker:NoteActivity("handoff", zone.inst)
-                worker:NoteActivity("handoff", zone.inst)
-                worker.haul_source_id = handoff.collector
-                require("palcraft/pal_world_loop").TriggerDuoHandshake(producer, pet)
-                base:MarkActivity("handoff", zone.inst)
-                producer.components.pal_worker.route_open = true
-            end
-        end
-        return true
+    local function free()
+        return parcel and parcel:IsValid() and not parcel.components.inventoryitem.owner
     end
-    if parcel:IsValid() and not parcel.components.inventoryitem.owner
-        and not target.components.container:GiveItem(parcel) and parcel:IsValid() then items.Drop(parcel, target) end
-    return false
+    if parcel and parcel:IsValid() and parcel.components.inventoryitem.owner == pet
+        and pet:IsValid() and pet.components.inventory:GetItemSlot(parcel)
+        and require("palcraft/logistics").Quantity(parcel) == amount then
+        parcel = items.DetachFrom(pet.components.inventory, parcel)
+    end
+    if not free() then return end
+    if target:IsValid() and target.components.container == storage then
+        local stack = item ~= parcel and item:IsValid() and item.components.stackable
+        if stack and storage:GetItemSlot(item) and (not stack.CanStackWith or stack:CanStackWith(parcel)) then
+            parcel = stack:Put(parcel)
+        end
+        if free() and target:IsValid() and target.components.container == storage
+            and storage:GiveItem(parcel, slot, nil, false) then return end
+    end
+    if free() and (target:IsValid() or pet:IsValid()) then items.Drop(parcel, target:IsValid() and target or pet) end
+end
+
+function M.Load(base, pet, target)
+    local logistics = require("palcraft/logistics")
+    local leases = require("palcraft/work_leases")
+    local items = require("palcraft/items")
+    local zone = base and pet and pet:IsValid() and logistics.Zone(base, pet)
+    if not zone or not target or target._pal_loading or not M.CanHaul(base, pet, zone)
+        or selected(base, zone) ~= target or pet:GetDistanceSqToInst(target) > 9 then return false end
+    local w = pet.components.pal_worker
+    if w._loading_relay or w.pending_release or w:Cargo() or not leases.Valid(w) then return false end
+    local function ownsSource()
+        local claim = base.reservations[target]
+        if w._work_lease and w._work_lease.claim then
+            return claim == w._work_lease.claim and claim.pet == pet and claim.expires > GetTime()
+        end
+        return base:CanReserve(target)
+    end
+    if not ownsSource() then return false end
+    local item, room, dest = pick(base, pet, target)
+    if not item then return false, room end
+    local amount = math.min(room, w:Capacity() - w:LoadCount())
+    if amount < 1 then return false end
+
+    local source, destination, storage = zone.source, zone.destination, target.components.container
+    local slot, prefab = storage:GetItemSlot(item), item.prefab
+    local job, plan, lease, virtual = w.job, w.plan, w._work_lease, w.virtual
+    local handoff = base.handoffs and base.handoffs[source]
+    local parcel
+    -- Both splitting the stack and accepting it can dispatch synchronous events.
+    local function authorized(loaded)
+        if not base.inst:IsValid() or not target:IsValid() or target.components.container ~= storage
+            or not zone.inst:IsValid() or zone.source ~= source or zone.destination ~= destination
+            or w.job ~= job or w.plan ~= plan or w._work_lease ~= lease or w.virtual ~= virtual
+            or w.pending_release or not M.CanHaul(base, pet, zone) or not leases.Valid(w) or not ownsSource()
+            or selected(base, zone) ~= target or pet:GetDistanceSqToInst(target) > 9
+            or logistics.Quantity(parcel) ~= amount or parcel.prefab ~= prefab then return false end
+        local owner = parcel.components.inventoryitem.owner
+        if loaded then
+            if owner ~= pet or w:Cargo() ~= parcel or w:LoadCount() > w:Capacity() then return false end
+        elseif owner or w:Cargo() or w:LoadCount() + amount > w:Capacity() then return false end
+        return items.Count(storage, prefab) >= (target.components.pal_storage_owner.reserve or 0)
+            and base:StorageFor(parcel, pet) == dest and roomFor(base, pet, dest, parcel) >= amount
+    end
+    w._loading_relay, target._pal_loading = true, true
+    local ok, accepted = pcall(function()
+        parcel = items.DetachFrom(storage, item, amount)
+        return authorized(false) and pet.components.inventory:GiveItem(parcel) and authorized(true)
+    end)
+    local returned, err = true
+    if not ok or not accepted then
+        returned, err = pcall(returnParcel, pet, target, storage, slot, item, parcel, amount)
+    end
+    w._loading_relay, target._pal_loading = nil, nil
+    if not ok then error(accepted, 0) end
+    if not returned then error(err, 0) end
+    if not accepted then return false end
+
+    w.batch_started = nil
+    if handoff and base.handoffs and base.handoffs[source] == handoff
+        and handoff.prefab == prefab and handoff.remaining > 0 then
+        handoff.remaining = math.max(0, handoff.remaining - amount)
+        local producer = require("palcraft/registry").Pal(handoff.collector)
+        if producer and producer:IsValid() and producer.components.pal_worker.base == base.inst then
+            producer.components.pal_worker:NoteActivity("handoff", zone.inst)
+            w:NoteActivity("handoff", zone.inst)
+            w.haul_source_id = handoff.collector
+            require("palcraft/pal_world_loop").TriggerDuoHandshake(producer, pet)
+            base:MarkActivity("handoff", zone.inst)
+            producer.components.pal_worker.route_open = true
+        end
+    end
+    return true, parcel
 end
 
 function M.RecordDrop(base, pet, zone, target, prefab, count)

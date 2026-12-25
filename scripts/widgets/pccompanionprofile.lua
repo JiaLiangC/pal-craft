@@ -66,7 +66,9 @@ local Profile = Class(Widget, function(self, pal, submit)
     self.submit = submit or function(action, args)
         local teacher = args and args.teacher_id
         if args then args.teacher_id = nil end
-        return require("palcraft/network").Request(action, { pal_id = teacher or self.pal.id }, args)
+        local revival = action == "revive" and self.pal.revival
+        return require("palcraft/network").Request(action, { pal_id = teacher or self.pal.id,
+            base_id = revival and revival.base_id or nil }, args)
     end
     self.tab, self.drawer_page = 1, 1
     self.content = self:AddChild(Widget("ProfileCard"))
@@ -226,7 +228,10 @@ function Profile:Header()
     for i, action in ipairs(shortcuts) do
         local usable = not self.snapshot.entries or pal.active
         if pal.downed then usable = recovery.state == "lost" or recovery.state == "ready" and recovery.can_claim end
-        self:Button(action[1], -226 + (i - 1) * 151, 0, 142, 32, usable and function() self:Send(action[2]) end or nil,
+        self:Button(action[1], -226 + (i - 1) * 151, 0, 142, 32, usable and function()
+            if self.pal.id ~= pal.id then return end
+            self:Send(action[2], pal.downed and { state = recovery.state } or nil)
+        end or nil,
             not usable and "先从收藏箱取出这位伙伴。" or nil, false, i == 1 and "primary" or "secondary")
     end
 end
@@ -455,6 +460,8 @@ function Profile:Branches(root, choices, evolution)
             UI.Label(tile,choice.reason,15,shift,-88,246,40,C.red)
         else
             self:ChildButton(tile,"确认变身",shift,-88,171,35,function()
+                if self.pal ~= pal or self.drawer ~= (evolution and "evolution" or "ascension")
+                    or 2*(self.drawer_page-1) ~= offset then return false end
                 self:Send(evolution and "evolve" or "ascend",evolution and {branch=choice.id,catalyst_guid=choice.catalyst_guid}
                     or {faction=choice.id,catalyst_guid=choice.catalyst_guid})
                 self:Render()

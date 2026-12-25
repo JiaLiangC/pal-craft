@@ -108,6 +108,27 @@ H.test("Utility: recovery keeps a close incumbent, avoids stalled paths and forg
     H.equal(w:RecoveryStep(b, "spa"), false)
 end)
 
+H.test("Utility: contact rechecks the moving scavenge circle but keeps a manual work area fixed", function()
+    local quick = require("palcraft/quick")
+    local p = S.player()
+    local pet = S.pet("pigman", p)
+    local w, log = pet.components.pal_worker, S.item("log")
+    log.x = 39
+    assert(w:StartScavenge())
+    assert(quick.Step(pet, .5))
+    H.equal(w.job.target, log)
+    pet.x, p.x = 39, -2
+    H.equal(w:Complete(), false)
+    H.equal(log.components.inventoryitem.owner, nil)
+    p.x = 39
+    quick.StartAt(p, pet, "haul", 39, 0, 5)
+    H.equal(w.quick.kind, "haul")
+    assert(quick.Step(pet, .5))
+    p.x = -2
+    assert(w:Complete())
+    H.equal(w:Cargo(), log)
+end)
+
 H.test("Utility: a real delivery survives urgent recovery; optional meals cannot steal it", function()
     local p = S.player()
     local _, base = S.base(p)

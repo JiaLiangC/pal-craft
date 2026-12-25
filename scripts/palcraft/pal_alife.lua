@@ -724,11 +724,13 @@ local function manifest(pet)
     end
     return true,cargo,holder
 end
+local capturing = setmetatable({}, { __mode = "k" })
 function M.CanVirtualize(pet)
-    if not valid(pet) then return false end
+    if not valid(pet) or capturing[pet] then return false end
     local c = pet.components
     local w,pack = c.pal_worker,c.container
-    if not w or w.standby or w.followonly or w.scavenge or w.quick or w.returning
+    if not w or w.standby or w.followonly or w.scavenge or w.quick or w.returning or w.pending_release
+        or w._unloading or w._loading_relay
         or not w:CanTakeOrder() or c.health:GetPercent() <= .15 or (w.hit_until or 0) > now()
         or pet._pal_evolving or pet._pal_reviving or pet:HasTag("frozen") or pet:HasTag("burning")
         or c.pal_sanity.invalid and not w.virtual
@@ -742,15 +744,44 @@ end
 
 local function capture(a, pet)
     local ok,item,bag = manifest(pet)
-    if not ok or a.escrow then return false end
+    if not ok or a.escrow or capturing[pet] then return false end
     if not item then return true end
+    local w = pet.components.pal_worker
+    local base = valid(w.base) and terminal(w.base)
+    if not base or base.removed then return false end
+    local owner, plan, job = pet.components.pal_companion.owner, w.plan, w.job
+    local agent, virtual = base.alife_agents[a.id], w.virtual
+    if virtual and agent ~= a then return false end
     local perish = item.components.perishable
     local meta = { record = item.GetSaveRecord and item:GetSaveRecord(), tribute = logistics.Copy(item._pal_tribute),
         remaining = perish and perish.perishremainingtime, spoiled = perish and perish.onperishreplacement,
         aroma = item._pal_camp_aroma, bag = bag == pet.components.container }
     local slot = { item_id = item.prefab,count = logistics.Quantity(item),meta = meta }
-    if not bag:RemoveItem(item,true) then return false end
-    if not core.MoveToEscrow(slot,a) then bag:GiveItem(item) return false end
+    local index = bag:GetItemSlot(item)
+    capturing[pet] = true
+    local success,removed = pcall(items.DetachFrom,bag,item)
+    capturing[pet] = nil
+    if success and not removed then return false end
+    -- itemlose can revoke membership, detach a proxy or give the item to a
+    -- different owner. Never hide the worker or serialize stale quantities.
+    local function rollback()
+        if valid(item) and not item.components.inventoryitem.owner then
+            if not valid(pet) or not bag:GiveItem(item,index,nil,false) then
+                if valid(item) then items.Drop(item,valid(pet) and pet or base.inst) end
+            end
+        end
+        if not success then error(removed,0) end
+        return false
+    end
+    if not success or removed ~= item or not valid(item) or item.components.inventoryitem.owner
+        or item.prefab ~= slot.item_id or logistics.Quantity(item) ~= slot.count
+        or not meta.tribute and item._alife_route ~= a.id or not valid(pet) or identity(pet) ~= a.id
+        or not valid(base.inst) or base.removed or w.base ~= base.inst or not base.workers[pet]
+        or w.virtual ~= virtual or base.alife_agents[a.id] ~= agent or w.job ~= job or w.plan ~= plan
+        or pet.components.pal_companion.owner ~= owner
+        or not base:IsMember(owner) and not (virtual and w.pending_release)
+        or not virtual and (not M.CanVirtualize(pet) or w:Cargo())
+        or not core.MoveToEscrow(slot,a) then return rollback() end
     item:Remove()
     return true
 end
@@ -770,10 +801,16 @@ local function spawnLot(lot)
     if perish and meta.remaining then perish.perishremainingtime = meta.remaining end
     return item
 end
+-- GiveItem emits itemget before returning. Do not expose the same escrow
+-- to a nested wake/detach while the first transfer is still reversible.
+local restoring = setmetatable({}, { __mode = "k" })
 local function restore(a,pet)
+    if restoring[a] then return false end
     if not a.escrow then return true end
     local lot = a.escrow
-    local bag = lot.meta and lot.meta.bag and pet.components.container or pet.components.inventory
+    local bag = pet.components.inventory
+    if lot.meta and lot.meta.bag then bag = pet.components.container end
+    if not bag then return false end
     local item = spawnLot(lot)
     if not item then return false end
     item._alife_route = identity(pet)
@@ -782,13 +819,33 @@ local function restore(a,pet)
     for i = 1,bag:GetNumSlots() do
         if not bag:GetItemInSlot(i) and (not bag.CanTakeItemInSlot or bag:CanTakeItemInSlot(item,i)) then slot = i break end
     end
-    if not slot or not bag:GiveItem(item,slot) then
-        if valid(item) then item:Remove() end
+    if not slot or bag.AcceptsStacks and not bag:AcceptsStacks() and lot.count > 1 then
+        item:Remove()
+        return false
+    end
+    local transfer = {}
+    restoring[a] = transfer
+    local ok,accepted = pcall(bag.GiveItem,bag,item,slot,nil,false)
+    restoring[a] = nil
+    if transfer.landing then
+        -- ReleaseAll has already shown the pet and retired this agent.
+        if valid(item) and not item.components.inventoryitem.owner then
+            item.Transform:SetPosition(transfer.landing.x,0,transfer.landing.z)
+        end
+        if not ok then error(accepted,0) end
+        return false
+    end
+    if not ok or not accepted then
+        if not valid(item) or item.components.inventoryitem.owner or bag:GetItemInSlot(slot) == item then
+            a.escrow = nil
+        else item:Remove() end
+        if not ok then error(accepted,0) end
         return false
     end
     a.escrow = nil
     return true,function()
-        bag:RemoveItem(item,true)
+        if not valid(item) or item.components.inventoryitem.owner ~= pet
+            or logistics.Quantity(item) ~= lot.count or not items.DetachFrom(bag,item) then return end
         item:Remove()
         a.escrow = lot
     end
@@ -819,7 +876,7 @@ end
 function M.VirtualizeAgent(base,pet,players)
     base = terminal(base)
     local ok,item = M.CanVirtualize(pet)
-    if not ok or base.offscreen then return false end
+    if not ok or base.offscreen or base.removed then return false end
     local w,id = pet.components.pal_worker,identity(pet)
     if w.base ~= base.inst or w.virtual or not base:IsMember(pet.components.pal_companion.owner) then return false end
     local route = base.alife_graph[id]
@@ -889,8 +946,9 @@ local function resume(base,pet,a)
     elseif state == "eating" then motion = "eat"
     else
         local job = base:JobFor(pet)
-        if job and (job.kind == "guard" or base:Reserve(job.target,pet)) and w:Assign(job) then
-            local p = job.point or job.target:GetPosition()
+        if job and (job.kind == "guard" or job.kind == "deliver" or base:Reserve(job.target,pet)) and w:Assign(job) then
+            local lease = w._work_lease
+            local p = job.seed_source and job.seed_source:GetPosition() or lease and lease.slot or job.point or job.target:GetPosition()
             local here = position(pet)
             if a.waypoints and not job.seed_source and
                 (a.state == "carrying_a_to_b" or a.state == "returning_b_to_a") then
@@ -909,10 +967,12 @@ local function resume(base,pet,a)
                 end
             end
             if pet.FacePoint then pet:FacePoint(p.x,0,p.z) end
-            if (p.x-here.x)^2+(p.z-here.z)^2 > 9 then
+            local arrival = lease and not job.alife_path and not job.seed_source and lease.arrival or 3
+            if (p.x-here.x)^2+(p.z-here.z)^2 > arrival^2 then
                 pet.components.locomotor:GoToPoint(p,nil,true)
+                if arrival < 3 then pet.components.locomotor.arrive_dist = arrival end
                 motion = "walk"
-            else
+            elseif not job.seed_source and not job.alife_path then
                 w.working,motion = true,"work"
                 if job.kind == "cool" then w:SetCooler(job.target) end
             end
@@ -944,6 +1004,8 @@ end
 
 local flush
 local function prepareWake(base,pet,a)
+    local w = pet.components.pal_worker
+    if restoring[a] or capturing[pet] or w._unloading or w._loading_relay then return end
     flush(base,pet,a)
     local p = M.Landing(a.pos)
     if not p then return end
@@ -958,7 +1020,8 @@ local function wake(base,pet,a,p,intercept)
     local route = base.alife_graph[a.id]
     if route then route.resuming = pet.components.pal_worker:Cargo() ~= nil end
     show(pet,p)
-    if not intercept then resume(base,pet,a) end
+    if not intercept and not pet.components.pal_worker.pending_release
+        and base:IsMember(pet.components.pal_companion.owner) then resume(base,pet,a) end
 end
 
 function M.MaterializeAgent(base,pet,a,intercept)
@@ -975,12 +1038,21 @@ end
 function M.ReleaseAll(base)
     for id,a in pairs(base.alife_agents) do
         local pet = registry.Pal(id)
-        if valid(pet) then flush(base,pet,a) end
+        local transfer = restoring[a]
+        if valid(pet) and not transfer and not capturing[pet] and not pet.components.pal_worker._unloading
+            and not pet.components.pal_worker._loading_relay then
+            flush(base,pet,a)
+        end
         if valid(pet) and a.stationary then pet.components.pal_worker:CancelJob() end
         if a.lod ~= 0 then
             local p = M.Landing(a.pos) or position(base.inst)
+            if transfer then
+                -- The live object is inside GiveItem. Its caller owns both
+                -- acceptance and fallback; do not spawn another copy below.
+                transfer.landing, a.escrow = p, nil
+            end
             if valid(pet) then
-                restore(a,pet)
+                if not transfer then restore(a,pet) end
                 pet.components.pal_worker:ExitRoutine()
                 show(pet,p)
             end
@@ -1129,8 +1201,11 @@ local function collect(base,pet,a,pay)
         local job = zone and require("palcraft/outpost").Job(base,pet,zone)
         if not job or not job.outpost or not pay() then return false end
         teleport(pet,position(job.target))
-        if not require("palcraft/outpost").Load(base,pet,job.target) then return false end
-        w:Cargo()._alife_route = a.id
+        local loaded, parcel = require("palcraft/outpost").Load(base,pet,job.target)
+        if not loaded then return false end
+        local cargo = w:Cargo()
+        if not cargo or cargo ~= parcel or not w.virtual or base.alife_agents[a.id] ~= a then return false end
+        cargo._alife_route = a.id
         return capture(a,pet)
     end
     if not base.nextscan or now() >= base.nextscan then base:Scan() end
@@ -1210,14 +1285,20 @@ local function unload(base,pet,a)
     probe:Remove()
     if not target or not restore(a,pet) then return false end
     local w = pet.components.pal_worker
+    local cargo = w:Cargo()
+    if not cargo then return false end
+    if not valid(target) then capture(a,pet) return false end
     if target.prefab ~= "fish_box" then teleport(pet,position(target)) end
-    local prefab = w:Cargo().prefab
+    local prefab, warehouse = cargo.prefab, base:IsStorage(target)
     local count = w:Unload(base,target)
-    if count > 0 and base:IsStorage(target) then
+    if count > 0 and warehouse then
         local totals = base.alife_state.received
         totals[prefab] = (totals[prefab] or 0)+count
     end
-    if w:Cargo() then capture(a,pet) return false end
+    if w:Cargo() then
+        if w.virtual and base.alife_agents[a.id] == a then capture(a,pet) end
+        return false
+    end
     return count > 0
 end
 

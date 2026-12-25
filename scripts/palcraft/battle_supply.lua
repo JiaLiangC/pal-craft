@@ -322,15 +322,13 @@ local function heal(cast, skill, combat, recipients)
     local pending = skill.hot and skill.heal * require("palcraft/pal_growth").GetStats(pet).healing or 0
     local bonus = 0.1 * combat.EffectScale(pet)
     local function candidates()
-        local result = {}
-        for _, ally in ipairs(combat.Allies(pet, skill.radius)) do
+        return combat.Allies(pet, skill.radius, function(ally)
             local health = ally.components.health
-            if (not recipients or recipients[ally]) and health and not health:IsDead() and not health:IsInvincible() and not ally:HasTag("playerghost")
-                and health:GetPercent() <= 1 - bonus - pending and (ally._pal_aid_until or 0) <= GetTime() then
-                result[#result + 1] = ally
-            end
-        end
-        return result
+            return (not recipients or recipients[ally]) and health and not health:IsDead() and not health:IsInvincible() and not ally:HasTag("playerghost")
+                and (health.GetMaxWithPenalty and health:GetMaxWithPenalty() or health.maxhealth)
+                    - health.currenthealth >= health.maxhealth * (bonus + pending)
+                and (ally._pal_aid_until or 0) <= GetTime()
+        end)
     end
     if #candidates() == 0 then return false end
     return attempt(cast, function()
@@ -367,7 +365,7 @@ local function control(cast, skill, target, combat)
     return attempt(cast, function()
         local applied = false
         for _, enemy in ipairs(candidates()) do
-            combat.SkillEffects(pet, enemy, { slow = skill.slow, duration = skill.duration })
+            combat.SkillEffects(pet, enemy, { id = skill.id, slow = skill.slow, duration = skill.duration })
             applied = applied or (enemy._pal_slow_until or 0) > GetTime()
         end
         return applied

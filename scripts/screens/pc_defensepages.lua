@@ -101,11 +101,14 @@ local function battleStock(self,data)
     local purpose=self.battle_purpose or "guard"
     local rule=(box.battle or {})[purpose] or {mode="off",limit=2,left=2,rolling_left=4}
     local editable=box.can_edit and box.authorized
-    if self.pending and self.pending.operation=="supply_policy" and
-        (not editable or self.pending.args.box_id~=box.id) then self:InvalidateConfirmation("supply_policy") end
-    if self.battle_box~=box.id then self.battle_limit=nil end
-    self.battle_box=box.id
+    if self.battle_box~=box.id or self.battle_guid~=box.guid then self.battle_limit=nil end
+    self.battle_box,self.battle_guid=box.id,box.guid
     local limit=self.battle_limit or rule.limit
+    local pending = self.pending and self.pending.operation=="supply_policy" and self.pending.args
+    if pending and (not editable or pending.box_id~=box.id or pending.box_guid~=box.guid
+        or pending.purpose~=purpose or pending.limit~=limit or pending.mode==rule.mode and pending.limit==rule.limit) then
+        self:InvalidateConfirmation("supply_policy")
+    end
     self:Button("boxLeft","<",-272,201,39,32,#boxes>1 and function() choose(-1) end or nil)
     self:Label("supplyBox",box.name.."   "..index.."/"..#boxes,20,42,201,545)
     self:Button("boxRight",">",356,201,39,32,#boxes>1 and function() choose(1) end or nil)
@@ -139,10 +142,11 @@ local function battleStock(self,data)
     self:Button("more","+",363,-27,45,34,editable and limit<20 and function() adjust(1) end or nil)
     for i,id in ipairs({"off","manual","auto"}) do
         local setting=id
-        self:Button("policy"..i,modes[setting],(i-2)*244,-100,226,43,editable and function()
+        local changed = rule.mode~=setting or rule.limit~=limit
+        self:Button("policy"..i,modes[setting],(i-2)*244,-100,226,43,editable and changed and function()
             local note=setting=="off" and "关闭" or setting=="manual" and "60 秒内一次" or "条件自动"
             self:Confirm(box.name.." · "..(purpose=="guard" and "守营" or "随行").." · "..note.." · 每战 "..limit.." 份？",
-                "supply_policy",nil,{box_id=box.id,purpose=purpose,mode=setting,limit=limit})
+                "supply_policy",nil,{box_id=box.id,box_guid=box.guid,purpose=purpose,mode=setting,limit=limit})
         end or nil,rule.mode==setting)
     end
     local hint=not box.can_edit and "只有仓主可以修改授权。" or not box.authorized and "先在仓库列表允许营地取料。" or

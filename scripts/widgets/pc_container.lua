@@ -36,7 +36,7 @@ function M.AttachNative(window, inst)
     root:SetPosition(0, (min_y or -80) - 68)
     UI.Card(root, 0, 0, 336, 44, "dark")
     local authorized = inst._pc_authorized and inst._pc_authorized:value() or false
-    local function context() return { base_id = inst._pc_base and inst._pc_base:value() or nil } end
+    local context = { base_id = inst._pc_base and inst._pc_base:value() or nil }
     UI.Button(root, "改名", -80, 0, 152, 32, function()
         if root.rename then root.rename:Kill() root.rename = nil return end
         local drawer = root:AddChild(require("widgets/widget")("WarehouseRename"))
@@ -51,11 +51,11 @@ function M.AttachNative(window, inst)
         edit:SetFocus()
         edit:SetEditing(true)
         UI.Button(drawer, "保存", 111, -54, 70, 30, function()
-            if network.Request("warehouse_rename", context(), { box_guid = inst.GUID, name = edit:GetString() }, { key = "box_guid", entity = inst }) then drawer:Kill() root.rename = nil end
+            if network.Request("warehouse_rename", context, { box_guid = inst.GUID, name = edit:GetString() }, { key = "box_guid", entity = inst }) then drawer:Kill() root.rename = nil end
         end)
     end)
     UI.Button(root, authorized and "撤销授权仓" or "设为授权仓", 80, 0, 152, 32, function()
-        network.Request("warehouse_authorize", context(), { box_guid = inst.GUID, enabled = not (inst._pc_authorized and inst._pc_authorized:value()) }, { key = "box_guid", entity = inst })
+        network.Request("warehouse_authorize", context, { box_guid = inst.GUID, enabled = not authorized }, { key = "box_guid", entity = inst })
     end, false, "仅营地成员能授权；原版箱子的开关与取物方式照常。", authorized and "danger" or "primary")
     if window._pc_native_refresh then window.inst:RemoveEventCallback("pc_warehouse_dirty", window._pc_native_refresh, window._pc_native_inst) end
     window._pc_native_inst = inst

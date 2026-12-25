@@ -28,6 +28,15 @@ local function safeField(pet, target)
     end
     return true
 end
+function M.InField(pet, target)
+    local quick = pet.components.pal_worker.quick
+    local player = pet.components.pal_companion:GetOwnerPlayer()
+    if not quick or not player or pet:GetDistanceSqToInst(player) > 56 ^ 2 then return false end
+    local x, _, z = player.Transform:GetWorldPosition()
+    local p = target:GetPosition()
+    return (p.x - (quick.x or x)) ^ 2 + (p.z - (quick.z or z)) ^ 2 <= (quick.radius or 40) ^ 2
+        and safeField(pet, target)
+end
 function M.PrepareField(pet)
     local worker, skills = pet.components.pal_worker, require("palcraft/pal_skills")
     local ok, reason = worker:CanTakeOrder()

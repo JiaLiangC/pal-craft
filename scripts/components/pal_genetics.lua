@@ -117,35 +117,7 @@ function PalGenetics:InstallCombat()
     local combat = require("palcraft/pal_combat")
     if self._installed or not c.combat then return end
     self._installed = true
-    -- Current DST dispatches normal and area attacks straight to the internal
-    -- method. The public method also delegates there, so wrap exactly one.
-    local entry = c.combat.GetAttacked_Internal and "GetAttacked_Internal" or "GetAttacked"
-    local attacked = c.combat[entry]
-    c.combat[entry] = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
-        if not inst._pal_calculated_damage then
-            local reduction, defense, heavy = combat.Defense(inst)
-            if damage and heavy and damage >= c.health.maxhealth * 0.15 then
-                damage = damage * (1 - heavy.value)
-                inst._pal_combat_buffs[heavy.id].spent = true
-            end
-            damage = damage and damage * (1 - reduction) or damage
-            local base_defense = growth.GetStats(inst).planar_defense
-            if spdamage and spdamage.planar and defense > base_defense then
-                local modified = {}
-                for k, v in pairs(spdamage) do modified[k] = v end
-                modified.planar = math.max(0, modified.planar - (defense - base_defense))
-                spdamage = modified
-            end
-            if stimuli == "electric" then damage = damage and damage * traits.GetEffect(inst, "lightning_damage") end
-            local item = gear.GetModifiers(inst)
-            if stimuli == "fire" and (item.fire_immune or traits.GetEffect(inst, "light_burn_immune") and (damage or 0) <= c.health.maxhealth * 0.02) then damage = 0 end
-            if stimuli == "acid" and (item.acid_immune or inst.pal_species.cleanse) then damage = 0 end
-            for _, buff in pairs(inst._pal_combat_buffs or {}) do
-                if buff.until_time > GetTime() and buff.projectile_dodge and weapon and weapon.HasTag and weapon:HasTag("projectile") then return false end
-            end
-        end
-        return attacked(component, attacker, damage, weapon, stimuli, spdamage, ...)
-    end
+    require("palcraft/incoming_damage").Install(inst, combat)
     local calc = c.combat.CalcDamage
     if calc then
         c.combat.CalcDamage = function(component, target, weapon, multiplier, ...)

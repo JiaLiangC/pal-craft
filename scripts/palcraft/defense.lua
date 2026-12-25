@@ -212,12 +212,15 @@ local function allies(base, center, radius)
     for _, player in ipairs(AllPlayers) do add(player) end
     return result
 end
-function M.Allies(pet, radius)
+function M.Allies(pet, radius, eligible)
     local result = allies(pet._pal_defense.base, pet, radius)
     local w = pet.components.pal_worker
-    if w.guard_anchor then
+    if w.guard_anchor or eligible then
         for i = #result, 1, -1 do
-            if not protects(w, result[i]) then table.remove(result, i) end
+            local ally = result[i]
+            if w.guard_anchor and not protects(w, ally) or eligible and not eligible(ally) then
+                table.remove(result, i)
+            end
         end
     end
     if #result > MAX_RESPONDERS then
@@ -325,6 +328,11 @@ end
 local status = { evacuate = "警报：撤往安全位置", intercept = "守卫：截击来敌", aid = "守卫：救护伤员", fire = "守卫：扑灭火点" }
 local function respond(base, pet, kind, target)
     local w, current = pet.components.pal_worker, pet._pal_defense
+    -- A nearer responder can put out this fire (or a neighbouring one)
+    -- synchronously while the same dispatch queue is being drained.
+    if kind == "fire" and (not eligible(base, pet) or not M.Assigned(w)
+        or target._pal_responder_base ~= base.inst or not fireInCamp(base, target)
+        or not protects(w, target)) then return false end
     if not current or current.kind ~= kind then
         M.Stop(pet)
         local switched = kind == "intercept" or kind == "aid"
@@ -351,15 +359,23 @@ local function nearest(pet, list, check)
     return best
 end
 
-local function canHeal(pet)
+local function patientFilter(pet)
     local skills = require("palcraft/pal_skills")
+    local combat = require("palcraft/pal_combat")
     local g = pet.components.pal_genetics
     local list = skills.ActivePreset(pet) == "adventure" and g.skills or g.career.reserve_skills or g.learned_skills
+    local heals = {}
     for _, id in ipairs(list or {}) do
         local d = skills.Skills[id]
-        if d and d.heal and skills.Compatible(pet, id) then return true end
+        if d and d.heal and skills.Compatible(pet, id) then heals[#heals+1] = d end
     end
-    return false
+    if #heals == 0 then return end
+    return function(patient)
+        for _, skill in ipairs(heals) do
+            if combat.CanSupport(patient, skill) then return true end
+        end
+        return false
+    end
 end
 
 local utility = require("palcraft/utility_ai")
@@ -379,9 +395,10 @@ local function plan(base, awake_workers, fires, enemies, giant)
                 if assigned and w:Level("extinguish") > 0 then
                     kind, priority, target = "fire", 3, nearest(pet, fires, supply.Burning)
                 end
-                if not target and assigned and id == "bee" and canHeal(pet) then
+                if not target and assigned and id == "bee" then
                     kind, priority = "aid", 2
-                    target = nearest(pet, patients, function(patient) return patient.components.health:GetPercent() < 1 end)
+                    local check = patientFilter(pet)
+                    if check then target = nearest(pet, patients, check) end
                 end
                 if not target and not giant then
                     kind, priority = "intercept", 1

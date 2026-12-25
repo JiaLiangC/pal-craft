@@ -123,15 +123,19 @@ function M.BuildCampSnapshot(base_inst, player)
     local entities = TheSim:FindEntities(x, y, z, base.radius, nil, { "INLIMBO" })
     snapshot.guard_posts, snapshot.guard_posts_omitted = require("palcraft/defense").Posts(base, entities)
     for _, inst in ipairs(entities) do
-        if inst.components.pal_nursery and access.CanUse(base, inst.components.pal_nursery.owner) then
+        if inst.components.pal_nursery and access.BaseFor(inst, inst.components.pal_nursery.owner) == base.inst then
             local nursery = inst.components.pal_nursery
             local a, b, _, advanced, guaranteed, why = nursery:Parents()
+            local plan = nursery.plan
             snapshot.nurseries[#snapshot.nurseries + 1] = { guid = inst.GUID, id = nursery.id, owner = nursery.owner,
-                parents = a and { a, b } or nil, advanced = advanced, guaranteed = guaranteed, selection = logistics.Copy(nursery.selection),
-                authorizations = logistics.Copy(nursery.authorizations), recipient = nursery.recipient,
+                parents = a and { a, b } or nil, advanced = advanced, guaranteed = guaranteed,
+                plan = plan and nursery.revision, trait1 = plan and plan.trait1, trait2 = plan and plan.trait2,
+                approved1 = plan ~= nil and nursery.authorizations[1] == nursery.revision,
+                approved2 = plan ~= nil and nursery.authorizations[2] == nursery.revision,
+                recipient = plan and plan.recipient,
                 remaining = nursery.endtime and math.max(0, nursery.endtime - GetTime()), duration = nursery.duration,
                 ready = a ~= nil, reason = why,
-                misses = nursery:Misses(player.userid) }
+                misses = nursery:Misses(a and a.owner or player.userid) }
         end
         if inst.components.pal_furnace then snapshot.furnaces[#snapshot.furnaces + 1] = { guid = inst.GUID,
             progress = inst.components.pal_furnace.progress, recipe = inst.components.pal_furnace.recipe, selected_recipe = inst.components.pal_furnace.selected_recipe } end
@@ -403,7 +407,13 @@ local function handle(base, player, op, palid, value)
         if op == "nursery_begin" then ok, why = nursery:Begin(player)
         elseif op == "nursery_recover" then ok = nursery:RecoverLocked(player, value)
         elseif op == "nursery_select" then ok = nursery:CycleParent(player, tonumber(value))
-        else local choice = decode(value) if choice then ok = nursery:AuthorizeParent(player, choice.slot, choice.recipient) end end
+        else
+            local choice = decode(value)
+            nursery:Parents()
+            if choice and nursery.plan and choice.plan == nursery.revision then
+                ok = nursery:AuthorizeParent(player, choice.slot, choice.recipient)
+            end
+        end
         return ok and "孵化选择已确认" or why or "请由对应亲代主人确认"
     elseif op == "furnace_recipe" then
         local inst = Ents[tonumber(palid)]
