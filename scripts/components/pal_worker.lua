@@ -598,13 +598,15 @@ function PalWorker:NoteActivity(kind, anchor)
 end
 local function workLoot(worker, target, amount)
     local dropper, captured = target.components.lootdropper, {}
+    local tool = target.components.workable
+    local before = tool.GetWorkLeft and tool:GetWorkLeft()
     local original = dropper and dropper.SpawnLootPrefab
     if original then dropper.SpawnLootPrefab = function(component, ...)
         local item = original(component, ...)
         if item then captured[#captured + 1] = item end
         return item
     end end
-    local ok, failure = pcall(target.components.workable.WorkedBy, target.components.workable, worker.inst, amount)
+    local ok, failure = pcall(tool.WorkedBy, tool, worker.inst, amount)
     if dropper then dropper.SpawnLootPrefab = original end
     for _, item in ipairs(captured) do
         if item:IsValid() and (not worker.alife_harvest or item.prefab == worker.alife_harvest.prefab) then
@@ -618,7 +620,9 @@ local function workLoot(worker, target, amount)
         end
     end
     if not ok then worker:SetStatus("blocked", tostring(failure), "work_plan") end
-    return ok
+    -- Native work multipliers can reduce a successful call to zero work.
+    return ok and (not before or not target:IsValid() or target:HasTag("stump")
+        or target.components.workable ~= tool or tool:GetWorkLeft() < before)
 end
 
 local single = { gather = true, harvest = true, plant = true, tend = true, water = true, haul = true, deliver = true, fish = true }
@@ -716,12 +720,15 @@ function PalWorker:SwingImpact(mem)
     return self:Complete(true)
 end
 
-function PalWorker:Complete(recovering)
-    if self._unloading or self._loading_relay then return false end
+local function complete(self, recovering)
     local job = self.job
     if not job or not job.target:IsValid() then self:CancelJob() return false end
     local target, kind = job.target, job.kind
     local base = self.base and self.base:IsValid() and self.base.components.pal_base_terminal
+    if not leases.Valid(self) or base and not base:CanUseFacility(self.inst, target, kind) then
+        self:CancelJob("blocked")
+        return false
+    end
     if job.field and self.quick and (kind == "haul" or kind == "gather" or kind == "chop")
         and not require("palcraft/quick").InField(self.inst, target) then
         self:CancelJob("blocked")
@@ -775,7 +782,10 @@ function PalWorker:Complete(recovering)
                 if not self.alife_harvest and target:IsValid() and c.workable and c.workable:GetWorkAction() == ACTIONS.DIG and require("palcraft/field_skills").Has(self.inst, "timber_combo") then workLoot(self, target, c.workable:GetWorkLeft()) end
                 if require("palcraft/field_skills").Replant(base, self.inst, prefab, x, z) then require("palcraft/field_skills").Cooperate(self.inst, "replant", base.inst) end
             end
-            if kind == "chop" and completed and not finished then self.progress = 0 return true end
+            if kind == "chop" and completed and not finished then
+                if self.job == job then self.progress = 0 end
+                return true
+            end
         else completed = false end
     elseif kind == "fish" then completed = require("palcraft/field_skills").Fish(self.inst, target, self.work_tool)
     elseif kind == "gather" or kind == "harvest" then
@@ -790,12 +800,12 @@ function PalWorker:Complete(recovering)
             TheWorld.components.farming_manager:AddSoilMoistureAtPoint(x, y, z, 10)
         end
     elseif kind == "apiary" then
-        if c.harvestable and c.harvestable:CanBeHarvested() then
-            require("palcraft/field_skills").HarvestBee(self.inst, target)
+        completed = require("palcraft/field_skills").HarvestBee(self.inst, target)
+        if completed then
             if base then base:MarkActivity("apiary", target, self.inst) end
             require("palcraft/field_skills").TendGarden(self.inst, target)
             require("palcraft/field_skills").Cooperate(self.inst, "apiary", target)
-        else completed = false end
+        end
     elseif kind == "extinguish" then
         completed = require("palcraft/battle_supply").Extinguish(self.inst, target)
     end
@@ -824,8 +834,22 @@ function PalWorker:Complete(recovering)
     else self:CancelJob("blocked") end
     return completed
 end
+function PalWorker:Complete(recovering)
+    if self._committing or self._unloading or self._loading_relay then return false end
+    -- Native work and reward listeners run synchronously and may reassign us.
+    local job = self.job
+    self._committing = true
+    local ok, completed = pcall(complete, self, recovering)
+    self._committing = nil
+    if not ok then
+        if self.job == job then self:CancelJob("blocked") end
+        error(completed, 0)
+    end
+    return completed
+end
 function PalWorker:StationStep(kind, target, dt)
     local base = self.base.components.pal_base_terminal
+    if not base:CanUseFacility(self.inst, target, kind) then self:CancelJob("blocked") return false end
     local growth = require("palcraft/pal_growth")
     local stats = growth.GetStats(self.inst, kind)
     self.productive_role = kind
@@ -874,6 +898,7 @@ function PalWorker:Step(dt)
     if job.kind == "deliver" and self.base and self.base:IsValid() then alife.RecordOnlineStep(self.base,self.inst) end
     if job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then self:CancelJob("mode_changed") return false end
     require("palcraft/field_skills").Tick(self.inst, true, self.inst.components.pal_companion:GetOwnerPlayer())
+    if self.job ~= job then return false end
     if self.inst.IsAsleep and self.inst:IsAsleep() then self:CancelJob() return false end
     if not job.target:IsValid() or job.target:IsInLimbo() or GetTime() > self.deadline or self.inst.components.health:IsDead()
         or self.inst.components.combat.target then self:CancelJob("blocked") return false end
@@ -919,9 +944,21 @@ function PalWorker:Step(dt)
         local base = self.base and self.base.components.pal_base_terminal
         if job.leased and not leases.TakeSource(self) then self:CancelJob("blocked") return false end
         local escrow = base and logistics.Extract({ { inst = job.seed_source, component = job.seed_source.components.container, base = base } }, { [job.seed_name] = 1 })
-        if not escrow then self:CancelJob("blocked") return false end
+        if not escrow or self.job ~= job or not leases.Valid(self) or not job.target:IsValid() then
+            if escrow then logistics.Rollback(escrow) end
+            if self.job == job then self:CancelJob("blocked") end
+            return false
+        end
         local seed = escrow[1] and escrow[1].item
-        if not seed or not self.inst.components.inventory:GiveItem(seed) then logistics.Rollback(escrow) self:CancelJob("blocked") return false end
+        if not seed or not self.inst.components.inventory:GiveItem(seed)
+            or self.job ~= job or not leases.Valid(self) or not job.target:IsValid()
+            or not seed:IsValid() or seed.components.inventoryitem.owner ~= self.inst
+            or not logistics.AllowsWithdrawal(base, job.seed_source)
+            or not logistics.AboveFloor(base, job.seed_source, job.seed_name) then
+            logistics.Rollback(escrow, self.inst)
+            if self.job == job then self:CancelJob("blocked") end
+            return false
+        end
         if job.kind == "fish" then self.work_tool = seed end
         job.seed_source, self.lastdistance, self.lastmove = nil, nil, GetTime()
         return true

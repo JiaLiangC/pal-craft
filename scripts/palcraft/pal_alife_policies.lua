@@ -352,12 +352,12 @@ local function treat(s,ctx)
                 if patient ~= healer and patient.lod ~= 0 and patient.schedule == "spa"
                     and p and p.spa and p.spa.x == m.spa.x and p.spa.z == m.spa.z
                     and (patient.recovering or (p.health_percent or 1) < 1) then
-                    local paid
-                    if ctx.treat then paid = ctx.treat(healer,patient)
+                    local paid, actual
+                    if ctx.treat then paid, actual = ctx.treat(healer,patient)
                     else paid = consume((s.sinks or {}).honey,1) end
                     if paid then
                         healer.next_treat = s.time+10
-                        p.health_percent = math.min(1,(p.health_percent or 1)+.15)
+                        p.health_percent = actual or math.min(1,(p.health_percent or 1)+.15)
                         if patient.recovering then patient.recovering = math.max(s.time,patient.recovering-10) end
                     end
                     break

@@ -437,6 +437,21 @@ M.Duos = {
     { id = "warehouse_keepers", name = "仓库双管家", species = { "catcoon", "rabbit" }, event = "sorted" },
 }
 local function matches(pattern, id) return ("|" .. pattern .. "|"):find("|" .. id .. "|", 1, true) ~= nil end
+local function pairMatches(duo, a, b)
+    return matches(duo.species[1], a.species) and matches(duo.species[2], b.species)
+        or matches(duo.species[2], a.species) and matches(duo.species[1], b.species)
+end
+
+-- Quote a two-member bonus without committing a handshake before the effect.
+function M.CanPair(pal_a, pal_b, event)
+    local a, b = record(pal_a), record(pal_b)
+    if not a or not b or a.id == b.id or not society() or not alive(pal_a) or not alive(pal_b)
+        or pal_a:GetDistanceSqToInst(pal_b) > 20 ^ 2 or not access.CanShare(pal_a, pal_b) then return false end
+    for _, duo in ipairs(M.Duos) do
+        if not duo.species[3] and event == duo.event and pairMatches(duo, a, b) then return true end
+    end
+    return false
+end
 function M.TriggerDuoHandshake(pal_a, pal_b)
     local a, b, s = record(pal_a), record(pal_b), society()
     if not a or not b or a.id == b.id or not s or not alive(pal_a) or not alive(pal_b)
@@ -461,8 +476,7 @@ function M.TriggerDuoHandshake(pal_a, pal_b)
                 return true, duo.id
             end
         end
-        if ea.kind == duo.event and (matches(duo.species[1], a.species) and matches(duo.species[2], b.species)
-            or matches(duo.species[2], a.species) and matches(duo.species[1], b.species)) then
+        if ea.kind == duo.event and pairMatches(duo, a, b) then
             if duo.species[3] then
                 local third
                 for pal in registry.Peers(pal_a) do

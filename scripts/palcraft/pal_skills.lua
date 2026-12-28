@@ -512,7 +512,7 @@ function M.TriggerSkill(inst, skill_id, target, manual)
     if skill_id == "agile_escape" then combat.Escape(inst) end
     if d.shield_allies then combat.ProtectAllies(inst, d) end
     if d.projectile_dodge then combat.Buff(inst, skill_id, { projectile_dodge = true }, 1) end
-    local dealt = 0
+    local dealt, primary_damage = 0, 0
     -- nil = no primary hit is due at release (support or flight).
     local primary_hit
     local timeline = require("palcraft/motion_timeline")
@@ -529,7 +529,10 @@ function M.TriggerSkill(inst, skill_id, target, manual)
         local _, parts = combat.ComputeDamage(inst, enemy, inst.pal_species.damage, skill_id, nil, beat.weight)
         local hit_ok, actual = combat.DealDamage(inst, enemy, parts)
         if not hit_ok then return false end
-        if not deferred and hit == 1 and enemy == target then primary_hit = true end
+        if enemy == target then
+            primary_damage = primary_damage + actual
+            if not deferred and hit == 1 then primary_hit = true end
+        end
         dealt = dealt + actual
         local interrupted = combat.SkillEffects(inst, enemy, d) == true
         if d.lifesteal and actual > 0 and inst:IsValid() and not inst.components.health:IsDead() then
@@ -541,7 +544,7 @@ function M.TriggerSkill(inst, skill_id, target, manual)
         return true
     end
     local function enhance()
-        require("palcraft/battle_supply").Enhance(inst, d, target, dealt, manual, recipients, cast)
+        require("palcraft/battle_supply").Enhance(inst, d, target, primary_damage, manual, recipients, cast)
     end
     if d.power then
         if projectile then

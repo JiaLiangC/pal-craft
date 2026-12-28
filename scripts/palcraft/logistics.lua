@@ -173,6 +173,15 @@ function M.Available(base, inst, prefab)
     if free<=0 then return 0 end
     return math.max(0, free-require("palcraft/battle_supply").Reserved(base,inst,prefab))
 end
+-- Available clamps negative stock to zero. At commit we must distinguish
+-- exactly meeting a floor from violating one raised by an itemlose callback.
+function M.AboveFloor(base, box, prefab, guard)
+    local pending = base.withdrawals and base.withdrawals[M.ID(box)]
+    local policy = box.components.pal_storage_owner
+    local protected = (policy and policy.reserve or 0) + (pending and pending[prefab] or 0)
+    if not guard then protected = protected + require("palcraft/battle_supply").GuardFloor(base, box, prefab) end
+    return items.Count(box.components.container, prefab) >= protected
+end
 function M.Priority(inst, item)
     local storage = inst.components.pal_storage_owner
     return storage ~= nil and storage.filter == category(item) and 500 or 0
@@ -307,8 +316,19 @@ end
 function M.Category(item) return category(item) end
 
 -- Escrow detaches real items first. Callers can roll back until all outputs exist.
-function M.Extract(sources, cost)
+local function detached(item)
+    return item and item:IsValid() and item.components.inventoryitem and not item.components.inventoryitem.owner
+end
+
+-- A callback on any earlier stack can transfer a later one, or take back
+-- a detached payment. Do not follow stale item references into a new bag.
+function M.Extract(sources, cost, refund)
     local escrow, needed, candidates = {}, M.Copy(cost), {}
+    local function abort()
+        local undo = refund or M.Rollback
+        undo(escrow)
+        return nil
+    end
     for _, source in ipairs(sources) do
         if source.inst and source.inst:IsValid() then
             items.Visit(source.component, function(item)
@@ -329,34 +349,56 @@ function M.Extract(sources, cost)
     for _, entry in ipairs(candidates) do
         local source, item = entry.source, entry.item
         local wanted = needed[item.prefab] or 0
-        if wanted > 0 then
+        if wanted > 0 and source.inst:IsValid() and item:IsValid() and item.components.inventoryitem
+            and item.components.inventoryitem.owner == source.inst then
             local free = source.available and source.available(item.prefab)
                 or source.base and M.Available(source.base, source.inst, item.prefab) or wanted
             local amount = math.min(wanted, free, M.Quantity(item))
             if amount > 0 then
-                local part = items.TakeAmount(item, amount)
-                if not part then M.Rollback(escrow) return nil end
-                escrow[#escrow + 1] = { item = part, source = source }
-                needed[item.prefab] = wanted - amount
+                local holder = source.component.holder or source.component
+                if holder ~= source.inst.components.inventory and holder ~= source.inst.components.container then return abort() end
+                local prefab, origin = item.prefab, source.inst:GetPosition()
+                local ok, part = pcall(items.DetachFrom, holder, item, amount)
+                if not ok or not detached(part) then return abort() end
+                escrow[#escrow + 1] = { item = part, source = source, prefab = prefab, amount = amount, origin = origin }
+                needed[prefab] = wanted - amount
             end
         end
     end
-    for _, remaining in pairs(needed) do if remaining > 0 then M.Rollback(escrow) return nil end end
+    for _, remaining in pairs(needed) do if remaining > 0 then return abort() end end
+    for _, row in ipairs(escrow) do
+        local source = row.source
+        if not detached(row.item) or row.item.prefab ~= row.prefab or M.Quantity(row.item) ~= row.amount then return abort() end
+        if source.base and (not M.AllowsWithdrawal(source.base, source.inst)
+            or source.component ~= source.inst.components.container
+            or not M.AboveFloor(source.base, source.inst, row.prefab)) then return abort() end
+    end
     return escrow
 end
 
-function M.Rollback(escrow)
+function M.Rollback(escrow, carrier)
     for _, row in ipairs(escrow or {}) do
-        if row.item:IsValid() then
-            local source = row.source
-            if not source.inst:IsValid() or not source.component:GiveItem(row.item) then items.Drop(row.item, source.inst) end
+        local item, source = row.item, row.source
+        if carrier and carrier:IsValid() and item:IsValid() and item.components.inventoryitem.owner == carrier
+            and (not row.amount or M.Quantity(item) == row.amount) then
+            item = items.DetachFrom(carrier.components.inventory, item)
+        end
+        if detached(item) then
+            local holder = source.component.holder or source.component
+            if source.inst:IsValid() and (holder == source.inst.components.inventory or holder == source.inst.components.container) then
+                holder:GiveItem(item, nil, nil, false)
+            end
+            if detached(item) then
+                if source.inst:IsValid() then items.Drop(item, source.inst)
+                elseif row.origin then item.Transform:SetPosition(row.origin.x, row.origin.y or 0, row.origin.z) end
+            end
         end
     end
 end
 
 function M.ConsumeEscrow(escrow, base)
     for _, row in ipairs(escrow or {}) do
-        if row.item:IsValid() then
+        if detached(row.item) then
             M.Record(base, "used", row.item.prefab, M.Quantity(row.item))
             row.item:Remove()
         end
@@ -379,6 +421,10 @@ end
 function M.Spend(base, player, cost)
     local escrow = M.Extract(M.Sources(base, player), cost)
     if not escrow then return false end
+    if base.removed or not base.inst:IsValid() or player and not M.CanManage(base, player) then
+        M.Rollback(escrow)
+        return false
+    end
     M.ConsumeEscrow(escrow, base)
     return true
 end

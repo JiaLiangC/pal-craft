@@ -1,15 +1,38 @@
 -- One dispatch is a short-lived board: only accepted jobs and their real
 -- reservations survive it. No speculative work or stock is saved.
 local utility = require("palcraft/utility_ai")
+local logistics = require("palcraft/logistics")
+local leases = require("palcraft/work_leases")
 local M = { BATCH = 6 }
 local SHORTLIST = 5
+
+local function tagged(slots, id, goal)
+    local n = 0
+    for _, item in pairs(slots) do
+        if item:IsValid() and item._alife_route == id
+            and (item.prefab == goal or goal == "fish" and logistics.IsLiveFish(item.prefab)) then
+            n = n + logistics.Quantity(item)
+        end
+    end
+    return n
+end
+
+function M.InTransit(pet, goal)
+    local c = pet.components
+    local id = c.pal_genetics and c.pal_genetics.id
+    if not id then return 0 end
+    return (c.inventory and tagged(c.inventory.itemslots, id, goal) or 0)
+        + (c.container and tagged(c.container.slots, id, goal) or 0)
+end
 
 function M.Open(base)
     local board = { room = {}, pending = {}, bids = {} }
     for pet in pairs(base.workers) do
         local worker = pet:IsValid() and pet.components.pal_worker
         local job = worker and not worker.virtual and worker.job
-        if job and job.production_base == base.id and job.production_goal then
+        if job and job.production_base == base.id and job.production_goal and worker.base == base.inst
+            and not worker.followonly and not worker.pending_release and job.target and job.target:IsValid()
+            and leases.Valid(worker) and M.InTransit(pet, job.production_goal) == 0 then
             local goal = job.production_goal
             board.pending[goal] = (board.pending[goal] or 0) + 1
         end

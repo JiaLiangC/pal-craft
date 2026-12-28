@@ -32,6 +32,7 @@ end
 local function canWorkNode(base, route, inst)
     local w = workerReady(base, route.workers[1])
     if not w or not logistics.InRange(base, w.inst, inst) then return false end
+    if route.kind == "apiary" then return base:CanUseFacility(w.inst, inst, "apiary") end
     if route.kind == "chop" then return w:CanChop(inst) end
     if route.kind == "mine" then
         return inst.components.workable:GetWorkAction() == ACTIONS.MINE
@@ -492,9 +493,11 @@ function M.WakeAndCommit(base_inst, now_time)
                     if not require("palcraft/field_skills").Fish(collector,inst,route.tool) then error("钓鱼失败") end
                     state.tool_uses[route.tool] = nil
                 elseif route.kind == "apiary" then
-                    require("palcraft/field_skills").HarvestBee(collector, inst, function(item)
+                    if not base:CanUseFacility(collector, inst, "apiary") then error("蜂箱已不可用", 0) end
+                    local harvested = require("palcraft/field_skills").HarvestBee(collector, inst, function(item)
                         output[#output + 1] = { item = item, route = route } caught[item] = true
                     end)
+                    if not harvested then error("蜂箱采收失败，已退回本批口粮", 0) end
                     require("palcraft/field_skills").TendGarden(collector, inst)
                 else inst.components.pickable:Pick(collector) end
             end)
@@ -554,7 +557,7 @@ function M.WakeAndCommit(base_inst, now_time)
         if growth and growth.AddXp then for id, meals in pairs(state.food) do local worker = workerReady(base, id) if worker then growth.AddXp(worker.inst, math.min(45, meals * 2), "contribution") end end end
     end
     base.offscreen_summary = { days = state.elapsed / 480, halves = state.halves, received = totals,
-        food = logistics.Copy(state.food), committed = ok, reason = ok and state.reason or tostring(err) }
+        food = ok and logistics.Copy(state.food) or {}, committed = ok, reason = ok and state.reason or tostring(err) }
     base.offscreen = nil
     base.inst:PushEvent("pal_offscreen_summary", base.offscreen_summary)
     return ok, logistics.Copy(base.offscreen_summary)
@@ -1241,17 +1244,17 @@ local function collect(base,pet,a,pay)
                                 and deploy:CanDeploy(point,nil,pet) then canPlant = true break end
                         end
                         if not canPlant or not pet.components.inventory:GiveItem(cone) then
-                            logistics.Rollback(seed)
+                            logistics.Rollback(seed,pet)
                             return false
                         end
                     end
-                    if not pay() then logistics.Rollback(seed) return false end
+                    if not pay() then logistics.Rollback(seed,pet) return false end
                     teleport(pet,position(node))
                     w.job = {kind=route.kind,target=node}
                     w.alife_harvest = {prefab=route.prefab,amount=resource.workleft}
                     local ok = w:Complete()
                     w.alife_harvest = nil
-                    if seed and valid(seed[1].item) then logistics.Rollback(seed) end
+                    if seed and valid(seed[1].item) then logistics.Rollback(seed,pet) end
                     if not ok or not w:Cargo() then return false end
                     if route.tool and route.kind ~= "fish" then route.tool.components.finiteuses:Use(1) end
                     w:Cargo()._alife_route = a.id

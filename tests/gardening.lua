@@ -403,6 +403,84 @@ H.test("Garden: a reversal on spawn failure, owner, range, unknown, movement and
     H.equal(garden.Start(p, b, req), false)
 end)
 
+H.test("Garden: payment re-entry cannot plant or charge the same point twice", function()
+    local p, b, genes = setup(5, 2)
+    assert(garden.Start(p, b, { kind = "single", flower = "wild", x = 2, z = 0 }))
+    local nested = false
+    p.components.inventory:GetItemInSlot(1):ListenForEvent("stacksizechange", function()
+        if not nested then
+            nested = true
+            garden.Step(b, 3)
+        end
+    end)
+    advance(b)
+    H.equal(nested, true)
+    H.equal(#plants(), 1)
+    H.equal(garden.Snapshot(p, b).supplies, 1)
+    H.equal(genes.career.garden.used, 1)
+    H.equal(p.components.pal_garden.bed.cursor, 2)
+end)
+
+H.test("Garden: a changed order, newly occupied point or revoked permission refunds both materials", function()
+    for _, change in ipairs({ "handoff", "occupied", "revoked", "quota", "danger" }) do
+        S.reset()
+        local p, b, genes = setup(5, 1)
+        local _, base = S.base(S.player("other"), 3)
+        base:SetMember(p.userid, true)
+        assert(garden.Start(p, b, { kind = "single", flower = "wild", x = 2, z = 0 }))
+        local book, changed, enemy = p.components.pal_garden, false
+        p:ListenForEvent("itemlose", function()
+            if changed then return end
+            changed = true
+            if change == "handoff" then
+                book.job = {}
+                b.components.pal_worker.quick = book.job
+            elseif change == "occupied" then S.entity("flower", 2, 0):AddTag("flower")
+            elseif change == "revoked" then base:SetMember(p.userid, false)
+            elseif change == "quota" then genes.career.garden.used = flowers.DAILY
+            else
+                enemy = S.entity("hound", 2, 0)
+                enemy:AddComponent("health")
+                enemy:AddTag("_combat")
+                enemy:AddTag("hostile")
+            end
+        end)
+        advance(b)
+        H.equal(changed, true)
+        H.equal(#plants(), 0)
+        H.equal(book.bed.cursor, 1)
+        H.equal(genes.career.garden.used, change == "quota" and flowers.DAILY or 0)
+        H.equal(items.Count(p.components.inventory, "seeds"), 1)
+        H.equal(items.Count(p.components.inventory, "petals"), 1)
+        if change == "handoff" then H.equal(b.components.pal_worker.quick, book.job) end
+        if enemy then
+            enemy:Remove()
+            advance(b)
+            H.equal(#plants(), 1)
+            H.equal(book.bed.cursor, 2)
+        end
+    end
+end)
+
+H.test("Garden: a transferred payment during flower creation is not taken back or counted", function()
+    local p, b, genes = setup(5, 1)
+    local seed = p.components.inventory:GetItemInSlot(1)
+    local other = S.player("visitor")
+    assert(garden.Start(p, b, { kind = "single", flower = "wild", x = 2, z = 0 }))
+    local spawn = SpawnPrefab
+    SpawnPrefab = function(id)
+        if id == "planted_flower" then assert(other.components.inventory:GiveItem(seed)) end
+        return spawn(id)
+    end
+    advance(b)
+    SpawnPrefab = spawn
+    H.equal(other.components.inventory:GetItemInSlot(1), seed)
+    H.equal(seed:IsValid(), true)
+    H.equal(items.Count(p.components.inventory, "petals"), 1)
+    H.equal(genes.career.garden.used, 0)
+    H.equal(#plants(), 0)
+end)
+
 H.test("Garden: secure mixed drawing, save, interrupt, resume, protect occupied slots and maintain original", function()
     local p, b, genes = setup(20, 5)
     local a, c = genes.career.garden.known[1], genes.career.garden.known[2]

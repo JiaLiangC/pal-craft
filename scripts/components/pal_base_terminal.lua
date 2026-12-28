@@ -129,7 +129,7 @@ function PalBaseTerminal:HasTechnology(player, technology)
     if technology == "alchemy" then return (tech.SCIENCE or 0) >= 2 end
     return (tech.MAGIC or 0) >= 2 or (tech.ANCIENT or 0) >= 2
 end
-function PalBaseTerminal:Upgrade(player,route,level)
+local function upgrade(self,player,route,level)
     if not logistics.CanManage(self, player) then return false, "NO_PERMISSION" end
     if level and level ~= self.level+1 then return false, "营地等级已变化，请重新确认" end
     if route and route~="boss" and (route~="industry" or self.level<2) then return false,"升级路线无效" end
@@ -152,6 +152,14 @@ function PalBaseTerminal:Upgrade(player,route,level)
     self.inst:PushEvent("pal_base_upgraded", { level = self.level })
     camp.Pulse(self.inst, "upgrade")
     return true
+end
+function PalBaseTerminal:Upgrade(player,route,level)
+    if self._upgrading then return false, "BUSY" end
+    self._upgrading = true
+    local ok, result, reason = pcall(upgrade, self, player, route, level)
+    self._upgrading = nil
+    if not ok then error(result, 0) end
+    return result, reason
 end
 function PalBaseTerminal:ScanTargets(center, radius)
     local x, y, z = center.Transform:GetWorldPosition()
@@ -265,6 +273,16 @@ local function matchesStation(target, kind)
     elseif kind == "plant" or kind == "water" or kind == "tend" then return farmTarget(target, kind) end
 end
 
+local facilities = { apiary = true, smelt = true, kindle = true, cool = true }
+function PalBaseTerminal:CanUseFacility(pet, target, kind)
+    if kind and not facilities[kind] then return true end
+    if not target:IsValid() or target:IsInLimbo() or target:HasTag("burnt")
+        or target:HasTag("fire") or target:HasTag("smolder") or not self:IsMember(pet.components.pal_companion.owner)
+        or target._pal_cooler and target._pal_cooler ~= pet then return false end
+    local owner = access.Owner(target)
+    return not owner or self:IsMember(owner) and access.BaseFor(target, owner) == self.inst
+end
+
 function PalBaseTerminal:StationTarget(pet, kind)
     local w, zone = pet.components.pal_worker, logistics.Zone(self, pet)
     if w:Level(kind) <= 0 or not self:IsMember(pet.components.pal_companion.owner)
@@ -277,16 +295,12 @@ function PalBaseTerminal:StationTarget(pet, kind)
     local best, bestScore
     for target in pairs(resources.Candidates(self, zone, w, kind, true)) do
         if target:IsValid() and not target:IsInLimbo() and not utility.Avoid(w, target) and matchesStation(target,kind)
-            and not target:HasTag("burnt") and not target:HasTag("fire") and not target:HasTag("smolder")
             and (not zone or zone:Includes(target)) and self.inst:GetDistanceSqToInst(target) <= self.radius^2
             and (self:CanReserve(target) or self.reservations[target].pet == pet)
             and (target._pal_work_cooldown or 0) <= GetTime()
-            and (not target._pal_cooler or target._pal_cooler == pet) then
-            local owner = access.Owner(target)
-            if not owner or self:IsMember(owner) and access.BaseFor(target,owner) == self.inst then
-                local _, score = utility.WorkScore(w, kind, target, talents.Preference(pet, kind, target, self))
-                if utility.Better(target, score, best, bestScore) then best, bestScore = target, score end
-            end
+            and self:CanUseFacility(pet, target) then
+            local _, score = utility.WorkScore(w, kind, target, talents.Preference(pet, kind, target, self))
+            if utility.Better(target, score, best, bestScore) then best, bestScore = target, score end
         end
     end
     return best
@@ -351,7 +365,9 @@ function PalBaseTerminal:JobFor(pet, board)
                 if farmTarget(target,"harvest") and worker:Level("harvest") > 0 then kind = "harvest"
                 elseif farmTarget(target,"gather") and worker:Level("gather") > 0 then kind = "gather" end
             elseif c.fishable and (c.fishable.fishleft or 0) >= 1 and worker:Level("fish") > 0 and needed("fish") then kind = "fish"
-            elseif c.workable and c.workable:CanBeWorked() then
+            -- Hammerable hives, furnaces and iceboxes are still usable stations.
+            elseif c.workable and c.workable:CanBeWorked()
+                and (c.workable:GetWorkAction() == ACTIONS.CHOP or c.workable:GetWorkAction() == ACTIONS.MINE) then
                 local action = c.workable:GetWorkAction()
                 if action == ACTIONS.CHOP and worker:Level("chop") > 0 and worker:CanChop(target) and needed("log") then kind = "chop"
                 elseif action == ACTIONS.MINE and worker:Level("mine") > 0 and not target:HasTag("wall")
@@ -363,7 +379,8 @@ function PalBaseTerminal:JobFor(pet, board)
             elseif c.farmplanttendable and target:HasTag("tendable_farmplant") and worker:Level("tend") > 0 then kind = "tend"
             elseif target.prefab == "farm_soil" and worker:Level("plant") > 0 and self:SeedSource() then kind = "plant"
             elseif target:HasTag("farm_plant") and worker:Level("water") > 0 then kind = "water" end
-            if kind and ecology.AllowsTarget(pet, kind, target) and farmTarget(target, kind)
+            if kind and self:CanUseFacility(pet, target, kind)
+                and ecology.AllowsTarget(pet, kind, target) and farmTarget(target, kind)
                 and (role == "auto" or role == kind or kind == "extinguish"
                     or role == "chop" and kind == "haul" and forestry.IsWood(target)) then
                 local tier, score = utility.WorkScore(worker, kind, target,
@@ -427,12 +444,8 @@ function PalBaseTerminal:ProductRoom(prefab, current)
     for pet in pairs(self.workers) do
         local c = pet:IsValid() and pet.components
         local w = c and c.pal_worker
-        if w and not w.virtual and w.base == self.inst and not w.followonly and c.inventory then
-            for _, item in pairs(c.inventory.itemslots) do
-                if item._alife_route and (item.prefab == prefab or prefab == "fish" and logistics.IsLiveFish(item.prefab)) then
-                    stock = stock + logistics.Quantity(item)
-                end
-            end
+        if w and not w.virtual and w.base == self.inst and not w.followonly and not w.pending_release then
+            stock = stock + jobs.InTransit(pet, prefab)
         end
     end
     if stock < start then self.production_active[prefab] = true end

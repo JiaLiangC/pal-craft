@@ -37,9 +37,25 @@ end
 -- DST's itemlose can transfer a stack before the old container clears owner.
 -- A nil owner after RemoveItem is therefore not sufficient proof of custody.
 function M.DetachFrom(holder, item, count)
-    if not item or not item:IsValid() or not holder:GetItemSlot(item) then return nil end
+    if not item or not item:IsValid() then return nil end
+    if not holder:GetItemSlot(item) and (not holder.GetActiveItem or holder:GetActiveItem() ~= item) then return nil end
     local stack = item.components.stackable
-    if count and stack and stack:StackSize() > count then return stack:Get(count) end
+    if count and stack and stack:StackSize() > count then
+        local owner = item.components.inventoryitem.owner
+        local part = stack:Get(count)
+        if not part or part == item or not part:IsValid() then return nil end
+        -- DST Stackable:Get parents the split to its source without assigning a slot.
+        -- Match Container:RemoveItem_Internal, but never detach a callback's new deposit.
+        local inv = part.components.inventoryitem
+        if not inv then return nil end
+        if inv.owner then
+            if inv.owner ~= owner or holder:GetItemSlot(part)
+                or holder.GetActiveItem and holder:GetActiveItem() == part then return nil end
+            inv:OnRemoved()
+        end
+        if part:IsValid() and not inv.owner then return part end
+        return nil
+    end
     local moved = false
     local function transferred() moved = true end
     item:ListenForEvent("onputininventory", transferred)

@@ -49,24 +49,64 @@ function M.Replant(base, pet, prefab, x, z)
     end
     return false
 end
-function M.Treat(pet, patient, spa)
-    local worker, health = pet.components.pal_worker, patient and patient.components.health
-    if not worker or worker.standby or pet._pal_sleeping or not worker.base or not health or health:IsDead() or health:GetPercent() >= 1
-        or pet.components.combat.target or patient.components.combat.target or pet:GetDistanceSqToInst(patient) > 16 ^ 2
-        or not spa or not spa.components.pal_rest or not spa.components.pal_rest.spa or patient:GetDistanceSqToInst(spa) > 16 ^ 2
-        or not require("palcraft/access").CanShare(pet, patient) or (pet._pal_next_treat or 0) > GetTime() then return false end
-    local base = worker.base.components.pal_base_terminal
-    if not logistics.Spend(base, nil, { honey = 1 }) then return false end
-    pet._pal_next_treat = GetTime() + 10
+local function canTreat(pet, patient, spa, base)
+    if not pet:IsValid() or not patient or not patient:IsValid() or not spa or not spa:IsValid()
+        or not base or base.removed or not base.inst:IsValid() then return false end
+    local worker, other, health = pet.components.pal_worker, patient.components.pal_worker, patient.components.health
+    return worker and other and worker.base == base.inst and other.base == base.inst
+        and not worker.standby and not worker.pending_release and not other.pending_release
+        and (worker.virtual == true) == (other.virtual == true) and (other.virtual or other.rest_target == spa)
+        and not pet._pal_sleeping and not pet._pal_defense and not patient._pal_defense
+        and not pet.components.health:IsDead() and health and not health:IsDead()
+        and not (health.IsInvincible and health:IsInvincible())
+        and health.currenthealth < (health.GetMaxWithPenalty and health:GetMaxWithPenalty() or health.maxhealth)
+        and not pet.components.combat.target and not patient.components.combat.target
+        and pet:GetDistanceSqToInst(patient) <= 16 ^ 2 and patient:GetDistanceSqToInst(spa) <= 16 ^ 2
+        and spa.components.pal_rest and spa.components.pal_rest.spa
+        and base:IsMember(pet.components.pal_companion.owner) and base:IsMember(patient.components.pal_companion.owner)
+        and require("palcraft/access").CanShare(pet, patient)
+        and (patient._pal_aid_until or 0) <= GetTime() and (pet._pal_next_treat or 0) <= GetTime()
+end
+
+local function treat(pet, patient, spa, base)
+    local health = patient.components.health
+    local escrow = logistics.Extract(logistics.Sources(base), { honey = 1 })
+    if not escrow then return false end
+    if not canTreat(pet, patient, spa, base) or patient.components.health ~= health then
+        logistics.Rollback(escrow)
+        return false
+    end
     local duo = require("palcraft/pal_world_loop")
-    worker:NoteActivity("heal", spa)
-    local paired = false
-    if patient.components.pal_worker then patient.components.pal_worker:NoteActivity("heal", spa) paired = duo.TriggerDuoHandshake(pet, patient) end
+    local paired = duo.CanPair(pet, patient, "heal")
     local bonus = base.district_cache and base.district_cache.bonuses.rest_recovery or 0
     local effect = require("palcraft/pal_growth").GetStats(pet).care
-    health:DoDelta(health.maxhealth * 0.15 * effect * (1 + bonus) * (paired and 1.15 or 1), true, "pal_care")
+    local before = health.currenthealth
+    local ok, err = pcall(health.DoDelta, health, health.maxhealth * 0.15 * effect * (1 + bonus) * (paired and 1.15 or 1), true, "pal_care")
+    if health.currenthealth <= before then
+        logistics.Rollback(escrow)
+        if not ok then error(err, 0) end
+        return false
+    end
+    pet._pal_next_treat = GetTime() + 10
+    logistics.ConsumeEscrow(escrow, base)
+    if not ok then error(err, 0) end
+    if not pet:IsValid() or not patient:IsValid() or not spa:IsValid() or base.removed then return true end
+    pet.components.pal_worker:NoteActivity("heal", spa)
+    patient.components.pal_worker:NoteActivity("heal", spa)
+    if paired then duo.TriggerDuoHandshake(pet, patient) end
     base:MarkActivity("healed", spa, pet)
-    return true
+    return true, health:GetPercent()
+end
+
+function M.Treat(pet, patient, spa)
+    local worker = pet.components.pal_worker
+    local base = worker and worker.base and worker.base.components.pal_base_terminal
+    if TheWorld.ismastersim == false or pet._pal_treating or not canTreat(pet, patient, spa, base) then return false end
+    pet._pal_treating = true
+    local ok, applied, percent = pcall(treat, pet, patient, spa, base)
+    pet._pal_treating = nil
+    if not ok then error(applied, 0) end
+    return applied, percent
 end
 function M.Cooperate(pet, kind, anchor)
     local worker = pet.components.pal_worker
@@ -175,7 +215,7 @@ function M.HarvestBee(pet, hive, capture)
     local x, y, z = hive.Transform:GetWorldPosition()
     local before = {}
     for _, item in ipairs(TheSim:FindEntities(x, y, z, 8, { "_inventoryitem" }, { "INLIMBO" })) do before[item.GUID] = true end
-    harvestable:Harvest(nil)
+    if harvestable:Harvest(nil) == false then return false end
     for _, item in ipairs(TheSim:FindEntities(x, y, z, 8, { "_inventoryitem" }, { "INLIMBO" })) do
         if not before[item.GUID] and item.prefab == (harvestable.product or "honey") and not item.components.inventoryitem.owner then
             if capture then capture(item) else pet.components.pal_worker:Pickup(item) end

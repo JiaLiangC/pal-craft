@@ -104,7 +104,7 @@ end
 -- Offer only real main slots to both the quote and the material escrow.
 local function mainSlots(player)
     local inv = player.components.inventory
-    return { itemslots = inv.itemslots, GiveItem = function(_, item) return inv:GiveItem(item) end }
+    return { holder = inv, itemslots = inv.itemslots, GiveItem = function(_, item) return inv:GiveItem(item) end }
 end
 local function supplies(player)
     local inv, count = mainSlots(player), require("palcraft/items").Count
@@ -206,21 +206,52 @@ function M.Start(player, pet, raw)
     return true, maintain and "已开始维护，只补原品种" or "花圃已登记，逐株扣料"
 end
 
-local function plant(player, point)
+-- An itemlose callback can reassign this butterfly or change the site.
+local function plant(player, pet, job, point, garden, impact)
+    local book, worker = player.components.pal_garden, pet.components.pal_worker
+    local bed, cursor, saved = job.bed, job.cursor, job.bed.cursor
+    local plan, x, z, flower = bed.plan, point.x, point.z, point.flower
     local escrow = logistics.Extract({ { inst = player, component = mainSlots(player) } }, M.COST)
     if not escrow then return nil, "缺种子或花瓣，放进主背包后继续" end
-    local plant
-    local ok = pcall(function()
-        plant = SpawnPrefab(flowers.ByID[point.flower].prefab)
+    local function current()
+        if not isOwner(player, pet) or worker.quick ~= job or worker.virtual or not worker:CanTakeOrder()
+            or player.components.pal_garden ~= book or book.job ~= job or book:Current() ~= bed
+            or job.bed ~= bed or bed.plan ~= plan or bed.cursor ~= saved or job.cursor ~= cursor or job.points[cursor] ~= point
+            or point.x ~= x or point.z ~= z or point.flower ~= flower
+            or impact and (not pet.sg or pet.sg.statemem ~= impact or not worker.working) then return false end
+        local info, state = capabilities(pet), TheWorld.state
+        if not info or info.garden ~= garden or layout.Blocked(bed.plan, info, job.maintain)
+            or flowers.Remaining(garden, state.cycles) <= 0 or state.isnight or state.isdusk or state.isday == false
+            or distanceSq(player, bed.plan) > layout.MAX_REACH^2 or distanceSq(pet, point) > 1.4^2
+            or worker.retreat_until and worker.retreat_until > GetTime()
+            or pet.components.pal_sanity and not pet.components.pal_sanity:CanAct()
+            or not M.Anchor(bed.plan, player.userid) then return false end
+        return true
+    end
+    local plant, interrupted
+    local ok, committed = pcall(function()
+        interrupted = true
+        if not current() or not M.OpenPoint(point, pet, player.userid) then return false end
+        pet._pal_flight_scan = nil
+        if require("palcraft/talents").Threatened(pet) then return false end
+        interrupted = false
+        plant = SpawnPrefab(flowers.ByID[flower].prefab)
         if not plant or not plant.components.pickable then return end
         plant:AddComponent("pal_garden_plant")
         plant.components.pal_garden_plant.owner = player.userid
-        plant.Transform:SetPosition(point.x, 0, point.z)
+        plant.Transform:SetPosition(x, 0, z)
+        if not plant:IsValid() or not current() then return false end
+        for _, row in ipairs(escrow) do
+            local item = row.item
+            if logistics.Quantity(item) ~= row.amount or item.prefab ~= row.prefab
+                or not item.components.inventoryitem or item.components.inventoryitem.owner then return false end
+        end
+        return true
     end)
-    if not ok or not plant or not plant:IsValid() or not plant.components.pal_garden_plant then
+    if not ok or not committed then
         if plant and plant:IsValid() then plant:Remove() end
         logistics.Rollback(escrow)
-        return nil, "种植失败，材料已退回"
+        return nil, "花位或材料已变化，未种植，请核对后继续", interrupted
     end
     logistics.ConsumeEscrow(escrow)
     return plant
@@ -257,6 +288,7 @@ local function step(pet, dt, impact)
     local player, worker = c.pal_companion:GetOwnerPlayer(), c.pal_worker
     local job = worker.quick
     if not job or job.kind ~= "garden" or not TheWorld.ismastersim then return false end
+    if job.planting then return true end
     local sg = pet.sg
     local active = sg and sg.statemem and sg.statemem.garden == job
     if not impact and active and sg.statemem.hit then return true end
@@ -335,13 +367,17 @@ local function step(pet, dt, impact)
         job.elapsed = (job.elapsed or 0) + dt * speed
         if job.elapsed < 2 then return true end
     end
-    local planted, why = plant(player, point)
-    if not planted then return pause(pet, player, why, true) end
+    job.planting = true
+    local ok, planted, why, interrupted = pcall(plant, player, pet, job, point, info.garden, impact)
+    job.planting = nil
+    if not ok then error(planted, 0) end
+    if worker.quick ~= job and not planted then return false end
+    if not planted then return pause(pet, player, why, not interrupted) end
     local garden = info.garden
     garden.used = flowers.DAILY - flowers.Remaining(garden, state.cycles) + 1
     garden.day = math.max(garden.day, state.cycles)
     if impact then impact.target = planted end
-    advance(pet, job, impact ~= nil)
+    advance(pet, job, impact ~= nil or worker.quick ~= job)
     worker:NoteActivity("flower", planted)
     c.pal_companion:AddBond("work", 2)
     growth.AddXp(pet, 2, "contribution")

@@ -436,6 +436,86 @@ local function webImpact(pet, target)
     S.runTasks(pet)
 end
 
+H.test("Supply: moving the second ingredient during withdrawal aborts without reclaiming it", function()
+    local p, b = camp()
+    local box, other = stock(p, b, "honey", 1), S.box(p, b)
+    local holder = box.components.container
+    assert(holder:GiveItem(S.item("honey", 1), 2))
+    local moved
+    box:ListenForEvent("itemlose", function(_, event)
+        if moved then return end
+        moved = holder:GetItemInSlot(3 - event.slot)
+        assert(other.components.container:GiveItem(moved))
+    end)
+    H.equal(logistics.Spend(b, nil, {honey=2}), false)
+    H.equal(items.Count(holder, "honey"), 1)
+    H.equal(other.components.container:GetItemInSlot(1), moved)
+    H.equal(moved.components.inventoryitem.owner, other)
+end)
+
+H.test("Supply: changing the same rule during withdrawal cannot consume the new authorization", function()
+    local p, b = camp()
+    local pet = S.pet("spider_warrior", p)
+    local box = stock(p, b, "silk", 1)
+    assert(supply.Configure(b, p, box, "adventure", "auto", 2))
+    box:ListenForEvent("itemlose", function()
+        assert(supply.Configure(b, p, box, "adventure", "manual", 1))
+    end)
+    local first, extra = enemy(p), enemy(p, 3)
+    webImpact(pet, first)
+    H.equal(first._pal_slow_until > GetTime(), true)
+    H.equal(extra._pal_slow_until, nil)
+    H.equal(items.Count(box.components.container, "silk"), 1)
+    H.equal(supply.Snapshot(b, box).adventure.mode, "manual")
+end)
+
+H.test("Supply: cold breath cannot charge for a blocked primary when only a secondary took damage", function()
+    local p, b = camp()
+    local dog = S.pet("icehound", p, 12)
+    local genes = dog.components.pal_genetics
+    genes.growth.form = "frost_fang"
+    assert(skills.SetMode(dog, "combat"))
+    genes.skills = {"cold_breath"}
+    local box = stock(p, b, "ice", 1)
+    assert(supply.Configure(b, p, box, "adventure", "auto", 1))
+    local first, side, behind = enemy(p, 2), enemy(p, 3), enemy(p, -1)
+    first.components.combat.GetAttacked = function() return false end
+    local ok, dealt = skills.TriggerSkill(dog, "cold_breath", first)
+    assert(ok and dealt > 0 and side.components.health.currenthealth < 100)
+    H.equal(behind._pal_slow_until, nil)
+    H.equal(items.Count(box.components.container, "ice"), 1)
+    H.equal(supply.Snapshot(b, box).adventure.left, 1)
+end)
+
+H.test("Supply: spa charges and awards cooperation only after effective healing", function()
+    local p, b = camp()
+    local bee = worker(p, b, "bee")
+    local patient, w = worker(p, b, "rocky")
+    local spa = facility(p, b, "pc_shadow_spa", "pal_rest", 2, 0)
+    spa.components.pal_rest.spa, w.rest_target = true, spa
+    local box = stock(p, b, "honey", 1)
+    local health = patient.components.health
+    local treat = require("palcraft/field_skills").Treat
+    health:SetPercent(.3)
+    local refill = function() health:SetPercent(1) end
+    box:ListenForEvent("itemlose", refill)
+    H.equal(treat(bee, patient, spa), false)
+    H.equal(items.Count(box.components.container, "honey"), 1)
+    H.equal(bee._pal_next_treat, nil)
+    box:RemoveEventCallback("itemlose", refill)
+    health:SetPercent(.3)
+    local delta = health.DoDelta
+    health.DoDelta = function() end
+    H.equal(treat(bee, patient, spa), false)
+    H.equal(items.Count(box.components.container, "honey"), 1)
+    health.DoDelta = delta
+    local ok, fraction = treat(bee, patient, spa)
+    assert(ok and fraction > .3)
+    H.near(fraction, health:GetPercent())
+    H.equal(items.Count(box.components.container, "honey"), 0)
+    H.equal(bee._pal_next_treat, GetTime()+10)
+end)
+
 H.test("Supply: a new guard reserve supersedes tentative adventure use, not a committed effect", function()
     local p, b = camp()
     local spider = S.pet("spider_warrior", p)

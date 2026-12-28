@@ -250,6 +250,34 @@ local function relay()
     return base, pet, field, zone, ledger, box, p
 end
 
+H.test("Split stacks: release inherited native ownership, not a callback's deposit", function()
+    for _, deposited in ipairs({false, true}) do
+        local player = S.player()
+        local holder = player.components.inventory
+        local stack = S.item("seeds", 8)
+        assert(holder:GiveItem(stack))
+        local part, get = nil, stack.components.stackable.Get
+        function stack.components.stackable:Get(count)
+            part = get(self, count)
+            local inv = part.components.inventoryitem
+            inv.owner = player
+            function inv:OnRemoved() self.owner = nil end
+            if deposited then assert(holder:GiveItem(part)) end
+            return part
+        end
+        local split = require("palcraft/items").DetachFrom(holder, stack, 1)
+        H.equal(logistics.Quantity(stack), 7)
+        if deposited then
+            H.equal(split, nil)
+            H.equal(part.components.inventoryitem.owner, player)
+            assert(holder:GetItemSlot(part))
+        else
+            H.equal(split, part)
+            H.equal(part.components.inventoryitem.owner, nil)
+        end
+    end
+end)
+
 H.test("Relay: charge the extracted stack, not unused capacity, and reject nested loading", function()
     local base, pet, field, _, ledger = relay()
     local load = require("palcraft/outpost").Load

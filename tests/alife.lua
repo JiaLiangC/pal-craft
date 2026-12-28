@@ -766,6 +766,36 @@ H.test("AL10: pond, rod, transit and fish target balance exactly",function()
 end)
 
 for _, mode in ipairs({"online","offline"}) do
+    H.test("AL: rejected hive harvest grants no tending or receipts " .. mode,function()
+        local b,bee,w,id,p,box = camp("bee","apiary")
+        local hive = S.entity("beebox",8)
+        hive:AddTag("beebox")
+        local attempts, tended = 0, 0
+        hive.components.harvestable = {produce=1, product="honey",
+            CanBeHarvested=function() return true end,
+            Harvest=function() attempts = attempts + 1 return false end}
+        local crop = S.entity("farm_plant_carrot",4)
+        crop:AddTag("farm_plant")
+        crop:AddTag("tendable_farmplant")
+        crop.components.farmplanttendable = {TendTo=function() tended = tended + 1 end}
+        S.tilled["4:0"] = true
+        assert(box.components.container:GiveItem(S.item("pc_pal_ration",8)))
+        b:Scan()
+        if mode == "online" then
+            assert(w:Assign({kind="apiary",target=hive}))
+            H.equal(w:Complete(),false)
+            H.equal(bee.events and bee.events.pal_work_completed,nil)
+        else
+            w.route_open = true
+            assert(host.EnterSleep(b,0))
+            H.equal(host.WakeAndCommit(b,240),false)
+            H.equal(next(b.offscreen_summary.food),nil)
+        end
+        H.equal(attempts,1)
+        H.equal(tended,0)
+        H.equal(items.Count(box.components.container,"honey"),0)
+        H.equal(items.Count(box.components.container,"pc_pal_ration"),8)
+    end)
     H.test("AL: apiary tends only tilled, non-weed crops " .. mode,function()
         local b,bee,w,id,p,box = camp("bee","apiary")
         local hive = S.entity("beebox",8)

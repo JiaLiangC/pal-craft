@@ -84,6 +84,7 @@ function M.Configure(base, player, box, purpose, mode, limit)
     storage.battle = storage.battle or {}
     local rule = storage.battle[purpose] or { used = 0, history = {} }
     rule.owner, rule.base, rule.limit = player.userid, base.id, limit
+    rule.revision = (rule.revision or 0) + 1
     rule.auto, rule.once = mode == "auto", mode == "manual" and GetTime() + ONCE or nil
     storage.battle[purpose] = rule
     return true
@@ -92,6 +93,7 @@ end
 function M.Revoke(storage)
     for _, rule in pairs(storage and storage.battle or {}) do
         rule.auto, rule.once = false, nil
+        rule.revision = (rule.revision or 0) + 1
     end
 end
 
@@ -127,20 +129,26 @@ function M.Snapshot(base, box)
     return result
 end
 
-function M.Reserved(base, box, prefab)
+function M.GuardFloor(base, box, prefab)
     if not materials[prefab] then return 0 end
     local rule = getRule(base, box, "guard")
     if not rule or mode(rule) == "off" then return 0 end
-    local left = quota(rule, base)
+    return (quota(rule, base))
+end
+
+function M.Reserved(base, box, prefab)
+    local left = M.GuardFloor(base, box, prefab)
+    if left <= 0 then return 0 end
     return math.min(left, logistics.Unreserved(base, box, prefab))
 end
 
 local function context(pet)
+    if not pet:IsValid() then return end
     local c = pet.components
     local w, owner = c.pal_worker, c.pal_companion and c.pal_companion.owner
     if not w or not owner or w.virtual or w.pending_base_id or w.pending_release or w.returning
         or require("palcraft/rules").Disengaged(pet)
-        or not pet:IsValid() or pet:IsInLimbo() or pet:IsAsleep()
+        or pet:IsInLimbo() or pet:IsAsleep()
         or not c.health or c.health:IsDead() or (c.pal_sanity and not c.pal_sanity:CanAct()) then return end
     local duty = pet._pal_defense
     if duty then
@@ -163,6 +171,7 @@ function M.CastContext(pet, skill)
     local base, purpose = context(pet)
     if not base then return end
     return { pet = pet, recipe = recipe, owner = access.Owner(pet), base = base, purpose = purpose,
+        order = pet.pal_combat_order, gear = pet.components.pal_genetics.gear,
         skill = skill.id, preset = require("palcraft/pal_skills").ActivePreset(pet),
         duty = pet._pal_defense, round = purpose == "guard" and base.defense_round }
 end
@@ -172,6 +181,7 @@ local function sameCast(cast)
     local camp, purpose = context(pet)
     local skills = require("palcraft/pal_skills")
     return camp == base and purpose == cast.purpose and access.Owner(pet) == cast.owner
+        and pet.pal_combat_order == cast.order and pet.components.pal_genetics.gear == cast.gear
         and skills.ActivePreset(pet) == cast.preset and skills.IsEquipped(pet, cast.skill)
         and pet._pal_defense == cast.duty and (purpose ~= "guard" or base.defense_round == cast.round)
 end
@@ -181,23 +191,12 @@ local function canTake(base, box, purpose, pet, rule)
         and not box:HasTag("burnt") and logistics.AllowsWithdrawal(base, box) and pet:GetDistanceSqToInst(box) <= LOCAL_RANGE ^ 2
 end
 
-local function respectsFloor(base, box, purpose, prefab)
-    local pending = base.withdrawals and base.withdrawals[logistics.ID(box)]
-    local protected = (box.components.pal_storage_owner.reserve or 0) + (pending and pending[prefab] or 0)
-    if purpose == "adventure" then
-        local guard = getRule(base, box, "guard")
-        -- Available() clamps at zero. A callback can raise a reserve during
-        -- extraction, so check the unclamped obligation against actual stock.
-        if guard and mode(guard) ~= "off" then protected = protected + quota(guard, base) end
-    end
-    return items.Count(box.components.container, prefab) >= protected
-end
-
 local function returnItems(base, escrow, owner, box_id)
     for _, row in ipairs(escrow) do
         local item, source = row.item, row.source
-        if item:IsValid() and source.inst:IsValid() and access.Owner(source.inst) == owner then
-            source.component:GiveItem(item)
+        if item:IsValid() and not item.components.inventoryitem.owner and source.inst:IsValid()
+            and source.component == source.inst.components.container and access.Owner(source.inst) == owner then
+            source.component:GiveItem(item, nil, nil, false)
         end
         if item:IsValid() and not item.components.inventoryitem.owner then
             if base.removed then
@@ -282,13 +281,15 @@ local function spend(cast, box, rule, apply)
     -- or access rights, so validate them again before granting any benefit.
     local source = { inst = box, component = box.components.container,
         available = function(name) return available(base, box, name) end }
-    local owner, box_id = rule.owner, logistics.ID(box)
-    local escrow = logistics.Extract({ source }, { [prefab] = cost })
+    local owner, box_id, revision = rule.owner, logistics.ID(box), rule.revision
+    local function refund(rows) returnItems(base, rows, owner, box_id) end
+    local escrow = logistics.Extract({ source }, { [prefab] = cost }, refund)
     if not escrow then return false end
     local left, _, current = quota(rule, guard and base)
     if not sameCast(cast) or not canTake(base, box, purpose, pet, rule)
-        or left < cost or not respectsFloor(base, box, purpose, prefab) or not apply() then
-        returnItems(base, escrow, owner, box_id)
+        or source.component ~= box.components.container or logistics.ID(box) ~= box_id or rule.revision ~= revision
+        or left < cost or not logistics.AboveFloor(base, box, prefab, guard) or not apply() then
+        refund(escrow)
         return false
     end
     rule.once, rule.last, rule.used = nil, GetTime(), current + cost
@@ -324,7 +325,9 @@ local function heal(cast, skill, combat, recipients)
     local function candidates()
         return combat.Allies(pet, skill.radius, function(ally)
             local health = ally.components.health
-            return (not recipients or recipients[ally]) and health and not health:IsDead() and not health:IsInvincible() and not ally:HasTag("playerghost")
+            local attached = recipients and recipients[ally] and ally._pal_hot_until
+                and (ally._pal_hot_until[skill.id] or 0) > GetTime()
+            return (not skill.hot or attached) and health and not health:IsDead() and not health:IsInvincible() and not ally:HasTag("playerghost")
                 and (health.GetMaxWithPenalty and health:GetMaxWithPenalty() or health.maxhealth)
                     - health.currenthealth >= health.maxhealth * (bonus + pending)
                 and (ally._pal_aid_until or 0) <= GetTime()

@@ -40,6 +40,117 @@ H.test("Camp: shared index follows item visibility, target removal and replaceme
     H.equal(base.resource_index, nil)
 end)
 
+H.test("Camp: a hammerable hive remains an apiary, but a revoked hive cannot be harvested", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p, base, "bee")
+    local hive = S.entity("beebox", 1)
+    hive:AddTag("beebox")
+    hive:AddComponent("workable")
+    hive.components.workable:SetWorkAction(ACTIONS.HAMMER or {})
+    hive.components.workable:SetWorkLeft(4)
+    hive:AddComponent("pal_storage_owner")
+    hive.components.pal_storage_owner.owner = p.userid
+    local harvests = 0
+    hive.components.harvestable = {
+        CanBeHarvested = function() return true end,
+        Harvest = function() harvests = harvests + 1 end,
+    }
+    base.candidates = { hive }
+    jobs.Dispatch(base, { [pet] = w })
+    H.equal(w.job.kind, "apiary")
+    hive.components.pal_storage_owner.owner = "outsider"
+    H.equal(w:Complete(), false)
+    H.equal(base.reservations[hive], nil)
+    H.equal(base:JobFor(pet), nil)
+    H.equal(harvests, 0)
+    hive.components.pal_storage_owner.owner = p.userid
+    jobs.Dispatch(base, { [pet] = w })
+    assert(w:Complete())
+    H.equal(harvests, 1)
+    H.equal(hive.components.workable:GetWorkLeft(), 4)
+end)
+
+H.test("Camp: no contribution for zero work; a synchronous replacement cannot be completed by the old hit", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p, base, "rocky")
+    local function mine()
+        local target = S.entity("rock1", 1)
+        target:AddComponent("workable")
+        target.components.workable:SetWorkAction(ACTIONS.MINE)
+        target.components.workable:SetWorkLeft(10)
+        return { kind = "mine", target = target, field = true }
+    end
+    local blocked, first, nextJob = mine(), mine(), mine()
+    blocked.target.components.workable.WorkedBy = function() end
+    assert(w:Assign(blocked))
+    H.equal(w:Complete(), false)
+    H.equal(pet.events and pet.events.pal_work_completed, nil)
+    local nested
+    first.target.components.workable:SetOnWorkCallback(function()
+        assert(w:Assign(nextJob))
+        nested = w:Complete()
+    end)
+    assert(w:Assign(first))
+    assert(w:Complete())
+    H.equal(nested, false)
+    H.equal(w.job, nextJob)
+    H.equal(nextJob.target.components.workable:GetWorkLeft(), 10)
+    assert(w:Complete())
+    H.equal(nextJob.target.components.workable:GetWorkLeft(), 10 - w:Level("mine"))
+end)
+
+local function reassignDuringWithdrawal(event)
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p, base, "otter")
+    local box, rod = S.box(p, base), S.item("fishingrod", false)
+    rod.components.fishingrod = {}
+    rod.components.finiteuses = { GetUses = function() return 10 end }
+    assert(box.components.container:GiveItem(rod))
+    local pond = S.entity("pond", 5)
+    assert(base:Reserve(pond, pet))
+    assert(w:Assign({ kind = "fish", target = pond }))
+    H.equal(w.job.seed_source, box)
+    local replacement = { kind = "haul", target = S.item("log"), field = true }
+    local emitter = event == "itemlose" and box or pet
+    emitter:ListenForEvent(event, function() assert(w:Assign(replacement)) end)
+    H.equal(w:Step(.5), false)
+    H.equal(w.job, replacement)
+    H.equal(w.work_tool, nil)
+    H.equal(rod.components.inventoryitem.owner, box)
+    H.equal(base.reservations[pond], nil)
+end
+
+H.test("Camp: reassignment during rod withdrawal or receipt returns the tool and preserves the new order", function()
+    reassignDuringWithdrawal("itemlose")
+    S.reset()
+    reassignDuringWithdrawal("itemget")
+end)
+
+H.test("Camp: nested payment callbacks cannot purchase a second copy of the same upgrade", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local inventory = p.components.inventory
+    local cost = base:UpgradeQuote(p.userid, "boss").materials
+    for id, amount in pairs(cost) do
+        assert(inventory:GiveItem(S.item(id, amount)))
+        assert(inventory:GiveItem(S.item(id, amount)))
+    end
+    local nested
+    p:ListenForEvent("itemlose", function()
+        if nested == nil then
+            nested = true
+            nested = base:Upgrade(p, "boss", 2)
+        end
+    end)
+    assert(base:Upgrade(p, "boss", 2))
+    H.equal(nested, false)
+    H.equal(base.level, 2)
+    for id, amount in pairs(cost) do H.equal(require("palcraft/items").Count(inventory, id), amount) end
+end)
+
 H.test("Camp: shortlist caps route estimates, penalizes detours and preserves hard tiers", function()
     local p = S.player()
     local _, base = S.base(p)
@@ -111,6 +222,24 @@ H.test("Camp: one unit of remaining demand only issues one ticket, never credits
     H.equal(count, 1)
     H.equal(base:ProductRoom("rocks"), 1)
     H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 0)
+end)
+
+H.test("Camp: tagged pack stock replaces its ticket without counting private items or expired claims", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p, base, "beefalo")
+    if not pet.components.container then pet:AddComponent("container") end
+    local pack = pet.components.container
+    local parcel, personal = S.item("rocks", 3), S.item("rocks", 5)
+    assert(pack:GiveItem(parcel) and pack:GiveItem(personal))
+    personal._alife_route = "other"
+    w.job = { production_base=base.id, production_goal="rocks", target=S.entity("rock1") }
+    H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 49)
+    parcel._alife_route = pet.components.pal_genetics.id
+    H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 47)
+    H.equal(require("palcraft/logistics").Stock(base, "rocks"), 0)
+    parcel._alife_route, w.job.leased = nil, true
+    H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 50)
 end)
 
 H.test("Camp: an older delivery waits ahead of a lower-GUID hauler returning to a freed bay", function()
