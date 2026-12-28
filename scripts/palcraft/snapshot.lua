@@ -141,10 +141,13 @@ function M.Pal(data, inst, player, base, gear_cache)
     row.guard = require("palcraft/defense").Assigned(worker)
     row.guard_post = worker.guard_anchor and worker.guard_anchor:IsValid() and worker.guard_anchor.GUID or nil
     row.can_guard = inst.pal_species.can_fight and worker:Level("guard")>0
-    row.roles = {}
+    row.roles, row.work_preferences = {}, {}
     local work=require("palcraft/work_plan")
     for role in pairs(inst.pal_species.skills) do
-        if work.IsWorkRole(role) then row.roles[#row.roles+1]=role end
+        if work.IsWorkRole(role) then
+            row.roles[#row.roles+1]=role
+            row.work_preferences[role] = require("palcraft/work_preferences").Get(worker, role)
+        end
     end
     table.sort(row.roles)
     local seen = {}
@@ -228,6 +231,10 @@ local function campNotice(camp)
         end
     end
     if blocked then return blocked end
+    if defense.shortage then
+        return {text="上次守营后，"..S.ItemName(defense.shortage).."可取余量不足，建议核对补库。",
+            page="defense",label="查看守营"}
+    end
     if camp.stock and camp.stock.urgent then
         return {text=S.ItemName(camp.stock.urgent).." · 备货不足", page="warehouse", label="查看备货"}
     end
@@ -286,6 +293,7 @@ function M.Camp(snapshot, base, player)
         snapshot.pals[#snapshot.pals + 1] = row
     end
     snapshot.defense = require("palcraft/defense").Snapshot(base)
+    snapshot.order_revision = base.production_ledger and base.production_ledger.revision
     local supply = require("palcraft/battle_supply")
     for _, box in ipairs(logistics.Warehouses(base)) do
         local row, storage = logistics.DescribeBox(base, box), box.components.pal_storage_owner
@@ -442,9 +450,21 @@ function M.Camp(snapshot, base, player)
         end
     end
     snapshot.priority_notice = campNotice(snapshot)
-    snapshot.offscreen = { days = snapshot.offscreen_summary and snapshot.offscreen_summary.days or 0, items = {} }
-    for id, count in pairs(snapshot.offscreen_summary and snapshot.offscreen_summary.received or {}) do
-        snapshot.offscreen.items[#snapshot.offscreen.items + 1] = { name = S.ItemName(id), count = count }
+    local last = snapshot.offscreen_summary
+    local report = { days = last and last.days, items = {} }
+    snapshot.offscreen = report
+    if last then
+        report.status = last.committed and "已核对入库" or "本批未入账"
+        if last.reason and last.reason ~= "nil" then
+            -- Never expose a server traceback or save path as a warehouse hint.
+            report.blocked = last.reason:find("%.lua:") and "交接未完成，请核对仓库和工作区" or last.reason
+        end
+        for id, count in pairs(last.received or {}) do
+            if last.committed and count > 0 then
+                report.items[#report.items + 1] = { name = S.ItemName(id), count = count, prefab = id }
+            end
+        end
+        table.sort(report.items, function(a,b) return a.prefab < b.prefab end)
     end
     return snapshot
 end

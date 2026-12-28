@@ -12,6 +12,22 @@ import game_review_portal as portal
 
 
 class PortalPublication(unittest.TestCase):
+    def test_native_pose_gallery_rejects_painted_bee_retake(self):
+        self.assertNotIn('pigman', portal.LIVE_SIGNATURES)
+        self.assertNotIn('beefalo', portal.LIVE_SIGNATURES)
+        self.assertIn('rook', portal.LIVE_SIGNATURES)
+        clips = {action: dict(expected=action,clip=clip,length=frames/30,custom=False,source='native',
+                              bank='bee',skin='pc_bee_skin',level='L1',build='bee_build',facings=4)
+                 for action,clip,frames in [('cast','atk',27),('guard','evade',20)]}
+        record = dict(evidence=dict(rigs=dict(bee=dict(clips=clips))))
+        portal.check_bee_reel(record)
+        for action in clips:
+            original = clips[action]
+            clips[action] = dict(original,source='painted',bank='pc_buddy_bee',custom=True)
+            with self.assertRaisesRegex(ValueError, 'cast3'):
+                portal.check_bee_reel(record)
+            clips[action] = original
+
     def test_replaced_ui_and_fixed_video_urls_invalidate_browser_cache(self):
         from PIL import Image
         image = self.dest/'motion/fixed.webp'
@@ -68,7 +84,8 @@ class PortalPublication(unittest.TestCase):
             portal.publish(self.dest)
         self.assertEqual(first, self.snapshot())
         self.assertFalse((self.dest / 'studio').exists())
-        self.assertEqual({p.name for p in (self.dest / 'motion').iterdir()}, self.active | {'index.json'})
+        self.assertEqual({p.name for p in (self.dest / 'motion').iterdir()}, self.active | {'index.json','httpd.conf'})
+        self.assertEqual((self.dest/'motion/httpd.conf').read_text(), '.mp4:video/mp4\n.json:application/json\n')
 
     def test_failed_preflight_preserves_previous_portal(self):
         before = self.snapshot()

@@ -94,6 +94,11 @@ local function reach(inst, job)
 end
 
 function PalWorker:Assign(job)
+    if job and job.production_token and (not self.base or not self.base:IsValid()
+        or not require("palcraft/production_ledger").Valid(self.base.components.pal_base_terminal, job.production_goal, job.production_token)) then
+        return false
+    end
+    if job and not require("palcraft/work_preferences").Allowed(self, job.kind) then return false end
     if job and job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then return false end
     self:CancelJob()
     if not job or not job.target or not job.target:IsValid() then return false end
@@ -319,6 +324,7 @@ function PalWorker:ClearApproach()
     self.rest_reservation, self.recovery_goal, self.recovery_distance, self.recovery_moved = nil, nil, nil, nil
 end
 function PalWorker:ForgetDecisions()
+    self.last_bids = nil
     self:ClearApproach()
     self._failed_paths, self.decision, self.invite_until = nil, nil, nil
 end
@@ -674,6 +680,11 @@ function PalWorker:BeginSwing(mem)
 end
 
 function PalWorker:OwnsSwing(mem)
+    local ticket = self.job
+    if ticket and ticket.production_token and (not self.base or not self.base:IsValid()
+        or not require("palcraft/production_ledger").Valid(self.base.components.pal_base_terminal, ticket.production_goal, ticket.production_token)) then
+        return false
+    end
     local job = self.job
     if not job or job ~= mem.job or not leases.Valid(self) or not self.working or self.virtual or job.seed_source or job.alife_path
         or self.base ~= mem.base or self.base and not self.base:IsValid()

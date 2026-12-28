@@ -435,7 +435,18 @@ function M.Clear(base, silent)
     for pet in pairs(base.workers) do if pet:IsValid() then M.Stop(pet) end end
     base.defense_active, base.defense_alert, base.defense_fires, base.defense_recent = nil, nil, nil, GetTime()
     base.defense_severity = nil
-    base.defense_summary = string.format("警报解除，实耗 %d 份，恢复派工", base.defense_spent or 0)
+    local detail = {}
+    base.defense_shortage = nil
+    for _, id in ipairs({"honey","silk","ice"}) do
+        local used = base.defense_materials and base.defense_materials[id] or 0
+        if used > 0 then
+            detail[#detail+1] = require("palcraft/strings").ItemName(id).."×"..used
+            if not base.defense_shortage and logistics.UsableStock(base,id) < used then base.defense_shortage = id end
+        end
+    end
+    local spent = #detail>0 and table.concat(detail,"、") or tostring(base.defense_spent or 0).." 份"
+    base.defense_summary = "警报解除，实耗 "..spent.."，恢复派工"
+    if #detail>0 then base.nextscan = 0 end
     if not silent then announce(base, base.defense_summary, false) end
 end
 
@@ -453,6 +464,7 @@ local function encounter(base, enemies, giant)
     if giant then include(giant) end
     if not known then
         base.defense_round, base.defense_spent = (base.defense_round or 0) + 1, 0
+        base.defense_materials, base.defense_shortage = {}, nil
     end
     for _, target in ipairs(targets) do
         target._pal_alert_id, target._pal_alert_round = base.id, base.defense_round
@@ -469,6 +481,7 @@ function M.Save(base, refs)
         end
     end
     return { summary = base.defense_summary, round = base.defense_round, spent = base.defense_spent,
+        materials = logistics.Copy(base.defense_materials),
         sources = sources, age = base.defense_recent and GetTime() - base.defense_recent }
 end
 
@@ -477,6 +490,11 @@ function M.Load(base, saved)
     if type(saved.summary) == "string" then base.defense_summary = saved.summary end
     if type(saved.round) == "number" then base.defense_round = saved.round end
     if type(saved.spent) == "number" then base.defense_spent = saved.spent end
+    base.defense_materials = {}
+    for _, id in ipairs({"honey","silk","ice"}) do
+        local n = type(saved.materials) == "table" and saved.materials[id]
+        if type(n)=="number" and n>0 and n%1==0 and n<=(base.defense_spent or 0) then base.defense_materials[id] = n end
+    end
     if type(saved.age) == "number" and saved.age >= 0 then base.defense_recent = GetTime() - saved.age end
     if type(saved.sources) == "table" then base._loaded_defense = saved.sources end
 end
@@ -530,9 +548,13 @@ function M.Snapshot(base)
             if pet._pal_defense and pet._pal_defense.kind ~= "evacuate" then engaged = engaged + 1 end
         end
     end
+    local shortage = base.defense_shortage
+    if shortage and (base.defense_active or require("palcraft/production_ledger").Active(base,shortage)
+        or logistics.UsableStock(base,shortage) >= (base.defense_materials[shortage] or 0)) then shortage = nil end
     return { active = base.defense_active == true, alert = base.defense_alert or "",
         threats = base.defense_active and #(base.defense_sources or {}) or 0,
         spent = base.defense_spent or 0,
+        materials = logistics.Copy(base.defense_materials), shortage = shortage,
         assigned = assigned, engaged = engaged, summary = base.battle_returns and "战备物资退回受阻，请检查原仓主的箱子"
             or base.defense_summary or (assigned == 0 and "暂无守卫" or "营地平安") }
 end

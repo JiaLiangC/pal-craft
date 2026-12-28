@@ -160,6 +160,13 @@ function M.Resolve(def, state)
     return build or painted, key, tint, painted
 end
 local glow = { shadow = { .12, .05, .16, 0 }, lunar = { .05, .12, .17, 0 } }
+-- Mean visible widths (alpha > 10): wild flight_cycle and each painted idle.
+-- Key by actual build so an evolved shiny uses the branch art, not the shiny base.
+local butterfly_widths = {
+    pc_buddy_butterfly = 75, pc_buddy_butterfly_shiny = 76,
+    pc_buddy_butterfly_flower_rambler = 74.5,
+}
+
 function M.Apply(inst, state)
     local def, anim = inst.pal_species, inst.AnimState
     local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
@@ -193,6 +200,12 @@ function M.Apply(inst, state)
     elseif M.IsHound(def.id) then M.HoundBank(inst)
     elseif native.Data[def.id] then native.Refresh(inst)
     else native.Painted(inst, painted, body) end
+    local width = butterfly_widths[build]
+    if width then
+        local adult = build == "pc_buddy_butterfly_flower_rambler"
+        local sprite = state.stage == "cub" and 1 or 122 * (adult and 3.5 or 3) / (scale * width)
+        anim:SetScale(sprite, sprite)
+    end
     return build
 end
 return M

@@ -83,13 +83,13 @@ python3 -B tools/beefalo_contract.py --video --out .tmp/ox-contract-review
 
 ### 猪人原生基底静态预览
 
-在项目根运行 `python3 -B tools/pigman_evolution.py native-preview --out .tmp/pigman-native-review`，输出目录须为新目录。生成F 版耳结特写、三态总览及三张单体六姿势板（PNG、WebP）和来源摘要 `native.json`，原版资源仅在本机内存中用于合成，不写入模组包。六列使用同一倍率与地面基准。月猪近似档案页配色；出力列取基础和领班的 `atk` F13、月猪的 `were_atk` 局部 F2。不能用静态图验收实际位移、树木接触、世界光照或联机。获准后用 `python3 tools/publish_game_review.py --prune --pigman-source .tmp/pigman-native-review` 同步更新猪人专区、装配页、部件原图及目录。旧巡礼仅作历史记录，不作为新包实机证据。
+在项目根运行 `python3 -B tools/pigman_evolution.py native-preview --out .tmp/pigman-native-review`，输出目录须为新目录。生成 F 版耳结与领班后梳硬鬃特写、三态总览及三张单体六姿势板（PNG、WebP）和来源摘要 `native.json`，原版资源仅在本机内存中用于合成，不写入模组包。六列使用同一倍率与地面基准。月猪近似档案页配色；出力列取基础和领班的 `atk` F13、月猪的 `were_atk` 局部 F2。不能用静态图验收实际位移、树木接触、世界光照或联机。仅变更领班时，用 `python3 tools/game_review_refresh.py --retake-foreman <原场次>/motion --output <新目录>` 补录成长、进化、领班对树、昼夜和第一组，并保留其他物种的独立证据。用 `python3 tools/publish_game_review.py --prune --motion-source <新目录>/motion --pigman-source .tmp/pigman-native-review` 同步更新实录、猪人专区、装配页、部件原图及目录。旧录像不得替代同版证据。
 
 <a id="pilot-builds"></a>
 
 ### 四宠离线编译与历史复现
 
-皮弗娄牛使用[头部契约编译器](#ox-contract-preview)。[三组差分编译器](../companion_contracts.py)按[合表登记](companion-contracts.json)取件。猪人只编译 F 版耳结和月晶。侧面从[项目原稿裁切](pigman-ear-knot.json)，正背从上下两格按透明边界切出，背向抵消原生轨道的镜像。月晶只用独立的三格月晶表。蜜蜂待机共用同一姿势，正背对照用飞行。四种猎犬分别核对原生索引与项目来源，不假设红犬、冰犬共用一套身体索引。
+皮弗娄牛使用[头部契约编译器](#ox-contract-preview)。[三组差分编译器](../companion_contracts.py)按[合表登记](companion-contracts.json)取件。猪人编译 F 版耳结、后梳硬鬃与月晶。领班取已审三格合表并按同一倍率挂到原耳结后方，扩大透明画布，不改原绳位置。侧面从[项目原稿裁切](pigman-ear-knot.json)，正背从上下两格按透明边界切出，背向抵消原生轨道的镜像。月晶只用独立的三格月晶表。蜜蜂待机共用同一姿势，正背对照用飞行。四种猎犬分别核对原生索引与项目来源，不假设红犬、冰犬共用一套身体索引。
 
 ~~~sh
 python3 -B tools/companion_contracts.py --out .tmp/contract-review

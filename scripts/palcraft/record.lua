@@ -28,7 +28,7 @@ function M.CleanCareer(source)
         created_day = true, rescues = true, meal_day = true, demonstrations = true, shared_mentor = true,
         cautious = true, mode = true, synergy_cooldown = true, skill_cooldowns = true, origin = true,
         favorite = true, visual_stage = true, xp_budget = true, journal = true, preset = true, reserve_skills = true,
-        aptitude_offset = true, ascended_from = true, garden = true }
+        aptitude_offset = true, ascended_from = true, garden = true, work_preferences = true }
     for key in pairs(source) do if not allowed[key] then return nil end end
     local result = {}
     for _, key in ipairs({ "partner", "buddy", "mentor", "apprentice", "shell_id" }) do
@@ -70,6 +70,10 @@ function M.CleanCareer(source)
     if source.garden ~= nil then
         result.garden = require("palcraft/flowers").Clean(source.garden)
         if not result.garden then return nil end
+    end
+    if source.work_preferences ~= nil then
+        result.work_preferences = require("palcraft/work_preferences").Clean(source.work_preferences)
+        if not result.work_preferences then return nil end
     end
     if source.synergy_cooldown ~= nil then
         if not finite(source.synergy_cooldown, 0, 8) then return nil end
@@ -143,6 +147,7 @@ function M.Validate(data)
     local equipped, learned = skills.CleanList(data.skills, 3), skills.CleanList(data.learned_skills, #skills.Ordered)
     local career, medals = M.CleanCareer(data.career), strings(data.medals, 128)
     if not abilities or not equipped or not learned or #learned == 0 or not career or not medals then return nil end
+    if career.work_preferences and not require("palcraft/work_preferences").Clean(career.work_preferences, species.Get(data.species)) then return nil end
     if career.ascended_from and (data.stage ~= "ascended" or not species.Form(data.species, career.ascended_from)) then return nil end
     if not require("palcraft/flowers").Normalize(data, career) then return nil end
     local slots = skills.SlotCount(data)

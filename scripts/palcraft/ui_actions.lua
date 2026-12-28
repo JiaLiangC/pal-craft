@@ -134,7 +134,64 @@ function M.Handle(player, action, request)
     end
     if action == "refresh" and field and pet then return result(true) end
     if not base or not logistics.CanManage(base, player) then return nil, "NO_CAMP_PERMISSION" end
-    if action=="guard_duty" or action=="supply_policy" then
+    if action == "work_preview" then
+        if request.base_id ~= base.id or not pet or pet.components.pal_worker.base ~= base.inst then
+            return nil, "请先将伙伴派到本营地"
+        end
+        local w = pet.components.pal_worker
+        local trace = w.last_bids
+        local report = {rows={},status=w.status_text}
+        if trace and trace.base == base.id then
+            report.round, report.direct = trace.round, trace.direct
+            for i, row in ipairs(trace.rows) do
+                report.rows[i] = {kind=row.kind, prefab=row.prefab, tier=row.tier,
+                    score=row.score, eta=row.eta, chosen=trace.winner==row.guid}
+            end
+        end
+        return {planning=report, message="上次派工记录，不重新寻路或预约"}
+    elseif action == "work_preference" then
+        if request.base_id ~= base.id or not pet then return nil, "NO_CAMP_PERMISSION" end
+        local ok, message = require("palcraft/work_preferences").Set(base, player, pet, args.role, args.previous, args.mode)
+        if not ok then return nil, message end
+        return {snapshot=management.BuildCampSnapshot(base, player), message=message}
+    elseif action == "production_preview" or action == "replenishment" then
+        if request.base_id ~= base.id then return nil, "NO_CAMP_PERMISSION" end
+        local orders = require("palcraft/production_ledger")
+        local message = "已按营地当前目标核算"
+        if action == "replenishment" then
+            local ok, why = orders.Set(base,player,args.item,args.target,args.revision,args.order_id)
+            if not ok then return nil, why end
+            message = why
+        end
+        local report = require("palcraft/production_plan").Snapshot(base)
+        report.ledger = orders.Snapshot(base,player)
+        return {planning=report,message=message}
+    elseif action == "expedition_preview" or action == "expedition_transfer"
+        or action == "wall_preview" or action == "wall_repair" then
+        if request.base_id ~= base.id then return nil, "NO_CAMP_PERMISSION" end
+        local box = logistics.Find(base, args.box_id)
+        if not box or box.GUID ~= args.box_guid or access.Owner(box) ~= player.userid
+            or not logistics.AllowsWithdrawal(base, box) then return nil, "WAREHOUSE_PERMISSION" end
+        if action == "wall_preview" then
+            return {planning=require("palcraft/wall_repair").Snapshot(base,player,box),message="修缮预览，不扣材料"}
+        elseif action == "wall_repair" then
+            local ok, message = require("palcraft/wall_repair").Apply(base,player,box,args.token)
+            if not ok then return nil, message end
+            return {snapshot=management.BuildCampSnapshot(base,player),message=message}
+        end
+        local expedition = require("palcraft/expedition")
+        if action == "expedition_transfer" then
+            local ok, message = expedition.Apply(base, player, box, args.kind, args.trips, args.direction, args.token)
+            if not ok then return nil, message end
+            return {snapshot=management.BuildCampSnapshot(base, player), message=message}
+        end
+        local quote = expedition.Snapshot(base, player, box, args.kind, args.trips)
+        quote.box_id, quote.box_guid = args.box_id, box.GUID
+        local targets = {}
+        for _, row in ipairs(quote.items) do targets[row.prefab] = math.max(0, row.target - row.carried) end
+        if next(targets) then quote.restock = require("palcraft/production_plan").Snapshot(base, targets) end
+        return {planning=quote, message="本仓试算，不占用库存"}
+    elseif action=="guard_duty" or action=="supply_policy" then
         if request.base_id~=base.id then return nil,"NO_CAMP_PERMISSION" end
         if action=="guard_duty" then
             local post=args.post and Ents[args.post] or nil

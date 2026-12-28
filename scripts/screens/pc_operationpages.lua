@@ -6,8 +6,8 @@ local function supplyGoal(item, draft)
     return goal, (item.freshGaps or {})[tostring(draft.days)] or 0
 end
 local function warehouse(self, data)
-    self:Label("stockTitle", "授权仓与换季备货", 22, 0, 201, 570)
-    self:Button("battleStock","战备授权",340,201,160,34,function() self:Navigate("battle_stock") end)
+    self:Label("stockTitle", "仓库与备货", 20, -236, 201, 166)
+    self:Button("battleStock","战备授权",348,201,132,34,function() self:Navigate("battle_stock") end)
     local stock = data.stock or {}
     local draft = self.stock_draft or { preset=stock.preset or "winter", days=stock.horizon or 5 }
     self.stock_draft = draft
@@ -26,6 +26,23 @@ local function warehouse(self, data)
     if not box or box.id ~= self.selected_box then
         self.selected_box, self.box_draft = box and box.id, nil
     end
+    self:Button("production","生产缺口",-80,201,132,34,function()
+        self.production_report, self.production_page = nil, 1
+        self:Navigate("production")
+        self:Send("production_preview")
+    end)
+    local canPack = box and box.authorized and box.can_edit
+    self:Button("wallCare","墙体修缮",204,201,132,34,canPack and function()
+        self.wall_box, self.wall_guid, self.wall_quote = box.id, box.guid, nil
+        self:Navigate("wall_care")
+        self:Send("wall_preview",nil,{box_id=box.id,box_guid=box.guid})
+    end or nil,false,nil,not canPack and "请选择本人授权仓" or nil)
+    self:Button("expedition","出征装包",62,201,132,34,canPack and function()
+        self.trip_box, self.trip_guid = box.id, box.guid
+        self.trip_kind, self.trip_count, self.trip_quote = "short", 1, nil
+        self:Navigate("expedition")
+        self:Send("expedition_preview",nil,{box_id=box.id,box_guid=box.guid,kind="short",trips=1})
+    end or nil, false, nil, not canPack and "请先选中自己的授权取料仓" or nil)
     local pending = self.pending
     if pending and pending.operation == "warehouse_authorize" and
         (not box or not box.can_edit or pending.args.box_id ~= box.id or pending.args.box_guid ~= box.guid
@@ -180,7 +197,8 @@ local function summary(self, data)
     local report = data.offscreen or {}
     self:Label("summaryTitle", "回营摘要 · 只记实际入库", 25, 100, 202, 630)
     self:Card("summaryElapsed", 0, 140, 824, 58, "strip")
-    self:Label("summaryElapsed", "离营 " .. (report.days or 0) .. " 天 · " .. (report.status or "暂无离屏结算"), 20, 0, 140, 800, C.ink)
+    local elapsed = report.days and string.format("离营 %.1f 天 · ",report.days) or ""
+    self:Label("summaryElapsed", elapsed .. (report.status or "暂无离屏结算"), 20, 0, 140, 800, C.ink)
     self:Card("summaryItems", -208, -30, 408, 251)
     self:Card("summaryInfo", 208, -30, 408, 251, "inset")
     local items=report.items or {}
@@ -198,9 +216,10 @@ local function summary(self, data)
     end
     self:Image("summaryStorage","storage",83,32,84)
     self:Label("summaryBlock",report.blocked or "伙伴在岗、仓库有空位\n才会结算。",18,263,32,253,C.ink,92)
-    self:Label("summaryRule","离营超过 60 格，每半天汇总一次。",17,208,-49,375,C.muted,44)
+    self:Label("summaryRule","满足离屏条件才计产，回营复核后入账。",17,208,-49,375,C.muted,44)
     self:Button("summaryStock","查看仓库与备货",208,-110,292,40,function() self:Navigate("warehouse") end,false,nil,nil,"primary")
 end
 return function(pages)
+    require("screens/pc_planningpages")(pages)
     pages.warehouse, pages.stock_preview, pages.box_detail, pages.summary = warehouse, stock_preview, box_detail, summary
 end

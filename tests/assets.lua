@@ -46,7 +46,7 @@ for key, out in extra_sources().items():
     ids.add(key)
     paths.add(path)
     print("source", key, out)
-assert len(ids) == len(paths) == 368
+assert len(ids) == len(paths) == 369
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -171,6 +171,7 @@ end
 local function declared(assets)
     local anim = {}
     local native = { beefalo_basic=true, beefalo_actions=true, beefalo_build=true,
+        pig_build=true, werepig_build=true, bee_build=true,
         hound_basic=true, hound=true, hound_red=true, hound_ice=true }
     for _, rig in pairs(require("palcraft/native_rig").Data) do
         for _, name in ipairs(rig.assets) do
@@ -210,8 +211,8 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 368 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 368)
+H.test("Assets: 369 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 369)
     H.equal(sources.beefalo_contract, "pets_hd/beefalo_contract.png")
     H.equal(sources.beefalo_guard, "pets_hd/beefalo_guard.png")
     for _, name in ipairs({ "chimney_smoke", "chimney_smoke_2", "hearth_glow", "water_ripple",
@@ -530,6 +531,12 @@ local function checkArchives(anim)
         local name, kind = path:match("^anim/(pc_sig_(.+))%.zip$")
         own(name, require("palcraft/motion_catalog")[kind].signature.clip)
     end
+    for _, kind in ipairs({"pigman", "beefalo"}) do
+        local name = "pc_sig_"..kind
+        bundle(name)
+        assert(bundles[name][require("palcraft/motion_catalog")[kind].signature.clip] and not anim[name], name)
+        owned[name] = true
+    end
     own("pc_fx_slash", "burst")
     own("pc_fx_burst", "burst")
     own("pc_fx_ground", "shock rune_pre rune_loop rune_pst")
@@ -545,13 +552,9 @@ local function checkArchives(anim)
     local appearance = require("palcraft/appearance")
     for _, kit in ipairs({"pc_swine_contract","pc_honey_contract","pc_canine_contract"}) do own(kit,"build_only") end
     local function sourceSkin(name)
-        if name=="pc_pigman_skin" or name=="pc_pigman_forest_foreman_skin" then
-            own(name,"build_only")
-        else
-            bundle(name)
-            assert(bundles[name].build_only and not anim[name], name)
-            owned[name]=true
-        end
+        bundle(name)
+        assert(bundles[name].build_only and not anim[name], name)
+        owned[name]=true
     end
     for _, skin in ipairs(appearance.Hound.skins) do sourceSkin(skin) end
     for _, rig in pairs(require("palcraft/native_rig").Data) do
@@ -559,10 +562,17 @@ local function checkArchives(anim)
         sourceSkin(rig.shiny)
         for _, skin in pairs(rig.forms) do sourceSkin(skin) end
     end
-    own("pc_pigman_chop_anim", "pc_pigman_chop pc_pigman_foreman_chop")
+    local old = "pc_pigman_chop_anim"
+    bundle(old)
+    assert(not anim[old] and bundles[old].pc_pigman_chop and bundles[old].pc_pigman_foreman_chop)
+    owned[old] = true
     own("pc_camp_ambient", "chimney_smoke chimney_smoke_2 hearth_glow water_ripple spa_steam spa_steam_2 spa_steam_3 cool_mist rune_breath mineral_glint transfer_glint dust_settle water_splash work_debris sleep_zzz")
-    for _, id in ipairs({ "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
-        own("pc_prop_" .. id)
+    own("pc_prop_pigking_crate")
+    for _, id in ipairs({ "work_axe", "work_pickaxe", "work_trowel" }) do
+        local name = "pc_prop_" .. id
+        bundle(name)
+        assert(not anim[name] and bundles[name].idle, "Work tool is archive-only: " .. name)
+        owned[name]=true
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
     H.equal(count(owned), 215)
@@ -773,6 +783,11 @@ H.test("Assets: growth tiles only reveal reached stages, including shiny compani
         for tile in pairs(profile.content.children) do
             for child in pairs(tile.children) do
                 if child.name == "WoodcutCompanionPortrait" then images[#images + 1] = child.image end
+                if child.name == "LiveCompanionPreview" then
+                    H.equal(profile.live_preview, child)
+                    H.equal(child.data.stage,stage)
+                    images[#images+1] = child.fallback
+                end
                 for mark in pairs(child.children) do
                     if mark.text == "?" then questions = questions+1 end
                 end
@@ -792,8 +807,10 @@ H.test("Assets: growth tiles only reveal reached stages, including shiny compani
     H.equal(ascended[3].texture, "pc_pet_evo_hound_flame_wolf.tex")
     local shiny = tiles("ascended", true)
     H.equal(shiny[1].tint[1], appearance.Shiny.hound[1])
-    H.equal(shiny[2].texture, "pc_pet_hound_shiny.tex")
-    H.equal(shiny[3].texture, "pc_pet_hound_shiny.tex")
+    for i=2,3 do
+        H.equal(shiny[i].texture,"pc_pet_evo_hound_flame_wolf.tex")
+        H.near(shiny[i].tint[1],appearance.Shiny.hound[1])
+    end
 end)
 
 H.test("Assets: camp ration and saved first-kill contributors render their actual art", function()
@@ -826,7 +843,8 @@ H.test("Assets: camp ration and saved first-kill contributors render their actua
     H.equal(screen.controls.iration.texture, "pc_pal_ration.tex")
     screen:Navigate("bosses")
     H.equal(screen.controls.pherodragonfly1.image.texture, "pc_pet_evo_hound_flame_wolf.tex")
-    H.equal(screen.controls.pherodragonfly2.image.texture, "pc_pet_pigman_shiny.tex")
+    H.equal(screen.controls.pherodragonfly2.image.texture, "pc_pet_pigman_foreman.tex")
+    H.near(screen.controls.pherodragonfly2.image.tint[1],appearance.Shiny.pigman[1])
     H.equal(screen.controls.pherodragonfly3.image.texture, "pc_pet_rabbit.tex")
 end)
 

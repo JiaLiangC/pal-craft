@@ -1,6 +1,8 @@
 local S = require("palcraft/strings")
 local C = require("palcraft/forgeui").colors
 local roleNames = require("palcraft/career_data").RoleNames
+local preferenceNames = {priority="优先", spare="空闲时", blocked="禁止"}
+local nextPreference = {priority="spare", spare="blocked", blocked="priority"}
 local jobIcons = { harvest=true, plant=true, water=true, apiary=true, kindle=true, smelt=true, cool=true, extinguish=true }
 local function find(list, id)
     for _, entry in ipairs(list or {}) do if entry.id == id then return entry end end
@@ -225,7 +227,8 @@ return function(self, data)
     self:Label("workerState", pal.status or "待命", 17, -293, -87, 236, C.muted, 48)
     local function option(key, i, caption, action, blocked, selected, role, fix)
         local y = 93 - (i - 1) * (draft.step == 4 and 58 or 52)
-        local width = fix and 380 or 550
+        local mode = draft.step == 2 and (pal.work_preferences or {})[role]
+        local width = fix and 380 or mode and 400 or 550
         local why = reason or blocked
         self:Button("plan" .. key, "", -152+width/2, y, width, draft.step == 4 and 52 or 44,
             not why and not self.waiting and action or nil, selected, nil, why, "card")
@@ -239,9 +242,24 @@ return function(self, data)
             self:Label("why" .. key, why, 16, -90+(width-84)/2, y-10, width-84, C.red, 20, ANCHOR_LEFT)
         end
         if fix then self:Button("repair"..key,"补派运输",318,y,157,40,not self.waiting and fix or nil,true) end
+        if mode then
+            self:Button("preference"..key, preferenceNames[mode], 330, y, 136, 40,
+                not reason and not self.waiting and function()
+                    self:Send("work_preference",pal.id,{role=role,previous=mode,mode=nextPreference[mode]})
+                    self:Render()
+                end or nil, mode=="priority", nil, "自动派工：优先、空闲时、禁止")
+        end
     end
     if draft.step == 2 then
         local roles = pal.roles or {}
+        self:Label("prefHint","右侧切换偏好，立即保存",16,216,153,370,C.muted)
+        if pal.stationed and pal.owned ~= false then
+            self:Button("jobExplanation","查看派工依据",-293,-157,218,36,not self.waiting and function()
+                self.work_report = nil
+                self:Navigate("work_preview",pal)
+                self:Send("work_preview",pal.id)
+            end or nil)
+        end
         local offset = self:Pager("plan_role_page", roles, 4, 309, -150)
         local visible=math.min(4,#roles-offset)
         for i = 1, 4 do
@@ -366,6 +384,8 @@ return function(self, data)
         self:Label("routeChoice",disabled or "已选："..(draft.transport=="relay" and "中转交接" or selfTitle),
             16,10,-150,310,disabled and C.red or C.teal,35,ANCHOR_LEFT)
     end
-    self:Label("planStep", "第 " .. draft.step .. " 步 / 4 · " .. (roleNames[draft.role] or S.Roles[draft.role] or "选择工作"), 19, -293, -152, 243, C.teal)
+    if draft.step ~= 2 or not pal.stationed or pal.owned == false then
+        self:Label("planStep", "第 " .. draft.step .. " 步 / 4 · " .. (roleNames[draft.role] or S.Roles[draft.role] or "选择工作"), 19, -293, -152, 243, C.teal)
+    end
     self:Label("planHint", reason or "确认前保留原工作；中转箱与运输岗位以服务端回执为准。", 16, 0, -192, 820, reason and C.red or C.muted)
 end

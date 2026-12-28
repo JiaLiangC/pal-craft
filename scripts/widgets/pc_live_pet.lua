@@ -183,6 +183,7 @@ function LivePet:SetPreviewBank(clip, action, route, core)
         if rig and anim.SetSymbolMultColour then anim:SetSymbolMultColour("body",1,1,1,1) end
     end
     if self.species == "pigman" and standard then
+        outfit.PigHeadpiece(anim,clip)
         outfit.PigDepth(anim, outfit.PigOverlap(anim, clip, FACING_RIGHT))
     end
     self.bank, self.build = bank, build

@@ -113,7 +113,7 @@ local function tick(inst)
 end
 
 H.test("Signatures: logical 40 FPS clocks finish at 21/24 ticks, impact once, without drift", function()
-    for _, kind in ipairs({"pigman","beefalo"}) do
+    for _, kind in ipairs({"rook","lightninggoat","beefalo"}) do
         local inst, hits = actor(kind), 0
         local spec = catalog[kind].signature
         local clip = catalog[kind][spec.clip]
@@ -136,8 +136,8 @@ H.test("Signatures: logical 40 FPS clocks finish at 21/24 ticks, impact once, wi
 end)
 
 H.test("Signatures: duration/rate retiming restores playback speed and preserves 30 FPS behavior", function()
-    for _, row in ipairs({{"sig_cleave",nil,2,12},{"sig_cleave",1.6,1,48},{"cast",nil,1,24},{"attack",nil,1,24},{"chop",2,1,60}}) do
-        local inst, hits = actor(), 0
+    for _, row in ipairs({{"sig_charge",nil,2,12},{"sig_charge",1.6,1,48},{"cast",nil,1,24},{"attack",nil,1,24},{"chop",2,1,60}}) do
+        local inst, hits = actor("rook"), 0
         inst.AnimState.rate=.8
         local start=S.time
         H.equal(timeline.Play(inst,row[1],function() hits=hits+1 return true end,row[2],row[3]),true)
@@ -151,23 +151,23 @@ H.test("Signatures: duration/rate retiming restores playback speed and preserves
 end)
 
 H.test("Signatures: misses, interruptions, skipped ticks and state changes never release twice", function()
-    local inst,hits=actor(),0
-    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return false end)
+    local inst,hits=actor("rook"),0
+    timeline.Play(inst,"sig_charge",function() hits=hits+1 return false end)
     while tick(inst) ~= true do end
     H.equal(hits,1)
     H.equal(#inst.cues,1)
-    inst=actor()
-    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return true end)
+    inst=actor("rook")
+    timeline.Play(inst,"sig_charge",function() hits=hits+1 return true end)
     inst.asleep=true
     H.equal(tick(inst),false)
     H.equal(hits,1)
-    inst=actor()
-    timeline.Play(inst,"sig_cleave",function() hits=hits+1 return true end)
+    inst=actor("rook")
+    timeline.Play(inst,"sig_charge",function() hits=hits+1 return true end)
     S.time=S.time+1
     H.equal(timeline.Advance(inst),false)
     H.equal(hits,1)
-    inst=actor()
-    timeline.Play(inst,"sig_cleave",function(pet) hits=hits+1 pet.sg.statemem={} return true end)
+    inst=actor("rook")
+    timeline.Play(inst,"sig_charge",function(pet) hits=hits+1 pet.sg.statemem={} return true end)
     tick(inst)
     H.equal(tick(inst),nil)
     H.equal(hits,2)
@@ -175,22 +175,22 @@ H.test("Signatures: misses, interruptions, skipped ticks and state changes never
 end)
 
 H.test("Signatures: invalid clocks are rejected and external playback changes survive exit", function()
-    local clip=catalog.pigman.sig_cleave
+    local clip=catalog.rook.sig_charge
     for _, fps in ipairs({0,-1,math.huge,0/0,"40"}) do
         local old=clip.fps
         clip.fps=fps
-        local result=timeline.Play(actor(),"sig_cleave",function() return true end)
+        local result=timeline.Play(actor("rook"),"sig_charge",function() return true end)
         clip.fps=old
         H.equal(result,false)
     end
     for _, rate in ipairs({0,-1,math.huge,0/0,"fast"}) do
-        H.equal(timeline.Play(actor(),"sig_cleave",function() return true end,nil,rate),false)
+        H.equal(timeline.Play(actor("rook"),"sig_charge",function() return true end,nil,rate),false)
     end
     for _, duration in ipairs({0,-1,math.huge,0/0,"slow"}) do
-        H.equal(timeline.Play(actor(),"sig_cleave",function() return true end,duration),false)
+        H.equal(timeline.Play(actor("rook"),"sig_charge",function() return true end,duration),false)
     end
-    local inst=actor()
-    timeline.Play(inst,"sig_cleave",function() return true end,nil,2)
+    local inst=actor("rook")
+    timeline.Play(inst,"sig_charge",function() return true end,nil,2)
     inst.AnimState.rate=1.7
     timeline.Exit(inst)
     H.near(inst.AnimState.rate,1.7)
@@ -207,6 +207,9 @@ H.test("Signatures: declared visible builds select performances without probing 
         {"pigman","combo_slam","idle_angry","native",{stage="evolved",form="moon_pig",everstone=true}},
         {"pigman","cold_breath","idle_angry","native"},
         {"pigman","rock_shell","idle_angry","native",nil,"guard"},
+        {"pigman","combo_slam","idle_angry","native",nil,"sig_cleave"},
+        {"bee","combo_slam","atk","native"},
+        {"bee","rock_shell","evade","native",nil,"guard"},
         {"beefalo","horn_intercept","atk_pre","native"},
         {"beefalo","horn_intercept","atk_pre","native",{stage="stage1",shiny=true}},
         {"beefalo","horn_intercept","atk_pre","native",{stage="evolved",form="caravan_leader"}},

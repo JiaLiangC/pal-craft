@@ -4,18 +4,32 @@ local traits = require("palcraft/pal_traits")
 local gear = require("palcraft/pal_gear")
 local growth = require("palcraft/pal_growth")
 
+local function available(guard)
+    return guard and guard:IsValid() and guard.components.combat and guard.components.health
+        and not guard:HasTag("INLIMBO") and not (guard.IsInLimbo and guard:IsInLimbo())
+        and not guard.components.health:IsDead()
+end
+
 function M.Link(target, attacker)
     local link = target._pal_guard
     if not link or target._pc_transferred or link.until_time <= GetTime() then return end
     local guard = link.inst
-    if guard ~= attacker and guard ~= target and guard:IsValid() and guard.components.combat
-        and not guard:HasTag("INLIMBO") and not guard.components.health:IsDead() then return link end
+    if guard ~= attacker and guard ~= target and available(guard) then return link end
+end
+
+-- Bind a charge to the exact projected instance, never just the buff name.
+-- On rejection release this table, not a replacement granted during the hit.
+function M.Claim(target, id, expected)
+    local charge = target._pal_combat_buffs and target._pal_combat_buffs[id]
+    if not charge or not charge.heavy_block or charge.spent or charge.until_time <= (GetTime and GetTime() or 0)
+        or expected and expected ~= charge then return end
+    charge.spent = true
+    return charge
 end
 
 function M.Transfer(link, attacker, raw)
     local guard = link.inst
-    if raw <= 0 or not guard:IsValid() or not guard.components.combat or guard.components.health:IsDead()
-        or guard:HasTag("INLIMBO") or guard._pc_transferred then return end
+    if raw <= 0 or not available(guard) or guard._pc_transferred then return end
     -- The guardian still uses its own armor, but mutual links cannot bounce a hit.
     guard._pc_transferred = true
     local ok, err = pcall(guard.components.combat.GetAttacked, guard.components.combat, attacker, raw * link.share)
@@ -50,11 +64,8 @@ function M.Install(inst, combat, playerUntil)
             return attacked(component, attacker, damage, weapon, stimuli, spdamage, ...)
         end
         local reduction, defense, heavy, link = combat.Defense(inst, attacker, playerUntil ~= nil)
-        local raw, charge = damage
-        if damage and heavy and damage >= c.health.maxhealth * .15 then
-            damage = damage * (1 - heavy.value)
-            charge = inst._pal_combat_buffs[heavy.id]
-        end
+        local raw = damage
+        local block = damage and heavy and damage >= c.health.maxhealth * .15
         damage = damage and damage * (1 - reduction) or damage
         if spdamage and spdamage.planar then
             local base = not playerUntil and growth.GetStats(inst).planar_defense or 0
@@ -74,9 +85,10 @@ function M.Install(inst, combat, playerUntil)
                 if buff.until_time > GetTime() and buff.projectile_dodge and weapon and weapon.HasTag and weapon:HasTag("projectile") then return false end
             end
         end
-        if (charge or link) and damage and damage > 0 and not c.health:IsDead()
+        if (block or link) and damage and damage > 0 and not c.health:IsDead()
             and not (c.health.IsInvincible and c.health:IsInvincible()) then
-            if charge then charge.spent = true end
+            local charge = block and M.Claim(inst,heavy.id,heavy.instance)
+            if charge then damage = damage * (1 - heavy.value) end
             return finish(charge, link, attacker, raw, c.health, c.health.currenthealth,
                 pcall(attacked, component, attacker, damage, weapon, stimuli, spdamage, ...))
         end

@@ -10,7 +10,7 @@ const labels = {wilson:'威尔逊',wolfgang:'沃尔夫冈 · 强壮',wendy:'温�
   klaus:'克劳斯',crabking:'帝王蟹',sharkboi:'大霜鲨',malbatross:'邪天翁',worm_boss:'巨大洞穴蠕虫',
   shadowthrall_hands:'墨荒 · 手',shadowthrall_wings:'墨荒 · 翼',shadowthrall_horns:'墨荒 · 角',
   alterguardian_phase1:'天体英雄 I',alterguardian_phase2:'天体英雄 II',alterguardian_phase3:'天体英雄 III',
-  basicShiny:'普通异色',advancedShiny:'高级异色',hybrid:'冰火犬',gem:'彩虹宝石'}
+  basicShiny:'普通变异',advancedShiny:'高级变异',hybrid:'冰火犬',gem:'彩虹宝石'}
 const fmt = n => n == null ? '无' : +n.toFixed(2)
 const pct = n => n==null?'无':fmt(n*100)+'%'
 const policies = {off:'关闭',manual:'手动一次',auto:'条件自动'}
@@ -30,7 +30,7 @@ function defaults() {
     combat:{hero:'wilson',boss:'dragonfly',weapon:'sword_lunarplant',armor:'armor_lunarplant',dodge:.8,
       scenario:'focus',supplyMode:'off',honey:10,honeyReserve:0,supplyLimit:4,
       pets:structuredClone(cat.party).map(p=>({...p,level:20,offset:0}))},
-    economy:{level:5,offline:.5,districts:Object.fromEntries(cat.districts.map(d=>[d.id,true]))},
+    economy:{days:live?100:(data.economy?.horizon ?? 100),level:5,offline:.5,districts:Object.fromEntries(cat.districts.map(d=>[d.id,true]))},
     montecarlo:{hp:.3,shinyParents:1},lint:{}
   }
   overrides={}
@@ -101,12 +101,14 @@ function fields() {
     c.petLevel??=20
     c.meatPerDay??=12
     c.winterFarm??=.5
-    html=slider('监工台等级',c,'level',1,5,1)+slider('工宠等级',c,'petLevel',1,20,1)+slider('离屏占比',c,'offline',0,1,.05)+
+    const periods=[...new Set([10,100,500,1000,c.days])].sort((a,b)=>a-b)
+    html=input('连续推演',c,'days',periods.map(n=>[n,n+' 天']))+
+      slider('监工台等级',c,'level',1,5,1)+slider('工宠等级',c,'petLevel',1,20,1)+slider('离屏占比',c,'offline',0,1,.05)+
       slider('肉类日供应',c,'meatPerDay',0,40,2)+slider('冬季农产比',c,'winterFarm',0,1,.05)+
       group('街区组合',cat.districts.map(d=>toggle(d.name,c.districts,d.id)).join(''),true)+
       tune('林场装卸加成','district','golden_forestry','loading_speed',cat.districts[0].bonuses.loading_speed,[0,1,.01])
   } else if(tab==='montecarlo') {
-    html=slider('剩余生命比例',c,'hp',0,1,.01)+slider('异色亲代',c,'shinyParents',0,2,1)+
+    html=slider('剩余生命比例',c,'hp',0,1,.01)+slider('特殊变异亲代',c,'shinyParents',0,2,1)+
       ['夜晚','已进食','降雨潮湿','月岛','洞穴','满月'].map((s,i)=>toggle(s,c,['night','fed','rain','moonisland','cave','fullmoon'][i])).join('')+
       input('状态',c,'status',none.concat([['hit','硬直'],['electrocute','触电']]))+
       tune('捕捉基率','tuning','','CAPTURE_BASE',cat.tuning.CAPTURE_BASE,[.01,1,.01])
@@ -120,7 +122,7 @@ function fields() {
   controls.oninput=e=>{
     const el=e.target, b=bind[el.dataset.i]
     if(!b) return
-    const n=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value
+    const n=el.type==='checkbox'?el.checked:el.type==='range'||b.key==='days'?+el.value:el.value
     if(el.type==='range') el.previousElementSibling.value=n
     b.obj[b.key]=n
     if(b.change)b.change(n)
@@ -253,13 +255,25 @@ function render(){
     chart('dps',actors,[{name:'持续',data:d.actors.map(a=>fmt(a.dps))},{name:'爆发',data:d.actors.map(a=>fmt(a.burstDps))}],'bar')
     chart('share',actors,[{name:'伤害百分比',data:d.actors.map(a=>fmt(a.share*100))}],'pie')
   } else if(tab==='economy'){
-    const cook=d.jobs?.kindle
+    const cook=d.jobs?.kindle, flow=d.flow
+    const season={autumn:'秋',winter:'冬',spring:'春',summer:'夏'}
+    const ledger=flow?
+      panel('连续 '+d.horizon+' 天 / 断粮与物流',
+        metrics({'首次断粮日':d.firstShort??'无','累计缺粮天数':d.shortHalves/2,'最长连续天数':d.longestShort/2,
+          '原料实收':fmt(flow.received),'仓容受限':fmt(flow.storageLimited),'运力受限':fmt(flow.haulLimited)})+
+        '<p>未满足整锅需求的半日次数：'+Object.entries({unfed:'工宠缺粮',storage:'成品仓容',meat:'肉类',produce:'农产',kitchen:'厨房产能'})
+          .map(([id,label])=>label+' '+d.mealLimits[id]).join(' · ')+'。受限量为模型估算，不是实际丢失的货物。</p>',true)+
+      panel('季末收支 / 口粮与原料',
+        table(['天数','季节','初粮','出锅','进食','进贡','腐败','余粮','缺餐','实收','限仓','限运'],
+          d.seasons.map(r=>[r.first+'–'+r.last,season[r.season]+(r.complete?'':'（未完）'),
+            ...[r.opening,r.cooked,r.foodUsed,r.tributeMeals,r.waste,r.closing,r.missing,r.received,r.storageLimited,r.haulLimited].map(fmt)])),true):''
     output.innerHTML=metrics({'上岗':d.workers,'动作工效':fmt(d.efficiency)+'×','毛产倍数':fmt(d.yieldRatio)+'×','收益差':fmt(d.delta),'腐败':pct(d.wasteRate),'贡箱':d.crates})+
+      ledger+
       (cook?.baseClock?panel('厨房 / 伙伴工速与实际锅次',
-        '<p>开局同级裸身对照：工速 '+fmt(cook.speed/cook.base)+' 倍，含锅本身计时的烹饪进度 '+fmt(cook.clock/cook.baseClock)+' 倍。100 天实际出锅 '+d.cooked+' 份，仍受原料、备货目标和库存限制。</p>',true):'')+
+        '<p>开局同级裸身对照：工速 '+fmt(cook.speed/cook.base)+' 倍，含锅本身计时的烹饪进度 '+fmt(cook.clock/cook.baseClock)+' 倍。'+d.days.length+' 天估算出锅 '+d.cooked+' 份，仍受原料、备货目标和库存限制。</p>',true):'')+
       panel('秋 · 冬 · 春 · 夏 / 日末库存',plot('stock'),true)+panel('预计可撑天数',plot('stockdays'))+panel('累计毛产量 / 件',plot('online'))+
       metrics({'花园新花':d.flowers,'整夜恢复':pct(d.restFraction),'冶炼秒数':fmt(d.smeltSeconds||0),'矿脉再生':d.regens,'缺餐':fmt(d.missing)})+
-      panel('换季账本',table(['天','季节','金块','蜂蜜','料理','矿脉耐久'],d.days.map(r=>[r.day,r.season,fmt(r.gold),fmt(r.honey),fmt(r.meals),r.durability])),true)
+      panel('逐日账本',table(['天','季节','金块','蜂蜜','料理','矿脉耐久'],d.days.map(r=>[r.day,season[r.season],fmt(r.gold),fmt(r.honey),fmt(r.meals),r.durability])),true)
     const x=d.days.map(r=>r.day)
     const line=(key,s)=>({name:s,data:d.days.map(r=>fmt(r[key]))})
     chart('stock',x,Object.entries({wood:'木头',stone:'石块',meals:'料理',honey:'蜂蜜',fuel:'燃料',gold:'金块',durability:'耐久'}).map(([k,s])=>line(k,s)))

@@ -17,7 +17,7 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 from PIL import Image
-from petanim.catalog import SIGNATURES, SIGNATURE_FORMS
+from petanim.catalog import NATIVE_HOUNDS, SIGNATURES, SIGNATURE_FORMS
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / 'art_raw'
@@ -27,13 +27,15 @@ NAV = (
     ('camp.html', '营地建筑'), ('ui.html', '界面与 HUD'), ('art.html', '原画详情'),
 )
 TOUR_IDS = tuple(f'cast{i}' for i in range(1, 10))
+# Archived painted signatures do not describe what the current router plays.
+LIVE_SIGNATURES = SIGNATURES.keys() - NATIVE_HOUNDS - {'beefalo', 'pigman'}
 OX_ART = 'pets_hd/beefalo_contract.png'
 OX_GUARD = 'pets_hd/beefalo_guard.png'
 OX_SHEETS = {OX_ART, OX_GUARD}
-SWINE_SHEETS = {'pets_hd/pigman_contract.png', 'pets_hd/pigman_lunar_crest.png'}
+SWINE_SHEETS = {'pets_hd/pigman_contract.png', 'pets_hd/pigman_lunar_crest.png', 'pets_hd/pigman_foreman_mane.png'}
 OUTFIT_SHEETS = SWINE_SHEETS | {f'pets_hd/{kind}_contract.png' for kind in ('bee','hound')}
 OUTFIT_BOARDS = (
-    ('pigman', '猪人', '收服伙伴与林场领班共用 F 版青金双叶耳结，月光狂猪保留月晶额饰。', 1),
+    ('pigman', '猪人', '一阶青金双叶，林场领班后梳硬鬃，月光狂猪佩戴月晶额饰。', 1),
     ('bee', '蜜蜂', '双叶小冠、蜂蜡冠、五瓣花冠。正背使用飞行转向姿势。', 1),
     ('hound', '猎犬家族', '四种猎犬与九个进化分支。睁眼时保留圆眼白与黑瞳，睡眠切换闭眼姿势。', 3),
 )
@@ -77,6 +79,14 @@ UI = (
     ('wave7d-ui-base.webp', '营地总览卷轴界面', '营地管理与伙伴派工'),
     ('wave7d-ui-hud.webp', '三犬实战同屏 HUD 布局', '伙伴队列与战斗信息'),
 )
+PLANNING_UI = (
+    ('jobs-priority.webp', '自动派工偏好', '优先、空闲时或禁止，逐个岗位保存'),
+    ('production-gap.webp', '生产缺口', '区分可取库存、在途货物和已接工单'),
+    ('production-orders.webp', '持续补库', '委托按可取余量维持目标，不是再追加一批'),
+    ('expedition-preview.webp', '出征装包 · 讨伐两趟', '按选定授权仓与随行驮包试算，确认前不扣料'),
+    ('expedition-loaded.webp', '实物装包 · 交接回执', '确认后重新核对已带数量与可退原堆，缺料不补发'),
+    ('wall-care.webp', '战后修缮', '演示墙体受损后，仓主用同材质墙段逐次确认修缮'),
+)
 GROWTH_UI = (
     ('growth-branches.webp', '选一条成长路线', '先看岗位、分支招式和材料，未知立绘不剧透'),
     ('growth-learned.webp', '林场领班 · 顺手补种', '进化后的真实形态与当前预设、技能槽'),
@@ -97,7 +107,6 @@ BASE_ART = {
     'moonmoth': 'moonmoth_lunar', 'saladmander': 'saladmander_lunar',
     'cave_bat': 'cave_bat_shadow',
 }
-NATIVE_HOUNDS = {'hound', 'firehound', 'icehound', 'frostfirehound'}
 ELEMENTS = dict(grass='草木', dark='暗影', shadow='暗影', fire='火焰', ice='冰霜', rock='岩石',
                 bolt='雷电', thunder='雷电', lunar='月辉', heal='治愈')
 ROLES = dict(chop='伐木', gather='采集', plant='播种', harvest='收获', guard='守卫',
@@ -226,6 +235,8 @@ class Portal:
         self.ui = tuple(row for row in UI if self.ox_live or not row[0].startswith('wave19-ui-beefalo-'))
         if 'growth_ui' in self.by_id:
             self.ui = GROWTH_UI + self.ui
+        if all((stage/'motion'/name).is_file() for name,_,_ in PLANNING_UI):
+            self.ui = PLANNING_UI + self.ui
         self.pets = []
         self.owners = {}
         self.buildings = json.loads((ROOT / 'tools/art/camp-anims.json').read_text())['buildings']
@@ -496,7 +507,7 @@ class Portal:
         return dict(videos=sum(r['id'] != 'haul' or self.ox_live for r in self.motion) + len(LIVE),
                     ui_captures=len(self.ui),
                     camp_captures=2, companions=len(self.pets), buildings=16,
-                    signature_groups=len(SIGNATURES.keys() - NATIVE_HOUNDS - {'beefalo'}),
+                    signature_groups=len(LIVE_SIGNATURES),
                     pets=sum(key.startswith(('pets/', 'pets_hd/')) for key in self.art),
                     buildings_art=sum(key.startswith(('buildings/', 'buildings_hd/')) for key in self.art),
                     fx=sum(key.startswith(('fx/', 'camp_fx/')) for key in self.art),
@@ -551,7 +562,7 @@ class Portal:
                  '<a class="button" href="#forms">查看单体细节 ↓</a></div>')
         forms = (
             ('base', '收服伙伴', '原版猪人体态，暖金和青绿双叶系在一侧耳根。'),
-            ('forest_foreman', '林场领班', '本轮先看原生体型与空手作业，尚未加入壮年鬃毛、眉毛和獠牙差分。'),
+            ('forest_foreman', '林场领班', '耳根保留一金一绿双叶，额上长出向后梳的硬鬃。沿用原生双臂与步态。'),
             ('moon_pig', '月光狂猪', '沿用疯猪的弯肘与獠牙，保留银蓝毛色和月晶额饰。颜色按档案页近似显示。'),
         )
         cards = []
@@ -565,15 +576,21 @@ class Portal:
                       f'<article class="card single">{self.image(detail, art, title, large=True)}</article>',
                       active=path, parent=path, crumbs=((path, '猪人三态'),), back='三态对照',
                       tools=f'<a class="button" href="{relative(detail, art.raw)}" download>下载单体对照图</a>')
-        body = self.section('native', '三态原生基底', '收服伙伴和林场领班暂时同形，三态均为空手作业。',
+        body = self.section('native', '三态原生基底', '林场领班的鬃毛与编绳共用一个挂点，三态均为空手作业。',
                             [board], 'single')
         body += self.section('forms', '单体细节', '点击图片可按原始尺寸放大，左右切换形态。', cards, 'grid art-grid')
-        title, intro = '猪人 · F 版青金双叶耳结', '按当前饰件包离线合成，非实机录像。'
+        title, intro = '猪人 · 林场领班与青金双叶', '按当前饰件包离线合成，非实机录像。'
         close = plate('ear-knot')
         body = self.section('headbands', '三向佩戴与出力', '同一侧耳根的金绿双叶，转身后仍系在同一只耳边。',
             [f'<article class="card single">{self.image(path,close,title)}</article>'
              f'<div class="ox-links"><a class="button" href="{relative(path,close.raw)}" download>下载特写 PNG</a>'
              '<a class="button" href="#native">查看三态预览 ↓</a></div>'], 'single') + body
+        mane = plate('mane')
+        body = self.section('mane','林场领班 · 后梳硬鬃','正侧背、跑动与空手出力，点击图片放大。',
+            [f'<article class="card single">{self.image(path,mane,"林场领班 · 硬鬃特写")}</article>'
+             '<div class="ox-links"><a class="button" href="../animations.html#play-chop">实机伐木</a>'
+             '<a class="button" href="../animations.html#tour-pigman">成长巡礼</a>'
+             '<a class="button" href="#native">三态对照</a></div>'], 'single') + body
         self.page(path, title, intro, body, active=path, parent='index.html', back='画廊总览')
 
     def outfit_page(self):
@@ -635,8 +652,8 @@ class Portal:
         if not self.pigman:
             return ''
         manifest = json.loads((self.stage/'pigman/native.json').read_text())
-        if (self.evidence or {}).get('outfits', {}).get('pc_swine_contract') == manifest['contract']:
-            return ('<p id="swine-version" class="intro">猪人 · 青金双叶耳结与原生空手动作 '
+        if swine_digest(self.evidence or {}) == manifest['contract']:
+            return ('<p id="swine-version" class="intro">猪人 · 领班后梳硬鬃与原生空手动作 '
                     '<a class="button" href="animations.html#play-logger">看走跑与伐木</a>'
                     '<a class="button" href="pigman/index.html">看三向细节</a></p>')
         return ('<p id="swine-version" class="intro">录像中的猪人为旧版，当前版本使用原生空手动作。'
@@ -745,6 +762,8 @@ class Portal:
         body = self.section('contract', '契约与进化部件', '只替换头饰，身体、双臂和步态均沿用原生动作。', [
             self.art_card(page, 'pets_hd/pigman_contract.png', 'F 版青金双叶耳结',
                           '上格正面，下格背面。侧面直接取自收服伙伴原稿。', large=True),
+            self.art_card(page, 'pets_hd/pigman_foreman_mane.png', '林场领班 · 后梳硬鬃',
+                          '正面、侧面、背面。组装时沿用一阶双叶编绳。', large=True),
             self.art_card(page, 'pets_hd/pigman_lunar_crest.png', '月光狂猪 · 月晶额饰',
                           '正面、侧面、背面。', large=True)], 'single')
         if self.pigman:
@@ -766,7 +785,7 @@ class Portal:
             species = self.owners[stem]
             info = self.species[species]
             group = pet['group'] if pet else 'other'
-            signature = bool(pet and species != 'beefalo' and species not in NATIVE_HOUNDS and species in SIGNATURES and (
+            signature = bool(pet and species in LIVE_SIGNATURES and (
                 pet['group'] == 'base' or pet['id'] == species + '_' + SIGNATURE_FORMS.get(species, '')))
             tags = group + (' signature' if signature else '')
             target = f'pet/{pet["id"]}.html' if pet else relative(page, art.raw)
@@ -1017,11 +1036,26 @@ def clean_capture(proof):
                     ('streams', 'routes', 'physical_alsa_fds')) for sample in samples))
 
 
+def swine_digest(proof):
+    return proof.get('foreman_capture',{}).get('swine_contract') or proof.get('outfits',{}).get('pc_swine_contract')
+
+
 def check_swine_reels(active, proof):
     from publish_game_review import validate_chop
     contract = hashlib.sha256((ROOT/'anim/pc_swine_contract.zip').read_bytes()).hexdigest()
-    if proof.get('outfits', {}).get('pc_swine_contract') != contract:
+    if swine_digest(proof) != contract:
         raise ValueError('Pigman outfit changed: recapture the pilot reels before publishing')
+    replacement = proof.get('foreman_capture')
+    if replacement is not None:
+        expected = {k:active[k]['video'] for k in ('growth_ui','chop','evolve','pigman_fx')}
+        if not clean_capture(replacement) or replacement.get('foreman') != expected:
+            raise ValueError('Missing or stale foreman capture evidence')
+        first = proof.get('tour_retakes',{}).get('cast1',{})
+        if first.get('swine_contract') != contract:
+            raise ValueError('First group missing the approved foreman identity')
+    haul = proof.get('haul_capture')
+    if haul and (not clean_capture(haul) or haul.get('haul') != active['haul']['video']):
+        raise ValueError('Stale independent hauling recording')
     for key in ('logger', 'chop'):
         work = active[key]['evidence']
         validate_chop(work, foreman=key == 'chop')
@@ -1034,6 +1068,17 @@ def check_swine_reels(active, proof):
         name = active[key]['video']
         if not re.fullmatch(key + '-[a-f0-9]{12}\\.mp4', name):
             raise ValueError(f'Unexpected reel name: {name}')
+
+
+def check_bee_reel(record):
+    rig = record.get('evidence', {}).get('rigs', {}).get('bee', {})
+    for action, clip, frames in (('cast','atk',27), ('guard','evade',20)):
+        row = rig.get('clips', {}).get(action, {})
+        expected = dict(expected=action, clip=clip, source='native', level='L1', bank='bee',
+                        build='bee_build', skin='pc_bee_skin', facings=4, custom=False)
+        if (any(row.get(field) != value for field, value in expected.items())
+                or row.get('fallback') or abs(row.get('length', 0) - frames/30) > .001):
+            raise ValueError(f'Outdated bee {action} pose: recapture cast3 with the native outfit')
 
 
 def copy_motion(source, stage):
@@ -1068,8 +1113,19 @@ def copy_motion(source, stage):
         if not clean_capture(proof) or proof.get('cooldown_verified') is not True or proof.get('damage_trail_verified') is not True:
             raise ValueError('Live capture failed silence, cleanup or log audit')
         keep.add('capture-evidence.json')
-        if (ROOT/'anim/pc_swine_contract.zip').is_file() and chaptered:
-            check_swine_reels(active, proof)
+        if chaptered:
+            if (ROOT/'anim/pc_swine_contract.zip').is_file():
+                check_swine_reels(active, proof)
+            if (ROOT/'anim/pc_honey_contract.zip').is_file():
+                check_bee_reel(active['cast3'])
+    planning = proof.get('planning_capture')
+    if planning is not None:
+        if not clean_capture(planning):
+            raise ValueError('Invalid planning UI recording session')
+        for filename, _, _ in PLANNING_UI:
+            if planning['screens'].get(Path(filename).stem) != hashlib.sha256((source/filename).read_bytes()).hexdigest():
+                raise ValueError(f'Stale planning capture: {filename}')
+            keep.add(filename)
     for name, keys in (('featured', ('growth_ui', 'evolve', 'combat')), ('tour', TOUR_IDS)):
         extra = proof.get(name + '_capture')
         if extra is None and not (name == 'tour' and (chaptered or proof.get('tour_retakes'))):
@@ -1082,6 +1138,10 @@ def copy_motion(source, stage):
                 if (key not in reels or not clean_capture(retake)
                         or retake.get('reels') != {key: active[key]['video']}):
                     raise ValueError(f'Invalid independent recording for {key}')
+                if 'butterfly_scenes' in retake:
+                    if key != 'cast7' or retake['butterfly_scenes'] != {
+                            name:active[name]['video'] for name in ('farm','guard','garden')}:
+                        raise ValueError('Stale butterfly scene in the seventh group')
                 if 'haul' in retake:
                     if retake['haul'] != active['haul']['video']:
                         raise ValueError('Stale hauling reel in the Beefalo capture')
@@ -1146,7 +1206,7 @@ def copy_pigman(source, dest):
     dest.mkdir()
     if manifest.get('headpiece') != 'pc_ear_knot':
         raise ValueError('Expected current ear knot preview')
-    keys = ['native', 'base', 'forest_foreman', 'moon_pig', 'ear-knot']
+    keys = ['native', 'base', 'forest_foreman', 'moon_pig', 'ear-knot', 'mane']
     for key in keys:
         for suffix in ('.png', '.webp'):
             name = key + suffix
@@ -1168,23 +1228,27 @@ def exchange_trees(stage, dest):
         raise OSError(error, os.strerror(error), str(dest))
 
 
-def copy_outfits(source, dest):
+def copy_outfits(source, dest, pigman=None):
     stamp = 'outfits.json'
     expected = {name:hashlib.sha256((ROOT/'anim'/(name+'.zip')).read_bytes()).hexdigest()
                 for name in ('pc_swine_contract','pc_honey_contract','pc_canine_contract')}
-    if json.loads((source/stamp).read_text()) != expected:
+    registered = json.loads((source/stamp).read_text())
+    if pigman:
+        registered['pc_swine_contract'] = json.loads((pigman/'native.json').read_text())['contract']
+    if registered != expected:
         raise ValueError('Stale outfit previews: compile the current companion contracts first')
     dest.mkdir()
-    shutil.copyfile(source/stamp,dest/stamp)
+    (dest/stamp).write_text(json.dumps(registered,indent=2)+'\n')
     for kind,_,_,n in OUTFIT_BOARDS:
         for i in range(n):
-            item = source/f'{kind}{i}.webp'
+            filename = f'{kind}{i}.webp'
+            item = pigman/'native.webp' if pigman and kind=='pigman' else source/filename
             with Image.open(item) as img:
                 img.verify()
-            shutil.copyfile(item,dest/item.name)
+            shutil.copyfile(item,dest/filename)
 
 
-def publish(dest, motion_source=None, pilot_source=None, outfit_source=None):
+def publish(dest, motion_source=None, pilot_source=None, outfit_source=None, pigman_source=None):
     """Build and validate completely, then replace the tree with rollback on failure."""
     if dest.is_symlink():
         raise ValueError('The portal destination must be a real directory')
@@ -1202,10 +1266,10 @@ def publish(dest, motion_source=None, pilot_source=None, outfit_source=None):
         if pilot_source or (pilot / PILOT_FILES[0]).is_file():
             copy_pilot(pilot, stage / 'pilot')
         outfits = Path(outfit_source) if outfit_source else dest/'outfits'
+        if pigman_source or (dest/'pigman/native.json').is_file():
+            copy_pigman(pigman_source or dest/'pigman', stage/'pigman')
         if outfit_source or (outfits/'outfits.json').is_file():
-            copy_outfits(outfits,stage/'outfits')
-        if (dest/'pigman/native.json').is_file():
-            copy_pigman(dest/'pigman', stage/'pigman')
+            copy_outfits(outfits,stage/'outfits',stage/'pigman' if pigman_source else None)
         counts = Portal(stage, records).build()
         checks = verify_site(stage)
         new_paths = {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()}

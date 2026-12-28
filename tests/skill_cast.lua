@@ -253,6 +253,7 @@ end)
 
 H.test("Skill cast: release starts a server shot and pays the cooldown before impact", function()
     local pet, enemy, sg = setup("spider_warrior", "web_ambush")
+    enemy:AddComponent("locomotor")
     enemy.x = 6.1
     H.equal(skills.RequestSkill(pet, "web_ambush", enemy), false)
     local shot, firedAt, hits = nil, nil, 0
@@ -283,6 +284,8 @@ H.test("Skill cast: release starts a server shot and pays the cooldown before im
     H.equal(hits, 1)
     H.equal(enemy.components.health.currenthealth < 100, true)
     H.equal(enemy._pal_slow_until > GetTime(), true)
+    H.equal(enemy._pc_slows[1].skill,"web_ambush")
+    H.equal(enemy.components.locomotor.multiplier < 1,true)
     H.equal(enemy._pal_web_partner, pet) H.near(enemy._pal_web_until, GetTime() + 4)
     H.equal(pet.components.pal_genetics.skill_cooldowns.web_ambush, deadline)
 end)

@@ -23,6 +23,15 @@ M.Actions = {
         carrier_id = "id?", source_id = "id?", destination_id = "id?", collector_id = "id?",
         previous_role = "id?", previous_area = "id?", previous_destination = "id?", previous_assignment = "id?" } },
     work_repeat = { "management", {} },
+    work_preference = { "management", { role="id", previous="jobMode", mode="jobMode" } },
+    production_preview = { "management", {} },
+    wall_preview = { "management", {box_id="id",box_guid="guid"} },
+    wall_repair = { "management", {box_id="id",box_guid="guid",token="id"} },
+    replenishment = { "management", {item="id",target="count",revision="revision",order_id="id?"} },
+    work_preview = { "management", {} },
+    expedition_preview = { "management", { box_id="id", box_guid="guid", kind="tripKind", trips="slot" } },
+    expedition_transfer = { "management", { box_id="id", box_guid="guid", kind="tripKind", trips="slot",
+        direction="packDirection", token="id" } },
     guard_duty = { "management", { enabled="bool", post="guid?" } },
     supply_policy = { "management", { box_id="id", box_guid="guid", purpose="supplyPurpose", mode="supplyMode", limit="count" } },
     warehouse_authorize = { "management", { box_guid = "guid", box_id = "id?", enabled = "bool" } },
@@ -52,6 +61,9 @@ local enums = { upgradeRoute = {boss=true,industry=true}, faction = { shadow = t
     adopt = { meal = true, visit = true }, dnd = { normal = true, urgent = true, silent = true } }
 enums.supplyPurpose = {guard=true,adventure=true}
 enums.supplyMode = {off=true,manual=true,auto=true}
+enums.jobMode = {priority=true,spare=true,blocked=true}
+enums.tripKind = {short=true,hunt=true,rift=true}
+enums.packDirection = {pack=true,unpack=true}
 enums.revival = {lost=true,ready=true}
 local function valid(kind, value)
     if kind:sub(-1) == "?" then
@@ -89,6 +101,7 @@ function M.Validate(action, args)
     for key in pairs(args) do if not definition[2][key] then return false end end
     for key, kind in pairs(definition[2]) do if not valid(kind, args[key]) then return false end end
     if action == "warehouse_limits" and args.maximum < args.minimum then return false end
+    if action == "replenishment" and (args.target>999 or args.target==0 and not args.order_id) then return false end
     if action == "guard_duty" and not args.enabled and args.post then return false end
     if action == "supply_policy" and (args.limit<1 or args.limit>20) then return false end
     if action == "terminal_upgrade" and (args.level<2 or args.level>5 or args.level==2 and args.route~="boss") then return false end
@@ -282,6 +295,7 @@ function M.Install(env)
             limits.count, limits.next[name], limits.seen[request.request_id] = limits.count + 1, now + .15, now
             local success, result, reason = pcall(dispatch, player, name, request)
             local response = { version = 4, request_id = request.request_id, action = name, ok = success and result ~= nil and result ~= false,
+                unverified = not success or nil,
                 message = not success and S.Messages.UNAVAILABLE or reason or (type(result) == "table" and result.message or nil) }
             if success and type(result) == "table" then
                 if result.preferences then response.preferences = result.preferences
@@ -293,6 +307,7 @@ function M.Install(env)
                     response.capture_preview.target_guid = client_reference
                 end
                 response.evolution_preview = result.evolution_preview
+                response.planning = result.planning
             end
             response.focus_pal = request.pal_id
             if not response.ok then response.message = S.Messages[response.message] or response.message or S.Messages.UNAVAILABLE end

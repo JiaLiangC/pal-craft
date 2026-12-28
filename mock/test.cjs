@@ -631,7 +631,7 @@ async function run() {
     });
     await click("立即进化！");
     await eq(() => [S.pets[4].evolved, S.stock.红宝石, dlg.open], [false, 3, true]);
-    await click("确认进化");
+    await click("确认进化", "dialog");
     await eq(
       () => [
         S.pets[4].evolved,
@@ -735,15 +735,15 @@ async function run() {
     await click("继续上次工作");
     await click("模拟采集入箱");
     await eq(() => [S.boxes[3].qty, S.relay, S.received], [12, 12, 48]);
-    await click("大壮搬运交接");
+    await click("搬运交接");
     await eq(() => [S.boxes[0].qty, S.relay, S.received], [74, 0, 60]);
-    await click("大壮搬运交接");
+    await click("搬运交接");
     await eq(() => S.received, 60);
     await reset("D01");
     await t.evaluate(() => {
       S.boxes[0].qty = 95;
-      collect();
-      handoff();
+      collect(S.routes[0]);
+      handoff(S.routes[0]);
     });
     await eq(
       () => [S.boxes[0].qty, S.boxes[3].qty, S.relay, S.received],
@@ -1143,7 +1143,7 @@ async function run() {
         S.level = level;
         switchTeam();
       }, level);
-      await eq(() => followers().length, [1, 1, 2, 2, 3][level - 1]);
+      await eq(() => followers().length, [1, 1, 2, 3, 3][level - 1]);
     }
     await reset("E02", { sub: 2 });
     await click("冶炼地脉精华");

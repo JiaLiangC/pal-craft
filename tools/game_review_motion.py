@@ -41,7 +41,7 @@ LINEUPS = [
 LINEUP_SECONDS = 22
 CLIPS = "idle walk run primary secondary work attack cast guard hit frozen sleep_pre sleep_loop sleep_pst death".split()
 LENS = {"cast2":1.13,"cast3":2.02,"cast4":1.22,"cast5":1.16,
-        "cast6":1.17,"cast8":1.43,"cast9":1.5}
+        "cast6":1.17,"cast7":.88,"cast8":1.43,"cast9":1.5}
 JOBS = {"chop", "haul", "farm", "gather", "combat", "fish"}
 
 

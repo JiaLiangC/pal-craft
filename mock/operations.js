@@ -21,7 +21,7 @@ function orderBoxBlock(at, boxes = S.boxes, pickup = false) {
   return used + box.reserved >= Math.min(box.max, box.physical) ? name + "已满或已预留" : "";
 }
 function onHaul(p, area) {
-  return p && p.owner !== "队友" && p.job === "运输" && p.hp > 0 &&
+  return p && p.owner !== "队友" && p.job === "运输" && p.workPreference !== "禁止" && p.hp > 0 &&
     p.place === "营地" && p.working && !p.combat && !S.egg?.parents.includes(p.id) &&
     (p.haulArea ? p.haulArea === area :
       S.routes.some((r) => r.relay && r.hauler === p.id && r.area === area));
@@ -33,7 +33,8 @@ function orderRoute(r) {
 function dispatchOrderBlock(p, relay, area = v.area) {
   const carrier = S.pets[v.hauler];
   return dispatchBlock(p) ||
-    (!["基地近林", "北部林场"].includes(area) ? "请选择工作区域"
+    (p.workPreference === "禁止" ? "请先解除工种禁止"
+      : !["基地近林", "北部林场"].includes(area) ? "请选择工作区域"
       : (relay || p.job === "运输") && area !== "北部林场" ? "中转只用于北部林场"
       : v.receiver && v.receiver !== S.boxes[0] ? "收货仓已变化，请重选"
       : relay && v.source && v.source !== S.boxes[3] ? "中转箱已变化，请重选"
@@ -82,6 +83,7 @@ function arrangeHaul() {
     const why = dispatchBlock(worker) || dispatchBlock(candidate);
     if (why) return why;
     if (worker === candidate || candidate.job !== "运输") return "需要另一位运输伙伴";
+    if (candidate.workPreference === "禁止") return "请先解除搬运禁止";
     if (area !== "北部林场") return "请选择北部林场";
     if (residents().length + [worker,candidate].filter((x) => x.place !== "营地").length > caps[S.level-1])
       return "驻守名额不足，需同时容纳两位伙伴";
@@ -195,6 +197,7 @@ function offscreenSignature() {
       p.working,
       p.combat,
       p.job,
+      p.workPreference,
       p.revision,
       p.cargo,
       p.gear,
@@ -400,7 +403,14 @@ pages.D01 = () => {
           delivery: null, hauler: null, receiver: null, source: null });
       }), candidate.id === v.pet ? "selected" : "", dispatchBlock(candidate), "worker-" + candidate.id)));
   } else if (step === 1) {
-    choices = row(btn(html(job || "重选伙伴"), () => next(2), "selected", why));
+    const modes = ["优先", "空闲时", "禁止"];
+    const mode = p?.workPreference || modes[0];
+    reason = why || (mode === "禁止" ? "请先解除工种禁止" : "");
+    choices = row(btn(html(job || "重选伙伴"), () => next(2), "selected", reason),
+      btn("自动派工：" + mode, change(() => {
+        p.workPreference = modes[(modes.indexOf(mode) + 1) % modes.length];
+      }), "", why || (mode === "空闲时" && p?.working ? "先解除当前工作再禁止" : ""))) +
+      note("点击轮换优先、空闲时、禁止。偏好立即保存，不改变工作适性。");
   } else if (step === 2) {
     choices = row(...["基地近林", "北部林场"].map((area) => btn(
       art("forest") + "<b>" + area + "</b>", chooseArea(area), area === v.area ? "selected" : "",
@@ -518,6 +528,65 @@ function previewPreset(name) {
       ),
   );
 }
+function productionPreview() {
+  const goals = presets[S.preset] || presets["开荒"];
+  const lines = Object.entries(goals).map(([item, [start, target]]) => {
+    const order = S.restock?.[item];
+    if (order) start = target = order;
+    const stock = S.boxes.slice(0, 3).filter(b => b.item === item).reduce((n,b) => n + available(b), 0);
+    const transit = item === "木头" ? Math.min(S.relay, available(S.boxes[3])) : 0;
+    const need = Math.max(0, target - stock - transit);
+    const detail = item === "肉丸" ? "小肉 " + need + "、浆果 " + need * 3
+      : item === "饲料" ? "种子、浆果各 " + Math.ceil(need / 4) * 3 : "检查林场与中转路线";
+    const setTarget = n => change(() => {
+      if (ownerOnly()) return;
+      S.restock ??= {};
+      if (n > 0) S.restock[item] = n;
+      else delete S.restock[item];
+    });
+    return note(item + " · 可取 " + stock + "，中转可取 " + transit + "，目标 " + target +
+      (stock + transit < start ? "，缺 " + need + " · " + detail : "，未低于开工线")) +
+      row(btn("维持 " + (target + 1) + " 份", setTarget(target+1), "", ownerOnly() || (target>=999 ? "已达上限" : "")),
+          order ? btn("撤销委托", setTarget(0), "", ownerOnly()) : "");
+  });
+  popup("生产缺口 · " + (S.preset || "开荒示例"), lines.join("") +
+    note("网页按示例阈值静态试算，不代替游戏中的工单承诺、实际在途和临期补鲜。"));
+}
+
+function expeditionPreview(box, kind = "短途", trips = 1) {
+  const recipes = {短途: [1,1,0], 讨伐: [1,2,1], 裂隙: [2,3,2]};
+  const at = S.boxes.indexOf(box), before = JSON.stringify(S.boxes);
+  const refresh = (k, n) => () => { closePopup(); expeditionPreview(box, k, n); };
+  let load = 0, ready = trips, possible = trips;
+  const lines = ["肉丸","饲料","治疗药膏"].map((item, i) => {
+    const per = recipes[kind][i];
+    if (!per) return "";
+    const target = trips * per;
+    const held = S.boxes.reduce((n,b) => n + (b.item === item ? b.packed || 0 : 0), 0);
+    const stock = box.item === item && box.take && box.allow ? available(box) : 0;
+    const take = Math.min(stock, Math.max(0, target - held));
+    load += take;
+    ready = Math.min(ready, Math.floor(held / per));
+    possible = Math.min(possible, Math.floor((held + take) / per));
+    return note(item + " · 目标 " + target + "，已带 " + held + "，本仓可装 " + take +
+      "，缺 " + Math.max(0, target - held - take));
+  });
+  const free = Math.min(box.physical, box.max) - box.qty - box.reserved;
+  const back = box.packed || 0;
+  const authorized = ownerOnly() || (!box.allow || !box.take ? "需要本仓取料授权" : "");
+  const transfer = amount => change(() => {
+    if (ownerOnly() || S.boxes[v.box || 0] !== box || S.boxes[at] !== box ||
+        !box.allow || !box.take || JSON.stringify(S.boxes) !== before) return toast("请重新试算");
+    box.qty -= amount;
+    box.packed = back + amount;
+  });
+  popup("出征试算 · " + html(box.name),
+    row(...Object.keys(recipes).map(k => btn(k, refresh(k, trips), kind === k ? "selected" : ""))) +
+    row(...[1,2,3].map(n => btn(n + " 趟", refresh(kind, n), trips === n ? "selected" : ""))) +
+    lines.join("") + note("已带 " + ready + " 趟，装后 " + possible + " 趟。网页仅演示转运，不模拟驮包格。") +
+    row(primary("确认装包 " + load + " 份", transfer(load), authorized || (!load ? "本仓没有可装物资" : "")),
+        btn("退回本仓 " + back + " 份", transfer(-back), "", authorized || (!back ? "无原堆" : free < back ? "仓容不足" : ""))));
+}
 pages.D02 = () => {
   const at = v.box || 0,
     b = S.boxes[at],
@@ -555,6 +624,8 @@ pages.D02 = () => {
     btn("箱子改名", () => edit("箱子改名", b, "name"), "", ownerOnly()),
     btn("调整保留底线与上限", () => boxSettings(b), "", ownerOnly()),
     btn("浣猫样品清单", () => sampleSettings(b), "", ownerOnly()),
+    btn("生产缺口", productionPreview),
+    btn("出征装包", () => expeditionPreview(b), "", ownerOnly() || (!b.allow || !b.take ? "先授权取料" : "")),
   )}${note("样品：" + b.samples.map(html).join("、"))}</div></section><section class="paper provisions"><div class="section-heading"><div><span class="eyebrow">BEFORE THE FIRST SNOW</span><h2>距入冬 ${S.winter} 天</h2></div>${art("ice", "feature-icon")}</div><p class="muted">只算获准实存，扣除保留与预留；不计在途 ${S.relay} 木头。</p><div class="supply-cards">${S.boxes
     .slice(0, 3)
     .map((box) => {

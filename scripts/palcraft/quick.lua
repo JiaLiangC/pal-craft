@@ -1,6 +1,7 @@
 local registry = require("palcraft/registry")
 local logistics = require("palcraft/logistics")
 local utility = require("palcraft/utility_ai")
+local preferences = require("palcraft/work_preferences")
 local M = { Quadrants = {
     { id = "orders", label = "指令", actions = { "scavenge", "follow", "stay", "home", "continue" } },
     { id = "work", label = "派工", actions = { "work_plan", "station" } },
@@ -53,6 +54,7 @@ function M.StartAt(player, pet, kind, x, z, tiles)
     if kind ~= "chop" and kind ~= "haul" then return "请选择伐木或拾取" end
     if pet.components.pal_worker:Level(kind) <= 0 then return "伙伴不会这项工作" end
     local worker = pet.components.pal_worker
+    if not preferences.Allowed(worker,kind) then return "请先解除工种禁止" end
     local ok, reason = M.PrepareField(pet)
     if not ok then return reason end
     worker.quick = { kind = kind, x = x, z = z, radius = tiles * 4 }
@@ -90,8 +92,10 @@ function M.Step(pet, dt)
                 and c.workable:GetWorkAction() == ACTIONS.CHOP and require("palcraft/forestry").Mature(target) then
                 action = "chop"
             end
-            if action then
-                local _, score = utility.WorkScore(worker, action, target, 0)
+            if action and preferences.Allowed(worker,action) then
+                -- A field order chooses the nearest eligible object. Camp bid
+                -- bonuses would make a distant tree outrank fruit beside us.
+                local score = -pet:GetDistanceSqToInst(target)
                 if utility.Better(target, score, selected, best) then selected, best, kind = target, score, action end
             end
         end

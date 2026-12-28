@@ -80,6 +80,10 @@ def build(images, roster, output=ROOT):
         raise ValueError("Every companion species needs a motion family")
     catalog.verify(catalog.directions())
     stage_banks(roster, output)
+    # Keep the historical archive inventory intact without rebaking retired
+    # work tools or the old cattle cargo build into every art revision.
+    archived = {"prop_work_axe", "prop_work_pickaxe", "prop_work_trowel", "prop_cargo_logs"}
+    stage_archives({"pc_"+key: None for key in archived}, ROOT/"anim", output/"anim")
     # The library is shared by all appearances via AnimState:OverrideSymbol.
     fx = {name: [im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) for im in frames]
           for name,frames in sprites().items()}
@@ -88,8 +92,8 @@ def build(images, roster, output=ROOT):
            texture_scale=52/128, atlas_pixels=512*512)
     animation("pc_skillbook", {"idle": images["book"]}, output / "anim/pc_skillbook.zip", (.5, .9), 62)
     for key, image in images.items():
-        if key.startswith("gear_") or key.startswith("prop_"):
-            symbol = "slot_gear" if key.startswith("gear_") else "slot_cargo" if "cargo" in key or "crate" in key else "slot_tool"
+        if key.startswith("gear_") or key == "prop_pigking_crate":
+            symbol = "slot_gear" if key.startswith("gear_") else "slot_cargo"
             name = "pc_" + key
             # Presentation assets stay intact; attachment frames use their own pivot.
             tile = image.resize((128, 128), Image.Resampling.LANCZOS)
@@ -100,10 +104,6 @@ def build(images, roster, output=ROOT):
                 frames["half"] = Image.new("RGBA", (128, 128))
                 frames["half"].alpha_composite(half, (16, 32))
             animation(name, frames, output / "anim" / (name + ".zip"), (.5, .5), 64, symbol)
-            if name == "pc_prop_cargo_logs":
-                from vanilla_skin import cargo_bytes
-                path = output / "anim" / (name+".zip")
-                path.write_bytes(cargo_bytes(path.read_bytes()))
 
 
 if __name__ == "__main__":

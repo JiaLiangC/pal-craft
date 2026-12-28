@@ -88,8 +88,9 @@ class PaintedAssets(unittest.TestCase):
 
     def test_explicit_registry_covers_all_new_sources_without_directory_wildcards(self):
         sources = extra_sources()
-        self.assertEqual(len(sources), 155)
-        self.assertEqual(len(set(sources.values())), 155)
+        self.assertEqual(len(sources), 156)
+        self.assertEqual(len(set(sources.values())), 156)
+        self.assertEqual(sources["pigman_foreman_mane"], "pets_hd/pigman_foreman_mane.png")
         self.assertEqual(sources["pigman_lunar_crest"], "pets_hd/pigman_lunar_crest.png")
         self.assertEqual(len(HANDDRAWN_PACKS), 26)
         self.assertTrue(catalog.NATIVE_HOUNDS.isdisjoint(catalog.SIGNATURES))
@@ -98,7 +99,7 @@ class PaintedAssets(unittest.TestCase):
         self.assertEqual({name for name in sources.values() if name.startswith("pets_hd/") and "beefalo" in name},
                          {"pets_hd/beefalo_coat.png", "pets_hd/beefalo_charge.png", "pets_hd/beefalo_contract.png",
                           "pets_hd/beefalo_guard.png", "pets_hd/evo_beefalo_caravan_leader_sig_charge.png"})
-        for directory, count in (("pets_hd", 89), ("buildings_hd", 42), ("ui_myth", 8), ("camp_fx", 16)):
+        for directory, count in (("pets_hd", 90), ("buildings_hd", 42), ("ui_myth", 8), ("camp_fx", 16)):
             declared = {ROOT / "art_raw" / path for path in sources.values() if path.startswith(directory + "/")}
             self.assertEqual(len(declared), count)
             self.assertEqual(declared, set((ROOT / "art_raw" / directory).glob("*.png")))

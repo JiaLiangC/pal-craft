@@ -6,6 +6,8 @@ local C = UI.colors
 local network = require("palcraft/network")
 local titles = {
     defense="守卫排班", battle_stock="战备授权",
+    wall_care="墙体修缮",
+    production="生产缺口", expedition="出征装包", work_preview="派工依据", restock="持续补库",
     upgrade="建造与升级", pals="伙伴详情", jobs="派工与物流", warehouse="仓库与备货",
     stock_preview="备货预览", box_detail="授权仓设置", summary="离营摘要", facilities="营地设施",
     world="荒野见闻", wanderers="流浪伙伴", tribute="猪王贡箱", tribute_delivery="贡箱运输",
@@ -44,6 +46,20 @@ local Management = Class(Screen, function(self, snapshot, page)
             return
         end
         if not self.waiting or self.waiting ~= result.request_id then return end
+        if result.action == "expedition_transfer" then self.trip_quote = nil end
+        if result.action == "wall_repair" then self.wall_quote = nil end
+        if result.unverified then return self:CheckResult() end
+        if result.action == "wall_preview" and self.page == "wall_care" then
+            self.wall_quote = result.ok and result.planning or nil
+        elseif result.action == "work_preview" and self.page == "work_preview" then
+            self.work_report = result.ok and result.planning or nil
+        elseif (result.action == "production_preview" or result.action == "replenishment")
+            and (self.page == "production" or self.page == "restock") then
+            self.production_report = result.ok and result.planning or nil
+            self.restock_target = nil
+        elseif result.action == "expedition_preview" and self.page == "expedition" then
+            self.trip_quote = result.ok and result.planning or nil
+        end
         if result.message then self.notice = result.message end
         local request = self.staff_request
         if request and request.id == result.request_id then
@@ -238,6 +254,11 @@ function Management:UpdateSnapshot(data)
     if self.closing or self.cleaned then return end
     if self.snapshot and data.id ~= self.snapshot.id then return end
     self.snapshot = data
+    if self.production_report and self.production_report.ledger and data.order_revision
+        and self.production_report.ledger.revision ~= data.order_revision then
+        self:InvalidateConfirmation("replenishment")
+        self.production_report, self.restock_target = nil, nil
+    end
     local first = (data.pals or {})[1]
     if not find(data.pals, self.selected_pal) then self.selected_pal = first and first.id end
     if data.message then self.notice = data.message end
@@ -263,8 +284,8 @@ function Management:Render()
     self:Button("close", "关闭", 395, 262, 76, 33, function() self:Close() end, false, nil, nil, "dark")
     if self.page ~= "base" then self:Button("back", "< 返回", -382, 201, 102, 30, function() self:Back() end, false, nil, nil, "dark") end
     pages[self.page](self, data, find(data.pals, self.selected_pal))
-    local sections = { upgrade="base", summary="base", defense="jobs", battle_stock="pals",
-        warehouse="pals", stock_preview="pals", box_detail="pals",
+    local sections = { upgrade="base", summary="base", defense="jobs", battle_stock="pals", production="pals", expedition="pals",
+        warehouse="pals", stock_preview="pals", box_detail="pals", work_preview="jobs", restock="pals", wall_care="pals",
         wanderers="world", tribute="world", tribute_delivery="world", bosses="world", encyclopedia="world" }
     if not self.pending then
         for i, entry in ipairs(nav) do
@@ -374,14 +395,18 @@ function Management:OnControl(control, down)
     end
     return Management._base.OnControl(self, control, down)
 end
+function Management:CheckResult()
+    self.trip_quote, self.production_report, self.wall_quote = nil, nil, nil
+    network.Forget(self.waiting)
+    self.waiting, self.staff_request, self.checking = nil, nil, true
+    self.notice = "暂未确认指令结果，正在刷新。"
+    self:Send("refresh")
+    self:Render()
+end
 function Management:OnUpdate(dt)
     if self.closing or self.cleaned then return end
     if self.waiting and GetTime() - self.waiting_since > 8 then
-        network.Forget(self.waiting)
-        self.waiting, self.staff_request, self.checking = nil, nil, true
-        self.notice = "暂未收到回话，正在刷新实际结果。"
-        self:Send("refresh")
-        self:Render()
+        self:CheckResult()
     end
     return Management._base.OnUpdate(self, dt)
 end

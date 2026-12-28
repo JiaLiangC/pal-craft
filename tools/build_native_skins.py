@@ -192,7 +192,9 @@ def bake(key, directory, revision=None):
 
 
 def compile_roster(keys, output, jobs, revision=None):
-    """Finish every family in staging before activating any new runtime keys."""
+    """Build historical references only, isolated from live game assets."""
+    if any((output/name).resolve() == (ROOT/name).resolve() for name in ("anim","scripts/palcraft")):
+        raise ValueError("Historical outfits require an isolated output tree")
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".pc-build-", dir=output) as tmp:
         stage = Path(tmp)
@@ -240,7 +242,7 @@ def preview(keys, out, from_atlas=False, forms=False, root=ROOT):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only",nargs="+",choices=sorted(species().keys()-NATIVE_OVERRIDE))
-    parser.add_argument("--output",type=Path,default=ROOT,help="mod root or isolated output tree")
+    parser.add_argument("--output",type=Path,help="isolated historical reference tree, not a mod root")
     parser.add_argument("--chop-review", type=Path, help="assemble an isolated pilot using a staged three-cel edit")
     parser.add_argument("--preview",type=Path)
     parser.add_argument("--preview-only",action="store_true")
@@ -248,12 +250,12 @@ def main():
     parser.add_argument("--jobs",type=int,default=3,choices=range(1,7))
     args=parser.parse_args()
     keys=tuple(dict.fromkeys(args.only or ACTIVE_SKINS))
-    output=args.output.resolve()
+    output=(args.output or ROOT).resolve()
     if args.chop_review and (output == ROOT or args.preview_only or "pigman" not in keys):
         parser.error("A chop candidate requires a separate --output directory and a pigman build")
     if not args.preview_only:
-        if output == ROOT and set(keys) != set(ACTIVE_SKINS):
-            parser.error("Partial or experimental rosters require a separate --output directory")
+        if output == ROOT:
+            parser.error("Use companion_contracts.py for active outfits or --output for isolated historical references")
         compile_roster(keys,output,args.jobs,args.chop_review)
     elif not args.preview:
         parser.error("--preview-only needs --preview")

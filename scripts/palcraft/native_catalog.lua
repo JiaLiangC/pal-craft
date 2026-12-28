@@ -16,6 +16,8 @@ return {
         scale = 0.7576,
         clips = {
             attack = {name="atk", frames=27, fps=30, impact=15},
+            cast = {name="atk", frames=27, fps=30, impact=15},
+            guard = {name="evade", frames=20, fps=30, impact=10},
             run = {name="walk_loop", frames=30, fps=30, enter="walk_pre", leave="walk_pst", speed=6},
             idle = {name="idle", frames=3, fps=30},
             walk = {name="walk_loop", frames=30, fps=30, enter="walk_pre", leave="walk_pst", speed=2},

@@ -125,7 +125,7 @@ def validate_chop(proof, *, foreman):
     for hit, frame in zip(hits, proof['strikes'], strict=True):
         expected = dict(id=actor, target=tree, clip='atk', frame=13, facings=4, level='L1',
                         source='native', bank='pigman', build='pig_build', skin=skin,
-                        painted=False, empty=True, head='pc_ear_knot')
+                        painted=False, empty=True, head='pc_foreman_mane' if foreman else 'pc_ear_knot')
         if frame != 13 or any(hit.get(k) != v for k,v in expected.items()):
             raise ValueError(f'Wrong native work contact: {hit}')
 
@@ -237,14 +237,14 @@ def main():
     parser.add_argument('--pigman-source', type=Path, help='Pigman native-preview output directory with native.json')
     args = parser.parse_args()
 
-    if args.pigman_source:
-        if not args.prune or args.motion_source or args.pilot_source or args.outfit_source:
-            parser.error('--pigman-source requires --prune and no other source options')
+    if args.pigman_source and not args.prune:
+        parser.error('--pigman-source requires --prune')
+    if args.pigman_source and not (args.motion_source or args.pilot_source or args.outfit_source):
         publish_pigman(args.pigman_source,args.dest)
         return
 
     from game_review_portal import publish
-    publish(args.dest, args.motion_source, args.pilot_source, args.outfit_source)
+    publish(args.dest, args.motion_source, args.pilot_source, args.outfit_source,args.pigman_source)
 
 
 if __name__ == '__main__':

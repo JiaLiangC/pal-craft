@@ -277,6 +277,11 @@ function M.Cook(pet, pot, dt)
             local chance = require("palcraft/pal_district").GetBonus(base, "aroma_chance")
             for _, item in pairs(pet.components.inventory.itemslots) do
                 if logistics.Quantity(item) > (before[item] or 0) then
+                    -- A harvested meal replaces its cooking promise. Don't claim a pre-existing private stack.
+                    if not before[item] and worker.base == base.inst and not worker.followonly
+                        and item.components.inventoryitem and item.components.inventoryitem.owner == pet then
+                        item._alife_route = pet.components.pal_genetics.id
+                    end
                     if math.random() < chance then M.TagAroma(item, base) end
                     logistics.Record(base, "produced", item.prefab, logistics.Quantity(item) - (before[item] or 0))
                     require("palcraft/camp_progress").Output(base,"cooked",item.prefab)

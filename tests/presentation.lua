@@ -106,8 +106,8 @@ H.test("Presentation: UI motion settles, supersedes and cancels callbacks on hid
     local Widget = require("ui_support")()
     local motion = require("palcraft/ui_motion")
     local root = Widget("root")
-    motion.Open(root) H.near(root:GetScale().x,.95)
-    root.pc_motion:OnUpdate(.18) H.near(root:GetScale().x,1) H.equal(root.pc_motion.updating,false)
+    motion.Open(root) H.near(root:GetScale().x,.982)
+    root.pc_motion:OnUpdate(.26) H.near(root:GetScale().x,1) H.equal(root.pc_motion.updating,false)
     local done=0
     motion.Close(root,function() done=done+1 end)
     motion.Open(root) root.pc_motion:OnUpdate(.2) H.equal(done,0)
@@ -115,6 +115,7 @@ H.test("Presentation: UI motion settles, supersedes and cancels callbacks on hid
     root:Hide() H.equal(root.pc_motion.updating,false) H.equal(done,0)
     H.equal(root.fade_alpha,0)
     root:Show() motion.Close(root,function() done=done+1 end)
+    root.pc_motion:OnUpdate(.09) H.equal(done,0)
     root.pc_motion:OnUpdate(.09) H.equal(done,1)
 end)
 
@@ -140,21 +141,20 @@ end)
 H.test("Presentation: HUD damage tail holds then converges and status badges pop independently", function()
     local Widget=require("ui_support")()
     local hud=require("widgets/pc_party_hud")
-    local badge=Widget("status") badge.phase,badge.age="in",0
+    local badge=Widget("status") badge.phase,badge.age,badge.from,badge.from_alpha="in",0,.89,0
     local row={hp=100,hp_from=100,hp_target=60,hp_elapsed=0,trail=100,trail_from=100,
         trail_elapsed=0,hp_pulse=.30,warning_time=0,health=Widget("health"),damage=Widget("damage"),
         statuses={badge},border={},pips={}}
-    hud.AnimateRow(nil,row,.084)
-    H.near(badge:GetScale().x,1.15)
+    hud.AnimateRow(nil,row,.13)
+    H.near(badge:GetScale().x,.945) H.near(badge.alpha,.5)
     H.equal(row.hp<100 and row.hp>60,true) H.near(row.trail,100)
-    hud.AnimateRow(nil,row,.056)
+    hud.AnimateRow(nil,row,.13)
     H.near(row.hp,60) H.near(row.trail,100)
     H.near(badge:GetScale().x,1) H.equal(badge.phase,nil)
-    hud.AnimateRow(nil,row,.06) H.near(row.trail,100)
-    hud.AnimateRow(nil,row,.20) H.near(row.trail,80)
+    hud.AnimateRow(nil,row,.28) H.near(row.trail,80)
     H.near(row.health.width,39.6) H.near(row.damage.width,52.8)
-    hud.AnimateRow(nil,row,.20) H.near(row.trail,60)
+    hud.AnimateRow(nil,row,.28) H.near(row.trail,60)
     H.near(row.damage.width,row.health.width)
-    badge.phase,badge.age,badge.from="out",0,1
-    hud.AnimateRow(nil,row,.10) H.equal(badge.shown,false)
+    badge.phase,badge.age,badge.from,badge.from_alpha="out",0,1,1
+    hud.AnimateRow(nil,row,.24) H.equal(badge.shown,false)
 end)

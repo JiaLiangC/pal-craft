@@ -9,7 +9,11 @@ local jobs={
     {"apiary","bee","honey",4,"honey_tend","apiary_steward","flower_veil"},
     {"haul","beefalo","cargo",48,"bulk_haul","caravan_leader","swift_foot"},
 }
-local function simulate(S,c,bare,offline)
+local function period(day, season, meals)
+    return {first=day,season=season,opening=meals,cooked=0,foodUsed=0,waste=0,tributeMeals=0,missing=0,
+        offered=0,received=0,storageLimited=0,haulLimited=0}
+end
+local function simulate(S,c,bare,offline,horizon)
     local level=S.number(c.level,5,1,5)
     local workers=S.tuning.BASE_LEVELS[level].workers
     local dst=S.dst
@@ -45,8 +49,13 @@ local function simulate(S,c,bare,offline)
     local base,v=rt.base,rt.vein
     base.district_cache={bonuses=bonuses}
     local function bonus(k)return S.district.GetBonus(base,k) end
-    local out={days={},jobs={},workers=count,crates=0,waste=0,cooked=0,missing=0,gross=0,offTicks=0,
+    local out={days={},seasons={},horizon=horizon,jobs={},workers=count,crates=0,waste=0,cooked=0,missing=0,gross=0,offTicks=0,
         repairs=0,regens=0,peakWeek=0,riftEvents=0,foodUsed=0,work=0}
+    local flow=period(1,nil,stock.meatballs)
+    local limits={kitchen=0,produce=0,meat=0,storage=0,unfed=0}
+    out.flow,out.mealLimits=flow,limits
+    out.shortHalves,out.longestShort=0,0
+    local seasonFlow,streak=nil,0
     out.flowers,out.restFraction=0,rt.rest()
     local lots={{n=stock.meatballs,age=0}}
     local function consume(n)
@@ -64,8 +73,13 @@ local function simulate(S,c,bare,offline)
     local food=dst.foods.meatballs
     local hunger=S.tuning.HUNGER_PER_DAY/food.hunger
     local dayUse={}
-    for day=1,100 do
+    for day=1,horizon do
         local season=dst.seasons[seasonIndex]
+        if seasonDay==1 then
+            seasonFlow=period(day,season.name,stock.meatballs)
+            out.seasons[#out.seasons+1]=seasonFlow
+        end
+        local today=period(day,season.name,stock.meatballs)
         local winter,summer=season.name=="winter",season.name=="summer"
         local temperature=(c.temperatures or {})[season.name] or (winter and -10 or summer and 75 or 20)
         TheWorld.state={cycles=day-1,season=season.name,temperature=temperature,lunar_rift=day>=(c.riftDay or 71)}
@@ -83,6 +97,7 @@ local function simulate(S,c,bare,offline)
                 batch.age=batch.age+season.decay/2*(1-bonus("aroma_chance")*(1-rt.aroma))
                 if batch.age>=food.days then
                     out.waste=out.waste+batch.n
+                    today.waste=today.waste+batch.n
                     stock.meatballs=math.max(0,stock.meatballs-batch.n)
                     table.remove(lots,i)
                 elseif batch.n==0 then table.remove(lots,i) end
@@ -118,10 +133,25 @@ local function simulate(S,c,bare,offline)
             spent=spent+need
             out.foodUsed=out.foodUsed+need-short
             out.missing=out.missing+short
+            today.foodUsed=today.foodUsed+need-short
+            today.missing=today.missing+short
+            if short>1e-8 then
+                streak=streak+1
+                out.firstShort=out.firstShort or day
+                out.shortHalves=out.shortHalves+1
+                out.longestShort=math.max(out.longestShort,streak)
+            else streak=0 end
             local cargo=crew.haul and pending.haul or math.huge
             for _,role in ipairs({"harvest","chop","mine","apiary"}) do
                 local key=lines[role].key
-                local amount=math.min(pending[role],cargo,math.max(0,stock.capacity-stock[key]))
+                -- Attribute each constrained unit once: space first, then the
+                -- remaining shared transport budget in normal delivery order.
+                local room=math.min(pending[role],math.max(0,stock.capacity-stock[key]))
+                local amount=math.min(room,cargo)
+                today.offered=today.offered+pending[role]
+                today.storageLimited=today.storageLimited+(pending[role]-room)
+                today.haulLimited=today.haulLimited+(room-amount)
+                today.received=today.received+amount
                 cargo=cargo-amount
                 stock[key]=stock[key]+amount
                 out.gross=out.gross+amount
@@ -135,11 +165,21 @@ local function simulate(S,c,bare,offline)
                 if batch.age>food.days*.75 then expiring=expiring+batch.n end
             end
             local freshGap=S.logistics.FreshMealGap(target,stock.meatballs,expiring)
-            local cooked=math.max(0,math.floor(math.min(pending.kindle,stock.produce/recipe.berries,
-                meat/2/recipe.smallmeat,stock.capacity-stock.meatballs,math.max(freshGap,target-stock.meatballs))))
+            local wanted=math.floor(math.max(freshGap,target-stock.meatballs))
+            local produce=stock.produce/recipe.berries
+            local protein=meat/2/recipe.smallmeat
+            local space=stock.capacity-stock.meatballs
+            local possible=math.min(pending.kindle,produce,protein,space)
+            local cooked=math.max(0,math.floor(math.min(possible,wanted)))
+            if cooked<wanted then
+                local cause=not fed and "unfed" or possible==space and "storage" or
+                    possible==protein and "meat" or possible==produce and "produce" or "kitchen"
+                limits[cause]=limits[cause]+1
+            end
             stock.produce=stock.produce-recipe.berries*cooked
             stock.meatballs=stock.meatballs+cooked
             out.cooked=out.cooked+cooked
+            today.cooked=today.cooked+cooked
             lots[#lots+1]={age=0,n=cooked}
             local fuel=temperature<=0 and 2 or temperature>=70 and 1 or 0
             local burn=math.min(stock.log,fuel)
@@ -171,7 +211,10 @@ local function simulate(S,c,bare,offline)
                 for k,n in pairs(def.cost) do if stock[k]<n+(k=="meatballs" and count*3*hunger or 0) then ok=false end end
                 if ok and rt.tribute(category) then
                     out.crates=out.crates+1
-                    for k,n in pairs(def.cost) do if k=="meatballs" then consume(n) else stock[k]=stock[k]-n end end
+                    for k,n in pairs(def.cost) do
+                        if k=="meatballs" then today.tributeMeals=today.tributeMeals+n-consume(n)
+                        else stock[k]=stock[k]-n end
+                    end
                 end
             end
         end
@@ -180,20 +223,32 @@ local function simulate(S,c,bare,offline)
         local avg=(spent+(dayUse[day-1] or 0)+(dayUse[day-2] or 0))/math.min(day,3)
         local days=stock.meatballs/math.max(0.01,avg)
         local fuel=stock.log+stock.charcoal
+        for _,key in ipairs({"cooked","foodUsed","waste","tributeMeals","missing","offered","received","storageLimited","haulLimited"}) do
+            seasonFlow[key]=seasonFlow[key]+today[key]
+            flow[key]=flow[key]+today[key]
+        end
+        seasonFlow.last,seasonFlow.closing,seasonFlow.complete=day,stock.meatballs,seasonDay==season.days
+        assert(math.abs(today.opening+today.cooked-today.foodUsed-today.waste-today.tributeMeals-stock.meatballs)<1e-6,
+            "meal balance mismatch at day "..day)
         out.days[day]={day=day,season=season.name,temperature=temperature,wood=stock.log,stone=stock.rocks,
+            cooked=today.cooked,foodUsed=today.foodUsed,missing=today.missing,waste=today.waste,
+            tributeMeals=today.tributeMeals,haulLimited=today.haulLimited,storageLimited=today.storageLimited,
             meals=stock.meatballs,honey=stock.honey,fuel=fuel,gold=stock.gold,durability=v.durability,
             winter=math.min(days,fuel/4),summer=math.min(days,fuel/2),gross=out.gross,rift=rift}
         seasonDay=seasonDay+1
-        if seasonDay>season.days then seasonDay=1 seasonIndex=seasonIndex%4+1 end
+        if seasonDay>season.days then seasonDay=1 seasonIndex=seasonIndex % #dst.seasons + 1 end
     end
+    flow.last,flow.closing=horizon,stock.meatballs
     out.wasteRate=out.waste/math.max(1,out.cooked+((c.initial or {}).meatballs or 40))
     rt.restore()
     return out
 end
 function M.run(S,c)
-    local result=simulate(S,c,false,S.number(c.offline,0.5,0,1))
-    local online=simulate(S,c,false,0)
-    local bare=simulate(S,c,true,0)
+    local horizon=S.number(c.days,100,1,1000)
+    assert(horizon%1==0,"economy days must be a whole number")
+    local result=simulate(S,c,false,S.number(c.offline,0.5,0,1),horizon)
+    local online=simulate(S,c,false,0,horizon)
+    local bare=simulate(S,c,true,0,horizon)
     result.online=online.gross
     result.onlineCurve={}
     for i,d in ipairs(online.days) do result.onlineCurve[i]=d.gross end

@@ -37,7 +37,10 @@ H.test("Tree response: a successful native work contact compresses once and sett
     sg:Advance()
     local pulse = assert(tree._pc_tree_response)
     local timer = pulse.task
-    H.equal(pulse.frame, 15)
+    H.equal(pulse.frame, 13)
+    H.equal(pig.AnimState:GetCurrentAnimationFrame(), pulse.frame)
+    H.equal(pig.animation, "atk")
+    H.equal(pig.overrides.swap_object, nil)
     H.equal(pulse.step, 0)
     H.equal(tree.components.workable:GetWorkLeft(), 12)
     H.near(anim.sx, 1.065)

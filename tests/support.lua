@@ -172,6 +172,42 @@ function S.inventory(inst, slots, isinventory)
     return c
 end
 function S.native(inst, name)
+    if name == "colouradder" then
+        local adder = { channels = {} }
+        local function refresh()
+            local result = {0,0,0,0}
+            for _, colour in pairs(adder.channels) do
+                for i=1,4 do result[i] = math.min(1, result[i] + colour[i]) end
+            end
+            local sync = inst.components.colouraddersync
+            if sync then sync:SyncColour(unpack(result)) else inst.AnimState:SetAddColour(unpack(result)) end
+        end
+        function adder:PushColour(id,r,g,b,a)
+            self.channels[id] = {r,g,b,a}
+            refresh()
+        end
+        function adder:PopColour(id)
+            self.channels[id] = nil
+            refresh()
+        end
+        return adder
+    end
+    if name == "colouraddersync" then
+        local sync = { colour = {0,0,0,0} }
+        function sync:ForceRefresh()
+            if self.colourchangedfn then self.colourchangedfn(inst, unpack(self.colour)) end
+        end
+        function sync:SetColourChangedFn(fn)
+            self.colourchangedfn = fn
+            self:ForceRefresh()
+        end
+        function sync:SyncColour(r,g,b,a)
+            self.colour = {r,g,b,a}
+            if inst.AnimState then inst.AnimState:SetAddColour(r,g,b,a) end
+            self:ForceRefresh()
+        end
+        return sync
+    end
     if name == "pickable" then return {
         SetUp = function(self, product, regen, count)
             self.product, self.regentime, self.numtoharvest, self.canbepicked = product, regen, count or 1, true

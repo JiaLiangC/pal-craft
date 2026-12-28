@@ -92,7 +92,7 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 **新制作的装配顺序**：按外观锁解析可见形态 → 选择兼容原生 Build → 解析头部契约与当前分支对每个符号的最终所有权 → 对可分离皮毛施加变异偏色 → 叠加合法阵营线索与装备、货物。收服、进化使用同一符号时取一个最终版本，不把两顶帽子叠加；槽位争用依[显隐规则](design/visual-and-ui.md#skin-assembly)。加载前核对每个替换符号全部索引、持帧和方向。缺图或错误露底是交付失败，不算原生继承。
 
-**逻辑皮肤与实际身体分开。** `route.build` 与 `_pc_native_skin` 是常规动作的逻辑外观标识，不一定是 `AnimState:GetBuild()`。基础猪和林场领班保留独立逻辑身份，同挂 `pig_build` 和 `pc_ear_knot`，不预载独立骨架包；月光狂猪挂 `werepig_build`，身体动作按可见形态选取。蜜蜂挂 `bee_build`，四犬按物种选基底。世界与档案从 [companion_parts.lua](../scripts/palcraft/companion_parts.lua) 读取覆盖清单，使用 [companion_outfit.lua](../scripts/palcraft/companion_outfit.lua) 换件。切换或中断时清理自有符号、持物层、深度交换与染色，按最新可见形态重装。远端同步外观不能重启动画。
+**逻辑皮肤与实际身体分开。** `route.build` 与 `_pc_native_skin` 是常规动作的逻辑外观标识，不一定是 `AnimState:GetBuild()`。基础猪和林场领班保留独立逻辑身份，同挂 `pig_build`，分别使用 `pc_ear_knot` 与 `pc_foreman_mane`，不预载独立骨架包；月光狂猪挂 `werepig_build`，身体动作按可见形态选取。蜜蜂挂 `bee_build`，四犬按物种选基底。世界与档案从 [companion_parts.lua](../scripts/palcraft/companion_parts.lua) 读取覆盖清单，使用 [companion_outfit.lua](../scripts/palcraft/companion_outfit.lua) 换件。切换或中断时清理自有符号、持物层、深度交换与染色，按最新可见形态重装。远端同步外观不能重启动画。
 
 **差分包有两种接法。** 同名符号组可以用 `AddOverrideBuild`；`pc_ox_contract` 同时包含多个不同名的源符号，须按目标逐项 `OverrideSymbol`，不能设为基础 Build 或只加整包覆盖。世界与 [C01](../scripts/widgets/pc_live_pet.lua)共用 [BeefaloParts](../scripts/palcraft/appearance.lua) 和 [CargoSymbol / BindSaddle](../scripts/palcraft/motion_slots.lua)，与离线装配按下表核对：
 
@@ -215,7 +215,7 @@ SG 接触点 → 组件复核与结算 → 资源变化反馈给索引和工单
 
 **分配不是强制执行。** 调度器按可用人选和替代成本解决争用，个体安全与明确指令仍有否决权。评分期间不占资源；接单时检查本阶段所需预约，失败只回滚本次新增的占用。等待上游材料时不要长期占用下游工位。工单表达要完成的结果，行为树组织步骤，SG 控制单次动作，动画和 FX 不写库存。
 
-**现状与目标**：开发版已有共享候选、缺口、每轮工单、局部匹配、个体决策和分项预约；这些职责分布在下表模块中。统一黑板视图、跨配方物料需求计划（MRP）、完整依赖图（DAG）及跨阶段承诺账仍待实现。见[工单生命周期与物料规则](design/work-and-logistics.md#production-planning)和[验收计划](PLAN.md#camp-planning)。
+**现状与目标**：开发版已有共享候选、缺口、每轮工单、局部匹配、个体决策和分项预约；这些职责分布在下表模块中。[生产计划](../scripts/palcraft/production_plan.lua)只读合并配方需求，区分库存、在途与工单。营地厨房按实际剩余批次开锅；不是全局黑板或持久工序账。见[工单生命周期与物料规则](design/work-and-logistics.md#production-planning)和[验收计划](PLAN.md#camp-planning)。
 
 <a id="field-dispatch"></a>
 
@@ -247,9 +247,17 @@ SG 接触点 → 组件复核与结算 → 资源变化反馈给索引和工单
 
 **排查伙伴为何停下**：在服务端查看 `inst.components.pal_worker.decision`。先看执行方式 `mode` 和原因 `reason`，再核对目标 `target`。例如 `wait / recall` 表示正在执行撤回，`recover / blocked` 表示必须恢复但没有可用目标。两者都不需要 `score`，缺少分数不代表评分失败。这里仅保留最近一次选择，不是所有候选的历史记录。
 
+**D01 候选与偏好。** [工单匹配](../scripts/palcraft/camp_jobs.lua)只保留最近一次精排的五个候选值和得单结果，不保存目标实体、不写档，不使用第二轮寻路生成报告。驻守伙伴主人主动请求 `work_preview` 才回传。普通岗位偏好保存于 v4 个体记录的 `career.work_preferences`，与战斗预设、适性分开；申请修改须带上当时看到的档位。偏好过滤在预约前执行，不能拦截已有货物的交付。
+
+**D02 的三条读写路径。** `production_preview` 按当前营地目标查询净缺口，`expedition_preview` 按高亮仓、用途和趟数生成试算，不占仓位。只有 `expedition_transfer` 在收到同一玩家的有效报价后才可交接。确认时复查箱主、营地、仓库 ID 与 GUID、队伍、原堆和余量；60 秒过期，提交时先销毁凭据。中断后只报告已移数量，不自动重放。模块见[出征转运](../scripts/palcraft/expedition.lua)。
+
+**持续委托与墙体维修。** [委托账](../scripts/palcraft/production_ledger.lua)只持久化营地、物品、库存目标、委托人及版本。旧委托下在途货物不消失；未提交采集需验证依赖令牌，不能把过期工作量当作交货。普通墙使用[部署凭据](../scripts/components/pal_wall_care.lua)和[原生维修接口](../scripts/palcraft/wall_repair.lua)，报价不扣料，确认后一次取一件原料，原版维修是唯一销毁方。战备与出征共用同一物资交接锁。
+
 <a id="pal-ability-system"></a>
 
 ## 伙伴能力系统
+
+[效果来源容器](../scripts/palcraft/effect_sources.lua)以目标为宿主。普通减速按施法者、招式保存截止时间，一组只排一个最近到期任务。普通增益按 ID、护卫与标记按目标槽替换，实例身份阻止旧回调删除新实例。护卫依赖守护者，患者独占的持续治疗不因施法者离场撤销。幕布等单次保护由真实受击入口认领；表现只消费状态变化，不另行结算。
 
 **设计目标，不是已安装的库或新的 Lua API。** 借鉴 Unreal Gameplay Ability System（GAS）的职责拆分，保留 DST 组件、行为树、状态图、网络同步和原生结算。能力控制器是服务端协调职责，不要求所有生物增加一个常驻组件，不移植 UE 编辑器、预测、反射或整套复制模型。玩家规则见[蓝图 §06](BLUEPRINT.md#s6)，效果组合见[技能明细](design/traits-and-moves.md#ability-effects)，迁移见[验收计划](PLAN.md#ability-rollout)。
 
@@ -258,7 +266,7 @@ SG 接触点 → 组件复核与结算 → 资源变化反馈给索引和工单
 | 现有入口与事实 | 具体缺口 | 迁移方向 |
 |---|---|---|
 | [技能定义](../scripts/palcraft/pal_skills.lua)以 `power_condition` 选择[条件函数](../scripts/palcraft/pal_combat.lua)，`conditional_power` 给出成立时的威力 | 只迁移碎冰重击和影牙破甲，非全局标签求值器 | 核对无条件、两种单条件和双条件；命中资格与威力分开，同时满足也只覆写一次 |
-| [普通减速](../scripts/palcraft/slow_effect.lua)按施法者与技能保存各自截止时间，单个速度修正和 `pal_slow` 摘要供旧读取方使用 | 其他 `Buff` 仍按 ID 替换；护卫关系、标记、控制保护窗口并非普通减速 | 验强弱交接、整组净化、同刻重投；不得将最晚截止时间当成最强效果的持续时间 |
+| [普通减速](../scripts/palcraft/slow_effect.lua)通过[来源容器](../scripts/palcraft/effect_sources.lua)按施法者与技能保存各自截止时间，单个速度修正和 `pal_slow` 摘要供旧读取方使用 | 其他 `Buff` 仍按 ID 替换；护卫关系、标记、控制保护窗口并非普通减速 | 验强弱交接、整组净化、同刻重投；不得将最晚截止时间当成最强效果的持续时间 |
 | `Support` 为生命绽放的每位受益者逐跳安排 `DoTaskInTime`；[motion_timeline.lua](../scripts/palcraft/motion_timeline.lua) 单独管理动作延后击次 | 多个周期效果并存时可能积累大量待执行回调，提前驱散、到期和目标移除必须区分 | 死亡、收起和移除会取消患者余跳；施法者离场不会撤销已附着的治疗。再按实测决定是否共享到期队列。多段攻击仍由动作时间轴控制，不另开周期器补击 |
 | 战斗逻辑直接调用 [fx_lifecycle.lua](../scripts/palcraft/fx_lifecycle.lua) 的 `Status`，也发送 `pal_skill_used`、`pal_skill_hit`、`pal_combat_buff` 等事件 | 释放、命中、状态存在是三种事实。一个来源结束时若直接清特效，可能把仍有效的同类提示一并移除 | 由结算结果和聚合状态变化发出 Cue；一次性反馈按击次去重，持续反馈由目标和状态组持有，最后一个来源结束才清除 |
 
@@ -675,6 +683,8 @@ QA 客户端用 `client_audio_null.c` 选择 FMOD 的无设备混音后端，启
 **单组补录。** 只有确实只影响一个巡礼组、原场次有完整证据且其他镜头无需更新时，使用 `python3 tools/game_review_refresh.py --output <另一个新目录> --retake-cast cast1 <原场次>/motion`。从独立存档重拍该组三个位置的基础和成长两段，生成新字幕、海报与整片，不剪接旧画格。保留原来的 `tour_capture`，在 `tour_retakes[组名]` 单列此次采样、进程清理、日志及唯一成片名；发布器逐组核对，不能把原场次的静音证据套给补拍。非目标组和 HUD 冷却证据保持原归属。输出为新目录下的完整 `motion/`。
 
 **四宠补录。** `tools/game_review_refresh.py --pilots-only --output <新目录>` 录制营地与战斗、HUD、猪人走跑伐木和昼夜样片、进化与学招、夜宿、温泉、守营、搬运、花圃、前三组巡礼及档案。第 4～9 组继续使用各自的采集证据。如果营地、战斗、HUD、学招、两段伐木和猪人昼夜样片均已完成、日志及静音记录完好，可追加 `--resume-pilots <中断目录>`。核对四套换件包摘要后，保留这些已完成的片段与独立场次记录，重新采集六段日常、前三组完整巡礼和档案，不拼接中断的半段录像。只有完成全部核对的输出目录可用于 `--motion-source`；`--outfit-source` 对应[三组部件编译输出](../tools/art/README.md#pilot-builds)，`outfits.html` 是离线装配对照。
+
+**派工与装包截图。** `tools/game_review_refresh.py --retake-planning <已完成的 motion 目录> --output <新目录>` 在独立存档中采集 D01 岗位偏好、D02 净缺口、持续补库、讨伐试算、实物装卸及受损墙体修缮。仅替换该组 UI 截图，`planning_capture` 独立记录静音、清场和内容摘要，不把旧视频标为本轮重拍。
 
 **中断处置。** 若录制驱动进程收到 SIGTERM，由清场路径停止其专用客户端、服务端和显示器。驱动被强制终止而没能清场时，先核实此次启动记录与 `pids.json` 一致，再用 `game_review_qa.py audio` 和 `game_review_qa.py stop`，禁止对其他游戏或桌面进程按进程名批量终止。`capture_pending` 不能用于发布或补拍。
 

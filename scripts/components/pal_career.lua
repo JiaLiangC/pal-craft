@@ -93,6 +93,9 @@ function PalCareer:ClearArea()
 end
 function PalCareer:SetDuty(role, mode)
     mode = mode or "only"
+    if mode ~= "auto" and not require("palcraft/work_preferences").Allowed(self.inst.components.pal_worker, role) then
+        return false, "请先解除工种禁止"
+    end
     if mode ~= "auto" and mode ~= "prefer" and mode ~= "only" then return false, "无效工作方式。" end
     if mode ~= "auto" and (catalog.RoleNames[role] == nil or role == "home" or role == "deliver"
         or self.inst.components.pal_worker:Level(role) <= 0) then return false, "伙伴不具备该工种适应性。" end
@@ -171,6 +174,7 @@ function PalCareer:DutyAvailable()
     return self:WorkWindow() and self.profile.break_left <= 0
 end
 function PalCareer:JobAllowed(kind, target)
+    if not require("palcraft/work_preferences").Allowed(self.inst.components.pal_worker, kind) then return false, "other_role" end
     if kind ~= "deliver" and self.inst.components.pal_worker:Level(kind) <= 0 then return false, "reserved" end
     if not ecology.AllowsTarget(self.inst, kind, target) then return false, "unsuitable" end
     if kind == "extinguish" then return true end

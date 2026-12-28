@@ -80,7 +80,9 @@ def report(data):
         f"嘲讽承接主攻击 {control['tauntHits']:.2f} 次。不折算成伤害或虚构减伤。",
         f"出征授权仓 {supply['mode']}，每场初始 {supply['initial']} 蜂蜜，底线 {supply['reserve']}，"
         f"额度 {supply['limit']}。{combat['runs']} 场实耗 {supply['totalUsed']}，逐场核对库存差与用料账。",
-        f"营地 100 天离屏 {economy['offTicks']} 个半日，毛产差 {economy['delta']:.1f}，腐败 {economy['wasteRate']:.1%}。",
+        f"营地连续 {economy['horizon']} 天，离屏 {economy['offTicks']} 个半日，毛产差 {economy['delta']:.1f}，腐败 {economy['wasteRate']:.1%}。",
+        f"缺粮 {economy['shortHalves']} 个半日，最长连续 {economy['longestShort']/2:g} 天；"
+        f"因仓容受限 {economy['flow']['storageLimited']:.1f} 件，因运力受限 {economy['flow']['haulLimited']:.1f} 件（模型估算）。",
         f"每个可捕格 {mc['samples']} 次，冰火犬平均 {mc['breeding']['hybrid']['attempts']:.3f} 次。",
         "", "## 蓝图 §16", "",
         " / ".join(f"{k} {lint['summary'][k]}" for k in ("FAIL", "WARN", "PASS")),
@@ -92,7 +94,7 @@ def report(data):
     if cook:
         lines.insert(6, f"开局厨房相对同级裸身：伙伴工速 {cook['speed']/cook['base']:.3f} 倍，"
                         f"计入原版锅时钟的烹饪进度 {cook['clock']/cook['baseClock']:.3f} 倍，"
-                        f"100 天实际出锅 {economy['cooked']} 份。")
+                        f"{economy['horizon']} 天估算出锅 {economy['cooked']} 份。")
     for level in ("FAIL", "WARN", "PASS"):
         for row in lint["checks"]:
             if row["status"] == level:
@@ -116,6 +118,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("engine", choices=["extract", *ENGINES])
     parser.add_argument("--config", help="JSON file or inline object")
+    parser.add_argument("--days", type=int, choices=range(1,1001), metavar="1..1000",
+                        help="continuous economy horizon, in whole days (default 100)")
     parser.add_argument("--overrides", type=json.loads)
     parser.add_argument("--scenario", choices=("focus", "farm", "protect"),
                         help="fixed focus, undisturbed work, or guard order plus owner assistance")
@@ -137,6 +141,12 @@ def main():
         return vanilla.main(archive)
     raw = args.pop("config") or "{}"
     cfg = json.loads(raw if raw.lstrip().startswith("{") else Path(raw).read_text())
+    days = args.pop("days")
+    if days is not None:
+        if args["engine"] not in ("all", "economy"):
+            parser.error("--days requires economy or all")
+        target = cfg.get("economy", cfg)
+        target["days"] = days
     cfg.update({k: v for k, v in args.items() if v is not None})
     data = simulate(cfg)
     if cfg["engine"] == "all":

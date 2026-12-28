@@ -95,6 +95,24 @@ H.test("Field motion: rejected mode changes leave the previous duty intact", fun
     H.equal(skills.ActivePreset(pet), "adventure")
 end)
 
+H.test("Field motion: blocked work cannot detach a stationed worker or cancel a mixed trip", function()
+    local quick = require("palcraft/quick")
+    local p, pet, w, tree, bush, log = field()
+    local baseinst, base = S.base(p)
+    base.workers[pet] = true
+    w.base, w.followonly = baseinst, false
+    pet.components.pal_genetics.career.work_preferences = {haul="blocked"}
+    H.equal(quick.StartAt(p,pet,"haul",0,0,2),"请先解除工种禁止")
+    H.equal(w.base,baseinst)
+    H.equal(w.quick,nil)
+    bush:Remove()
+    assert(w:StartScavenge())
+    assert(quick.Step(pet,.5))
+    H.equal(w.job.target,tree)
+    H.equal(w.job.kind,"chop")
+    H.equal(log:IsValid(),true)
+end)
+
 H.test("Field motion: assignment failure ends the order instead of retrying the same target", function()
     local quick = require("palcraft/quick")
     local p, pet, w = field()

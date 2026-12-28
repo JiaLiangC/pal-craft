@@ -91,6 +91,9 @@ function M.Configure(base, player, box, purpose, mode, limit)
 end
 
 function M.Revoke(storage)
+    -- Disabling warehouse withdrawal also expires outstanding packing offers,
+    -- even when no guard or adventure enhancement rule was configured.
+    if storage then storage._pc_withdraw_epoch = (storage._pc_withdraw_epoch or 0) + 1 end
     for _, rule in pairs(storage and storage.battle or {}) do
         rule.auto, rule.once = false, nil
         rule.revision = (rule.revision or 0) + 1
@@ -296,7 +299,12 @@ local function spend(cast, box, rule, apply)
     if guard then rule.round = base.defense_round end
     if cost > 0 then
         rule.history[#rule.history + 1] = { at = rule.last, amount = cost }
-        if guard then base.defense_spent = (base.defense_spent or 0) + cost end
+        if guard then
+            base.defense_spent = (base.defense_spent or 0) + cost
+            local spent = base.defense_materials or {}
+            spent[prefab] = (spent[prefab] or 0) + cost
+            base.defense_materials = spent
+        end
         logistics.ConsumeEscrow(escrow, base)
     end
     return true

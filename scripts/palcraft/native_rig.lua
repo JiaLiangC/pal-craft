@@ -140,6 +140,7 @@ function M.Switch(inst, painted, clip, spawn)
     end
     if pigman and not painted then
         -- These channels are local on remote clients; leave playback untouched.
+        inst._pc_pig_hidden = outfit.PigHeadpiece(anim,clip,inst._pc_pig_hidden)
         local overlap = outfit.PigOverlap(anim,clip)
         if rebuilt or inst._pc_pig_overlap ~= overlap then
             inst._pc_pig_overlap = overlap
@@ -148,6 +149,7 @@ function M.Switch(inst, painted, clip, spawn)
         if not inst._pc_pig_depth_task and inst.DoPeriodicTask and TheNet and not TheNet:IsDedicated() then
             inst._pc_pig_depth_task = inst:DoPeriodicTask(0,function()
                 if inst._pc_painted then return end
+                inst._pc_pig_hidden = outfit.PigHeadpiece(anim,nil,inst._pc_pig_hidden)
                 local current = outfit.PigOverlap(anim)
                 if current ~= inst._pc_pig_overlap then
                     inst._pc_pig_overlap = current

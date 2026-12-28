@@ -30,6 +30,7 @@ G.require("palcraft/guidance").Install(env)
 G.require("palcraft/recall").Install(env)
 G.require("palcraft/activity_log").Install(env)
 G.require("palcraft/camp_hooks").Install(env)
+G.require("palcraft/wall_repair").Install(env)
 
 local actions = {}
 local function action(id, label, callback, right, distance, priority)

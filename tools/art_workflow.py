@@ -16,6 +16,24 @@ from vanilla_skin import ROOT, Build, animations, ident
 
 TASKS = ("Character Design", "Model Sheet", "Parts Sheet", "Key Pose Sheet")
 
+# Inspection candidates, never a mapping for OverrideSymbol. Include secondary
+# anchors when a body has no separate head or the head disappears on a turn.
+HEAD_PROBES = {
+    "rabbit": "head ear ear2", "grassgekko": "grassgecko_head grassgecko_body",
+    "otter": "head ear", "penguin": "top body", "rocky": "skull hide_rock",
+    "rook": "head hinge", "spider_warrior": "face body", "tallbird": "head eyewhite",
+    "leif": "trunk eye", "lavae": "lavae_head lavae_face", "bunnyman": "manrabbit_head manrabbit_ear",
+    "mole": "headbase ear", "crow": "crow_body crow_eye", "butterfly": "butterfly_head",
+    "lightninggoat": "lightning_goat_headbase lightning_goat_horn", "catcoon": "catcoon_head",
+    "moonmoth": "butterfly_head", "saladmander": "gecko_head", "shadow_monkey": "kiki_head",
+    "cave_bat": "bat_brow bat_ear bat_body",
+}
+ALTERNATE_REFERENCES = {
+    "rabbit": {"winter": {"build":"rabbit_winter_build"}, "insane": {"build":"beard_monster"}},
+    "otter": {"water": {"bank":"otter_basics_water"}},
+    "saladmander": {"ripe": {"build":"fruit_dragon_ripe_build"}},
+}
+
 
 def load_json(path):
     return json.loads(path.read_text(encoding="utf8"))
@@ -25,9 +43,9 @@ def write_json(path, data):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 
 
-def inventory(key, plan, dst):
+def inventory(key, plan, dst, *, probes=(), reference=None):
     """Read layout metadata only. Report usage, not animation transforms or texture data."""
-    native = species()[key]
+    native = {**species()[key], **(reference or {})}
     directory = dst / "data/anim"
     with ZipFile(directory / (native["build"] + ".zip")) as z:
         build = Build(z.read("build.bin"))
@@ -48,6 +66,7 @@ def inventory(key, plan, dst):
                 addresses[ident(symbol), index] = row
 
     hidden = {ident(name) for name in HIDDEN.get(key, [])}
+    probe_names = {ident(name): name for name in probes}
     attachments = {ident(s): s for s in plan.get("attachments", [])}
     external = defaultdict(set)
     tracks, sources = defaultdict(list), []
@@ -61,9 +80,16 @@ def inventory(key, plan, dst):
             sources.append(name)
         for clip, mask, fps, poses in selected:
             used = defaultdict(set)
+            counts_by_slot = {name: Counter() for name in probes}
+            indices = defaultdict(set)
             for _, layers in poses:
                 counts = Counter()
+                present, suppressed = set(), set()
                 for symbol, index, layer, *_ in layers:
+                    if symbol in probe_names:
+                        slot = probe_names[symbol]
+                        indices[slot].add(index)
+                        (suppressed if layer in hidden else present).add(slot)
                     if layer in hidden:
                         continue
                     part = addresses.get((symbol, index))
@@ -77,9 +103,18 @@ def inventory(key, plan, dst):
                     used[part["symbol"]].add(part["index"])
                     counts[symbol, part["index"]] += 1
                     part["max_instances"] = max(part["max_instances"], counts[symbol, part["index"]])
+                for slot in present:
+                    counts_by_slot[slot]["referenced"] += 1
+                for slot in suppressed - present:
+                    counts_by_slot[slot]["hidden_only"] += 1
             view = plan.get("views_by_mask", {}).get(str(mask), f"mask {mask}")
-            tracks[clip].append(dict(mask=mask, view=view, fps=fps, frames=len(poses), archive=name,
-                                     slots={s: sorted(v) for s, v in used.items()}))
+            row = dict(mask=mask, view=view, fps=fps, frames=len(poses), archive=name,
+                       slots={s: sorted(v) for s, v in used.items()})
+            if probes:
+                row["probes"] = {slot: dict(total=len(poses), indices=sorted(indices[slot]),
+                                           referenced=counts["referenced"], hidden_only=counts["hidden_only"])
+                                 for slot, counts in counts_by_slot.items()}
+            tracks[clip].append(row)
     if not tracks:
         raise ValueError(f"No tracks for {key} on bank {native['bank']}")
     for part in parts:
@@ -102,6 +137,65 @@ def inventory(key, plan, dst):
                 archives=sources, summary=summary, core=sorted(core), common=sorted(common),
                 missing_clips=sorted(common.difference(tracks)), tracks=tracks, parts=parts,
                 external={name:sorted(v) for name,v in external.items()})
+
+
+def native_gaps(key, dst, preload, reference=None):
+    probes = HEAD_PROBES[key].split() + ["swap_hat"]
+    spec = inventory(key, {}, dst, probes=probes, reference=reference)
+    moves = species()[key]["moves"]
+    clips = spec["tracks"]
+    attack = moves.get("attack")
+    # The species table contains historical action hints, not proof that an
+    # attack exists. The two innocuous poses must not become attacks by alias.
+    attack_status = ("forbidden" if key == "butterfly" else "missing" if attack not in clips
+                     else "reject" if attack in ("hit", "tail_off")
+                     else "review" if attack in ("action", "peck") else "candidate")
+    records = {slot: [[p["index"], p["hold"]] for p in spec["parts"] if p["symbol"] == slot]
+               for slot in probes}
+    rows = {clip: [{k: row[k] for k in ("archive","mask","frames","fps","probes")} for row in variants]
+            for clip,variants in sorted(clips.items())}
+    return dict(species=key, bank=spec["bank"], build=spec["reference_build"], preload=preload,
+                native_preloaded=all(name in preload for name in [spec["reference_build"], *spec["archives"]]),
+                actions=moves, missing=spec["missing_clips"], attack_status=attack_status,
+                hidden=HIDDEN.get(key, []), records=records, tracks=rows,
+                missing_indices={slot: sorted({idx for variants in rows.values() for track in variants
+                                              for idx in track["probes"][slot]["indices"]
+                                              if not any(start <= idx < start+hold for start,hold in spans)})
+                                 for slot, spans in records.items() if spans})
+
+
+def report_native_gaps(key, dst):
+    # Read the actual resource declarations, not the historical compile list.
+    query = """
+package.path = "scripts/?.lua;./?.lua;" .. package.path
+local species = require("palcraft/species")
+local motion = require("palcraft/motion_assets")
+local out = {}
+for _,id in ipairs(species.Ordered) do out[id] = motion.ForSpecies(species.Get(id)) end
+io.write(require("tools/sim/json").encode(out))
+"""
+    assets = json.loads(subprocess.check_output([os.environ.get("LUA","lua"),"-e",query], cwd=ROOT))
+    if key:
+        detail = native_gaps(key, dst, assets[key])
+        detail["alternates"] = {name:native_gaps(key, dst, assets[key], reference)
+                                for name,reference in ALTERNATE_REFERENCES.get(key,{}).items()}
+        print(json.dumps(detail, ensure_ascii=False, indent=2))
+        return
+    print("species\tbank/build\tnative_preloaded\tidle/walk/run\tattack:status\tcore refs/hidden/total [indices]")
+    for sid in HEAD_PROBES:
+        data = native_gaps(sid, dst, assets[sid])
+        moves = data["actions"]
+        core = [moves[k] for k in ("idle", "walk", "run")]
+        samples = [row for name in dict.fromkeys(core) for row in data["tracks"].get(name, [])]
+        summary = []
+        for slot in data["records"]:
+            stats = [row["probes"][slot] for row in samples]
+            ids = sorted({i for p in stats for i in p["indices"]})
+            if ids or slot != "swap_hat":
+                totals = "/".join(str(sum(p[field] for p in stats)) for field in ("referenced","hidden_only","total"))
+                summary.append(f"{slot}={totals}{ids}")
+        print(sid, data["bank"]+"/"+data["build"], data["native_preloaded"], "/".join(core),
+              f'{moves.get("attack")}:{data["attack_status"]}', "; ".join(summary), sep="\t")
 
 
 def register_orders(spec, plan):
@@ -259,11 +353,19 @@ def save_report(spec, plan, orders, out):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--species", required=True, choices=sorted(species()))
+    cli.add_argument("--species", choices=sorted(species()))
+    cli.add_argument("--native-gaps", action="store_true",
+                     help="Read-only deployment and head-slot metadata; add --species for clip details")
     cli.add_argument("--dst", type=Path, default=DST)
     cli.add_argument("--anim-dir", type=Path, default=ROOT/"anim")
-    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--out", type=Path)
     args = cli.parse_args()
+    if args.native_gaps:
+        if args.out or (args.species and args.species not in HEAD_PROBES):
+            cli.error("--native-gaps writes only stdout and accepts only the 20 migration candidates")
+        return report_native_gaps(args.species, args.dst)
+    if not args.species or not args.out:
+        cli.error("art orders require both --species and --out")
     out = args.out.resolve()
     if out.exists() or (out.is_relative_to(ROOT) and not out.is_relative_to(ROOT/".tmp")):
         cli.error("Use a new directory under .tmp/ or outside the checkout")

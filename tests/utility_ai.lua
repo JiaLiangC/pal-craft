@@ -1,5 +1,6 @@
 local H, S = require("harness"), require("support")
 local ai = require("palcraft/utility_ai")
+local preferences = require("palcraft/work_preferences")
 
 local function member(p, base, id)
     local pet = S.pet(id or "beefalo", p)
@@ -220,6 +221,73 @@ H.test("Utility: invalid facilities, standby and freeze relinquish only our rese
     assert(w:SetStandby(true))
     H.equal(next(seats.arrivals), nil)
     H.equal(ai.Choose(w), "hold")
+end)
+
+H.test("Utility: only the owner's current work preference is editable, never another camp or an active duty", function()
+    local owner, visitor = S.player(), S.player("KU_guest")
+    local _, base = S.base(owner)
+    base.members[visitor.userid] = true
+    local _, another = S.base(owner)
+    local pet, worker = member(owner, base, "pigman")
+    H.equal(preferences.Get(worker,"chop"),"priority")
+    H.equal(preferences.Get(worker,"haul"),"spare")
+    H.equal(preferences.Set(base,visitor,pet,"chop","priority","blocked"),false)
+    H.equal(preferences.Set(another,owner,pet,"chop","priority","blocked"),false)
+    H.equal(preferences.Set(base,owner,pet,"mine","spare","priority"),false)
+    H.equal(preferences.Set(base,owner,pet,"guard","spare","blocked"),false)
+    worker.virtual = true
+    H.equal(preferences.Set(base,owner,pet,"chop","priority","spare"),false)
+    worker.virtual = nil
+    worker.plan = {role="chop"}
+    H.equal(preferences.Set(base,owner,pet,"chop","priority","blocked"),false)
+    worker.plan = nil
+    worker.job = {kind="relay_load"}
+    H.equal(preferences.Set(base,owner,pet,"haul","spare","blocked"),false)
+    worker.job = nil
+    H.equal(preferences.Get(worker,"chop"),"priority")
+    assert(preferences.Set(base,owner,pet,"chop","priority","spare"))
+    H.equal(preferences.Set(base,owner,pet,"chop","priority","blocked"),false)
+    H.equal(preferences.Get(worker,"chop"),"spare")
+end)
+
+H.test("Utility: blocking all normal jobs survives a v4 round trip and reopening one resumes dispatch", function()
+    local owner = S.player()
+    local _, base = S.base(owner)
+    local pet, worker = member(owner,base,"rabbit")
+    local bush = S.entity("sapling",2)
+    bush.components.pickable = {CanBePicked=function() return true end}
+    base.candidates = {bush}
+    H.equal(base:JobFor(pet).target,bush)
+    assert(preferences.Set(base,owner,pet,"gather","priority","blocked"))
+    assert(preferences.Set(base,owner,pet,"haul","spare","blocked"))
+    H.equal(preferences.AllDisabled(worker),true)
+    H.equal(base:JobFor(pet),nil)
+    H.equal(worker.status_text,"等待指令")
+    H.equal(worker:Assign({kind="gather",target=bush}),false)
+    H.equal(preferences.Allowed(worker,"deliver"),true)
+    local saved = assert(pet.components.pal_companion:GetRecord())
+    H.equal(saved.version,4)
+    H.equal(saved.career.work_preferences.gather,"blocked")
+    local invalid = S.copy(saved)
+    invalid.career.work_preferences.mine = "priority"
+    H.equal(require("palcraft/record").Validate(invalid),nil)
+    invalid = S.copy(saved)
+    invalid.career.work_preferences.gather = "unknown"
+    H.equal(require("palcraft/record").Validate(invalid),nil)
+    base.workers[pet] = nil
+    pet:Remove()
+    local restored, w = member(owner,base,"rabbit")
+    assert(restored.components.pal_companion:ApplyRecord(saved))
+    H.equal(preferences.AllDisabled(w),true)
+    H.equal(base:JobFor(restored),nil)
+    assert(preferences.Set(base,owner,restored,"gather","blocked","priority"))
+    H.equal(preferences.AllDisabled(w),false)
+    H.equal(preferences.Allowed(w,"relay_load"),false)
+    H.equal(base:JobFor(restored).target,bush)
+    H.equal(saved.career.work_preferences.gather,"blocked")
+    local updated = assert(restored.components.pal_companion:GetRecord())
+    H.equal(updated.career.work_preferences.gather,"priority")
+    H.equal(updated.career.work_preferences.haul,"blocked")
 end)
 
 H.test("Utility: tier outranks score; ties are independent of iteration order", function()

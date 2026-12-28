@@ -72,8 +72,11 @@ local function watchControl(S,target)
     }
     -- Count accepted hit-state transitions only. Never invent a stun duration,
     -- a missed attack or DPS for crowd control in a stationary simulation.
-    target.sg={sg={states={hit=true}},GoToState=function(_,state)
-        if state=="hit" then control.interrupts=control.interrupts+1 end
+    target.sg={sg={states={hit=true}},currentstate={name="idle"},statemem={},GoToState=function(self,state)
+        if self.sg.states[state] then
+            self.currentstate,self.statemem={name=state},{}
+            if state=="hit" then control.interrupts=control.interrupts+1 end
+        end
     end}
     return control,finish
 end

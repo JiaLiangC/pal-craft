@@ -59,9 +59,7 @@ local function statusmask(inst, now)
     for _, deadline in pairs(inst._pal_hot_until or {}) do
         if deadline > now then active[8] = true break end
     end
-    local guard = inst._pal_guard
-    if guard and (guard.until_time or 0) > now and guard.inst and guard.inst:IsValid()
-        and not (guard.inst.components.health and guard.inst.components.health:IsDead()) then active[16] = true end
+    if inst._pal_guard and require("palcraft/incoming_damage").Link(inst) then active[16] = true end
     local mask = 0
     for _, status in ipairs(M.Statuses) do if active[status.bit] then mask = mask + status.bit end end
     return mask

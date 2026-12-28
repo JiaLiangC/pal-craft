@@ -61,6 +61,8 @@ local function rendering()
             inst.Label = setmetatable({}, { __index = function() return function() end end })
         end
         local anim = inst.AnimState
+        function anim:Pause() inst.paused = true end
+        function anim:SetFrame(index) inst.current_frame = index end
         function anim:SetBank(bank)
             -- Replicated setters don't initialize local client animation state.
             if TheWorld.ismastersim or inst.network then
@@ -204,6 +206,25 @@ H.test("Native FX: every allowed bank/build/clip, phases and cross-bank pool reu
                 H.equal(fx.bank, bank) H.equal(fx.animation, "flight")
             elseif bank == "pc_fx_ritual" then
                 H.equal(fx:ConfigureFX(build:match("_ritual_(%w+)$")), true)
+            elseif clip:match("^aim_") then
+                -- Target outlines are client-local, not spawnable scatter clips.
+                H.equal(fx:ConfigureFX(build, clip, {}), false)
+                if build == "pc_fx_spark" then
+                    local preview = require("palcraft/area_preview")
+                    local ids = {aim_circle="firestorm",aim_cone="cold_breath",aim_beam="enlightened_beam"}
+                    local proxy = S.entity("preview")
+                    proxy._pc_preview = S.net(true)
+                    preview.Declare(proxy)
+                    preview.Bind(proxy,{owner=S.entity("caster"),area_target=S.entity("target",2,0),area_skill=assert(ids[clip])})
+                    assert(preview.Render(proxy))
+                    S.advance(FRAMES) flush(created)
+                    local outline = assert(proxy._pc_area_visual)
+                    H.equal(outline.bank,bank) H.equal(outline.build,build) H.equal(outline.animation,clip)
+                    H.equal(outline.paused,true) H.equal(outline.network,nil)
+                    H.equal(outline.current_frame,clip=="aim_circle" and 0 or 16)
+                    preview.Clear(proxy)
+                    H.equal(outline:IsValid(),false)
+                end
             elseif clip:match("_d%d$") then
                 H.equal(fx:ConfigureFX(build, clip, {}), false)
                 pair(bank, clip)
@@ -291,6 +312,7 @@ H.test("Native FX: clients initialize every camp mode/event without FROMNUM or w
     local created = rendering()
     local camp, visuals = require("palcraft/camp_state"), require("palcraft/camp_visuals")
     local inst = CreateEntity()
+    inst.entity.WorldToLocalSpace = function(_, x, y, z) return x, y, z end
     camp.Init(inst, "furnace")
     TheWorld.ismastersim = false
     for _, kind in pairs(camp.KIND) do
@@ -306,15 +328,22 @@ H.test("Native FX: clients initialize every camp mode/event without FROMNUM or w
             end
         end
         inst._pc_camp_mode:set(camp.MODE.active)
+        visuals.Refresh(inst)
+        -- Warm up the staggered smoke and steam emitters. Dirty events alone
+        -- must not synchronously spawn every variant on the same frame.
+        if inst._pc_camp_emitter then
+            for _ = 1, 30*40 do S.advance(FRAMES) flush(created) end
+        end
         for _, event in pairs(camp.EVENT) do
             inst._pc_camp_seq:set(inst._pc_camp_seq:value()+1)
             inst._pc_camp_stamp:set(camp.Clock()) inst._pc_camp_event:set(event)
             visuals.Pulse(inst)
+            S.advance(3) flush(created)
         end
     end
     visuals.Stop(inst)
     H.equal(#inst._pc_camp_layers, 0) H.equal(#inst._pc_camp_bursts, 0)
-    for clip in pairs(clips.pc_camp_ambient) do H.equal(played[clip], true) end
+    for clip in pairs(clips.pc_camp_ambient) do assert(played[clip], "Camp clip never displayed: "..clip) end
     for _, visual in ipairs(created) do
         if visual ~= inst then H.equal(visual.bank, "pc_camp_ambient") end
     end
@@ -527,7 +556,7 @@ H.test("Native FX: static literals in all three emitters are covered by native b
                 assert(clips[value] or builds[value] or prefabnames[value], path .. ": unknown FX reference " .. value)
             elseif value:match("^burst%d*$") or value:match("^rune_%w+$") or value:match("^orbit_%w+$")
                 or value == "shock" or value == "fountain" or value == "vortex" or value == "fall" or value == "flight" then
-                H.equal(played[value], true)
+                assert(played[value], "Emitter literal never displayed: "..value)
             end
         end
     end

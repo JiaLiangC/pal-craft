@@ -526,7 +526,20 @@ end
 function M.UsableStock(base, prefab, warehouses)
     local usable, expiring = 0, 0
     for _, box in ipairs(warehouses or M.Warehouses(base)) do
-        local available, stale = M.Available(base, box, prefab), 0
+        local available, stale = 0, 0
+        if prefab == "fish" then
+            if box.prefab == "fish_box" then
+                local counted = {}
+                for _, item in pairs(box.components.container.slots) do
+                    if M.IsLiveFish(item) and not counted[item.prefab] then
+                        counted[item.prefab] = true
+                        available = available + M.Available(base, box, item.prefab)
+                    end
+                end
+            end
+        else
+            available = M.Available(base, box, prefab)
+        end
         usable = usable + available
         if available>0 then
             for _, item in pairs(box.components.container.slots) do

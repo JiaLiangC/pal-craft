@@ -3,6 +3,7 @@
 local access = require("palcraft/access")
 local registry = require("palcraft/registry")
 local rules = require("palcraft/rules")
+local preferences = require("palcraft/work_preferences")
 local M = { PERIOD = .5, RETRY = 10, STALL = 8, LEASE = 3 }
 local INERTIA = 8
 local greeting = { lively=38, quiet=16 }
@@ -34,9 +35,8 @@ end
 -- aptitude bonus can overtake fire control or an explicitly preferred duty.
 function M.WorkScore(w, kind, target, preference, shortage)
     local pet = w.inst
-    local profile = pet.components.pal_career and pet.components.pal_career.profile
     local tier = kind == "extinguish" and 5 or target.prefab == "moonglass_charged" and 4
-        or profile and profile.duty_mode == "prefer" and profile.duty_role == kind and 3
+        or preferences.Get(w,kind) == "priority" and 3
         or kind == "haul" and 2 or 1
     local score = preference + 4 * w:Level(kind) + 16 * (shortage or 0) - distance(pet, target)
     return tier, score

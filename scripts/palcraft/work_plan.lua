@@ -1,5 +1,6 @@
 local logistics = require("palcraft/logistics")
 local registry = require("palcraft/registry")
+local preferences = require("palcraft/work_preferences")
 local M = { Steps = { "谁", "干什么", "去哪片", "送到哪" } }
 local roles = { auto = true, chop = true, mine = true, fish = true, gather = true, harvest = true, haul = true, plant = true,
     water = true, tend = true, apiary = true, kindle = true, smelt = true, cool = true, extinguish = true, guard = true }
@@ -57,6 +58,7 @@ function M.RoleReason(pet, role)
     if not roles[role] or role ~= "auto" and pet.components.pal_worker:Level(role) <= 0 then
         return "请选择伙伴会做的工作"
     end
+    if not preferences.Allowed(pet.components.pal_worker, role) then return "请先解除工种禁止" end
     local mode = role == "guard" and "combat" or role == "auto" and pet.pal_species.default_mode or "work"
     if mode == "work" and (pet.pal_species.cargo or 0) <= 0 then return "伙伴不具备生活工种" end
     local ok, reason = require("palcraft/pal_skills").CanSetMode(pet,mode)
@@ -245,6 +247,7 @@ function M.HandleArea(base, player, op, value, stationid)
             worker:CancelJob() return "已解除搬运安排"
         end
         if worker:Level("haul") <= 0 then return "伙伴不会搬运" end
+        if not preferences.Allowed(worker, "haul") then return "请先解除搬运禁止" end
         local ok, why = worker:SetFollowOnly(false, base.inst, "work")
         if not ok then return why end
         require("palcraft/pal_skills").SetMode(pet, "work")

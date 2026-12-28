@@ -1,28 +1,47 @@
 local M={}
 -- Interrogate the actual nursery decision boundaries with a controlled RNG.
--- Stub persistence, inventory and scheduling, keeping Begin's roll and costs.
+-- Use real v4 parents, slot checks and payment. Only the timer and society
+-- bookkeeping are simulated; each probability probe gets a fresh payment.
 local function breeding(S,n,advanced,gem,parents,shiny)
     local nursery=require("components/pal_nursery")
-    local a={species="firehound",owner="sim",id="a",shiny=parents>=1}
-    local b={species="icehound",owner="sim",id="b",shiny=parents>=2}
+    local inventory=require("supply_runtime")
     local function noop() end
-    local player={userid="sim",GetDistanceSqToInst=function()return 0 end}
-    local obj=setmetatable({inst={components={container={Close=noop}}},id="test",selection={},
-        Parents=function()return a,b,"hound",advanced,gem end,Refresh=noop,
-        Schedule=function(self,t)self.duration=t end},nursery)
-    local log,rec=S.logistics,S.record
-    local extract,consume,new,validate,rng=log.Extract,log.ConsumeEscrow,rec.New,rec.Validate,math.random
+    local player={userid="sim",GetDistanceSqToInst=function()return 0 end,IsValid=function()return true end}
+    local station=inventory.store("pc_dark_terminal")
+    station.components.pal_base_terminal={inst=station,id="sim",owner=player.userid,radius=16}
+    S.registry.AddBase(station)
+    local inst,bag=inventory.store("pc_flesh_nursery")
+    inst.ListenForEvent=noop
+    local obj=nursery(inst)
+    inst.components.pal_nursery=obj
+    obj.owner=player.userid
+    obj.Schedule=function(self,t)self.duration=t end
+    for slot,species in ipairs({"firehound","icehound"}) do
+        local ball=inventory.portion(1,"pc_pal_sphere")
+        local roll={nature="steady",abilities={"swift_foot"},shiny=parents>=slot}
+        local parent=assert(S.record.New(species,player.userid,{id="parent"..slot,roll=roll}))
+        ball.components.pal_capture={record=parent}
+        assert(bag:GiveItem(ball,slot))
+    end
+    local rng=math.random
     local cost
-    log.Extract=function(_,c)cost=c return {} end
-    log.ConsumeEscrow=noop
-    rec.New=function(id,_,args)return {species=id,shiny=args.roll.shiny} end
-    rec.Validate=function(o)return o end
     TheWorld.components.pal_society.RecordMutation=noop
     local function probe(x,misses)
         obj.offspring=nil
+        bag.canbeopened=true
+        local ingredient=inventory.portion(advanced and 1 or 3,advanced and "royal_jelly" or "honey")
+        assert(bag:GiveItem(ingredient,3))
+        local catalyst=gem and inventory.portion(1,"opalpreciousgem")
+        if catalyst then assert(bag:GiveItem(catalyst,4)) end
         obj.Misses=function()return misses end
-        math.random=function()return x end
+        math.random=function(a,b)
+            if a then return b and rng(a,b) or rng(a) end
+            return x
+        end
         assert(obj:Begin(player))
+        assert(not ingredient:IsValid() and (not catalyst or not catalyst:IsValid()),"unpaid nursery result")
+        cost={[ingredient.prefab]=ingredient.components.stackable:StackSize()}
+        if catalyst then cost[catalyst.prefab]=1 end
         if shiny then return obj.offspring.shiny end
         return obj.offspring.species=="frostfirehound"
     end
@@ -34,7 +53,8 @@ local function breeding(S,n,advanced,gem,parents,shiny)
     if not shiny then
         for i=1,100 do if probe(1-1e-12,i-1) then pity=i break end end
     end
-    log.Extract,log.ConsumeEscrow,rec.New,rec.Validate,math.random=extract,consume,new,validate,rng
+    math.random=rng
+    S.registry.RemoveBase(station)
     assert(lo>0,"unreachable breeding outcome")
     local sum,hist=0,{}
     for _=1,n do

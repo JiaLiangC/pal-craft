@@ -3,13 +3,16 @@
 local utility = require("palcraft/utility_ai")
 local logistics = require("palcraft/logistics")
 local leases = require("palcraft/work_leases")
+local production = require("palcraft/production_plan")
+local ledger = require("palcraft/production_ledger")
 local M = { BATCH = 6 }
 local SHORTLIST = 5
 
-local function tagged(slots, id, goal)
+local function tagged(slots, pet, id, goal)
     local n = 0
     for _, item in pairs(slots) do
-        if item:IsValid() and item._alife_route == id
+        if item:IsValid() and item._alife_route == id and item.components.inventoryitem
+            and item.components.inventoryitem.owner == pet
             and (item.prefab == goal or goal == "fish" and logistics.IsLiveFish(item.prefab)) then
             n = n + logistics.Quantity(item)
         end
@@ -21,29 +24,75 @@ function M.InTransit(pet, goal)
     local c = pet.components
     local id = c.pal_genetics and c.pal_genetics.id
     if not id then return 0 end
-    return (c.inventory and tagged(c.inventory.itemslots, id, goal) or 0)
-        + (c.container and tagged(c.container.slots, id, goal) or 0)
+    return (c.inventory and tagged(c.inventory.itemslots, pet, id, goal) or 0)
+        + (c.container and tagged(c.container.slots, pet, id, goal) or 0)
+end
+
+local function inPot(pot)
+    return pot.IsCooking and pot:IsCooking() or pot.IsDone and pot:IsDone()
+end
+
+local function promise(board, goal, preparing)
+    if not goal then return end
+    board.pending[goal] = (board.pending[goal] or 0) + 1
+    if preparing then board.preparing = board.preparing + 1 end
 end
 
 function M.Open(base)
-    local board = { room = {}, pending = {}, bids = {} }
+    local board = { room = {}, pending = {}, bids = {}, preparing = 0 }
+    local claimed = {}
     for pet in pairs(base.workers) do
         local worker = pet:IsValid() and pet.components.pal_worker
         local job = worker and not worker.virtual and worker.job
-        if job and job.production_base == base.id and job.production_goal and worker.base == base.inst
-            and not worker.followonly and not worker.pending_release and job.target and job.target:IsValid()
-            and leases.Valid(worker) and M.InTransit(pet, job.production_goal) == 0 then
-            local goal = job.production_goal
-            board.pending[goal] = (board.pending[goal] or 0) + 1
+        if job and worker.base == base.inst and not worker._committing
+            and not worker.followonly and not worker.pending_release and not worker.standby
+            and base:IsMember(pet.components.pal_companion.owner)
+            and job.target and job.target:IsValid() and not job.target:IsInLimbo() and not claimed[job.target]
+            and leases.Valid(worker) and (not job.production_token or ledger.Valid(base, job.production_goal, job.production_token)) then
+            local goal = job.production_base == base.id and job.production_goal
+            local pot = job.kind == "kindle" and job.target.components.stewer
+            local busy = pot and inPot(pot)
+            if job.kind == "kindle" then
+                if not pot or not base:CanUseFacility(pet, job.target, job.kind) then goal = nil
+                elseif busy then goal = pot.product == "meatballs" and "meatballs" or nil end
+            end
+            if goal and M.InTransit(pet, goal) == 0 then
+                claimed[job.target] = true
+                promise(board, goal, pot and not busy)
+            end
         end
+    end
+    if board.preparing > 0 then
+        board.boxes = logistics.Warehouses(base)
+        board.kitchen = production.KitchenCapacity(base, board.boxes)
+        local lost = math.max(0, board.preparing - board.kitchen)
+        board.pending.meatballs = board.pending.meatballs - lost
+        board.preparing = board.preparing - lost
     end
     return board
 end
 
 function M.Room(board, base, goal)
-    if board.room[goal] == nil then board.room[goal] = base:ProductRoom(goal) end
+    if board.room[goal] == nil then board.room[goal] = base:ProductRoom(goal,nil,board) end
     -- Reserve a minimum of one unit per open ticket, not an invented loot roll.
-    return math.max(0, board.room[goal] - (board.pending[goal] or 0))
+    local gap = board.room[goal] - (board.pending[goal] or 0)
+    if goal == "meatballs" and gap > 0 then
+        if not board.kitchen then
+            board.boxes = board.boxes or logistics.Warehouses(base)
+            board.kitchen = production.KitchenCapacity(base, board.boxes)
+        end
+        gap = math.min(gap, board.kitchen - board.preparing)
+    end
+    return math.max(0, gap)
+end
+
+-- Existing food always gets tended/collected. Only opening a new pot
+-- needs a free batch of ingredients and a demand slot on this board.
+function M.Kitchen(board, base, target)
+    if inPot(target.components.stewer) then return true end
+    local container = target.components.container
+    if not container or next(container.slots) then return false end
+    return M.Room(board, base, "meatballs") > 0, "meatballs"
 end
 
 local function better(a, b)
@@ -95,9 +144,13 @@ function M.Rank(base, pet, list)
             -- Replace, rather than stack, the straight-line penalty.
             local distance = math.sqrt(pet:GetDistanceSqToInst(bid.target))
             local eta = travel + duration(pet.components.pal_worker, bid, clocks)
+            bid.eta = eta
             bid.score = bid.score + distance - 4 * eta
             bid.job = { kind = bid.kind, target = bid.target }
-            if bid.goal then bid.job.production_goal, bid.job.production_base = bid.goal, base.id end
+            if bid.goal then
+                bid.job.production_goal, bid.job.production_base = bid.goal, base.id
+                bid.job.production_token = ledger.Token(base,bid.goal)
+            end
         end
     end
     table.sort(list, better)
@@ -106,6 +159,7 @@ end
 
 local function assign(base, worker, job)
     local target, pet = job.target, worker.inst
+    if job.production_token and not ledger.Valid(base,job.production_goal,job.production_token) then return false end
     if worker.job or not target:IsValid() or target:IsInLimbo() then return false end
     if job.kind == "guard" then return worker:Assign(job) end
     -- Delivery shares capacity and approach slots, not an exclusive box lock.
@@ -144,8 +198,9 @@ local function match(base, board)
         if not winner then break end
         board.bids[winner] = nil
         local w = winner.components.pal_worker
-        if w:CanWork() and assign(base, w, chosen.job) and chosen.goal then
-            board.pending[chosen.goal] = (board.pending[chosen.goal] or 0) + 1
+        if w:CanWork() and assign(base, w, chosen.job) then
+            if w.last_bids and w.job == chosen.job then w.last_bids.winner = chosen.target.GUID end
+            promise(board, chosen.goal, chosen.goal == "meatballs")
         end
     end
 end
@@ -176,9 +231,27 @@ function M.Dispatch(base, awake, budget)
     local board = M.Open(base)
     local function propose(pet)
         local job, bids = base:JobFor(pet, board)
+        local w = awake[pet]
+        -- Keep only this round's finalists, never world references or a second path probe.
+        local trace = w.last_bids or { rows={} }
+        w.last_bids = trace
+        trace.base, trace.round, trace.winner, trace.direct = base.id, round, nil, nil
+        local rows = trace.rows
+        local n = bids and #bids or 0
+        for i=1,n do
+            local b, row = bids[i], rows[i] or {}
+            row.kind, row.prefab, row.guid = b.kind, b.target.prefab, b.target.GUID
+            row.tier, row.score, row.eta = b.tier, b.score, b.eta
+            rows[i] = row
+        end
+        for i=#rows,n+1,-1 do rows[i] = nil end
         if not job then return end
         if bids then board.bids[pet] = bids
-        elseif assign(base, awake[pet], job) then waiting[pet] = nil end
+        elseif assign(base, awake[pet], job) then
+            trace.direct = job.kind
+            waiting[pet] = nil
+            promise(board, job.production_goal, job.production_goal == "meatballs")
+        end
     end
     for _, pet in ipairs(immediate) do propose(pet) end
     local first = 1

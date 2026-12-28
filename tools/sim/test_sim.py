@@ -69,6 +69,53 @@ class Simulation(unittest.TestCase):
         self.assertEqual(stress["repairs"], 0)
         self.assertEqual(stress["cooked"], 0)
 
+    def test_continuous_economy_reconciles_all_seasons_including_the_last_partial_one(self):
+        long = json.loads(cli("economy", "--days", "1000", "--offline", ".8"))
+        short = simulate({"engine": "economy", "offline": .8})
+        self.assertEqual(long["horizon"], 1000)
+        self.assertEqual(long["days"][:100], short["days"])
+        self.assertEqual(len(long["onlineCurve"]), 1000)
+        self.assertEqual(long["offTicks"], 1600)
+        calendar = json.loads(vanilla.SNAPSHOT.read_text())["seasons"]
+        end, stock = 0, 40
+        for i, period in enumerate(long["seasons"]):
+            season = calendar[i % len(calendar)]
+            self.assertEqual(period["season"], season["name"])
+            self.assertEqual(period["last"], min(end+season["days"], long["horizon"]))
+            self.assertEqual(period["complete"], period["last"] == end+season["days"])
+            self.assertEqual(period["first"], end+1)
+            self.assertAlmostEqual(period["opening"], stock)
+            end = period["last"]
+            stock += period["cooked"] - period["foodUsed"] - period["waste"] - period["tributeMeals"]
+            self.assertAlmostEqual(stock, period["closing"])
+            self.assertAlmostEqual(stock, long["days"][end-1]["meals"])
+            self.assertAlmostEqual(period["offered"], period["received"] + period["storageLimited"] + period["haulLimited"])
+        self.assertEqual(end, 1000)
+        # 14 years of 70 days plus a complete autumn. Day 100 is inside winter.
+        self.assertTrue(long["seasons"][-1]["complete"])
+        self.assertEqual(long["seasons"][-1]["season"], "autumn")
+        tail = short["seasons"][-1]
+        self.assertFalse(tail["complete"])
+        self.assertEqual((tail["season"], tail["first"], tail["last"]), ("winter", 91, 100))
+        self.assertAlmostEqual(tail["closing"], long["days"][99]["meals"])
+        self.assertAlmostEqual(tail["opening"]+tail["cooked"],
+                               tail["closing"]+tail["waste"]+tail["foodUsed"]+tail["tributeMeals"])
+        self.assertAlmostEqual(sum(s["received"] for s in long["seasons"]), long["gross"])
+        for bad in (0, 1.5, 1001):
+            with self.assertRaises(ValueError):
+                simulate({"engine":"economy", "days":bad})
+
+    def test_economy_reports_shortages_and_shared_freight_without_creating_stock(self):
+        cfg = {"engine":"economy", "days":10, "offline":0, "initial":{"meatballs":0}}
+        empty = simulate(cfg)
+        self.assertEqual((empty["firstShort"], empty["shortHalves"], empty["longestShort"]), (1,20,20))
+        self.assertEqual(empty["mealLimits"]["unfed"], 20)
+        full = simulate({"engine":"economy", "days":1, "capacity":40, "offline":0,
+                         "initial":{"produce":40}, "rates":{"haul":0}})
+        self.assertEqual(full["flow"]["received"], 0)
+        self.assertGreater(full["flow"]["storageLimited"], 0)
+        self.assertGreater(full["flow"]["haulLimited"], 0)
+
     def test_attack_windows_and_simultaneous_synergy(self):
         pet = dict(species="firehound", form="ash_hound", gear="pc_void_fang",
                    traits=["glutton", "tough_claws"], skills=["void_raid", "despair_hammer", "firestorm"])

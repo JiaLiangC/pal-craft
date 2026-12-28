@@ -64,6 +64,82 @@ H.test("Effects: refresh, simultaneous expiry and old callbacks cannot clear a n
     H.equal(move.multiplier, nil)
 end)
 
+H.test("Effects: removing one source cannot revive its cancelled wakeup at the same deadline", function()
+    local target, move = enemy()
+    local a, b = S.entity("a"), S.entity("b")
+    slows.Apply(target,a,"web",.8,8)
+    local old = target._pc_slows.task
+    slows.Apply(target,b,"web",.4,3)
+    H.equal(old.cancelled,true)
+    assert(slows.Remove(target,b,"web"))
+    H.equal(slows.Remove(target,b,"web"),false)
+    local current = target._pc_slows.task
+    old.fn()
+    H.equal(target._pc_slows.task,current)
+    H.near(move.multiplier,.8)
+    local value, last = slows.Read(target)
+    H.near(value,.8)
+    H.near(last,8)
+    S.advance(8)
+    H.equal(slows.Read(target),nil)
+    H.equal(target._pc_slows.task,current)
+    S.runTasks(target)
+    H.equal(move.multiplier,nil)
+    H.equal(target._pc_slows,nil)
+end)
+
+H.test("Effects: synchronous cleanse and recast publish only the current projection", function()
+    local target, move = enemy()
+    local caster = S.entity("caster")
+    local set = move.SetExternalSpeedMultiplier
+    local events = {}
+    target:ListenForEvent("pal_combat_buff",function(_,event) events[#events+1] = event.effect.slow end)
+    function move:SetExternalSpeedMultiplier(source,id,n)
+        set(self,source,id,n)
+        if n == .5 then
+            slows.Clear(target)
+            slows.Apply(target,caster,"ice",.7,4)
+        end
+    end
+    slows.Apply(target,caster,"web",.5,4)
+    H.equal(#events,1)
+    H.near(events[1],.7)
+    H.near(move.multiplier,.7)
+    local old = target._pc_slows.task
+    target:Remove()
+    H.equal(old.cancelled,true)
+    old.fn()
+    H.equal(target._pc_slows,nil)
+    H.equal(move.multiplier,nil)
+end)
+
+H.test("Effects: another effect group has independent deadlines and removal reasons", function()
+    local target = enemy()
+    local caster = S.entity("caster")
+    local ended = {}
+    local marks = require("palcraft/effect_sources").New({
+        field="_test_marks", combine=math.max,
+        accepts=function(value) return value > 0 end, eligible=function() return true end,
+        changed=function() end, removed=function(_,reason) ended[#ended+1] = reason end,
+    })
+    marks.Apply(target,caster,"a",1,5)
+    marks.Apply(target,caster,"b",2,2)
+    slows.Apply(target,caster,"a",.7,3)
+    H.equal(marks.Read(target),2)
+    S.advance(2)
+    S.runTasks(target)
+    H.equal(marks.Read(target),1)
+    slows.Clear(target)
+    H.equal(#ended,0)
+    S.advance(3)
+    S.runTasks(target)
+    H.equal(ended[1],"expired")
+    marks.Apply(target,caster,"a",1,2)
+    marks.Clear(target)
+    H.equal(ended[2],"cleansed")
+    H.equal(#target.listeners.death,0)
+end)
+
 H.test("Effects: conditional power replaces base once, not once per matching condition", function()
     local caster = S.pet("hound", S.player(), 12)
     local target = enemy()
@@ -124,6 +200,18 @@ H.test("Effects: a rejected or blocked hit cannot spend cover, redirect, or stea
     H.near(actual,30)
     H.equal(target._pal_combat_buffs.shield.spent,true)
     H.near(guard.components.health.currenthealth,90)
+end)
+
+H.test("Effects: thorns use resolved damage, including zero after redirection", function()
+    local pet, source = S.pet("rocky", S.player(), 5), enemy()
+    assert(skills.SetMode(pet, "combat"))
+    pet.components.pal_genetics.skills = {"thorn_aura"}
+    combat.OnAttacked(pet, {attacker=source, damage=50, damageresolved=0})
+    H.near(source.components.health.currenthealth, 100)
+    H.equal(source._pal_slow_until, nil)
+    combat.OnAttacked(pet, {attacker=source, damage=50, damageresolved=10})
+    H.near(source.components.health.currenthealth, 100 - 2 * combat.EffectScale(pet))
+    H.equal(source._pal_slow_until, GetTime()+2)
 end)
 
 H.test("Effects: death ends existing bloom even when revived before the next tick", function()
@@ -218,4 +306,111 @@ H.test("Effects: revival penalty is not a missing heal and taunt alone grants no
     p.components.combat:GetAttacked(enemy(),10)
     H.near(guard.components.health.currenthealth, before - 10 * share)
     H.near(health.currenthealth, 30 - 10 * (1 - share))
+end)
+
+H.test("Effects: refresh and replacement invalidate old mark and buff callbacks even with equal expiry", function()
+    local target, caster = enemy(), S.pet("hound",S.player())
+    local effects = require("palcraft/effect_sources")
+    combat.SkillEffects(caster,target,skills.Skills.pack_pounce)
+    combat.Buff(target,"vulnerability",{vulnerability=.15},4,caster)
+    local mark = effects.Current(target,"mark")
+    local shred = effects.Current(target,"buff:vulnerability")
+    combat.SkillEffects(caster,target,skills.Skills.pack_pounce)
+    combat.Buff(target,"vulnerability",{vulnerability=.2},4,caster)
+    H.equal(mark.task.cancelled,true)
+    H.equal(shred.task.cancelled,true)
+    mark.task.fn()
+    shred.task.fn()
+    H.near(target._pal_mark,mark.expires)
+    H.near(target._pal_combat_buffs.vulnerability.vulnerability,.2)
+    combat.Cleanse(target)
+    H.near(target._pal_mark,mark.expires)
+    target:PushEvent("enterlimbo")
+    H.equal(target._pc_effect_slots,nil)
+    H.equal(target._pal_mark,nil)
+    H.equal(target._pal_combat_buffs.vulnerability,nil)
+    H.equal(#target.listeners.onremove,0)
+end)
+
+H.test("Effects: a scheduler without cancellation handles still rejects an obsolete wakeup", function()
+    local target = enemy()
+    local callbacks = {}
+    function target:DoTaskInTime(_, fn) callbacks[#callbacks+1] = fn end
+    local a, b = S.entity("first"), S.entity("second")
+    slows.Apply(target,a,"web",.8,4)
+    local old = callbacks[1]
+    slows.Apply(target,b,"ice",.6,2)
+    assert(slows.Remove(target,b,"ice"))
+    local count = #callbacks
+    old()
+    H.equal(#callbacks,count)
+    H.near(slows.Read(target),.8)
+end)
+
+H.test("Effects: only the current guardian owns a link and source death ends it immediately", function()
+    local p = S.player()
+    p:AddComponent("combat")
+    p.components.health:SetPercent(.4)
+    local first, nextGuard = S.pet("beefalo",p), S.pet("beefalo",p)
+    local effects = require("palcraft/effect_sources")
+    combat.Taunt(first,3,4,.2)
+    local old = effects.Current(p,"guard")
+    combat.Taunt(nextGuard,3,4,.2)
+    old.task.fn()
+    first:PushEvent("death")
+    H.equal(p._pal_guard.inst,nextGuard)
+    nextGuard:PushEvent("death")
+    H.equal(p._pal_guard,nil)
+    H.equal(effects.Current(p,"guard"),nil)
+    p.components.combat:GetAttacked(enemy(),10)
+    H.near(p.components.health.currenthealth,30)
+end)
+
+H.test("Effects: a stale calculated heavy hit cannot claim a replacement shield", function()
+    local pet = S.pet("hound",S.player())
+    assert(skills.SetMode(pet,"combat"))
+    local target = enemy()
+    combat.Buff(target,"veil",{heavy_block=.4},6)
+    local original = target._pal_combat_buffs.veil
+    local parts = {physical=30, raw_physical=50, planar=0, heavy_block="veil", heavy_instance=original}
+    combat.Buff(target,"veil",{heavy_block=.4},6)
+    H.equal(combat.DealDamage(pet,target,parts),false)
+    H.equal(target._pal_combat_buffs.veil.spent,nil)
+    H.equal(original.spent,nil)
+    H.equal(target.components.health.currenthealth,100)
+    S.advance(6)
+    S.runTasks(target)
+    H.equal(target._pal_combat_buffs.veil,nil)
+end)
+
+H.test("Effects: attached bloom keeps six patient-owned beats, including the last before natural expiry", function()
+    local patient = S.player()
+    local first, other = S.pet("bee",patient,5), S.pet("bee",patient,5)
+    local health, bloom = patient.components.health, skills.Skills.life_bloom
+    local calls, delta = 0, health.DoDelta
+    health:SetPercent(.1)
+    function health:DoDelta(n, ...)
+        calls = calls+1
+        if calls == 6 then
+            H.equal(combat.Support(other,bloom,{patient})[patient],nil)
+        end
+        return delta(self,n,...)
+    end
+    assert(combat.Support(first,bloom,{patient})[patient])
+    local effect = require("palcraft/effect_sources").Current(patient,"hot:life_bloom")
+    local repeatFirst = effect.pending[1].fn
+    first:Remove()
+    H.equal(calls,0)
+    for i=1,6 do
+        S.advance(1)
+        S.runTasks(patient)
+        repeatFirst()
+        H.equal(calls,i)
+    end
+    H.equal(patient._pal_hot_until.life_bloom,nil)
+    assert(combat.Support(other,bloom,{patient})[patient])
+    patient:PushEvent("enterlimbo")
+    S.advance(7)
+    S.runTasks(patient)
+    H.equal(calls,6)
 end)

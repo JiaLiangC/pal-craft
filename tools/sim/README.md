@@ -6,6 +6,7 @@
 python3 tools/sim/run_sim.py extract
 python3 tools/sim/run_sim.py combat --boss mutateddeerclops --hero wendy --weapon nightsword --armor footballhat --dodge .75 --runs 50
 python3 tools/sim/run_sim.py economy --level 5 --offline .8
+python3 tools/sim/run_sim.py economy --level 5 --offline .8 --days 1000
 python3 tools/sim/run_sim.py montecarlo --samples 10000 --config '{"hp":0.25,"night":true,"fed":true}'
 python3 tools/sim/run_sim.py lint
 python3 tools/sim/run_sim.py lint --config '{"sequenceLevel":20,"fullmoon":true}'
@@ -53,6 +54,12 @@ python3 tools/sim/serve.py --port 8765
 ```
 
 ## 读数方法
+
+**连续经济窗口**。默认 100 天。命令行 `economy` 和 `all` 支持 `--days 1..1000` 整数；实时接口传 `{"engine":"economy","days":1000}`，网页有 10、100、500、1,000 天四档。三组对照按同一时长各自连续推演，不把短局相加。第 101 天继承第 100 天的各仓存量、料理批次与腐败年龄、矿脉耐久与再生计时、贡箱周进度和离屏工人进度。已有模型未包含的随机入侵、配方承诺与多人交易不会因此生成。接口仍有 60 秒执行上限。
+
+- `days` 是逐日明细，`horizon` 是天数。`seasons` 按原版季长逐季起止，最后一个未满季也单列，标记 `complete=false`；`flow` 为全期汇总。季初余粮 + 出锅 = 进食 + 腐败 + 猪王贡箱实耗 + 季末余粮。缺餐是未满足的需求，不从库存再扣。
+- `firstShort` 是首次缺餐日（没有时省略）。`shortHalves` / `longestShort` 是累计 / 最长连续缺餐半日数；乘 0.5 转为天数。`mealLimits` 只计想补至少一整锅却没补足的半日，记录当时最紧约束。工宠缺粮单列，其他上限并列时按仓容、肉、农产、厨房依次归因，不把正常停工报成低效。
+- 原料理论可采量 `offered` = 实收 `received` + 仓容受限 `storageLimited` + 运力受限 `haulLimited`。先裁到各物资可用仓容，再按农产、原木、石头、蜂蜜顺序分配同一份运力。无专职运输员时沿用原有自送假设。受限量是估算的未实现产能，不是损失实物，也不形成下一日的欠单；模型不据此预言实际排队时长。
 
 **首营断粮回归**：运行 `python3 tools/sim/run_sim.py economy --level 1 --offline .8`。同时看第 11 天余粮、100 天累计缺口 `missing` 和实际产餐 `cooked`；用 `--config '{"meatPerDay":0}'` 去掉肉类供给作为对照。模拟与真实厨房共用临期补鲜缺口规则，但模拟仍按每半天的原料供给、运输与仓容估算，不模拟完整游戏的寻路和烹饪队列。
 

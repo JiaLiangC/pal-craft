@@ -953,7 +953,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
     -- Both families keep their native builds throughout the attack.
     local bases = {beefalo="beefalo_build", hound="hound", firehound="hound_red", icehound="hound_ice", frostfirehound="hound"}
     local shinyTints = {beefalo={.70,.84,1,1}, hound={.78,.65,.83,1}, firehound={.84,.70,.48,1},
-        icehound={.71,.65,.84,1}, frostfirehound={.78,.65,.83,1}}
+        icehound={.71,.65,.84,1}, frostfirehound={.67,.75,.83,1}}
     local aliases = {caravan_leader="caravan", iron_horn_guard="iron", pack_leader="alpha",
         hearth_chef="chef", frost_inspector="warden"}
     local function checkSkin(pal, id, variant)
@@ -1003,36 +1003,38 @@ test("T12 inventory all species animations saves balls gear buildings", function
         for name, entry in pairs(spec) do
             if type(entry) == "table" and name ~= "signature" then
                 local action = name
-                if id == "butterfly" and name == "attack" then action = "idle" end
+                if id == "butterfly" and (name == "attack" or name == "cast" or name == "guard") then action = "idle" end
                 if spec.signature and spec.signature.clip == name then
                     local authorized = spec.signature.banks and spec.signature.banks[painted]
                         or not spec.signature.banks and spec.signature.bank == painted
-                    if not authorized then action = "cast" end
+                    if id == "pigman" or not authorized then action = "cast" end
                 end
                 eq(router.Action(pal, name), action, id .. " route " .. name)
                 local clip = router.Clip(pal, name)
                 local rig = native.Data[id]
                 local inserts = rig and rig.inserts and rig.inserts[build=="pc_pigman_shiny_skin" and rig.skin or build]
                 local insert = inserts and inserts[action]
-                local regular = insert or rig and rig.clips[action]
+                local moon = id == "pigman" and variant == "moon_pig"
+                local regular = insert or moon and rig.moon_clips[action] or rig and rig.clips[action]
                 local performance = id ~= "beefalo" and action:sub(1,4) == "sig_"
                 local custom = performance or not bases[id] and not regular
                 local source = performance and "performance" or insert and "insert" or custom and "painted" or "native"
                 local route = router.Route(pal,name)
                 eq(route.source,source,id .. " playback source " .. name)
                 eq(route.fallback,source=="painted" and "painted" or nil,id .. " playback fallback " .. name)
-                if id == "pigman" and action == "chop" then
-                    local core = ({base="pc_pigman_chop",shiny="pc_pigman_chop",
-                        forest_foreman="pc_pigman_foreman_chop"})[variant]
-                    eq(route.level,"L2")
-                    if core then
-                        eq(route.name,core) eq(route.bank,"pigman")
-                        eq(route.insert,regular) eq(route.facings,2) eq(route.build,build)
-                        eq(route.prepare,native.Data[id].clips.idle.name) eq(route.recover,route.prepare)
-                        eq(clip.frames,30) eq(clip.fps,30) eq(clip.impact,15)
-                    else
-                        eq(route.insert,nil) eq(route.painted,true) eq(route.build,painted)
-                    end
+                if id == "pigman" and (action == "chop" or action == "work") then
+                    eq(route.level,"L1") eq(route.source,"native")
+                    eq(route.name, moon and "were_atk" or "atk") eq(route.bank,"pigman")
+                    eq(route.insert,nil) eq(route.facings,4) eq(route.build,build)
+                    eq(mounted, moon and "werepig_build" or "pig_build")
+                    eq(clip.frames,32) eq(clip.fps,30) eq(clip.impact,moon and 17 or 13)
+                    eq(clip.preframes or 0, moon and 15 or 0)
+                    eq(clip.postframes or 0, moon and 10 or 0)
+                    if moon then eq(clip.pre,"were_atk_pre") eq(clip.post,"were_atk_pst") end
+                elseif id == "bee" and (action == "cast" or action == "guard") then
+                    eq(route.level,"L1") eq(route.source,"native") eq(route.facings,4)
+                    eq(route.name, action == "cast" and "atk" or "evade")
+                    eq(route.contact,12) eq(route.visual_contact,action == "cast" and 15 or 10)
                 end
                 if not clip then
                     -- A noncombatant's idle fallback is not an attack timeline.
@@ -1042,24 +1044,32 @@ test("T12 inventory all species animations saves balls gear buildings", function
                     ok(anim:IsCurrentAnimation(physical) and anim:GetCurrentAnimationLength() > 0)
                 else
                     local pre, fps = clip.preframes or 0, clip.fps or 30
+                    local coreframes = clip.frames - pre - (clip.postframes or 0)
                     for facing = 0, 7 do
                         pal.Transform:SetRotation(facing*45)
                         local physical = router.Prepare(pal, name, clip.pre)
                         if regular or custom then eq(physical, regular and regular.name or action, id .. " physical clip") end
                         eq(anim:GetBuild(), custom and painted or mounted, id .. " playing build " .. name)
                         eq(pal._pc_native_skin, not custom and skin or nil, id .. " playing skin " .. name)
+                        if id == "pigman" and (action == "chop" or action == "work") then
+                            eq(pal._pc_insert,nil)
+                            eq(pal._pc_outfit.parts.swap_hat, moon and "pc_lunar_crest" or
+                                skin=="pc_pigman_forest_foreman_skin" and "pc_foreman_mane" or "pc_ear_knot")
+                            eq(pal._pc_outfit.parts.swap_object,nil)
+                        end
                         if insert then
                             eq(pal._pc_insert,insert) eq(router.Facings(pal),2)
                             eq(pal._pc_insert_net:value(),true)
                         end
                         if clip.pre then play(clip.pre, pre, fps) end
-                        play(physical, clip.frames-pre, fps)
+                        play(physical, coreframes, fps)
                         if clip.impact then
                             local contact = clip.impact-pre
-                            ok(contact >= 0 and contact < clip.frames-pre, id .. " invalid contact " .. name)
+                            ok(contact >= 0 and contact < coreframes, id .. " invalid contact " .. name)
                             anim:SetFrame(contact)
                             eq(anim:GetCurrentAnimationFrame(),contact,id .. " contact " .. name)
                         end
+                        if clip.post and clip.postframes then play(clip.post, clip.postframes, fps) end
                         if insert then
                             router.Restore(pal)
                             eq(pal._pc_insert,nil) eq(pal._pc_insert_net:value(),false)

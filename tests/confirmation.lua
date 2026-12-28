@@ -184,6 +184,126 @@ H.test("Confirmation: same-name boxes across pages keep neither a stale target n
     screen:Cleanup()
 end)
 
+H.test("Confirmation: D01 preferences reject foreign, expired and invalid edits, then report the saved state", function()
+    local p, guest = S.player(), S.player("KU_guest")
+    local _, base = S.base(p,3)
+    base.members[guest.userid] = true
+    local pet = S.pet("pigman",p)
+    local req = {base_id=base.id,pal_id=pet.components.pal_genetics.id,
+        args={role="haul",previous="spare",mode="blocked"}}
+    assert(network.Validate("work_preference",req.args))
+    H.equal(network.Validate("work_preference",{role="haul",previous="spare",mode="auto"}),false)
+    H.equal(handle(guest,"work_preference",req),nil)
+    local changed = assert(handle(p,"work_preference",req))
+    H.equal(changed.snapshot.pals[1].work_preferences.haul,"blocked")
+    H.equal(changed.snapshot.pals[1].work_preferences.chop,"priority")
+    req.args.mode = "priority"
+    H.equal(handle(p,"work_preference",req),nil)
+    H.equal(pet.components.pal_genetics.career.work_preferences.haul,"blocked")
+    req.args.previous = "blocked"
+    local restored = assert(handle(p,"work_preference",req))
+    H.equal(restored.snapshot.pals[1].work_preferences.haul,"priority")
+end)
+
+local function tripBox(player, base, x)
+    local box = S.box(player,base,nil,x,0)
+    box.components.pal_storage_owner.box_name = "出征仓"
+    assert(box.components.container:GiveItem(S.item("meatballs",3)))
+    assert(box.components.container:GiveItem(S.item("pc_pal_ration",3)))
+    return box
+end
+
+H.test("Confirmation: D02 prices just the selected warehouse, validates ownership and transfers real items once", function()
+    local items = require("palcraft/items")
+    local p, guest = S.player(), S.player("KU_guest")
+    local _, base = S.base(p,3)
+    base.members[guest.userid] = true
+    local pet = S.pet("beefalo",p)
+    pet:AddComponent("container")
+    local first, second = tripBox(p,base,1), tripBox(p,base,2)
+    local function request(box)
+        return {base_id=base.id,args={box_id=box.components.pal_storage_owner.id,
+            box_guid=box.GUID,kind="short",trips=1}}
+    end
+    local function preview(box)
+        return assert(handle(p,"expedition_preview",request(box))).planning
+    end
+    local function transfer(box, quote, actor)
+        local req = request(box)
+        req.args.direction, req.args.token = "pack", quote.token
+        assert(network.Validate("expedition_transfer",req.args))
+        return handle(actor or p,"expedition_transfer",req)
+    end
+    local invalid = request(first)
+    invalid.args.box_guid = second.GUID
+    H.equal(handle(p,"expedition_preview",invalid),nil)
+    invalid.args.trips = 4
+    H.equal(network.Validate("expedition_preview",invalid.args),false)
+    H.equal(handle(guest,"expedition_preview",request(first)),nil)
+    local a = preview(first)
+    H.equal(a.items[1].available,3)
+    H.equal(a.pack,2)
+    H.equal(items.Count(pet.components.container,"meatballs"),0)
+    H.equal(transfer(first,a,guest),nil)
+    local b = preview(second)
+    H.equal(transfer(first,a),nil)
+    H.equal(transfer(second,a),nil)
+    second.components.pal_storage_owner.auto = false
+    H.equal(handle(p,"expedition_preview",request(second)),nil)
+    H.equal(transfer(second,b),nil)
+    second.components.pal_storage_owner.auto = true
+    local fresh = preview(second)
+    assert(transfer(second,fresh))
+    H.equal(transfer(second,fresh),nil)
+    for _, prefab in ipairs({"meatballs","pc_pal_ration"}) do
+        H.equal(items.Count(first.components.container,prefab),3)
+        H.equal(items.Count(second.components.container,prefab),2)
+        H.equal(items.Count(pet.components.container,prefab),1)
+    end
+end)
+
+H.test("Confirmation: a D02 packing dialog expires on a different same-name selection or refreshed quote", function()
+    local env = environment()
+    require("ui_support")()
+    local p = ThePlayer
+    local _, base = S.base(p,3)
+    local pet = S.pet("beefalo",p)
+    pet:AddComponent("container")
+    local first, second = tripBox(p,base,1), tripBox(p,base,2)
+    local screen = require("screens/palmanagementscreen")(management.BuildCampSnapshot(base,p),"warehouse")
+    TheFrontEnd.active = screen
+    local function openOffer()
+        screen.controls.bexpedition.onclick()
+        H.equal(env.request.id,"PC_UI_EXPEDITION_PREVIEW")
+        env.rpc.PC_UI_EXPEDITION_PREVIEW(p,env.request.args[1])
+        env.clientrpc.PC_UI_RESULT(unpack(env.sent.args))
+        assert(screen.trip_quote and screen.trip_quote.token)
+        screen.controls.btrippack.onclick()
+        H.equal(screen.pending.args.token,screen.trip_quote.token)
+        return screen.controls.bconfirmYes.pc_action
+    end
+    local previous = openOffer()
+    H.equal(screen.pending.args.box_guid,first.GUID)
+    screen:UpdateSnapshot(management.BuildCampSnapshot(base,p))
+    assert(screen.pending)
+    screen.selected_box = second.components.pal_storage_owner.id
+    screen:UpdateSnapshot(management.BuildCampSnapshot(base,p))
+    H.equal(screen.pending,nil)
+    previous()
+    H.equal(screen.waiting,nil)
+    screen:Navigate("warehouse")
+    S.advance(1)
+    previous = openOffer()
+    H.equal(screen.pending.args.box_guid,second.GUID)
+    screen.trip_quote.token = "replacement"
+    screen:Render()
+    H.equal(screen.pending,nil)
+    previous()
+    H.equal(screen.waiting,nil)
+    H.equal(require("palcraft/items").Count(pet.components.container,"meatballs"),0)
+    screen:Cleanup()
+end)
+
 H.test("Confirmation: a lost successful receipt requires a fresh read; late and duplicate replies are ignored", function()
     local env = environment()
     require("ui_support")()
@@ -218,6 +338,32 @@ H.test("Confirmation: a lost successful receipt requires a fresh read; late and 
     env.clientrpc.PC_UI_RESULT(unpack(env.sent.args))
     env.clientrpc.PC_UI_RESULT(unpack(stale))
     H.equal(screen.snapshot, current)
+    screen:Cleanup()
+end)
+
+H.test("Confirmation: a server error after committing a command requires a read before retrying", function()
+    local env = environment()
+    require("ui_support")()
+    local p = ThePlayer
+    local _, base = S.base(p, 3)
+    local box = S.box(p, base)
+    local screen = require("screens/palmanagementscreen")(management.BuildCampSnapshot(base, p), "warehouse")
+    TheFrontEnd.active = screen
+    screen.controls.bauthorize.onclick()
+    screen.controls.bconfirmYes.onclick()
+    local build = management.BuildCampSnapshot
+    management.BuildCampSnapshot = function() error("snapshot unavailable") end
+    env.rpc.PC_UI_WAREHOUSE_AUTHORIZE(p, env.request.args[1])
+    management.BuildCampSnapshot = build
+    H.equal(box.components.pal_storage_owner.auto, false)
+    env.clientrpc.PC_UI_RESULT(unpack(env.sent.args))
+    H.equal(screen.checking, true)
+    H.equal(env.request.id, "PC_UI_REFRESH")
+    H.equal(screen:Send("stock_preset", nil, {preset = "winter", days = 5}), false)
+    env.rpc.PC_UI_REFRESH(p, env.request.args[1])
+    env.clientrpc.PC_UI_RESULT(unpack(env.sent.args))
+    H.equal(screen.checking, nil)
+    H.equal(screen.snapshot.warehouses[1].authorized, false)
     screen:Cleanup()
 end)
 

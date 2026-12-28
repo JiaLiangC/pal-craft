@@ -5,6 +5,8 @@ local policy = require("palcraft/pal_alife_policies")
 local items = require("palcraft/items")
 local ecology = require("palcraft/ecology")
 local growth = require("palcraft/pal_growth")
+local preferences = require("palcraft/work_preferences")
+local ledger = require("palcraft/production_ledger")
 local M = { OFFSCREEN_DISTANCE = 60, HALF_DAY_SECONDS = policy.HALF, EFFICIENCY_FACTOR = core.EFFICIENCY_FACTOR }
 local function now() return GetTime() end
 local function terminal(inst) return inst and (inst.components and inst.components.pal_base_terminal or inst) end
@@ -19,6 +21,7 @@ local function workerReady(base, id)
 end
 function M.CanProduce(pet, kind)
     local w = pet.components.pal_worker
+    if not w or not preferences.Allowed(w, kind) then return false end
     local role = w and w.plan and w.plan.role
     if role and role ~= "auto" and role ~= kind then return false end
     local area = w and w.plan and w.plan.area
@@ -29,9 +32,16 @@ function M.CanProduce(pet, kind)
     return w and not w.standby and not w.followonly and not pet._pal_defense and w:CanTakeOrder()
         and w:Level(kind) > 0 and growth.GetStats(pet).mode == "work"
 end
+local function currentOrder(base, route)
+    local goal = route.production_goal
+    if not goal then return route.production_token == nil end
+    return (goal == route.prefab or goal == "fish" and logistics.IsLiveFish(route.prefab))
+        and ledger.Valid(base,goal,route.production_token)
+end
 local function canWorkNode(base, route, inst)
+    if not currentOrder(base,route) then return false end
     local w = workerReady(base, route.workers[1])
-    if not w or not logistics.InRange(base, w.inst, inst) then return false end
+    if not w or not preferences.Allowed(w,route.kind) or not logistics.InRange(base, w.inst, inst) then return false end
     if route.kind == "apiary" then return base:CanUseFacility(w.inst, inst, "apiary") end
     if route.kind == "chop" then return w:CanChop(inst) end
     if route.kind == "mine" then
@@ -135,6 +145,7 @@ local function signature(base, route)
     return table.concat(parts, ":")
 end
 local function routeValid(base, route)
+    if not currentOrder(base,route) then return false, "补库委托已更新，需重新派工" end
     if not route.open or not route.workers or #route.workers == 0 then return false, "路线尚未真实通畅" end
     local collector
     for i, id in ipairs(route.workers) do
@@ -206,6 +217,7 @@ local function newBatch(started)
         nodes = {}, node_order = {}, materials = {}, tool_uses = {}, dedup = {}, room = {}, remainders = {}, plant_points = {}, committed = false }
 end
 local function product(route)
+    if route.production_goal then return route.production_goal end
     if route.kind == "fish" then return "fish" end
     if route.prefab == "log" or route.prefab == "rocks" then return route.prefab end
 end
@@ -556,8 +568,10 @@ function M.WakeAndCommit(base_inst, now_time)
         local growth = logistics.Optional("pal_growth")
         if growth and growth.AddXp then for id, meals in pairs(state.food) do local worker = workerReady(base, id) if worker then growth.AddXp(worker.inst, math.min(45, meals * 2), "contribution") end end end
     end
+    local reason = state.reason
+    if not ok then reason = tostring(err) end
     base.offscreen_summary = { days = state.elapsed / 480, halves = state.halves, received = totals,
-        food = ok and logistics.Copy(state.food) or {}, committed = ok, reason = ok and state.reason or tostring(err) }
+        food = ok and logistics.Copy(state.food) or {}, committed = ok, reason = reason }
     base.offscreen = nil
     base.inst:PushEvent("pal_offscreen_summary", base.offscreen_summary)
     return ok, logistics.Copy(base.offscreen_summary)
@@ -576,7 +590,10 @@ function M.Save(base_inst)
     end
     for _, route in ipairs(state.routes) do
         local row = {}
-        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "managed", "inputs", "open", "bare_rate", "work_area", "sleep_signature", "sleep_rate" }) do row[key] = logistics.Copy(route[key]) end
+        for _, key in ipairs({ "id", "kind", "prefab", "workers", "destination", "source", "managed", "inputs",
+            "open", "bare_rate", "work_area", "sleep_signature", "sleep_rate", "production_goal", "production_token" }) do
+            row[key] = logistics.Copy(route[key])
+        end
         row.sign, row.tool, row.resources = ref(route.sign), ref(route.tool), {}
         for _, resource in ipairs(route.resources) do
             local guid = ref(resource.inst)
@@ -741,8 +758,11 @@ function M.CanVirtualize(pet)
         or pet.sg and pet.sg.HasStateTag and (pet.sg:HasStateTag("hit") or pet.sg:HasStateTag("frozen")) then return false end
     local role = w.plan and w.plan.role
     if role == "auto" then role = w.job and policy.Stations[w.job.kind] and w.job.kind or w.productive_role end
-    if role and role ~= "guard" and not w.tribute_delivery and not M.CanProduce(pet, role) then return false end
-    return manifest(pet)
+    local ok, item, holder = manifest(pet)
+    if not ok then return false end
+    -- Committed cargo still needs a handoff even if new gathering is disabled.
+    if not item and role and role ~= "guard" and not w.tribute_delivery and not M.CanProduce(pet, role) then return false end
+    return true, item, holder
 end
 
 local function capture(a, pet)
@@ -949,7 +969,9 @@ local function resume(base,pet,a)
     elseif state == "eating" then motion = "eat"
     else
         local job = base:JobFor(pet)
-        if job and (job.kind == "guard" or job.kind == "deliver" or base:Reserve(job.target,pet)) and w:Assign(job) then
+        local exclusive = job and job.kind ~= "guard" and job.kind ~= "deliver"
+        local reserved = exclusive and base:Reserve(job.target,pet)
+        if job and (not exclusive or reserved) and w:Assign(job) then
             local lease = w._work_lease
             local p = job.seed_source and job.seed_source:GetPosition() or lease and lease.slot or job.point or job.target:GetPosition()
             local here = position(pet)
@@ -979,6 +1001,8 @@ local function resume(base,pet,a)
                 w.working,motion = true,"work"
                 if job.kind == "cool" then w:SetCooler(job.target) end
             end
+        elseif reserved then
+            base:ReleaseTarget(job.target,pet)
         end
     end
     if motion and sg then
@@ -1105,6 +1129,7 @@ function M.InterceptAgent(base,pet,actor,order)
         or actor.userid ~= pet.components.pal_companion.owner and not base:IsMember(actor.userid) then return false end
     local w = pet.components.pal_worker
     local role = type(order) == "table" and order.role
+    if not preferences.Allowed(w,role) then return false end
     if w.base ~= base.inst or not base.alife_agents[identity(pet)] or not w:CanTakeOrder() or not role
         or role ~= "auto" and role ~= "stay" and w:Level(role) <= 0
         or order.destination and order.destination ~= "" and not logistics.Find(base,order.destination)

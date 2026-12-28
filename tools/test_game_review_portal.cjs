@@ -21,7 +21,8 @@ async function main() {
     for (const path of paths) {
       const response = await page.goto(base + path);
       assert.equal(response.status(), 200, path);
-      assert.equal(await page.locator(".primary a").count(), 5, path);
+      const nav = await page.locator(".primary a").evaluateAll(items => items.map(a => a.textContent));
+      assert.deepEqual(nav, ["总览", "猪人", "皮弗娄牛", "实机动画", "营地建筑", "界面与 HUD", "原画详情"], path);
       assert.equal(await page.locator(".primary [aria-current=page]").count(), 1, path);
       if (path !== "index.html") {
         assert(await page.locator(".breadcrumbs").isVisible(), path);
@@ -32,12 +33,13 @@ async function main() {
       assert(videos, `unmuted or uncontrolled video: ${path}`);
     }
     await page.goto(base + "art/pets.html");
-    for (const [filter, count] of [["base", 27], ["flagship", 6], ["other", 65], ["all", 98]]) {
+    for (const [filter, count] of [["base", 27], ["flagship", 5], ["other", 63], ["all", 95]]) {
       await page.locator(`[data-pet-filter="${filter}"]`).click();
       assert.equal(await page.locator("[data-pet-tags]:visible").count(), count, filter);
     }
     await page.locator('[data-pet-filter="signature"]').click();
-    assert.equal(await page.locator('[data-pet-tags]:visible').count(), 9);
+    assert.equal(await page.locator('[data-pet-tags]:visible').count(), 5);
+    assert.equal(await page.locator('[data-pet-tags]:visible a[href^="pet/pigman"]').count(), 0);
     await page.locator('[data-pet-filter="other"]').click();
     await page.locator("[data-pet-tags]:visible [data-lightbox]").first().click();
     assert(await page.locator("#lightbox").isVisible());
@@ -45,7 +47,7 @@ async function main() {
     assert.equal(await page.locator("#lightbox").isVisible(), false);
 
     await page.goto(base + "art/pet/pigman.html");
-    const original = page.locator("[data-lightbox]").first();
+    const original = page.locator("#master [data-lightbox]").first();
     const originalURL = await original.getAttribute("href");
     await original.click();
     await page.waitForFunction(() => {
@@ -95,7 +97,7 @@ async function main() {
         assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `overflow at ${width}: ${path}`);
       }
       await page.goto(base + "art/pet/pigman.html");
-      await page.locator("#sheets [data-lightbox]").first().click();
+      await page.locator("#contract [data-lightbox]").first().click();
       await page.waitForFunction(() => document.getElementById("lightbox-image").complete);
       const fitted = await page.locator("#lightbox-image").evaluate(image => {
         const bounds = image.getBoundingClientRect();

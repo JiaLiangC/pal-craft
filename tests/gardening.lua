@@ -85,13 +85,18 @@ H.test("Garden: visible butterfly width is calibrated independently of growth, s
     local b = S.pet("butterfly", S.player())
     local sprite
     b.AnimState.SetScale = function(_, x, y) H.near(x, y) sprite = x end
-    for _, row in ipairs({ { "stage1", false, 79, 3 }, { "morphed", false, 79, 3 },
-        { "evolved", false, 74.7, 3.5 }, { "ascended", true, 75.6, 3.5 } }) do
+    for _, row in ipairs({ { "stage1", false, 75, 3 }, { "morphed", false, 75, 3 },
+        { "stage1", true, 76, 3 }, { "evolved", false, 74.5, 3.5 }, { "ascended", true, 74.5, 3.5 } }) do
         appearance.Apply(b, { stage = row[1], shiny = row[2] })
-        H.near(b.scale * sprite * row[3] / 120, row[4])
+        H.near(b.scale, appearance.Scales[row[1]])
+        H.near(b.scale * sprite * row[3] / 122, row[4])
     end
     appearance.Apply(b, { stage = "evolved", everstone = true, shiny = true, scale = .72 })
-    H.near(b.scale * sprite * 79 / 120, 3)
+    H.near(b.scale, .72)
+    H.near(b.scale * sprite * 76 / 122, 3)
+    appearance.Apply(b, { stage = "cub" })
+    H.near(sprite, 1)
+    H.near(b.scale, .72)
     local moth = S.pet("moonmoth")
     moth.AnimState.SetScale = function() error("moonmoths must not receive butterfly sizing") end
     appearance.Apply(moth, { stage = "morphed" })

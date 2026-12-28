@@ -5,6 +5,8 @@ local logistics = require("palcraft/logistics")
 local skills = require("palcraft/pal_skills")
 local combat = require("palcraft/pal_combat")
 local items = require("palcraft/items")
+local expedition = require("palcraft/expedition")
+local repairs = require("palcraft/wall_repair")
 
 local function camp()
     local p = S.player()
@@ -25,6 +27,268 @@ local function stock(p, b, prefab, count)
     assert(box.components.container:GiveItem(S.item(prefab, count)))
     return box
 end
+
+local function expeditionCamp()
+    local p, base = camp()
+    local box = stock(p,base,"meatballs",6)
+    assert(box.components.container:GiveItem(S.item("pc_pal_ration",8)))
+    assert(box.components.container:GiveItem(S.item("healingsalve",4)))
+    local pet = S.pet("beefalo",p)
+    pet:AddComponent("container")
+    return p, base, box, pet
+end
+
+H.test("Expedition: quote only free stock, transfer once, return only the original parcels", function()
+    local p, base, box, pet = expeditionCamp()
+    local bag = pet.components.container
+    local personal = S.item("pc_pal_ration",1)
+    assert(bag:GiveItem(personal))
+    local private = S.item("healingsalve",15)
+    assert(p.components.inventory:GiveItem(private))
+    box.components.pal_storage_owner.reserve = 1
+    base.withdrawals = {[logistics.ID(box)]={healingsalve=2}}
+    local preview = expedition.Snapshot(base,p,box,"hunt",2)
+    H.equal(preview.items[3].available,1)
+    H.equal(preview.items[3].missing,1)
+    H.equal(preview.ready,0)
+    H.equal(preview.possible,1)
+    H.equal(preview.pack,6)
+    H.equal(expedition.Snapshot(base,p,box,"hunt",2).token,preview.token)
+    assert(expedition.Apply(base,p,box,"hunt",2,"pack",preview.token))
+    H.equal(expedition.Apply(base,p,box,"hunt",2,"pack",preview.token),false)
+    H.equal(items.Count(bag,"pc_pal_ration"),4)
+    H.equal(items.Count(box.components.container,"healingsalve"),3)
+    H.equal(logistics.Quantity(private),15)
+    local after = expedition.Snapshot(base,p,box,"hunt",2)
+    H.equal(after.ready,1)
+    H.equal(after.unpack,6)
+    assert(expedition.Apply(base,p,box,"hunt",2,"unpack",after.token))
+    H.equal(items.Count(bag,"pc_pal_ration"),1)
+    H.equal(personal.components.inventoryitem.owner,pet)
+    H.equal(items.Count(box.components.container,"meatballs"),6)
+    H.equal(items.Count(box.components.container,"pc_pal_ration"),8)
+    H.equal(items.Count(box.components.container,"healingsalve"),4)
+    H.equal(expedition.Snapshot(base,p,box,"hunt",2).unpack,0)
+end)
+
+H.test("Expedition: no stale offers across crew, storage, permission and plan changes", function()
+    local p, base, box, pet = expeditionCamp()
+    local function quote() return assert(expedition.Snapshot(base,p,box,"short",1).token) end
+    local function apply(token) return expedition.Apply(base,p,box,"short",1,"pack",token) end
+    local old = quote()
+    pet.components.pal_worker.standby = true
+    H.equal(apply(old),false)
+    pet.components.pal_worker.standby = false
+    old = quote()
+    box.components.pal_storage_owner.reserve = 2
+    H.equal(apply(old),false)
+    old = quote()
+    H.equal(expedition.Apply(base,p,box,"rift",1,"pack",old),false)
+    old = quote()
+    box.components.pal_storage_owner.auto = false
+    H.equal(apply(old),false)
+    box.components.pal_storage_owner.auto = true
+    old = quote()
+    supply.Revoke(box.components.pal_storage_owner)
+    H.equal(apply(old),false)
+    old = quote()
+    S.time = S.time + 61
+    H.equal(apply(old),false)
+    local other = S.player("KU_other")
+    base.members[other.userid] = true
+    H.equal(expedition.Snapshot(base,other,box,"short",1).token,nil)
+    H.equal(items.Count(box.components.container,"meatballs"),6)
+end)
+
+H.test("Expedition: stale food, work cargo and unavailable slots do not count as supplies", function()
+    local p, base, box, pet = expeditionCamp()
+    local bag = pet.components.container
+    bag.maxslots = 2
+    local transit = S.item("meatballs",6)
+    transit._alife_route = pet.components.pal_genetics.id
+    assert(bag:GiveItem(transit))
+    box.components.container:GetItemInSlot(1).components.perishable = {GetPercent=function() return .1 end}
+    local q = expedition.Snapshot(base,p,box,"hunt",1)
+    H.equal(q.ready,0)
+    H.equal(q.possible,0)
+    H.equal(q.items[1].missing,1)
+    H.equal(q.items[1].carried,0)
+    H.equal(q.pack,2)
+    assert(expedition.Apply(base,p,box,"hunt",1,"pack",q.token))
+    H.equal(logistics.Quantity(transit),6)
+    H.equal(items.Count(bag,"pc_pal_ration"),2)
+    H.equal(items.Count(box.components.container,"healingsalve"),4)
+end)
+
+H.test("Expedition: merged supplies become ordinary personal cargo, never guessed refunds", function()
+    local p, base, box, pet = expeditionCamp()
+    local quote = expedition.Snapshot(base,p,box,"short",1)
+    assert(expedition.Apply(base,p,box,"short",1,"pack",quote.token))
+    local bag = pet.components.container
+    local meal = bag:GetItemInSlot(1)
+    meal.components.stackable:Put(S.item("meatballs",1))
+    meal.components.stackable:Get(1)
+    local nextQuote = expedition.Snapshot(base,p,box,"short",1)
+    H.equal(nextQuote.ready,1)
+    H.equal(nextQuote.unpack,1)
+    assert(expedition.Apply(base,p,box,"short",1,"unpack",nextQuote.token))
+    H.equal(items.Count(bag,"meatballs"),1)
+    H.equal(items.Count(bag,"pc_pal_ration"),0)
+end)
+
+H.test("Expedition: withdrawal callback may revoke automatic use without losing a split", function()
+    local p, base, box, pet = expeditionCamp()
+    local quote = expedition.Snapshot(base,p,box,"short",1)
+    local meal = box.components.container:GetItemInSlot(1)
+    meal:ListenForEvent("stacksizechange",function()
+        box.components.pal_storage_owner.auto = false
+        H.equal(expedition.Snapshot(base,p,box,"short",1).token,nil)
+    end)
+    H.equal(expedition.Apply(base,p,box,"short",1,"pack",quote.token),false)
+    H.equal(items.Count(pet.components.container,"meatballs"),0)
+    H.equal(items.Count(box.components.container,"meatballs"),6)
+    H.equal(base.battle_busy,nil)
+    H.equal(p._pc_packing,nil)
+end)
+
+local function wallStock(box, kind, count)
+    local item = S.item("wall_"..kind.."_item",count)
+    item.components.repairer = {repairmaterial=kind,healthrepairvalue=10}
+    local stack = item.components.stackable
+    local split = stack.Get
+    function stack:Get(amount)
+        local part = split(self,amount)
+        part.components.repairer = item.components.repairer
+        return part
+    end
+    assert(box.components.container:GiveItem(item))
+    return item
+end
+
+local function changeWall(wall,amount)
+    local h = wall.components.health
+    local before = h:GetPercent()
+    h:DoDelta(amount)
+    wall:PushEvent("healthdelta",{oldpercent=before,newpercent=h:GetPercent(),amount=amount})
+end
+
+local function deployWall(player, kind, x, duplicate)
+    local hooks, wall = {}
+    repairs.Install({AddPrefabPostInit=function(id,fn) hooks[id]=fn end})
+    local name = "wall_"..kind
+    local item = S.item(name.."_item")
+    item.components.deployable = {ondeploy=function(segment, point)
+        for i=1,(duplicate and 2 or 1) do
+            wall = S.entity(name,math.floor(point.x)+.5,math.floor(point.z)+.5)
+            wall:AddTag("wall")
+            wall:AddComponent("health")
+            wall.components.health:SetPercent(.5)
+            wall.components.repairable = {repairmaterial=kind,Repair=function(_,doer,part)
+                assert(doer == player and part.prefab == name.."_item")
+                H.equal(logistics.Quantity(part),1)
+                H.equal(part.components.inventoryitem.owner,nil)
+                changeWall(wall,part.components.repairer.healthrepairvalue)
+                part:Remove()
+                return true
+            end}
+            hooks[name](wall)
+        end
+        segment:Remove()
+        return true, "native"
+    end}
+    hooks[item.prefab](item)
+    local ok, reason = item.components.deployable.ondeploy(item,{x=x,z=1},player)
+    assert(ok and reason=="native")
+    return wall
+end
+
+H.test("Wall repair: only one new placement and actual lost health establish repair eligibility",function()
+    local p,b = camp()
+    local box = S.box(p,b)
+    wallStock(box,"wood",3)
+    local overlap = deployWall(p,"wood",2,true)
+    H.equal(overlap.components.pal_wall_care,nil)
+    local unknown = deployWall(p,"wood",2)
+    H.equal(unknown.components.pal_wall_care,nil)
+    local foreign = deployWall(S.player("KU_neighbour"),"wood",3)
+    changeWall(foreign,-10)
+    local wall = deployWall(p,"wood",4)
+    local care = wall.components.pal_wall_care
+    H.equal(care.owner,p.userid)
+    H.equal(repairs.Snapshot(b,p,box).token,nil)
+    changeWall(wall,-10)
+    local saved = care:OnSave()
+    assert(saved.damaged and saved.add_component_if_missing)
+    care.owner,care.damaged = nil,nil
+    care:OnLoad(saved)
+    local offer = repairs.Snapshot(b,p,box)
+    H.equal(offer.wall_guid,wall.GUID)
+    H.equal(offer.available,3)
+    H.equal(items.Count(box.components.container,"wall_wood_item"),3)
+    local nested
+    wall:ListenForEvent("healthdelta",function() nested = repairs.Apply(b,p,box,offer.token) end)
+    assert(repairs.Apply(b,p,box,offer.token))
+    H.equal(nested,false)
+    H.equal(repairs.Apply(b,p,box,offer.token),false)
+    H.equal(items.Count(box.components.container,"wall_wood_item"),2)
+    H.equal(b.ledger[1].used.wall_wood_item,1)
+    H.equal(wall.components.health.currenthealth,50)
+    H.equal(repairs.Snapshot(b,p,box).token,nil)
+end)
+
+H.test("Wall repair: no substitution, no burnt or fallen walls, no expired or stale confirmations",function()
+    local p,b = camp()
+    local box = S.box(p,b)
+    local wall = deployWall(p,"stone",2)
+    changeWall(wall,-20)
+    wallStock(box,"hay",5)
+    H.equal(repairs.Snapshot(b,p,box).token,nil)
+    wallStock(box,"stone",2)
+    box.components.pal_storage_owner.reserve = 2
+    H.equal(repairs.Snapshot(b,p,box).token,nil)
+    box.components.pal_storage_owner.reserve = 1
+    local offer = repairs.Snapshot(b,p,box)
+    H.equal(offer.available,1)
+    S.advance(60)
+    H.equal(repairs.Apply(b,p,box,offer.token),false)
+    offer = repairs.Snapshot(b,p,box)
+    changeWall(wall,-5)
+    changeWall(wall,5)
+    H.equal(repairs.Apply(b,p,box,offer.token),false)
+    for _, tag in ipairs({"fire","burnt","smolder"}) do
+        wall:AddTag(tag)
+        H.equal(repairs.Snapshot(b,p,box).token,nil)
+        wall:RemoveTag(tag)
+    end
+    wall.components.health:SetPercent(0)
+    H.equal(repairs.Snapshot(b,p,box).token,nil)
+    H.equal(items.Count(box.components.container,"wall_stone_item"),2)
+end)
+
+H.test("Wall repair: native rejection and revoked permission after splitting restore the original item",function()
+    for _, revoke in ipairs({false,true}) do
+        local p = S.player(revoke and "KU_revoke" or "KU_reject")
+        local _,b = S.base(p,5)
+        local box = S.box(p,b)
+        local wall = deployWall(p,"hay",revoke and 4 or 2)
+        changeWall(wall,-10)
+        local stock = wallStock(box,"hay",2)
+        local attempts = 0
+        wall.components.repairable.Repair = function()
+            attempts = attempts+1
+            return false
+        end
+        local token = assert(repairs.Snapshot(b,p,box).token)
+        if revoke then
+            stock:ListenForEvent("stacksizechange",function() box.components.pal_storage_owner.auto = false end)
+        end
+        H.equal(repairs.Apply(b,p,box,token),false)
+        H.equal(attempts,revoke and 0 or 1)
+        H.equal(items.Count(box.components.container,"wall_hay_item"),2)
+        H.equal(wall.components.health.currenthealth,40)
+        H.equal(b.battle_busy,nil)
+    end
+end)
 
 local function enemy(victim, x)
     local e = S.entity("hound", x or 2)
@@ -569,7 +833,10 @@ end)
 H.test("Supply: immediate hit callbacks cannot reclassify a guard cast as adventure or vice versa", function()
     local p, b = camp()
     local pet, w = worker(p, b, "spider_warrior", true)
-    local box, first, extra = stock(p, b, "silk", 4), enemy(p), enemy(p, 3)
+    -- Keep this enemy inside the four-unit impact area but outside the
+    -- spider's independent four-unit passive tripwire while following.
+    local box, first, extra = stock(p, b, "silk", 4), enemy(p), enemy(p, 5)
+    assert(first:GetDistanceSqToInst(extra) <= 4^2 and pet:GetDistanceSqToInst(extra) > 4^2)
     b:Dispatch()
     assert(supply.Configure(b, p, box, "adventure", "auto", 2))
     pet:ListenForEvent("pal_skill_hit", function()

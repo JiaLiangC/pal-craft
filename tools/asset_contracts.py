@@ -25,6 +25,7 @@ def extra_sources():
         result[family+"_contract"] = spec["sheet"]
         if family == "pigman":
             result["pigman_lunar_crest"] = spec["moon"]["sheet"]
+            result["pigman_foreman_mane"] = spec["foreman"]["sheet"]
     for filename in ("flagship-handdrawn", *(f"batch{i}-handdrawn" for i in range(2, 7)),
                      "evolved-flagship-handdrawn"):
         data = manifest(filename)
@@ -128,7 +129,7 @@ def validate_companion_assets(root):
             if len(pose) != 1 or pose[0][:3] != (CHOP_SYMBOL, index, CHOP_SYMBOL):
                 raise ValueError(f"{name}/{clip}: altered order, layer or cel")
     result[name] = sorted(inserts)
-    for name, counts in (("pc_swine_contract", (2,6)), ("pc_honey_contract", (6,9)),
+    for name, counts in (("pc_swine_contract", (3,9)), ("pc_honey_contract", (6,9)),
                          ("pc_canine_contract", (51,313))):
         with ZipFile(directory/(name+".zip")) as archive:
             if sorted(archive.namelist()) != ["atlas-0.tex", "build.bin"]:
@@ -142,10 +143,14 @@ def validate_companion_assets(root):
             spec = manifest("companion-contracts")["pigman"]
             side = json.loads((ROOT/spec["recipe"]).read_text())["side_preview"]
             mounts = {"pc_ear_knot": [spec["front"], [*side["center"], side["width"]], spec["back"]],
+                      "pc_foreman_mane": spec["foreman"]["mounts"],
                       "pc_lunar_crest": spec["moon"]["mounts"]}
             for key, poses in mounts.items():
                 expected = [(i, 1, *pose) for i, pose in enumerate(poses)]
-                if sorted(row[:5] for row in build.frames.get(key, ())) != expected:
+                actual = sorted(row[:5] for row in build.frames.get(key, ()))
+                if len(actual) != len(expected) or any(
+                        row[:2] != pose[:2] or any(not abs(a-b) < .0001 for a,b in zip(row[2:],pose[2:]))
+                        for row,pose in zip(actual,expected)):
                     raise ValueError(f"{name}/{key}: incorrect directions, holds or mounts")
         for symbol,rows in build.frames.items():
             if not rows or len(set(r[0] for r in rows)) != len(rows):

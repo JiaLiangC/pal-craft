@@ -109,7 +109,7 @@ Let pigs replant your forest, beefalo haul supplies and hounds patrol your camp.
 | 18 | `11_ui_B02_camp_upgrade_districts.png` | 升级监工台，给更多伙伴腾出位置 |
 | 19 | `04_district_lines_and_bubbles.png` | 把合适的建筑摆在一起，和伙伴点亮营地加成 |
 | 20 | `13_ui_D01_work_plan.png` | 四步安排谁去干活、去哪儿、把收成交到哪里 |
-| 21 | `18_action_chop_forestry.png` | 猪人挥斧伐木，原木落了一地 |
+| 21 | `18_action_chop_forestry.png` | 林场领班空手伐木并收取原木（发布前用同版截图替换旧图） |
 | 22 | `21_action_gather_mine.png` | 一边开采矿脉，一边采摘浆果 |
 | 23 | `14b_container_buttons.png` | 给箱子起个名字，再授权伙伴存取物资 |
 | 24 | `14_ui_D02_warehouse_stock.png` | 设好仓库要留的份量，换季前备足物资 |

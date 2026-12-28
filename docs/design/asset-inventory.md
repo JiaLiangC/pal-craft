@@ -18,7 +18,7 @@
 
 | 原生基底 | 项目包 | 装配边界 |
 |---|---|---|
-| 猪人 `pig_build` / `werepig_build` | `pc_swine_contract`：2 符号、6 条记录 | 基础与领班共用 `pc_ear_knot`，月猪用 `pc_lunar_crest`。各对应 `swap_hat[0/1/2]` 正、侧、背，每条持帧 1。只含原创头饰，不含身体、腰带、斧或动作轨道。详见[三态方案](visual-and-ui.md#pigman-spec)。 |
+| 猪人 `pig_build` / `werepig_build` | `pc_swine_contract`：3 符号、9 条记录 | 基础用 `pc_ear_knot`，领班用 `pc_foreman_mane`，月猪用 `pc_lunar_crest`。各对应 `swap_hat[0/1/2]` 正、侧、背，每条持帧 1。只含原创头饰，不含身体、腰带、斧或动作轨道。详见[三态方案](visual-and-ui.md#pigman-spec)。 |
 | 蜜蜂 `bee_build` | `pc_honey_contract`：6 符号、9 条记录 | 三种冠饰各覆盖两条 `face`，管家和医蜂各有一枚腹节，医蜂另有花蕊尾。翅色由 `inner wing` 控制，不覆盖原生振翅轨道。 |
 | 猎犬 `hound`、`hound_red`、`hound_ice` | `pc_canine_contract`：51 符号、313 条记录 | 四种基础态覆盖耳、眼和上颌，繁育冰火变种额外使用双色身体。分支有肩颈件，灰烬与霜牙另换下颌。四肢与尾继承各自基底。九个分支包含旧项目件的重新装配，不是九组全新立绘。 |
 
@@ -63,7 +63,7 @@
 | 可见形态 | 实际 Build 与动作 | 触点与工具 |
 |---|---|---|
 | 基础及特殊变异 | `pig_build`，`atk`，32 帧，L1 | F13，`swap_hat` 用 `pc_ear_knot`，不挂 `swap_object`，仅侧向出力时让近臂遮住额绳 |
-| 林场领班及特殊变异 | 同基础猪：`pigman` Bank + `pig_build`，`atk`，32 帧，L1 | F13。号子、连斧共用 `chop`，补种借 `pig_pickup`。旧 `pc_chop`、`pc_timber_combo`、`pc_chant`、`pc_plant` 均不再路由；成熟差分另审 |
+| 林场领班及特殊变异 | 同基础猪：`pigman` Bank + `pig_build`，`atk`，32 帧，L1 | F13。号子、连斧共用 `chop`，补种借 `pig_pickup`。旧 `pc_chop`、`pc_timber_combo`、`pc_chant`、`pc_plant` 均不再路由；后梳硬鬃与原耳结共用帽槽 |
 | 月光狂猪 | `werepig_build`，`were_atk_pre → were_atk → were_atk_pst`，合计 32 帧 | 序列 F17，包括前奏 15 帧，主段局部 F2；无持物槽，不挂斧 |
 
 **历史资料。** 第十六、十七课的 `pc_pigman_chop_anim.zip`、`pc_chop_body`、16 个原画格、30 帧与 F15 属于旧 L2 方案。[旧编译器](../../tools/native_inserts.py)和返修条仅供追溯，不得注册为当前回退。接触 tick 的折算见[架构示例](../ARCHITECTURE.md#motion-contract)，采集与发布缺口见[计划](../PLAN.md#pigman-contract-gap)。
@@ -146,6 +146,82 @@
 | 9 | 暗影猴 | `kiki` | 虚空影猴 | 面部、曲尾、前后肢和抓取 |
 | 9 | 洞穴蝙蝠 | `bat` | 虚空蝠王 | 翼膜、耳、口鼻、飞行高度和休眠 |
 
+<a id="native-gaps"></a>
+
+### 1.3 剩余 20 种：原生迁移缺口与部署状态
+
+**本表为原生候选，不是运行清单。** 本机对照[物种声明](../../scripts/palcraft/species.lua)、[实际预载](../../scripts/palcraft/motion_assets.lua)和本地游戏 BILD/ANIM：以下 20 种仍用各自的 `pc_buddy_*`，均未完整预载表列原生依赖。全部需要补齐或复核**项目原创契约差分**，没有一种因找到头部符号而可直接上线。先按[各物种的契约标志](visual-and-ui.md#contract-marks)查可用的自家画稿和部件；只为确认缺口补画，不取原生像素，不用猪人的耳结通贴全员，不为生产另画动作。无自然攻击的物种先保留现役整套表现，另审适合的原生组合，不能把受击、断尾或偷取直接改名为普攻。
+
+**只读复核。** 在仓库根目录使用[工单工具](../../tools/art_workflow.py)，非默认游戏目录追加 `--dst <游戏根目录>`。默认输出 20 种摘要；指定物种输出各片段的朝向掩码、帧数、槽位统计与索引跨度 JSON。只读游戏压缩包中的 `build.bin`、`anim.bin` 和项目声明，不读取图集、不导出逐帧变换、不输出文件。更换版本后先重查，不把下列数值硬编码进运行时。
+
+~~~sh
+python3 -B tools/art_workflow.py --native-gaps
+python3 -B tools/art_workflow.py --native-gaps --species rabbit
+python3 -B tools/art_workflow.py --native-gaps --species grassgekko
+~~~
+
+- `native_preloaded` 只核对原生 Build 与该 Bank 的动作档名是否都在本种预载中，不证明外观差分、路由或实机已验收。攻击列的 `candidate` 也只表示有待审片段；`review` 需审语义，`reject` 拒用错误动作，`missing` 指该 Bank 无此片段，`forbidden` 是玩法禁止。
+- 核心范围是声明的待机、走、跑，重复片段只计一次；每条实际方向轨逐帧计数，共用掩码不展开，单帧同符号多实例只计一次。摘要 `引用/仅隐藏/总帧[索引]` 中的隐藏来自工具的 `HIDDEN` 规则，不是引擎最终可见性。掩码 5 为左右共用、8 正、2 背、255 共用；48/192 等组合原样保留。转身、睡眠、吃饭、负载、受击、死亡等另查详细输出。
+- 详细输出的 `records` 是 BILD 的 `[起始索引, 持帧跨度]`；`missing_indices` 指已有符号在该参考 Build 上不能直接解释的 ANIM 索引，须追查附加层、隐藏和原生回退，不能推定原版缺图。外部 `swap_hat` 可有动作引用但无自带图；槽位不是绘制张数。仅改整块头部时必须交齐该符号全部必要跨度，不能以核心动作集代替整库。
+
+| 组 / 物种 | 原生 Bank / 参考 Build | 待机 → 走 → 跑 | 攻击候选或阻碍 | 首选挂点与最小补件方向（均未部署） |
+|---|---|---|---|---|
+| 3 兔子 | `rabbit / rabbit_build` | `idle → walk → run` | 无 `atk`；拒用 `hit` | `head[0]`、`ear[0]`、`ear2[0]` 均为 87/87。先试单枚耳根结，详见下文 |
+| 3 草蜥蜴 | `grassgecko / grassgecko` | `idle_loop → walk_loop → run_loop` | 无 `atk`；拒用 `tail_off` | `grassgecko_head` 仅 162/243；背向须单独定遮挡或挂点，不动尾部 |
+| 4 水獭 | `otter_basics / otter_build` | `idle → run_loop → run_loop` | `attack`，另有 `bite` | `head[0,1,2,6]`、`ear`。补耳侧绳，水上 `otter_basics_water` 另核；`death/death_idle/corpse_hit` 引用的 `head[13]` 超出本机参考表 0～12 |
+| 4 冰企鹅 | `penguin / penguin_build` | `idle_loop → walk → slide_loop` | `atk_pre → atk` | `top[0,2,4]` 补喙根叶结，核 `slide_pre/slide_post` 与直立切换 |
+| 4 石虾 | `rocky / rocky` | `idle_tendrils → walk_loop → walk_loop` | `atk` | `swap_hat[0,1,2]` 核心 303/303，优先补头甲绳；`hide_loop/hit_shield` 无此槽，收壳随原生遮挡消失 |
+| 5 发条战车 | `rook / rook_build` | `idle → walk_loop → walk_loop` | `atk_pre → atk`，另审急停 | `head[0,1,2]` 264/264；`hinge` 仅 176/264，不能只挂铰链 |
+| 5 蜘蛛战士 | `spider / spider_warrior_build` | `idle → walk_loop → walk_loop` | `warrior_atk`，另审扑跃 | `swap_hat[0,2]` 核心 53/53，优先补眼群上编带。正面攻击会在 0 和 2 间切换，不按朝向写死 |
+| 5 高脚鸟 | `tallbird / ds_tallbird_basic` | `idle → walk_loop → walk_loop` | `atk_pre → atk` | `head[0,1]`，补大眼上缘绳结；检查 `steal`、空喙和叼物切换 |
+| 6 迷你树精 | `leif / leif_build` | `idle_loop → walk_loop → walk_loop` | `atk` | 无独立头符号。优先在 `trunk[0]` 随动，不能重复贴到 `pieces`；`eye[2]` 无直接跨度，不以眼睛做唯一挂点 |
+| 6 小火龙蝇 | `lavae / lavae` | `idle → walk_loop → walk_loop` | `atk_pre → atk → atk_pst` | `lavae_head[0,1,2]` 补额结；另核全库 0～5，避开 `lavae_face` 与熔浆 |
+| 6 兔人 | `manrabbit / manrabbit_build` | `idle_loop → walk_loop → run_loop` | `atk` | `swap_hat[0,1,2]` 核心 123 帧全在工具隐藏层，先核帽层与耳根，不能复用猪人帽件 |
+| 7 鼹鼠 | `mole / mole_build` | `idle → walk_loop → walk_loop` | `action` 为偷取姿势，需另审 | `headbase[1,4]` 仅 174/255。只在露头时显叶结，不绑土堆 |
+| 7 乌鸦 | `crow / crow_build` | `idle → hop → flap_loop` | `peck` 啄食须审语义 | 无独立头符号，核 `crow_body[0]` 与眼、喙相对运动，只补额羽结 |
+| 7 蝴蝶 | `butterfly / butterfly_basic` | 三者共用 `flight_cycle` | 禁战，不能补攻击 | `butterfly_head[0]`，补小叶结，独核 `land/take_off/evade` 和花株 |
+| 8 伏特羊 | `lightning_goat / lightning_goat_build` | `idle_loop → walk → walk` | `atk` | `lightning_goat_headbase[0,1,2]`，补角根绳，常态与充电态分开核 |
+| 8 浣猫 | `catcoon / catcoon_build` | `idle_loop → walk_loop → walk_loop` | `atk`，另有 `jump_atk` | `catcoon_head` 核心 0～8，全库引用 24 条不同索引。先试单件随动，避免整头替换遗漏表情 |
+| 8 月蛾 | `butterfly / butterfly_moon` | 三者共用 `flight_cycle` | 无 `atk`，不可照搬蝴蝶禁战 | `butterfly_head[0]`，另补月色叶结。支援与攻击须单独定动作语义 |
+| 9 沙拉蝾螈 | `fruit_dragon / fruit_dragon_build` | `idle_loop → walk_loop → run_loop` | `attack`，热态 `attack_fire` | `gecko_head[0,1]` 补短绳；常态和 `fruit_dragon_ripe_build` 头部记录分别 20、14，不能假设相同 |
+| 9 暗影猴 | `kiki / kiki_nightmare_skin` | `idle_loop → walk_loop → walk_loop` | `atk` | `swap_hat[0,2]` 核心 90/90，补眉上编带。0 供 5/192 共用，2 供 48，另核 `throw/interact` |
+| 9 洞穴蝙蝠 | `bat / bat_basic` | 三者共用 `fly_loop` | `atk` | `bat_ear[0,1]` 100/100，`bat_brow` 仅 60/100。补耳间绳，核倒挂与双耳重复 |
+
+**先做兔子（`rabbit`）。** 本机 `ds_rabbit_basic` 的 `idle` 30 帧为共用姿势，`walk` 15 帧、`run` 4 帧各有 3 条方向轨。原生 `SGrabbit` 的跳步用 `walk`，疾跑是 `run_pre` 3 帧接 `run`，不能把短循环当匀速平移。先试耳根随动一件，双耳不是两份绳结；没有 `swap_hat` 引用。索引 0、跨度 1 只说明寻址简单，不能推定同一张图在镜像和长耳起伏下都合适。`death` 19 帧中 `head/ear2` 各仅引用 8 帧，`ear` 引用 19 帧，`corpse` 只有后一处仍在；须先定倒地后是随耳保留还是随头隐藏。冬毛 `rabbit_winter_build`、低理智 `beard_monster` 另列于 `alternates`，不自动施加原版野兔换形。用 `rabbit_eat_pre/loop/pst` 核对拾取姿势，实际采集交付仍由组件决定；先解决普通攻击语义再切主路。
+
+**再做草蜥蜴（`grassgekko`）。** 物种 ID 与 Bank 拼写不同。原生 `SGgrassgekko` 的 `run_start` 播 `walk_pre`，不能因库里有 `run_pre` 就认定它是实际起跑段。三个循环为 51/18/12 帧，每个都有 5/8/2 三条方向轨；侧向 `grassgecko_head[0]`、正向 `[1]`，背向共 81 帧无头引用而有 `grassgecko_body[2]`。先审背面是否自然被草遮住；若必须可读，先试只在背向出现的独立短绳，不重画躯干，不在多实例草叶上复制。整头替换须顾及持帧均为 1 的五个索引，包括受击 `[2]`、卧睡 `[3]`、死亡 `[4]`。原生 `tail` 是显隐层而非结绳位置，`tail_off` 10 帧、`tail_regrow` 24 帧仅用于断尾与恢复。播种与浇水只借已有身体姿态，确认目标土穴与结果，不能触发掉尾或编造产出。
+
+**切换前置。** 先同视角看原生无挂件、契约件及进化差分，再核挂点缺帧、镜像、远景、低血与中断、转向时的显隐、外观锁、特殊变异、装备冲突及 C01/世界一致性。跑通动作与接触时钟后才登记运行依赖并补录所在整组。仅靠上表和元数据不能放行。如果只需先验证外接帽层，优先蜘蛛战士、暗影猴和石虾；它们的核心轨与原生攻击均有 `swap_hat` 引用，但仍须验证实际显隐。
+
+<a id="native-orders"></a>
+
+### 1.4 离线迁移工单与多件挂载
+
+使用[原生迁移工具](../../tools/native_migration.py)在新建的 `.tmp/` 子目录生成逐种工单。全量只产出 20 份 JSON 计划（20 个基础、29 条分支）及三份未填写的帽槽提案，**不调用生图、不输出游戏素材、不改正式包或运行表**。此处的“全量”不包括已走新路线的七种。以下命令分开使用，目录不可复用。
+
+~~~sh
+python3 -B tools/native_migration.py --out .tmp/native-orders
+python3 -B tools/native_migration.py --species rocky --out .tmp/rocky-order
+~~~
+
+1. **依赖与动作。** `current` 是项目实际声明；`declared` 是物种表候选清单；`native_dependencies` 是基础参考 Build 与该 Bank 实际动作档，另查 `alternates`，不能把三者直接求并集预载。`routes` 分开记录现有逻辑时钟、原生候选片段、来源、真实方向轨、帧数和 FPS。转场只是候选，逐条以原生 SG 为准；跑步共用走路片段不代表速度相同。没有查明的工作、战技或状态保留 `unresolved`；不能用名字相近的现成动画消除缺项。
+2. **外观与进化。** `forms` 直接读取物种分支、天赋授招、项目身份原稿及摘要。原稿只核身份与材质，不从整身图拉伸出差分；角色职业不授予额外工种。Lv.5 沿用一阶标志，Lv.12 正式分支另审。变异与外观锁按实际可见分支选件，不重复叠戴。未登记的变体或分支变更必须重新审图。所有工单默认且始终为 `enabled=false`。
+3. **头部挂载。** 三个试点按原生动作全库核对 `hat` 层上的 `swap_hat`，要求同一帧最多一个实例、全部索引与计划一致，待机、走跑和普攻的每个方向帧均有引用。输出各索引的引用、镜像与奇异变换次数及局部脱离片段。镜像次数不等于自动翻面授权。存在轨道不能证明贴头，例如猪人原生帽层受击时可离开头部，死亡时可甩到遗体外。候选必须再看极值、离场与恢复；装备占用冲突时保持唯一拥有者。
+
+| 首批物种 | 原生证据与可复用动作 | 仅需审阅的追加件与限制 |
+|---|---|---|
+| 蜘蛛战士 | `SGspider` 的 `warrior_atk` 29 帧，原生接触 F19；不可借普通蜘蛛 `atk` 的 F25。警戒可试 `taunt`，闪避可试 `evade`。无生产岗 | 编带压在眼群上方。帽槽 0/2 各持 1，正面攻击中两个索引都会出现，且两者都存在正、反变换。织网伏兵和虚空织网蛛分别核对额饰、腹纹与张口；既有 `sig_pounce` 的整体演出尚未通过原生接缝验收 |
+| 暗影猴 | `SGmonkey` 近战 `atk` 34 帧，F17；投掷 `throw` F14 不是近战。理货可试 `interact`，运输沿用 `walk_loop` | 眉箍与双叶在帽槽 0/2。0 含镜像，2 的方向不能用猪人补偿参数。虚空影猴先审同一头箍在夜色下的对比，再看尾部差分。手里实物、作业和交付不能写进头饰 |
+| 石虾 | `SGrocky` 的 `atk` 47 帧，F25；破岩借已有挥钳姿势，只由工单结算，不能套 F25 扣伤。收壳是 `hide → hide_loop → unhide`，不是单张缩小立绘 | 头甲绳结走帽槽 0/1/2。入壳 24 帧中仅 14 帧有槽，静止收壳无槽，出壳 32 帧中仅 15 帧有槽；不能补悬空饰件。破岩矿工、岩盾卫士、启迪晶虾分别核对钳根、护甲和月晶；不改躯干、钳的原生运动 |
+
+**有自绘件之后才审提案。** 复制工单中的 `<物种>.proposal.json` 为独立提案，保留 `fingerprint` 和全部形态；每一索引填写 `center:[cx,cy]`（帽槽局部单位）、唯一 `width`（同单位）与按后至前排列的 `layers`。每层填 `file`（相对 `art_raw/` 的 `pets_hd/*.png` 项目自绘部件表）、原文件 `sha256` 和 `rect:[左,上,右,下]`（右下不含，整数像素）。同一索引内各层画布与注册点须预先对齐，保留透明边距；合成只做原位透明叠加，高度等比推导。不同索引可用不同原画，不允许形变补视角。分支完全沿用基础头相时，该分支值可写 `"inherit"`；这只继承头饰，不表示其他进化特征已做完。按下例核对，返回每层组的合成摘要与尺寸；文件哈希只是防漂移，不能替代来源授权、挂点和画面审核。
+
+~~~sh
+python3 -B tools/native_migration.py --species rocky --proposal .tmp/rocky-proposal.json --out .tmp/rocky-fit
+~~~
+
+**切换仍须专门交付。** 提案读入只做离线检查，不自动注册或授权。世界与 C01 共用可见形态、同一部件映射及独立状态层；先审上表未决项、原生缩放和时钟、目标前后与中断，再按专用编译器出项目 `build_only`、更新路由和成品依赖、补录同组。没有合格件时保留旧路线，不塞占位物。
+
 <a id="motion-inventory"></a>
 
 ## 2. 宠物全生命周期动作与外界交互资源（22 类）
@@ -196,6 +272,8 @@
 - **第四阶月亮线 3 件**：亮茄魔刃徽章 ☽（辉光叶刃徽记）、辉煌护甲项圈 ☽（冰蓝月甲护领）、辉煌保鲜鞍囊 ☽（霜蓝晶纹鞍囊）。
 
 ### 3.3 货舱与大世界携带物挂件
+
+**生产工具仅归档。** `pc_prop_work_axe`、`pc_prop_work_pickaxe`、`pc_prop_work_trowel` 已退出全局预载，与旧牛货包一起仅按原档暂存，通用生产工具不再重烘焙它们。猪王贡箱仍是现役实体，不能连带删除。旧猪人、牛的 `pc_sig_*` 两份兼容动作包同样保留校验、不预载；这不等于取消其他物种实际采用的技能演出。
 
 **历史原木道具包，不再用于牛预载。** 牛搬运使用原生 `swap_saddle` 与 `SADDLE` 层。`pc_prop_cargo_logs` 保留项目道具原有的 `slot_cargo`、动画、贴图和 UV；`native_cargo_half` 与 `native_cargo_full` 各适配三个鞍位索引（0 侧走及正面、1 侧跑、2 背面）。`slot_cargo` 不是原生鞍位。朝向改变、重新入场和卸空都要核对实际库存与显示层。
 旧版只按件数选原木示意或隐藏整层，不能证明运送的就是木材，也不能承担新商队的空载表现。

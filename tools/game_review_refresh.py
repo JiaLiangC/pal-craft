@@ -301,6 +301,68 @@ def capture_groups(origin,groups,profile,source,daily):
     return tour
 
 
+def capture_planning():
+    """Exercise D01/D02 via native controls in the disposable world."""
+    qa.client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
+    qa.server('local q=PCShots;q.Clear();q.base=q.Spawn("pc_dark_terminal",0,0,true);'
+              'local b=q.base.components.pal_base_terminal;b.level=5;b:Sync();'
+              'local box=q.Box(2,2,"all","出征补给仓");q.Fill(box,"meatballs",3);'
+              'q.Fill(box,"pc_pal_ration",4);q.Fill(box,"healingsalve",1);'
+              'q.Fill(box,"wall_wood_item",2);q.supplies=box;'
+              'local pig=q.Pet("pigman",5,false,-1,2,nil,true);'
+              'local bull=q.Pet("beefalo",12,false,1,1);assert(bull.components.pal_worker:SetFollowOnly(true));'
+              'b:Scan();q.Open()')
+    time.sleep(1.4)
+    screen = 'local s=TheFrontEnd:GetActiveScreen();assert(s.name=="PalCraftManagement");'
+    qa.client(screen+'for _,p in ipairs(s.snapshot.pals) do if p.species_id=="pigman" then '
+              's:Navigate("jobs",p);return end end;error("missing worker")')
+    time.sleep(.7)
+    shot('jobs-priority')
+    qa.client(screen+'s:Navigate("warehouse");s.controls.bproduction.pc_action()')
+    time.sleep(1.2)
+    qa.client(screen+'assert(s.production_report and s.page=="production",s.notice)')
+    shot('production-gap')
+    qa.client(screen+'s.controls.borders.pc_action();s.controls.borderAdjust3.pc_action();'
+              's.controls.borderSet.pc_action();s.controls.bconfirmYes.pc_action()')
+    time.sleep(1.2)
+    qa.client(screen+'assert(s.production_report.ledger.orders[1].target==11,s.notice)')
+    shot('production-orders')
+    qa.client(screen+'s:Back();s:Back();s.controls.bexpedition.pc_action()')
+    time.sleep(1)
+    qa.client(screen+'s.controls.btripMode2.pc_action()')
+    time.sleep(1)
+    qa.client(screen+'s.controls.btripCount2.pc_action()')
+    time.sleep(1)
+    qa.client(screen+'assert(s.trip_quote and s.trip_quote.kind=="hunt" and s.trip_quote.trips==2,s.notice)')
+    shot('expedition-preview')
+    qa.client(screen+'s.controls.btrippack.pc_action();s.controls.bconfirmYes.pc_action()')
+    time.sleep(1.1)
+    qa.client(screen+'s.controls.btripRefresh.pc_action()')
+    time.sleep(1.1)
+    qa.client(screen+'assert(s.trip_quote and s.trip_quote.unpack>0,s.notice)')
+    shot('expedition-loaded')
+    qa.client(screen+'s.controls.btripunpack.pc_action();s.controls.bconfirmYes.pc_action()')
+    time.sleep(1)
+    qa.server('local q=PCShots;local stock=q.supplies.components.container;local count=require("palcraft/items").Count;'
+              'assert(count(stock,"meatballs")==3 and count(stock,"pc_pal_ration")==4 and count(stock,"healingsalve")==1);'
+              'local item=q.Fill(q.player,"wall_wood_item",1);local p=Vector3(q.x+4.5,0,q.z+.5);'
+              'item.components.deployable:Deploy(p,q.player);'
+              'local wall=assert(TheSim:FindEntities(p.x,0,p.z,.2,{"wall"})[1],"wall deployment");'
+              'assert(wall.components.pal_wall_care,"unowned wall");q.repairwall=wall;'
+              'wall.components.health:DoDelta(-25,nil,"qa_wall_damage");q.wounded=wall.components.health.currenthealth')
+    qa.client(screen+'s:Back();s.controls.bwallCare.pc_action()')
+    time.sleep(1.1)
+    qa.client(screen+'assert(s.wall_quote and s.wall_quote.token,s.wall_quote and s.wall_quote.summary or s.notice)')
+    shot('wall-care')
+    qa.client(screen+'s.controls.bwallCommit.pc_action();s.controls.bconfirmYes.pc_action()')
+    time.sleep(1.1)
+    qa.server('local q=PCShots;assert(q.repairwall.components.health.currenthealth>q.wounded);'
+              'assert(require("palcraft/items").Count(q.supplies.components.container,"wall_wood_item")==1)')
+    qa.client('PCShotsClient.Close()')
+    return {key:hashlib.sha256((MEDIA/(key+'.webp')).read_bytes()).hexdigest()
+            for key in ('jobs-priority','production-gap','production-orders','expedition-preview','expedition-loaded','wall-care')}
+
+
 def capture_profiles(only=None):
     for species,level,name,skin in (
             ('beefalo',1,'wave19-ui-beefalo-base','pc_leaf'),
@@ -358,19 +420,34 @@ def main():
     parser.add_argument('--pilots-only',action='store_true',
                         help='Refresh the camp, actions and first three groups, retaining independent tour evidence')
     parser.add_argument('--resume-pilots',type=Path,help='Completed non-tour pilot recording directory')
+    parser.add_argument('--include-planning',action='store_true',help='Also capture planning UI with a tour retake')
     retake = parser.add_mutually_exclusive_group()
+    retake.add_argument('--retake-foreman',type=Path,metavar='MOTION_DIR',
+                        help='Replace cast1, growth, real logging and day/night clips after a foreman-only change')
+    retake.add_argument('--retake-planning',type=Path,metavar='MOTION_DIR',
+                        help='Refresh D01/D02 controls without recapturing unrelated reels')
     retake.add_argument('--retake-featured',type=Path,metavar="MOTION_DIR",
                        help='In a separate copy, replace profile, world evolution and the three-skill reel')
     retake.add_argument('--retake-cast', nargs=2, metavar=('GROUP', 'MOTION_DIR'),
                        help='Replace one complete tour group, e.g. cast1, keeping separate capture evidence')
     retake.add_argument('--retake-beefalo', type=Path, metavar='MOTION_DIR',
                         help='Replace the first group, live hauling and affected profile/camp captures')
+    retake.add_argument('--retake-butterfly', type=Path, metavar='MOTION_DIR',
+                        help='Replace the seventh group and the live garden, farming and defense reels')
     args=parser.parse_args()
     group, previous = args.retake_cast or (None, args.retake_featured)
+    if args.retake_planning:
+        previous = args.retake_planning
     if args.retake_beefalo:
         group, previous = 'cast1', args.retake_beefalo
+    if args.retake_foreman:
+        group, previous = 'cast1', args.retake_foreman
+    if args.retake_butterfly:
+        group, previous = 'cast7', args.retake_butterfly
     if group is not None and group not in CASTS:
         parser.error(f'Expected a tour group from {CASTS}')
+    if args.include_planning and not group:
+        parser.error('--include-planning requires a tour group')
     OUT=args.output.resolve()
     MEDIA,REPORT=OUT/'motion',OUT/'evidence.json'
     subprocess.run([motion.encoder(),'-version'],check=True,capture_output=True)
@@ -404,6 +481,10 @@ def main():
             raise SystemExit('Retake needs the original completed capture, not an unfinished run')
         if group and group not in proof.get('tour_capture', {}).get('reels', {}):
             raise SystemExit(f'No original session evidence for {group}')
+        if args.retake_foreman:
+            prior_cast = proof['tour_retakes']['cast1']
+            if prior_cast.get('ox_contract') != hashlib.sha256((qa.REPO/'anim/pc_ox_contract.zip').read_bytes()).hexdigest():
+                parser.error('Refresh Beefalo first: the old hauling footage no longer matches')
     # Every attempt keeps its own source media, plan, audit and final logs,
     # including successful groups from a run that fails before publication.
     motion.RAW = OUT / 'captures' / str(time.time_ns())
@@ -461,7 +542,24 @@ def main():
         qa.audio()
         if group:
             origin = stage_origin()
+            if args.retake_foreman:
+                profile = growth_reel()
+                qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
+                capture_daily(origin, ('chop','evolve','pigman_fx'))
+                evidence['swine_contract'] = hashlib.sha256((qa.REPO/'anim/pc_swine_contract.zip').read_bytes()).hexdigest()
+                evidence['ox_contract'] = prior_cast['ox_contract']
+            if args.retake_butterfly:
+                capture_daily(origin, ('farm','guard','garden'))
             replacements = {group: capture_cast(group, origin)}
+            if args.retake_foreman:
+                replacements['growth_ui'] = profile
+                for key in ('chop','evolve','pigman_fx'):
+                    replacements[key] = json.loads((motion.RAW/(key+'.json')).read_text())
+                    stage_record(replacements[key])
+            if args.retake_butterfly:
+                for key in ('farm','guard','garden'):
+                    replacements[key] = json.loads((motion.RAW/(key+'.json')).read_text())
+                    stage_record(replacements[key])
             if args.retake_beefalo:
                 scene, title, distance, duration = motion.LIVE['haul']
                 replacements['haul'] = motion.record('haul', title, distance, duration, 'PCShots.'+scene+'()', [], origin)
@@ -469,6 +567,9 @@ def main():
                 capture_profiles('beefalo')
                 evidence['screens'] = {path.stem: hashlib.sha256((MEDIA/(path.stem+'.webp')).read_bytes()).hexdigest()
                                        for path in motion.RAW.glob('*.png')}
+        elif args.retake_planning:
+            evidence['screens'] = capture_planning()
+            replacements = {}
         elif args.retake_featured:
             replacement = growth_reel()
             origin = stage_origin()
@@ -480,14 +581,20 @@ def main():
                 row = json.loads((motion.RAW/(key+'.json')).read_text())
                 replacements[key] = row
                 stage_record(row)
+        if args.include_planning:
+            evidence['planning_screens'] = capture_planning()
         if previous:
             index = MEDIA/'index.json'
             records = [row for row in json.loads(index.read_text()) if row['id'] not in replacements]
             records.extend(replacements.values())
             save_json(index, records)
             evidence['reels'] = {key: row['video'] for key,row in replacements.items()}
+            if args.retake_foreman:
+                evidence['foreman'] = {k:evidence['reels'].pop(k) for k in ('growth_ui','chop','evolve','pigman_fx')}
             if args.retake_beefalo:
                 evidence['haul'] = evidence['reels'].pop('haul')
+            if args.retake_butterfly:
+                evidence['butterfly_scenes'] = {key:evidence['reels'].pop(key) for key in ('farm','guard','garden')}
         else:
             tour = capture(groups, args.resume_pilots)
         qa.audio()
@@ -520,7 +627,15 @@ def main():
     if previous:
         # Do not claim a HUD capture or reuse its measurements for this session.
         if group:
+            if args.retake_foreman:
+                proof['foreman_capture'] = dict(evidence)
+                if 'haul' in prior_cast:
+                    proof['haul_capture'] = prior_cast
             proof.setdefault('tour_retakes', {})[group] = evidence
+            if args.include_planning:
+                proof['planning_capture'] = dict(evidence, screens=evidence['planning_screens'])
+        elif args.retake_planning:
+            proof['planning_capture'] = evidence
         else:
             proof['featured_capture'] = evidence
         save_json(MEDIA/'capture-evidence.json', proof)

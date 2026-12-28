@@ -228,7 +228,8 @@ function q.PigmanFX()
             e.phases[TheWorld.state.phase] = (e.phases[TheWorld.state.phase] or 0) + 1
             local build = pet.AnimState:GetBuild()
             assert(build=="pig_build" and pet.AnimState:IsCurrentAnimation("idle_angry"))
-            assert(pet._pc_outfit.parts.swap_hat=="pc_ear_knot" and not pet._pc_insert)
+            local head = i == 1 and "pc_ear_knot" or "pc_foreman_mane"
+            assert(pet._pc_outfit.parts.swap_hat==head and not pet._pc_insert)
             e.playback[pet._pc_native_skin] = cue.clip
             e.phase_builds[TheWorld.state.phase .. ":" .. pet._pc_native_skin] = pet.AnimState:GetCurrentAnimationLength()
             local element = pet._gallery_element

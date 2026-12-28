@@ -148,6 +148,31 @@ H.test("Motion: Beefalo keeps its six-facing base and headpiece throughout a cha
     end
 end)
 
+H.test("Motion: bee spells, defense and healing never swap the native body or lose the crown", function()
+    local appearance = require("palcraft/appearance")
+    local pet = S.pet("bee", S.player())
+    for _, case in ipairs({
+        {{stage="stage1"}, "leaf"},
+        {{stage="evolved", form="apiary_steward"}, "wax"},
+        {{stage="evolved", form="holy_honey_healer", shiny=true}, "flower"},
+        {{stage="evolved", form="holy_honey_healer", everstone=true}, "leaf"},
+    }) do
+        appearance.Apply(pet, case[1])
+        for _, pose in ipairs({ {"cast","atk",15}, {"guard","evade",10}, {"support","idle"} }) do
+            local route = motion.Route(pet, pose[1])
+            H.equal(route.source, "native") H.equal(route.level, "L1")
+            H.equal(route.contact, 12) H.equal(route.clock.frames, 24)
+            H.equal(route.visual_contact, pose[3])
+            H.equal(motion.Prepare(pet,pose[1],nil,route), pose[2])
+            H.equal(pet.bank,"bee") H.equal(pet.build,"bee_build") H.equal(pet.facings,4)
+            H.equal(pet.overrides.face.source,case[2])
+            H.equal(motion.Prepare(pet,"hit"),"hit")
+            H.equal(pet.overrides.face.source,case[2])
+        end
+        H.equal(motion.CastAction(pet.pal_species,case[1],"honey_aid","guard"), "support")
+    end
+end)
+
 H.test("Motion: all hound skins retain four native facings through skills and interrupts", function()
     local appearance = require("palcraft/appearance")
     for _, id in ipairs({ "hound", "firehound", "icehound", "frostfirehound" }) do
@@ -310,6 +335,24 @@ H.test("Motion: interrupted clips restore only their own local rate; thaw keeps 
     H.equal(graph.thaw.onexit, noop)
 end)
 
+H.test("Motion: native pig headpiece never follows the loose-hat hit and corpse tracks", function()
+    local outfit = require("palcraft/companion_outfit")
+    local anim = {}
+    function anim:Hide(layer) H.equal(layer,"HAT") self.visible=false end
+    function anim:Show(layer) H.equal(layer,"HAT") self.visible=true end
+    function anim:IsCurrentAnimation(name) return self.name==name end
+    for _,clip in ipairs({"hit","death","corpse","corpse_hit"}) do
+        local hidden = outfit.PigHeadpiece(anim,clip)
+        H.equal(anim.visible,false)
+        anim.name = "idle_loop"
+        hidden = outfit.PigHeadpiece(anim,nil,hidden)
+        H.equal(anim.visible,true)
+        anim.name = clip
+        outfit.PigHeadpiece(anim,nil,hidden)
+        H.equal(anim.visible,false)
+    end
+end)
+
 H.test("Motion: five empty-handed work cycles keep native contact and one final reward", function()
     local worker, sg, target, tool = workerAt("pigman", "chop", 15)
     local pet, hits, rewards = worker.inst, 0, 0
@@ -396,7 +439,8 @@ H.test("Motion: Pigman roles use the native body and never attach production pro
             end
             motion.Prepare(pet,action,nil,route)
             H.equal(pet.build,moon and "werepig_build" or "pig_build")
-            H.equal(pet.overrides.swap_hat.source,moon and "pc_lunar_crest" or "pc_ear_knot")
+            H.equal(pet.overrides.swap_hat.source,moon and "pc_lunar_crest" or
+                case[2]=="pc_pigman_forest_foreman_skin" and "pc_foreman_mane" or "pc_ear_knot")
             H.equal(pet.overrides.swap_object,nil)
             H.equal(pet.overrides.pig_belt,nil)
             H.equal(pet.layers.ARM_normal,true)
@@ -419,7 +463,7 @@ H.test("Motion: changing appearance before work contact withdraws the old swing"
         H.equal(pet.facings,4)
         H.equal(pet.animation,"idle_loop")
         H.equal(pet.build,"pig_build")
-        H.equal(pet.overrides.swap_hat.source,"pc_ear_knot")
+        H.equal(pet.overrides.swap_hat.source,state.form=="forest_foreman" and "pc_foreman_mane" or "pc_ear_knot")
         H.equal(mem.apply,nil)
         H.equal(worker:SwingImpact(mem),false)
         H.equal(tool:GetWorkLeft(),12)

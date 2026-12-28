@@ -13,7 +13,13 @@ local function defense(self,data)
     for _,p in ipairs(data.pals or {}) do
         if p.stationed and not p.downed then candidates[#candidates+1]=p end
     end
-    self:Label("watchTitle","值守 "..(status.assigned or 0).." 位   ·   应急 "..(status.engaged or 0).." 位",19,-62,201,425)
+    self:Label("watchTitle","值守 "..(status.assigned or 0).." 位   ·   应急 "..(status.engaged or 0).." 位",19,-191,201,264)
+    self:Button("defenseOrders","持续补库",78,201,176,34,not self.waiting and function()
+        self.production_report, self.restock_target = nil,nil
+        self.restock_item = status.shortage or "honey"
+        self:Navigate("restock")
+        self:Send("production_preview")
+    end or nil)
     self:Button("watchStock","管理战备物资",313,201,203,34,function() self:Navigate("battle_stock") end)
     self:Card("watchInfo",0,143,834,57,status.active and "danger" or "dark")
     self:Image("watchIcon",status.active and "alert" or "guard",-377,143,37)

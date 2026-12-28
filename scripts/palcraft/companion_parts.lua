@@ -16,7 +16,7 @@ return {
     pc_icehound_frost_fang_skin = { pack="pc_canine_contract", parts={ hound_body="fang_body", hound_ear="fang_ear", hound_eye="fang_eye", hound_lowerjaw="fang_lowerjaw", hound_upperjaw="fang_upperjaw" } },
     pc_icehound_skin = { pack="pc_canine_contract", parts={ hound_ear="ice_ear", hound_eye="ice_eye", hound_upperjaw="ice_upperjaw" } },
     pc_icehound_warden_skin = { pack="pc_canine_contract", parts={ hound_body="warden_body", hound_ear="warden_ear", hound_eye="warden_eye", hound_upperjaw="warden_upperjaw" } },
-    pc_pigman_forest_foreman_skin = { pack="pc_swine_contract", parts={ swap_hat="pc_ear_knot" }, shiny_tint={0.85, 1.04, 1.04, 1} },
+    pc_pigman_forest_foreman_skin = { pack="pc_swine_contract", parts={ swap_hat="pc_foreman_mane" }, shiny_tint={0.85, 1.04, 1.04, 1} },
     pc_pigman_moon_pig_skin = { pack="pc_swine_contract", parts={ swap_hat="pc_lunar_crest" }, saturation=0.20, brightness=1.85, tint={0.76, 0.86, 1.0, 1}, add={0.01, 0.02, 0.04, 0}, shiny_tint={0.80, 0.88, 1.0, 1}, shiny_add={0.01, 0.02, 0.04, 0}, world={saturation=0.14, brightness=3.0, dusk_saturation=0.14, dusk_brightness=3.0, tint={0.11,0.28,1,1}, dusk_tint={0.16,0.82,1,1}, shiny_tint={0.14,0.32,1,1}, dusk_shiny_tint={0.19,0.85,1,1}, add={0.005,0.04,0.14,0}, dusk_add={0.005,0.06,0.14,0}, shiny_add={0.005,0.04,0.14,0}, dusk_shiny_add={0.005,0.06,0.14,0}} },
     pc_pigman_skin = { pack="pc_swine_contract", parts={ swap_hat="pc_ear_knot" }, shiny_tint={0.85, 1.04, 1.04, 1} },
 }

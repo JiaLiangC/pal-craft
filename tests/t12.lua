@@ -53,7 +53,7 @@ end)
 H.test("T12: every registered asset and inventory atlas texture exists", function()
     local env = environment()
     local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_build.zip"]=true, ["anim/beefalo_actions.zip"]=true,
-        ["anim/pig_build.zip"]=true, ["anim/bee_build.zip"]=true,
+        ["anim/pig_build.zip"]=true, ["anim/werepig_build.zip"]=true, ["anim/bee_build.zip"]=true,
         ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
     for _, rig in pairs(require("palcraft/native_catalog")) do
         for _, bank in ipairs(rig.assets) do
@@ -229,7 +229,15 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                             H.equal(S.serial, serial)
                         end
                     elseif inst:HasTag("pal_skillbook") then H.equal(inst.bank, "pc_skillbook") end
-                    if not master then H.equal(next(inst.components), nil)
+                    if not master and inst:HasTag("pal_companion") then
+                        local sync = assert(inst.components.colouraddersync)
+                        H.equal(next(inst.components), "colouraddersync")
+                        H.equal(next(inst.components, "colouraddersync"), nil)
+                        H.equal(type(sync.colourchangedfn), "function")
+                        sync.colour = {.15,.22,.04,0}
+                        sync:ForceRefresh()
+                        H.near(inst.glow[2], .22)
+                    elseif not master then H.equal(next(inst.components), nil)
                     elseif inst:HasTag("pal_companion") then
                         H.equal(inst.components.pal_upkeep, nil) H.equal(inst._pal_gear ~= nil, true)
                         H.equal(inst.components.pal_companion:ApplyRecord(S.data("KU_test", inst.pal_species.id)), true)
@@ -351,7 +359,9 @@ H.test("T12: ten core UI views and profile drawers render against actual snapsho
     for _, drawer in ipairs({ "skills", "gear", "medals", "evolution", "ascension", "mentor" }) do profile:OpenDrawer(drawer, 1) H.equal(profile:Back(), true) end
     profile.drawer = "gear" profile.show_locks = true profile:Render()
     local menu = require("widgets/pc_radial_menu")({ id = data.pals[1].id, level = 12, bag = true })
-    menu.buttons[2]:OnGainFocus() menu:OnUpdate(.1) H.near(menu.buttons[2].zoom,1.22)
+    menu.buttons[2]:OnGainFocus() menu:OnUpdate(.1)
+    H.near(menu.buttons[2].zoom,1.22-.27*math.exp(-1.4))
+    menu:OnUpdate(1) H.near(menu.buttons[2].zoom,1.22)
     for _, name in ipairs({ "work", "interact", "follow" }) do menu:Drawer(name, function() end) H.equal(menu:Back(), true) end
     local archive = S.spawn("pc_pal_archive") archive.components.pal_archive.owner = p.userid
     require("screens/pcarchivescreen")(archive.components.pal_archive:Snapshot(p))
@@ -414,7 +424,9 @@ H.test("T12: event HUD merges hit sequences, keeps 30 history entries and filter
     H.equal(log.expanded,false)
     log:Push({text="first"})
     log:Push({text="second"})
-    H.equal(log.toast.text,"second")
+    H.equal(log.toast.text,"first")
+    H.equal(log.next_toast.text,"second")
+    S.advance(2.61) log:OnUpdate() H.equal(log.toast.text,"second")
     S.advance(6) log:OnUpdate() H.equal(log.toast,nil)
     TheFrontEnd:PushScreen({}) log:OnUpdate() H.equal(log.content.shown,false)
     TheFrontEnd:PopScreen() log:OnUpdate() H.equal(log.content.shown,true)
@@ -428,7 +440,7 @@ H.test("T12: event HUD merges hit sequences, keeps 30 history entries and filter
     log:Mute("pal-test") H.equal(log.muted["pal-test"], true)
     log:Expand(true) H.equal(#log.reading, 30) log:Expand(false) H.equal(log.reading, nil)
 end)
-H.test("T12: a saved work plan exposes the continue button and repeats over RPC", function()
+H.test("T12: repeat restores the saved work plan without committing until confirmed", function()
     local env = environment() require("ui_support")()
     local p = S.player() local inst, base = S.base(p, 4) local pet = S.pet("pigman", p, 12)
     require("palcraft/work_plan").Apply(base, p, pet, { role = "chop", area = "" })
@@ -438,9 +450,13 @@ H.test("T12: a saved work plan exposes the continue button and repeats over RPC"
     screen:Navigate("jobs", data.pals[1])
     H.equal(screen.controls.brepeat ~= nil, true)
     screen.controls.brepeat.onclick()
-    H.equal(env.request.id, "PC_UI_WORK_REPEAT")
+    H.equal(env.request,nil)
+    H.equal(screen.work_plan.step,4)
+    H.equal(screen.work_plan.role,"chop")
+    screen.controls.bstartWork.onclick()
+    H.equal(env.request.id, "PC_UI_WORK_PLAN")
     H.equal(require("json").decode(env.request.args[1]).pal_id, pet.components.pal_genetics.id)
-    env.rpc.PC_UI_WORK_REPEAT(p, env.request.args[1])
+    env.rpc.PC_UI_WORK_PLAN(p, env.request.args[1])
     H.equal(require("json").decode(env.sent.args[1]).ok, true)
 end)
 H.test("T12: release between frames qualifies at 200 ms and respects cancellation",function()
@@ -462,7 +478,9 @@ H.test("T12: configurable V wheel opens after 180 ms and dispatches protect", fu
     local wheel = require("widgets/pc_combat_wheel").Install(ThePlayer.HUD.controls, env)
     H.equal(wheel.key, KEY_B) wheel:Begin() S.advance(.17) wheel:OnUpdate() H.equal(wheel.opened, nil)
     S.advance(.01) wheel:OnUpdate() H.equal(wheel.opened, true)
-    TheInput.position.y = TheInput.position.y + 100 wheel:OnUpdate(.1) H.near(wheel.nodes[1].zoom,1.22) H.near(wheel.nodes[2].zoom,.95) wheel:Release()
+    TheInput.position.y = TheInput.position.y + 100 wheel:OnUpdate(.1)
+    H.near(wheel.nodes[1].zoom,1.22-.27*math.exp(-1.4))
+    H.near(wheel.nodes[2].zoom,.95) wheel:Release()
     H.equal(env.request.id, "PC_UI_COMBAT_ORDER")
     local request = require("json").decode(env.request.args[1]) H.equal(request.args.order, "protect")
     H.equal(wheel.opened, nil)
@@ -515,7 +533,7 @@ H.test("T12: the active camp can teach a distant stationed worker from one real 
     end)
     profile:OpenDrawer("skills",1)
     local function active(node)
-        if node.pc_action and node.pc_width==353 then return node end
+        if node.pc_action and node.pc_caption=="消耗 1 本并替换" then return node end
         for child in pairs(node.children or {}) do
             local found=active(child)
             if found then return found end
@@ -848,8 +866,9 @@ H.test("T12: single-page journal filters and preview buttons never award a colle
     local data={pals={},encyclopedia=seen}
     local journal=require("screens/palmanagementscreen")(data,"encyclopedia")
     H.equal(journal.controls.bdexCard27~=nil,true)
-    H.equal(journal.controls.bdexCard2.onclick(),false)
-    H.equal(journal.dex_selected,"pigman")
+    journal.controls.bdexCard2.onclick()
+    H.equal(journal.dex_selected,"beefalo")
+    assert(journal.controls.tclueTitle and not seen.beefalo)
     journal.controls.bdexCard3.onclick()
     H.equal(journal.dex_selected,"hound")
     journal.controls.bform6.onclick()
@@ -867,8 +886,8 @@ H.test("T12: single-page journal filters and preview buttons never award a colle
     journal:Render()
     H.equal(journal.controls.pspecimen.data.stage,"evolved")
     journal.controls.bdexFilter4.onclick()
-    H.equal(journal.dex_selected,nil)
-    H.equal(journal.controls.tdexPrompt~=nil,true)
+    H.equal(journal.dex_selected,"beefalo")
+    assert(journal.controls.tclueTitle and not seen.beefalo)
     journal.controls.bdexFilter1.onclick()
     H.equal(journal.dex_form,1)
     H.equal(journal.controls.bdexCard27~=nil,true)

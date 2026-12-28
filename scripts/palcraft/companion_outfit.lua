@@ -22,6 +22,19 @@ local function emptyHands(anim)
     anim:Show("ARM_normal")
 end
 
+-- The native death animation throws a loose hat away. A tied knot or mane cannot fly off.
+function M.PigHeadpiece(anim, clip, previous)
+    local hidden = clip=="hit" or clip=="death" or clip=="corpse" or clip=="corpse_hit"
+    if not clip and anim.IsCurrentAnimation then
+        hidden = anim:IsCurrentAnimation("hit") or anim:IsCurrentAnimation("death")
+            or anim:IsCurrentAnimation("corpse") or anim:IsCurrentAnimation("corpse_hit")
+    end
+    if hidden ~= previous then
+        if hidden then anim:Hide("HAT") else anim:Show("HAT") end
+    end
+    return hidden
+end
+
 local shared_pig_clips = {"sleep_pre","sleep_loop","sleep_pst","hit","death","frozen",
     "frozen_loop_pst","howl","idle_angry","eat","pig_pickup"}
 
@@ -97,7 +110,7 @@ function M.Apply(anim, id, logical, shiny, old, force, tint, is_ui)
         else anim:ClearOverrideSymbol(target) end
     end
     if id == "pigman" then
-        anim:Show("HAT")
+        M.PigHeadpiece(anim)
         anim:Hide("belt")
         emptyHands(anim)
     end

@@ -138,6 +138,10 @@ def verify_rigs(proof, species, actions):
                 raise ValueError(f'{sid}.{action} expected {logical}/{bank}/{build}/{clip}, saw {row}')
             if sid == 'pigman' and logical == 'chop' and (sample.get('insert') or abs(row['length']-32/30) > .001):
                 raise ValueError(f'Unexpected pigman work track: {row}')
+            if sid == 'bee' and logical in ('cast', 'guard'):
+                clip, frames = ('atk', 27) if logical == 'cast' else ('evade', 20)
+                if row['clip'] != clip or row['source'] != 'native' or abs(row['length']-frames/30) > .001:
+                    raise ValueError(f'Unexpected bee {logical} track: {row}')
 
 
 def verify_tour(plan, evidence, species):

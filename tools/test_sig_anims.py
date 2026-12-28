@@ -19,6 +19,8 @@ class SignaturePacks(unittest.TestCase):
         report = sig.validate_sig_anims(sig.ROOT)
         self.assertEqual({name: row["clip"] for name, row in report.items()},
                          {"pc_sig_pigman": "sig_cleave", "pc_sig_beefalo": "sig_charge"})
+        for name in report:
+            self.assertNotIn(name, sig.asset_lua())
         with TemporaryDirectory(prefix="pc-sig-build-") as folder:
             output = Path(folder)
             sig.build(sig.ROOT, output)

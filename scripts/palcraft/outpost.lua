@@ -118,7 +118,8 @@ end
 function M.CanHaul(base, pet, zone)
     local w = pet and pet:IsValid() and pet.components.pal_worker
     return w and zone and w.base == base.inst and not w.standby and not w.followonly
-        and w:Level("haul") > 0 and w:CanTakeOrder() and base:IsMember(pet.components.pal_companion.owner)
+        and w:Level("haul") > 0 and require("palcraft/work_preferences").Allowed(w, "haul")
+        and w:CanTakeOrder() and base:IsMember(pet.components.pal_companion.owner)
         and zone:Contains(zone.haulers, pet.components.pal_genetics.id)
         and require("palcraft/logistics").Zone(base, pet) == zone and zone:Allows(pet)
 end

@@ -55,6 +55,7 @@ function PalWorkplace:Assign(pet, reserve)
     else
         local list = not self.configurable and reserve and self.reserve or self.primary
         if not self.configurable then
+            if not require("palcraft/work_preferences").Allowed(pet.components.pal_worker, self.role) then return false, "请先解除工种禁止" end
             if pet.components.pal_worker:Level(self.role) <= 0 then return false, "伙伴不具备该岗位适应性" end
             if not self:Contains(list, career.profile.id) and #list >= self.capacity then return false, "岗位编制已满" end
         end

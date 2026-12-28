@@ -206,6 +206,14 @@ class ShippedFX(unittest.TestCase):
             if bank == 'pc_fx_proj': continue
             count = fx.CEL_COUNTS[bank]
             for clip,frames in clips.items():
+                if clip in fx.AIM_LENGTHS:
+                    # These are paused distance samples, not a timed fade.
+                    self.assertEqual(bank, "pc_fx_scatter")
+                    self.assertEqual(len(frames), fx.AIM_LENGTHS[clip])
+                    for sample in frames:
+                        self.assertEqual(len(sample), fx.AIM_STITCHES)
+                        self.assertEqual({r[1] for r in sample}, {(fx.ALPHA_TIERS-1)*count})
+                    continue
                 if clip.endswith('_loop'): continue
                 for endpoint in (frames[:1] if clip.endswith('_pre') else frames[-1:] if clip.endswith('_pst') else [frames[0],frames[-1]]):
                     self.assertTrue(all(row[1]<count for row in endpoint),(bank,clip))
@@ -264,6 +272,25 @@ class MotionCurves(unittest.TestCase):
             base = clip[:-3] if clip[-3:-1] == '_d' and clip[-1].isdigit() else clip
             self.assertTrue(all(len(f)==fx.SCATTER_COUNTS[base] for f in frames))
             if base != clip: continue
+            if clip in fx.AIM_LENGTHS:
+                # Stitches follow the closed outline in order. Sorting by depth
+                # would disconnect it; check distance clipping and continuity.
+                radius = 6 if clip == "aim_beam" else 3
+                for n,frame in enumerate(frames):
+                    points = [(r[3][4]/150, r[3][5]/150) for r in frame]
+                    self.assertEqual(len(set(points)),fx.AIM_STITCHES)
+                    for x,y in points:
+                        self.assertLessEqual(hypot(x,y),radius+1e-6)
+                        if clip == "aim_circle":
+                            self.assertGreater(hypot(x,y),2.98)
+                        else:
+                            self.assertGreaterEqual(x+n/8,-1e-6)
+                            half_width = 1 if clip == "aim_beam" else x+n/8
+                            self.assertLessEqual(abs(y),half_width+1e-6)
+                    lengths=[hypot(x-u,y-v) for (x,y),(u,v) in zip(points,points[1:]+points[:1])]
+                    self.assertGreater(min(lengths),.4*max(lengths))
+                    self.assertLess(max(lengths),1)
+                continue
             for frame in frames:
                 ys = [row[3][5] for row in frame]
                 self.assertEqual(ys,sorted(ys,reverse=True))

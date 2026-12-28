@@ -16,7 +16,7 @@ from pilot_preview import font, save_thumb
 from vanilla_skin import DEFAULT_DST, ROOT, animations, composite, ident, load_build
 
 PIGS = ("pc_pigman_skin", "pc_pigman_forest_foreman_skin", "pc_pigman_moon_pig_skin")
-HEADS = ("pc_ear_knot", "pc_ear_knot", "pc_lunar_crest")
+HEADS = ("pc_ear_knot", "pc_foreman_mane", "pc_lunar_crest")
 RENDER_SIZE, RENDER_ROOT = (1400, 1250), (700, 950)
 
 
@@ -26,6 +26,31 @@ def registered_sheet(spec):
         raise ValueError(f"Unregistered headpiece sheet: {path}")
     with Image.open(path) as image:
         return image.convert("RGBA")
+
+
+def foreman_parts(spec, mounts, knots):
+    sheet = registered_sheet(spec)
+    pieces, centers = [], []
+    for i, (box, root, (cx,cy,w), knot) in enumerate(zip(
+            spec["bounds"], spec["roots"], mounts, knots, strict=True)):
+        h = w*knot.height/knot.width
+        leaf = knot.resize((round(w),round(h)),Image.Resampling.LANCZOS)
+        mane = sheet.crop(box)
+        mane = mane.resize(tuple(round(n*spec["scale"]) for n in mane.size),Image.Resampling.LANCZOS)
+        if i == 2:
+            mane = mane.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        # Grow the canvas around the original ear knot, never fit either piece to the other.
+        x0, y0 = cx-w/2, cy-h/2
+        dx, dy = round(root[0]-mane.width/2-x0), round(root[1]-mane.height-y0)
+        left, top = min(0,dx), min(0,dy)
+        width = max(leaf.width,dx+mane.width)-left
+        height = max(leaf.height,dy+mane.height)-top
+        composite_piece = Image.new("RGBA",(width,height))
+        composite_piece.alpha_composite(mane,(dx-left,dy-top))
+        composite_piece.alpha_composite(leaf,(-left,-top))
+        centers.append((x0+left+width/2,y0+top+height/2,width))
+        pieces.append(composite_piece)
+    return centers, pieces
 
 
 def load_parts(spec):
@@ -53,7 +78,8 @@ def load_parts(spec):
     mounts = [spec["front"], (*reg["center"], reg["width"]), spec["back"]]
     moon = registered_sheet(spec["moon"])
     crests = [moon.crop(box) for box in spec["moon"]["bounds"]]
-    return {"pc_ear_knot": (mounts, knots), "pc_lunar_crest": (spec["moon"]["mounts"], crests)}
+    return {HEADS[0]: (mounts, knots), HEADS[1]: foreman_parts(spec["foreman"], mounts, knots),
+            HEADS[2]: (spec["moon"]["mounts"], crests)}
 
 
 def compile_parts(outfit):
@@ -97,21 +123,21 @@ class Review:
                          size=RENDER_SIZE, scale=1, overrides=over)
 
 
-def closeups(renderer, out):
+def closeups(renderer, out, index, key):
     board = Image.new("RGB", (1200, 803), "#e7dbc3")
     pen = ImageDraw.Draw(board)
     poses = [("正面","idle_loop",8,0), ("侧面","idle_loop",1,0), ("背面","idle_loop",2,0),
              ("跑动","run_loop",1,3), ("正面出力","atk",8,13), ("侧面出力","atk",1,13)]
     for i, (label, clip, face, frame) in enumerate(poses):
-        pose = renderer.pose(PIGS[0], {"swap_hat": HEADS[0]}, clip, face, frame)
+        pose = renderer.pose(PIGS[index], {"swap_hat": HEADS[index]}, clip, face, frame)
         cx, root = RENDER_ROOT
         cx += 73 if face == 1 else 0
         head = pose.crop((cx-164, root-397, cx+164, root-93))
         x, y = (i%3)*400, (i//3)*400
         board.paste(head, (x+36, y+18), head)
         pen.text((x+200,y+351), label, font=font(20,True), fill="#234139", anchor="mm")
-    board.save(out/"ear-knot.png")
-    save_thumb(board, out/"ear-knot.webp")
+    board.save(out/(key+".png"))
+    save_thumb(board, out/(key+".webp"))
 
 
 def native_preview(dst, out, contract=ROOT/"anim/pc_swine_contract.zip",
@@ -174,7 +200,7 @@ def native_preview(dst, out, contract=ROOT/"anim/pc_swine_contract.zip",
         x = 231 + c*222 + round((box[0]-(left+right)/2)*factor)
         photo = image.resize(tuple(round(n*factor) for n in image.size), Image.Resampling.LANCZOS)
         board.paste(photo, (x,y+10+round((box[1]-top)*factor)), photo)
-    draw.text((24,798),"离线姿势预览  /  同一倍率、同一地面线，不含世界光照。领班暂与基础猪同形，未添加成熟差分。",
+    draw.text((24,798),"离线姿势预览  /  同一倍率、同一地面线，不含世界光照。领班保留青金双叶，增加自然后梳硬鬃。",
               font=font(18),fill="#344d46")
     out.mkdir(parents=True, exist_ok=False)
     board.save(out/"native.png")
@@ -198,7 +224,8 @@ def native_preview(dst, out, contract=ROOT/"anim/pc_swine_contract.zip",
             draw.text((cx,y+tile-30),label,anchor="mm",font=font(23,True),fill="#344d46")
         detail.save(out/(key+".png"))
         save_thumb(detail, out/(key+".webp"))
-    closeups(renderer, out)
+    closeups(renderer, out, 0, "ear-knot")
+    closeups(renderer, out, 1, "mane")
     manifest = {
         "headpiece": HEADS[0],
         "contract": sha256(contract.read_bytes()).hexdigest(),

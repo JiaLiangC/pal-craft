@@ -6,19 +6,30 @@ local function no() return false end
 local function mock()
     return setmetatable({}, {__index=function() return noop end})
 end
+local function netvar()
+    local value=0
+    return {set=function(_,v)value=v end,value=function()return value end}
+end
 local function item(id)
     return {prefab=id,IsValid=yes,Remove=noop,Transform=mock(),SetSkillBook=yes,
         components={stackable={maxsize=40}}}
 end
 local function vein(stock)
     ACTIONS={MINE="mine",CHOP="chop"}
-    Asset,MakePlacer,MakeObstaclePhysics,net_byte=noop,noop,noop,mock
+    Asset,MakePlacer,MakeObstaclePhysics=noop,noop,noop
+    TheNet={IsDedicated=yes}
+    net_byte,net_tinybyte,net_bool,net_ushortint,net_float,net_entity=netvar,netvar,netvar,netvar,netvar,netvar
     Prefab=function(_,fn)return fn end
     CreateEntity=function()
-        local a={entity=mock(),AnimState=mock(),Transform=mock(),AddTag=noop,AddComponent=noop,
+        local a={entity=mock(),AnimState=mock(),Transform=mock(),Light=mock(),AddTag=noop,AddComponent=noop,
+            IsValid=yes,IsAsleep=no,WatchWorldState=noop,DoTaskInTime=noop,
+            GetPosition=function()return {x=0,y=0,z=0} end,
             ListenForEvent=function(self,key,fn)self[key]=fn end,
-            DoPeriodicTask=function(self,dt,fn)self.periodic=fn end}
-        a.components={inspectable={},workable={SetWorkAction=noop,
+            DoPeriodicTask=function(self,dt,fn)
+                -- The two-second presentation poll must not replace vein maintenance.
+                if dt==240 then self.periodic=fn end
+            end}
+        a.components={inspectable={},workable={SetWorkAction=noop,SetOnWorkCallback=noop,
             SetWorkLeft=function(w,n)w.left=n end,CanBeWorked=function(w)return w.left>0 end,
             SetOnFinishCallback=function(_,fn)a.mine=fn end},
             timer={TimerExists=function()return a.due~=nil end,StartTimer=function(_,_,dt)a.due=GetTime()+dt end},
@@ -119,7 +130,7 @@ function M.open(S,stock,workers)
             pal_companion={AddMood=noop},combat={},health={IsDead=no,maxhealth=1,
                 DoDelta=function(h,n)h.gain=n end}}}
         local rest=require("components/pal_rest")
-        local bed=setmetatable({inst=base.inst,improved=true,sleepers={[dummy]={progress=0,phase=0}}},rest)
+        local bed=setmetatable({inst=base.inst,improved=true,arrivals={},sleepers={[dummy]={progress=0,phase=0}}},rest)
         TheWorld.state.isnight,TheWorld.state.timeinphase=true,1
         bed:Tick(0)
         TheWorld.state.isnight=false
