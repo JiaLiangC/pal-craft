@@ -3,6 +3,7 @@ local UI = require("palcraft/forgeui")
 local Motion = require("palcraft/ui_motion")
 local Species = require("palcraft/species")
 local appearance = require("palcraft/appearance")
+local outfit = require("palcraft/companion_outfit")
 local animations = require("palcraft/animations")
 local router = require("palcraft/motion_router")
 local slots = require("palcraft/motion_slots")
@@ -63,16 +64,24 @@ local LivePet = Class(Widget, function(self, data, width, height, embedded)
 end)
 
 function LivePet:SetSpecies(data, keep_effect)
+    local def = Species.Get(data and (data.species_id or data.species))
+    local build, key, tint, painted
+    if def then build, key, tint, painted = appearance.Resolve(def, data) end
+    if self.live and self.anim and def and def.id == "pigman" and self.species == def.id
+        and self.regular_build == build and self.skin_override == build and not keep_effect then
+        self.data, self.tint, self.custom_build = data, tint, painted
+        self.actor._pc_appearance = data
+        self.crest:SetElement(data)
+        self._pc_outfit = outfit.Apply(self.anim, def.id, build, data.shiny, self._pc_outfit, false, tint, true)
+        return
+    end
     if not keep_effect then self:StopPreview() end
     self.data = data or {}
     self.preview_index, self.preview_clips = 0, {}
-    local def = Species.Get(self.data.species_id or self.data.species)
     self.crest:SetElement(self.data)
-    self.bank, self.build, self.anim, self.skin_override = nil, nil, nil, nil
+    self.bank, self.build, self.anim, self.skin_override, self._pc_outfit = nil, nil, nil, nil, nil
     if self.live then self.live:Kill() self.live = nil end
     self.fallback:Show()
-    local build, key, tint, painted
-    if def then build, key, tint, painted = appearance.Resolve(def, self.data) end
     self.species, self.custom_build, self.tint = def and def.id, painted or build, tint
     self.rig, self.regular_build = rigs.Data[self.species], build
     self.actor = def and { pal_species = def, _pc_appearance = self.data }
@@ -105,7 +114,10 @@ function LivePet:SetSpecies(data, keep_effect)
     end
 end
 
-local function nativeBounds(rig, insert)
+local function nativeBounds(rig, insert, logical, clip)
+    local form = rig.form_bounds and (rig.form_bounds[logical] or rig.form_bounds[rig.skin])
+    local stem = clip and clip:gsub("_pre$",""):gsub("_pst$","")
+    rig = form and (form[clip] or form[stem] or form[stem.."_loop"] or form.default) or rig
     if not insert or not insert.width then return {rig.width,rig.height,rig.bottom,rig.center} end
     -- Use one camera for the stock stance, the full axe arc and recovery.
     local l = math.min(rig.center-rig.width/2, insert.center-insert.width/2)
@@ -115,68 +127,68 @@ local function nativeBounds(rig, insert)
     return {r-l, bottom-top, bottom, (r+l)/2}
 end
 
-function LivePet:SetPreviewBank(signature, clip, action, route, core)
+function LivePet:SetPreviewBank(clip, action, route, core)
     local anim, beefalo = self.anim, self.species == "beefalo"
     local hound = appearance.IsHound(self.species)
     local bank, build, tint = self.custom_build, self.custom_build, self.tint
-    local skin, horns
+    local skin
     local body = native_height[self.species] or 280
     local bounds = preview_bounds[self.species] or { body*1.35, body*1.2, 0, 0 }
     local rig = self.rig
     route = route or animations.Route(self.actor, action)
     local standard = rig and not route.painted
-    self.idle_clip = beefalo and "idle_loop" or rig and rig.clips.idle.name or "idle"
+    self.idle_clip = beefalo and "idle_loop"
+        or standard and animations.Route(self.actor,"idle").name or rig and rig.clips.idle.name or "idle"
     clip = clip or self.idle_clip
     if beefalo then
-        tint, skin, horns = appearance.BeefaloStyle(self.data)
-        if signature then
-            bank = appearance.BeefaloSignatureBuild(self.data)
-            build = bank
-            tint = appearance.BeefaloSignatureTint(self.data)
-            body = 516.125
-        else
-            bank, build = appearance.Beefalo.bank, appearance.Beefalo.build
-            bounds = beefalo_bounds[clip] or beefalo_bounds.idle_loop
-        end
+        bank, build = appearance.Beefalo.bank, appearance.Beefalo.build
+        bounds = beefalo_bounds[clip] or beefalo_bounds.idle_loop
+        tint = nil
     elseif hound then
         bank, build = appearance.Hound.bank, appearance.Hound.builds[self.species]
         tint, skin = appearance.HoundStyle(self.species, self.data)
         bounds = hound_bounds[clip] or hound_bounds.idle
     elseif standard then
-        bank, build = route.bank, route.build
+        bank, build = route.bank, outfit.Base(self.species, route.build)
+        if outfit.Base(self.species) then skin = route.build end
         body = rig.height
-        bounds = nativeBounds(rig, route.insert)
+        bounds = nativeBounds(rig, route.insert, route.build, clip)
+        if self.species == "pigman" then body = bounds[2] end
     end
     local changed = self.bank ~= bank or self.build ~= build
     if changed then
+        outfit.Clear(anim,self._pc_outfit)
+        self._pc_outfit = nil
         if rig and self.bank == rig.bank then rigs.Layers(anim,rig,true) end
         anim:SetBuild(build)
     end
-    local override = not signature and skin or nil
-    if beefalo or hound then appearance.Override(anim,self.skin_override,override,changed) end
+    local override = skin
     if changed then
         anim:SetBankAndPlayAnimation(bank,clip,action=="idle")
         if standard then rigs.Layers(anim,rig,false) end
     end
     if beefalo then
-        local cargo = slots.CargoSymbol(self.data.cargo_count, signature)
+        override = appearance.BeefaloParts(anim, self.data, self.skin_override, changed)
+        local cargo = slots.CargoSymbol(self.data.cargo_count, override)
         slots.BindSaddle(anim,cargo)
-        if not signature then
-            anim:SetSymbolMultColour("beefalo_antler", unpack(horns))
-            anim:Hide("HEAT")
-        end
     end
-    if route.painted and not beefalo and anim.SetSymbolMultColour then
+    if not beefalo and skin then
+        self._pc_outfit = outfit.Apply(anim,self.species,skin,self.data and self.data.shiny,
+            self._pc_outfit,changed,tint,true)
+    elseif route.painted and not beefalo and anim.SetSymbolMultColour then
         anim:SetMultColour(1, 1, 1, 1)
         anim:SetSymbolMultColour("body", unpack(tint or {1,1,1,1}))
     else
         anim:SetMultColour(unpack(tint or {1,1,1,1}))
         if rig and anim.SetSymbolMultColour then anim:SetSymbolMultColour("body",1,1,1,1) end
     end
+    if self.species == "pigman" and standard then
+        outfit.PigDepth(anim, outfit.PigOverlap(anim, clip, FACING_RIGHT))
+    end
     self.bank, self.build = bank, build
     self.skin_override = override
     if self.live.inst.Transform then
-        if beefalo and not signature then self.live.inst.Transform:SetSixFaced()
+        if beefalo then self.live.inst.Transform:SetSixFaced()
         elseif hound then self.live.inst.Transform:SetFourFaced()
         elseif standard then rigs.Facing(self.live.inst.Transform, core and route.facings or rig.facings)
         else rigs.Facing(self.live.inst.Transform, 2) end
@@ -202,7 +214,7 @@ end
 
 function LivePet:LockIdle()
     if not self.anim then return end
-    self:SetPreviewBank(false, nil, "idle")
+    self:SetPreviewBank(nil, "idle")
     self.anim:PlayAnimation(self.idle_clip, true)
     self.anim:SetFrame(0)
     local moving = self.species == "beefalo" or appearance.IsHound(self.species) or self.rig
@@ -214,8 +226,7 @@ local function actionEntry(actor, name, skill)
     if def.can_fight == false and (name=="attack" or name=="cast" or name=="guard") then return end
     local route = animations.Route(actor, name, skill)
     if not route.clip or route.target == "ally" then return end
-    return { action = route.action, clip = route.name, pre = route.pre, route = route,
-        signature = def.id == "beefalo" and route.action == "sig_charge" }
+    return { action = route.action, clip = route.name, pre = route.pre, route = route }
 end
 
 function LivePet:CollectClips(def)
@@ -364,7 +375,7 @@ function LivePet:PlayStep()
     local entry, step = plan.entry, plan.steps[plan.index]
     local route, clip = entry.route, step.clip
     local ok, length = pcall(function()
-        self:SetPreviewBank(entry.signature, clip, entry.action, route, step.core)
+        self:SetPreviewBank(clip, entry.action, route, step.core)
         anim:SetDeltaTimeMultiplier(1)
         anim:PlayAnimation(clip, step.hold ~= nil)
         return anim:GetCurrentAnimationLength()

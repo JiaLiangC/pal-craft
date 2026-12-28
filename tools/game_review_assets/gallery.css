@@ -53,11 +53,23 @@ p { margin: 8px 0; }
 .return-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .back { border-color: var(--gold); }
 .quiet { color: var(--muted); font-size: 13px; margin-right: auto; padding: 10px; }
-.metrics { display: grid; grid-template-columns: repeat(4, 1fr); margin: 30px 0 60px; border-top: 1px solid var(--gold); border-bottom: 1px solid var(--line); }
-.metrics > div { padding: 23px 22px; border-right: 1px solid var(--line); }
-.metrics > div:last-child { border-right: 0; }
-.metrics strong { display: block; color: var(--gold); font-size: clamp(24px, 3vw, 33px); font-weight: 500; }
-.metrics span { color: var(--muted); font-size: 13px; }
+.ox-feature {
+  display: grid; grid-template-columns: minmax(225px, 34%) 1fr;
+  align-items: center; gap: 26px; padding: 14px 24px 14px 14px;
+  margin-bottom: 22px; border: 1px solid #577365; border-radius: 10px;
+  background: linear-gradient(115deg, #183c35, #1c2924 65%, #31291c);
+}
+.ox-cover { background: #16241f; border-radius: 6px; overflow: hidden; }
+.ox-cover img { display: block; width: 100%; height: 178px; object-fit: contain; }
+.ox-feature h2 { margin-top: 3px; line-height: 1.35; }
+.ox-feature p { margin: 6px 0 12px; color: #c6d6c8; }
+.ox-feature .eyebrow { color: #ecc67e; }
+.ox-links { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ox-links .button { font-size: 14px; padding: 6px 14px; border-color: #786440; }
+.ox-links .button:first-child { color: #202823; background: #f1cd84; font-weight: bold; }
+.ox-links .button:first-child:hover { background: #ffe0a3; }
+.ox-video video { width: 100%; display: block; max-height: 72vh; background: #0e1411; }
+.ox-video .download { margin: 12px 18px; display: inline-block; }
 section { margin: 0 0 55px; }
 .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 26px; margin-bottom: 22px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
 .section-heading h2::before { content: ""; display: inline-block; width: 6px; height: 22px; background: var(--gold); margin-right: 13px; transform: rotate(6deg); vertical-align: -2px; }
@@ -206,7 +218,12 @@ body.lightbox-open { overflow: hidden; }
   html { scroll-padding-top: 155px; }
   main { padding-top: 22px; }
   .brand { font-size: 15px; }
-  .primary { gap: 2px; }
+  .primary { gap: 2px; flex-wrap: wrap; }
+  .ox-feature { grid-template-columns: 1fr; padding: 12px; gap: 10px; }
+  .ox-cover img { height: 155px; }
+  .ox-feature h2 { font-size: 20px; }
+  .ox-feature p { font-size: 13px; }
+  .ox-links .button { flex: 1 1 auto; padding: 6px 9px; font-size: 13px; min-height: 40px; }
   .primary a { padding: 5px 8px; font-size: 12px; }
   .page-heading { margin: 26px 0; }
   .tour-page { padding-top: 8px; }
@@ -230,10 +247,6 @@ body.lightbox-open { overflow: hidden; }
   .tour-share { margin-left: 2px; }
   #tour-context { margin: 9px; }
   .tour-foot { font-size: 13px; }
-  .metrics { grid-template-columns: repeat(2, 1fr); margin-bottom: 38px; }
-  .metrics > div { padding: 14px; }
-  .metrics > div:nth-child(2) { border-right: 0; }
-  .metrics > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
   .two, .art-grid { grid-template-columns: 1fr; }
   .portraits { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .portrait .info { padding: 12px; }

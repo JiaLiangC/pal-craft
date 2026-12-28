@@ -23,8 +23,10 @@ from zipfile import ZipFile
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from beefalo_plate import BASE_RATIO, CHARGE_RATIO
 from build_handdrawn_batch2 import read_animations
 from coat_art import master
+from layer_cut import cut_source
 from native_catalog import HIDDEN
 from vanilla_skin import ROOT, DEFAULT_DST, animations, composite, ident, load_build
 
@@ -47,7 +49,12 @@ BOTTOM = 112
 SADDLE = ident("swap_saddle")
 CHOP = "pc_pigman_chop_anim"
 CHOP_CLIPS = ("pc_pigman_chop", "pc_pigman_foreman_chop")
-ACCESSORIES = {"pc_prop_cargo_logs", "pc_buddy_beefalo", "pc_buddy_bee_holy_honey_healer"}
+CHARGE = "pc_buddy_beefalo"
+BEEFALO_DELTAS = {
+    "pc_beefalo_caravan_skin": "商队头牛",
+    "pc_beefalo_iron_skin": "铁角护卫",
+}
+ACCESSORIES = {"pc_prop_cargo_logs", CHARGE, "pc_buddy_bee_holy_honey_healer"}
 INK, GOLD, PAPER = "#25352f", "#eac283", "#ded0b0"
 
 
@@ -68,8 +75,9 @@ class Tile:
 
 
 class Board:
-    def __init__(self, kind, dst, folder, aux=None):
+    def __init__(self, kind, dst, folder, aux=None, *, previous_coat=False):
         self.kind = kind
+        self.previous_coat = previous_coat
         self.name, self.sources, self.idle, self.walk, self.speed, self.zoom = PILOTS[kind]
         self.folder = folder
         self.aux = aux
@@ -80,6 +88,7 @@ class Board:
         self.builds = {}
         self.tracks = {}
         self.missing = set()
+        self.zip_sha256 = {}
         self.rows = []
         self.digest = sha256()
         for source in self.sources:
@@ -96,6 +105,8 @@ class Board:
         if not path.is_file():
             self.missing.add(path.name)
             return None
+        if name not in self.zip_sha256:
+            self.zip_sha256[name] = sha256(path.read_bytes()).hexdigest()
         return path
 
     def build(self, name):
@@ -103,7 +114,7 @@ class Board:
             path = self.asset(name)
             if not path:
                 return None
-            self.digest.update(sha256(path.read_bytes()).digest())
+            self.digest.update(bytes.fromhex(self.zip_sha256[name]))
             build, textures = load_build(path)
             if build.name != name:
                 raise ValueError(f"{path.name}: wrong build {build.name!r}")
@@ -152,7 +163,9 @@ class Board:
         return item["fps"], item["frames"]
 
     def pose(self, label, action, frame=0, *, facing=1, skin=None, pack=None, cargo=None, accent=False):
-        source = self.build(skin or pack or self.skin)
+        requested = skin or pack or self.skin
+        delta = self.kind == "beefalo" and not pack and requested in BEEFALO_DELTAS
+        source = self.build(self.skin if delta else requested)
         track = self.clip(action, facing, pack)
         if not source or not track:
             return Tile(label, None)
@@ -168,6 +181,13 @@ class Board:
             hidden.add(ident("SADDLE"))
         layers = [r for r in layers if r[2] not in hidden and (cargo or r[0] != SADDLE)]
         overrides = {}
+        if delta:
+            # SetBuild(base) + AddOverrideBuild(form) replaces whole symbols.
+            # Keep each replacement on its own atlas; UVs are not shared.
+            replacement = self.build(requested)
+            if not replacement:
+                return Tile(label, None)
+            overrides = {ident(symbol): (*replacement, symbol) for symbol in replacement[0].frames}
         if cargo:
             load = self.build("pc_prop_cargo_logs")
             if not load:
@@ -183,7 +203,9 @@ class Board:
 
         scale = self.zoom
         if action == "sig_charge":
-            scale *= 611 / 455  # appearance.Beefalo.signature_scale / scale
+            scale *= CHARGE_RATIO
+        elif build.name == "pc_beefalo_skin":
+            scale *= BASE_RATIO
         if pack == "pc_buddy_bee_holy_honey_healer":
             if not self.bee_ratio:
                 return Tile(label, None)
@@ -195,7 +217,7 @@ class Board:
         canvas = composite(build, textures, (bounds, layers), (cx*2, 520), scale, overrides=overrides)
         box = canvas.getchannel("A").getbbox()
         if not box or min(box[0], box[1], canvas.width-box[2], canvas.height-box[3]) <= 0:
-            raise ValueError(f"{build.name}:{action}[{frame}] empty or clipped")
+            raise ValueError(f"{requested}:{action}[{frame}] empty or clipped")
         x, y, r, b = box
         return Tile(label, canvas.crop(box), (x-cx, y-cy, r-cx, b-cy), accent)
 
@@ -247,7 +269,7 @@ class Board:
             self.rows.append(("商队鞍包", "walk_loop F18   /   swap_saddle · pc_prop_cargo_logs   /   挂件示意", [
                 self.pose(label, self.walk, 18, skin=self.branch, facing=face, cargo=load)
                 for label, face, load in poses]))
-            self.sequence("基础牛 · 手绘冲撞", "sig_charge", [0, 6, 13, 16, 18, 31], 16, pack="pc_buddy_beefalo")
+            self.sequence("基础牛 · 手绘冲撞", "sig_charge", [0, 6, 13, 16, 18, 31], 16, pack=CHARGE)
         elif self.kind == "pigman":
             for name, clip, skin in zip(("基础猪人", self.form), CHOP_CLIPS, (self.skin, self.branch)):
                 self.sequence(name + " · 同库伐木", clip, [0, 7, 14, 15, 16, 29], 15,
@@ -273,8 +295,101 @@ class Board:
             rows.append((label, f"{self.idle}  →  {clip}  →  {self.idle}   /   {skin}", cells))
         return self.layout(rows, "伐木接缝 · 同倍率同原点")
 
+    def charge_cel(self, frame):
+        # A held body occupies more than one game frame. Report the 1-based
+        # illustration number from the actual animation, never frame // 2.
+        track = self.clip("sig_charge", 1, CHARGE)
+        if not track:
+            return None
+        _, layers = track[1][frame]
+        return next(index + 1 for key, index, *_ in layers if key == ident("body"))
+
+    def charge_seam(self):
+        _, idle = self.clip(self.idle, 1)
+        seam = [self.pose(f"待机末 · F{len(idle)-1:02}", self.idle, len(idle)-1)]
+        for n in (0, 3, 16, 31):
+            cel = self.charge_cel(n)
+            label = f"冲撞 F{n:02}" + (f" · 原画{cel:02}" if cel is not None else "")
+            seam.append(self.pose(label, "sig_charge", n, pack=CHARGE, accent=n in (3, 16)))
+        seam.append(self.pose("恢复待机 · F00", self.idle))
+        return "冲撞接缝", f"{self.skin} / {self.idle}  →  {CHARGE} / sig_charge  →  {self.idle}", seam
+
+    def beefalo_forms(self):
+        samples = [
+            ("待机", self.idle, 71, 1), ("侧向行走", self.walk, 18, 1),
+            ("背向行走", self.walk, 18, 16), ("奔跑", "run_loop", 5, 1),
+            ("吃草", "graze_loop", 15, 1), ("普攻", "atk", 11, 1),
+        ]
+        rows = []
+        for skin, title in [(self.skin, "基础牛"), *BEEFALO_DELTAS.items()]:
+            source = self.skin if skin == self.skin else f"{self.skin} + {skin}"
+            cells = [self.pose(f"{label} · F{n:02}", action, n, facing=face, skin=skin)
+                     for label, action, n, face in samples]
+            rows.append((title, source, cells))
+        return self.layout(rows, "三形态 · 同倍率同原点")
+
+    def beefalo_seams(self):
+        idle_fps, idle = self.clip(self.idle, 1)
+        pre = len(self.clip("atk_pre", 1)[1])
+        attack_contact = 15 - pre
+        rows = [self.charge_seam()]
+
+        def pair(action, label, middle=None):
+            _, poses = self.clip(action, 1)
+            frame = len(poses)-1 if middle is None else middle
+            return [self.pose(f"{label} · F{n:02}", action, n) for n in (0, frame)]
+
+        shared = self.clip(self.idle, 64)[1] is idle
+        rows.append(("原生六向 · 朝向样本", f"{self.skin} / {self.idle} · {self.walk}   {idle_fps:g} fps", [
+            self.pose("正侧共用 · F00" if shared else "侧向待机 · F00", self.idle),
+            self.pose("背向待机 · F00", self.idle, facing=16),
+            self.pose("行进起步 · F00", self.walk),
+        ] + [self.pose(f"{name}行进 · F18", self.walk, 18, facing=mask)
+             for name, mask in (("正", 64), ("侧", 1), ("背", 16))]))
+        rows.append(("吃草与奔跑", f"{self.skin} / graze_loop · run_loop", [
+            self.pose(f"{label} · F{n:02}", clip, n)
+            for label, clip, samples in (("吃草", "graze_loop", (0, 15, 27)), ("奔跑", "run_loop", (0, 5, 11)))
+            for n in samples]))
+        rows.append(("原生普攻", f"{self.skin} / atk_pre + atk    合段 F15 = atk F{attack_contact:02}",
+                     pair("atk_pre", "蓄力") + [
+                         self.pose(f"atk · F{n:02}", "atk", n, accent=n == attack_contact)
+                         for n in (0, attack_contact, attack_contact+3, len(self.clip("atk", 1)[1])-1)]))
+        rows.append(("卧倒与醒来", f"{self.skin} / sleep_pre · sleep_loop · sleep_pst",
+                     pair("sleep_pre", "卧倒") + pair("sleep_loop", "熟睡", len(self.clip("sleep_loop", 1)[1])//2)
+                     + pair("sleep_pst", "醒来")))
+        return self.layout(rows, "同倍率同原点 · F 为片段内游戏帧")
+
+    def beefalo_layers(self):
+        if self.charge_cel(3) != 2:
+            raise ValueError("sig_charge F03 no longer references the second illustration")
+        recipe = ROOT / ".agents/skills/pal-craft-art-layers/references/beefalo-f03.json"
+        original, parts, _, digest = cut_source(
+            ROOT / "art_raw/pets_hd/beefalo_charge.png", recipe, (4, 4), 1)
+        labels = {"body": "躯干与背峰", "tail": "尾巴", "feet": "蹄簇",
+                  "head": "头部与头鬃", "horn": "近角", "horn_far": "远角"}
+        if parts.keys() != labels.keys():
+            raise ValueError(f"Unexpected static layer set for {recipe.name}")
+        # Composite at source resolution. Every cutout keeps the same crop
+        # and scale, including the small far horn and the disconnected hooves.
+        joined = Image.new("RGBA", original.size)
+        for layer in parts.values():
+            joined.alpha_composite(layer)
+        box = original.getchannel("A").getbbox()
+        cells = [Tile("冲撞原稿", original.crop(box)), Tile("原位静态重组", joined.crop(box))]
+        cells.extend(Tile(labels[key], part.crop(box)) for key, part in parts.items())
+        samples = [
+            ("待机", self.idle, 71), ("行走", self.walk, 18), ("跑步", "run_loop", 5),
+            ("普攻", "atk", 9), ("吃草", "graze_loop", 15), ("吼叫", "bellow", 15),
+        ]
+        poses = [self.pose(f"{title} · F{n:02}", action, n) for title, action, n in samples]
+        return self.layout([
+            ("侧身低头 · 冲撞 F03", f"beefalo_charge.png  /  第 2 格 · 原有 32 帧手绘未改  /  {digest[:9]}", cells[:4]),
+            ("静态可见区 · 六层", "只拆原稿可见像素，未补遮挡。蹄簇不是四条独立的腿。", cells[4:]),
+            ("实际装配 · 原生动作", f"{self.skin}  /  日常与低头视角不同，上方静态拆层不等于最终装配。", poses),
+        ], "冲撞原稿分层与日常姿势")
+
     def layout(self, rows, name):
-        cell = WIDTH // len(rows[0][2])
+        narrowest = WIDTH // max(len(cells) for _, _, cells in rows)
         image = Image.new("RGB", (WIDTH, HEADER + len(rows)*ROW), PAPER)
         pen = ImageDraw.Draw(image)
         pen.rectangle((0, 0, WIDTH, HEADER-1), fill=INK)
@@ -288,9 +403,12 @@ class Board:
         if boxes:
             x, y = min(b[0] for b in boxes), min(b[1] for b in boxes)
             r, b = max(b[2] for b in boxes), max(b[3] for b in boxes)
-            ratio = min((cell-12)/(r-x), BOTTOM/(b-y))
-            ox, oy = (cell-(x+r)*ratio)/2, (BOTTOM-(y+b)*ratio)/2
+            ratio = min((narrowest-12)/(r-x), BOTTOM/(b-y))
+            oy = (BOTTOM-(y+b)*ratio)/2
         for j, (title, source, cells) in enumerate(rows):
+            cell = WIDTH // len(cells)
+            if boxes:
+                ox = (cell-(x+r)*ratio)/2
             top = HEADER + j * ROW
             pen.rectangle((0, top, WIDTH, top+29), fill="#bcaa84")
             pen.text((14, top+14), title, font=font(15, True), fill=INK, anchor="lm")
@@ -330,6 +448,27 @@ def save_thumb(image, path):
     raise ValueError(f"Could not fit {path.name} under 120 KB")
 
 
+def export_boards(board, out, *, include_layers=False):
+    def emit(name, image):
+        path = out / (name + ".webp")
+        print(f"{path}: {save_thumb(image, path):,} bytes", flush=True)
+        return path
+
+    paths = []
+    # Fingerprint the base seam independently of the optional caravan assets.
+    if board.kind == "beefalo":
+        paths.append(emit("beefalo-seams", board.beefalo_seams()))
+        if include_layers:
+            paths.append(emit("beefalo-layers", board.beefalo_layers()))
+    board.collect()
+    paths.append(emit(board.kind, board.layout(board.rows, "身份与动作")))
+    if board.kind == "beefalo":
+        paths.append(emit("beefalo-forms", board.beefalo_forms()))
+    if board.kind == "pigman":
+        paths.append(emit("pigman-seams", board.seams()))
+    return paths
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--out", type=Path, required=True, help="Output directory for small WebP boards")
@@ -341,14 +480,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     for kind in args.only:
         board = Board(kind, args.dst, args.anim_dir, args.aux_dir)
-        board.collect()
-        image = board.layout(board.rows, "身份与动作")
-        output = args.out / (kind + ".webp")
-        size = save_thumb(image, output)
-        print(f"{output}: {size:,} bytes", flush=True)
-        if kind == "pigman":
-            path = args.out / "pigman-seams.webp"
-            print(f"{path}: {save_thumb(board.seams(), path):,} bytes", flush=True)
+        export_boards(board, args.out)
         if board.missing:
             print(f"{kind}: 未交付，未使用替代资源: {', '.join(sorted(board.missing))}", file=sys.stderr)
 

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
-from pilot_preview import Board, PILOTS, CHOP, CHOP_CLIPS, DEFAULT_DST, ROOT, font, save_thumb
+from pilot_preview import Board, PILOTS, CHARGE, CHOP, CHOP_CLIPS, DEFAULT_DST, ROOT, export_boards, font, save_thumb
 
 
 def reel(board, title, steps):
@@ -23,8 +23,11 @@ def reel(board, title, steps):
             if tile.image is None:
                 raise ValueError(f"{title}: missing {skin or pack or board.skin}")
             bank = board.kind if not pack or pack == CHOP else pack
-            frames.append((tile, dict(kind=board.kind, bank=bank, clip=action,
-                                      source=skin or pack or board.skin, f=f, fps=fps, contact=f == contact)))
+            info = dict(kind=board.kind, bank=bank, clip=action, source=skin or pack or board.skin,
+                        f=f, fps=fps, contact=f == contact)
+            if pack == CHARGE:
+                info["cel"] = board.charge_cel(f)
+            frames.append((tile, info))
     return title, frames
 
 
@@ -47,8 +50,19 @@ def tracks(board):
     elif board.kind == "beefalo":
         yield reel(board, "皮弗娄牛 · 冲撞", [
             (idle, None, None, slice(-3, None), None),
-            ("sig_charge", "pc_buddy_beefalo", None, slice(None), 16),
+            ("sig_charge", CHARGE, None, slice(None), 16),
             (idle, None, None, slice(3), None)])
+        pre = len(board.clip("atk_pre", 1)[1])
+        for title, clips in (
+            ("待机", (idle,)),
+            ("吃草", ("graze_loop",)),
+            ("普攻", ("atk_pre", "atk")),
+            ("奔跑", ("run_loop",)),
+            ("睡眠", ("sleep_pre", "sleep_loop", "sleep_pst")),
+        ):
+            yield reel(board, board.name+" · "+title, [
+                (clip, None, None, slice(None), 15-pre if clip == "atk" else None)
+                for clip in clips])
     elif board.kind == "hound":
         pre = len(board.clip("atk_pre", 1)[1])
         yield reel(board, "猎犬 · 咬击", [
@@ -77,8 +91,48 @@ NOTES = {
     "guard": "蜂医支援共用姿态。未模拟受益者与治疗效果。",
 }
 
+BEEFALO_NOTES = {
+    "idle_loop": "原生六向待机的侧向片段。F71 为待机末帧，冲撞页可看切换前后的姿势。",
+    "graze_loop": "原生吃草循环。观察低头时额带、下颌、胡须和前蹄的接合。",
+    "atk_pre": "原生蓄力接顶撞。合段 F15 为接触标记；下方 F 号按各段单独计数。",
+    "run_loop": "原生奔跑循环。保留各帧根坐标，不额外模拟前进位移。",
+    "sleep_pre": "原生卧倒、熟睡、醒来依次播放。帧号在各段开头归零。",
+}
 
-def encode_reels(series, before=None):
+
+def beefalo_before(old, current):
+    # Only the native costume is compared. Even if the old directory also
+    # holds a signature ZIP, reuse the very same current charge cels.
+    for title, frames in current:
+        previous = []
+        for tile, info in frames:
+            if info["source"] == old.skin:
+                tile = old.pose(info["clip"], info["clip"], info["f"])
+                if tile.image is None:
+                    raise ValueError(f"Missing previous costume: {old.folder / (old.skin + '.zip')}")
+            previous.append((tile, info))
+        yield title, previous
+
+
+def beefalo_review(old, current, path):
+    samples = (
+        ("待机", "idle_loop", 71, 1), ("行走", "walk_loop", 18, 1),
+        ("奔跑", "run_loop", 5, 1), ("吃草", "graze_loop", 15, 1),
+        ("普攻", "atk", 11, 1), ("背向行走", "walk_loop", 18, 16),
+    )
+    rows = []
+    for board, title in ((old, "上版基础牛 · 独立 UV"), (current, "本版基础牛 · 分层装配")):
+        poses = [board.pose(f"{label} · F{n:02}", clip, n, facing=face)
+                 for label, clip, n, face in samples]
+        rows.append((title, f"{board.skin} / idle_loop · walk_loop · run_loop · graze_loop · atk · walk_loop", poses))
+
+    rows.append(current.charge_seam())
+    # One union of all 18 root-relative bounds; never fit each coat separately.
+    size = save_thumb(current.layout(rows, "L0 外观对照 · 同倍率同原点"), path)
+    print(f"{path}: {size:,} bytes", flush=True)
+
+
+def encode_reels(series, before, sources, boards):
     # One cropped bitmap per unique cel. Store placement outside the bitmap
     # so replaying a held tile cannot change the camera or its pivot.
     atlas, indices, reels = [], {}, []
@@ -98,6 +152,8 @@ def encode_reels(series, before=None):
         kind = frames[0][1]["kind"]
         note = next((NOTES[info["clip"]] for _, info in frames if info["clip"] in NOTES),
                     "原生循环原地播放。保留根坐标，不添加移动或弹跳。")
+        if kind == "beefalo" and not any(info["clip"] == "sig_charge" for _, info in frames):
+            note = BEEFALO_NOTES.get(frames[0][1]["clip"], note)
         item = dict(title=title, kind=kind, name=PILOTS[kind][0], note=note, frames=encode_frames(frames))
         if before and title in before:
             old = before[title]
@@ -107,7 +163,9 @@ def encode_reels(series, before=None):
                 raise ValueError(f"{title}: before/after clocks do not match")
             item["before"] = encode_frames(old)
         reels.append(item)
-    data = json.dumps({"images": atlas, "reels": reels}, ensure_ascii=False, separators=(",", ":"))
+    data = json.dumps({"images": atlas, "reels": reels, "sources": sources,
+                       "boards": {path.name: sha256(path.read_bytes()).hexdigest() for path in boards}},
+                      ensure_ascii=False, separators=(",", ":"))
     return data.replace("<", r"\u003c")
 
 
@@ -162,24 +220,43 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--anim-dir",type=Path,default=ROOT/"anim")
-    parser.add_argument("--before",type=Path,help="earlier anim directory for the L2 splice board")
+    parser.add_argument("--aux-dir",type=Path,help="existing signature and accessory packs for a partial staging directory")
+    parser.add_argument("--before",type=Path,help="earlier pigman anim directory for the L2 splice board only")
+    parser.add_argument("--beefalo-before",type=Path,help="earlier anim directory containing pc_beefalo_skin.zip only")
+    parser.add_argument("--gallery", action="store_true", help="also export ten gallery boards with source hashes")
     parser.add_argument("--only",nargs="+",choices=tuple(PILOTS),default=["pigman","beefalo","hound","bee"])
     parser.add_argument("--dst",type=Path,default=Path(os.environ.get("DST_DIR",DEFAULT_DST)))
     args = parser.parse_args()
+    if args.gallery and (not args.before or not args.beefalo_before or set(args.only) != PILOTS.keys()):
+        parser.error("--gallery requires all four pilots, --before and --beefalo-before")
     args.out.mkdir(parents=True,exist_ok=True)
     series, previous = [], {}
+    sources, boards = {}, []
     for key in args.only:
-        board = Board(key, args.dst, args.anim_dir)
-        series.extend(tracks(board))
+        board = Board(key, args.dst, args.anim_dir, args.aux_dir)
+        current = list(tracks(board))
+        series.extend(current)
         if key == "pigman" and args.before:
             old = Board(key, args.dst, args.before)
-            compare(old, board, args.out/"pigman-chop-ab.webp")
+            boards.append(args.out/"pigman-chop-ab.webp")
+            compare(old, board, boards[-1])
             previous.update(chop_reels(old, optional_branch=True))
+        if key == "beefalo" and args.beefalo_before:
+            old = Board(key, args.dst, args.beefalo_before, previous_coat=True)
+            previous.update(beefalo_before(old, current))
+            boards.append(args.out/"beefalo-l0-review.webp")
+            beefalo_review(old, board, boards[-1])
+        if args.gallery:
+            boards.extend(export_boards(board, args.out, include_layers=True))
+            if board.missing:
+                raise ValueError(f"{key}: incomplete gallery assets {sorted(board.missing)}")
+        # Historical references must never be matched against today's ZIPs.
+        sources.update(board.zip_sha256)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf8")
     if template.count("/*__REELS__*/null") != 1:
         raise ValueError("Missing or duplicated flipbook data slot")
     target = args.out/"on-model.html"
-    target.write_text(template.replace("/*__REELS__*/null",encode_reels(series, previous)),encoding="utf8")
+    target.write_text(template.replace("/*__REELS__*/null",encode_reels(series, previous, sources, boards)),encoding="utf8")
     print(f"{target}: {len(series)} sequences, {sum(len(r) for _,r in series)} exposures")
 
 

@@ -17,6 +17,76 @@ PAGES = {
 }
 
 
+def publish_pigman(source, dest):
+    """Publish the native pose boards without replacing unrelated exhibits."""
+    import json
+    import os
+    import re
+    import shutil
+    import tempfile
+    from game_review_portal import Artwork, Portal, ROOT, SWINE_SHEETS, copy_pigman, exchange_trees, verify_site
+
+    source = source.resolve()
+    if dest.is_symlink() or not (dest/'index.html').is_file():
+        raise ValueError('Expected an existing gallery directory')
+    dest = dest.resolve()
+    if dest == ROOT or ROOT in dest.parents or dest in ROOT.parents:
+        raise ValueError('Publish outside the source repository')
+    with tempfile.TemporaryDirectory(prefix='.pigman-review-', dir=dest.parent) as temporary:
+        stage = Path(temporary) / 'site'
+        # Exclude all outputs before linking: writes must never touch the live tree.
+        replaced = {'index.html', 'animations.html', 'art.html', 'pigman', 'outfits.html',
+                    'outfits/pigman0.webp', 'outfits/outfits.json', 'assets/catalog.json',
+                    'art/pet/pigman.html', 'art/pet/pigman_forest_foreman.html'}
+        def exclude(folder, names):
+            parent = Path(folder).relative_to(dest)
+            return [name for name in names if (parent/name).as_posix() in replaced or
+                    (parent.as_posix() in ('art/raw/pets_hd','art/thumb/pets_hd') and name.startswith('pigman_'))]
+        shutil.copytree(dest, stage, ignore=exclude, copy_function=os.link, symlinks=True)
+        digest = copy_pigman(source, stage/'pigman')
+        if (dest/'outfits/outfits.json').is_file():
+            outfits = json.loads((dest/'outfits/outfits.json').read_text())
+            outfits['pc_swine_contract'] = json.loads((stage/'pigman/native.json').read_text())['contract']
+            (stage/'outfits/outfits.json').write_text(json.dumps(outfits, indent=2)+'\n')
+            shutil.copyfile(stage/'pigman/native.webp', stage/'outfits/pigman0.webp')
+        portal = Portal(stage, [])
+        portal.pigman_page()
+        if portal.outfits:
+            portal.outfit_page()
+        catalog = json.loads((dest/'assets/catalog.json').read_text())
+        portal.art = {row['source']: Artwork(**row) for row in catalog['originals']
+                      if not row['source'].startswith('pets_hd/pigman_')}
+        portal.export_art(only=SWINE_SHEETS)
+        portal.pet_catalog()
+        portal.pet_details(only='pigman')
+        old = catalog['counts'].copy()
+        counts = portal.counts()
+        catalog['originals'] = [vars(item) for item in portal.art.values()]
+        for key in ('pets', 'originals'):
+            catalog['counts'][key] = counts[key]
+        (stage/'assets/catalog.json').write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+'\n')
+        art = (dest/'art.html').read_text()
+        for key, unit in [('pets','张原图'), ('originals','张独立全分辨率 PNG')]:
+            art = art.replace(f'{old[key]} {unit}', f'{counts[key]} {unit}')
+        (stage/'art.html').write_text(art)
+        text = (dest/'index.html').read_text()
+        text = re.sub(r'<p><a href="pigman/index.html">[^<]*</a></p>', '', text)
+        nav = '<a href="pigman/index.html">猪人</a>'
+        if nav not in text:
+            anchor = '<a href="index.html" aria-current="page">总览</a>'
+            if text.count(anchor) != 1:
+                raise ValueError('Cannot find gallery navigation')
+            text = text.replace(anchor, anchor + nav)
+        text = text.replace(f'{old["originals"]} 张 PNG 原图', f'{counts["originals"]} 张 PNG 原图')
+        for page, html in [('index.html', text), ('animations.html', (dest/'animations.html').read_text())]:
+            html = re.sub(r'<p id="swine-version".*?</p>', '', html)
+            html = re.sub(r'(<p class="intro">.*?</p>)', r'\1'+portal.pigman_notice(), html, count=1)
+            (stage/page).write_text(html)
+        checks = verify_site(stage)
+        exchange_trees(stage, dest)
+    print(json.dumps(dict(destination=str(dest/'pigman'), sheet=digest, verification=checks)))
+
+
 def _validate_skin(audit, guid, species, level, stage, form):
     # Check the live actor independently; neither the other pet nor the fallback
     # may stand in for a missing branch skin.
@@ -41,30 +111,23 @@ def _validate_skin(audit, guid, species, level, stage, form):
     # The ceremony keeps the original bank. Its flash must never cover up
     # an incorrect body or a temporary fallback to the previous form.
     assert not pet['painted'] and pet['bank'] == species, pet
-    assert pet['build'] == pet['skin'] == pet['render_build'] == skin, pet
+    assert pet['build'] == pet['skin'] == skin, pet
+    assert pet['render_build'] == {'pigman':'pig_build','bee':'bee_build'}.get(species,skin), pet
 
 
-def validate_axe(proof, *, foreman, complete):
-    build = 'pc_pigman_forest_foreman_skin' if foreman else 'pc_pigman_skin'
-    core = 'pc_pigman_foreman_chop' if foreman else 'pc_pigman_chop'
-    actor, tree = proof.get('axe_actor'), proof.get('axe_target')
-    hits, stages = proof.get('axe', []), proof.get('strokes', [])
-    if not actor or not tree or not hits or len(hits) != len(proof['strikes']):
-        raise ValueError('Missing real axe target or stroke observations')
-    for hit in hits:
-        if (hit.get('target'), hit.get('clip'), hit.get('frame'), hit.get('facings')) != (tree, core, 15, 2):
-            raise ValueError(f'Wrong axe contact: {hit}')
-    sequence = [('prepare', 'idle_loop', 4), ('core', core, 2), ('recover', 'idle_loop', 4)]
-    if len(stages) < 2 or complete and len(stages) != len(hits)*3:
-        raise ValueError(f'Incomplete axe transitions: {stages}')
-    for i, stage in enumerate(stages):
-        if (stage.get('phase'), stage.get('clip'), stage.get('facings')) != sequence[i % 3]:
-            raise ValueError(f'Wrong axe transition: {stage}')
-    for row in hits + stages:
-        if (row.get('id') != actor or row.get('level') != 'L2' or row.get('source') != 'insert'
-                or row.get('painted') is not False
-                or (row.get('bank'), row.get('build'), row.get('skin')) != ('pigman', build, build)):
-            raise ValueError(f'Wrong axe identity: {row}')
+def validate_chop(proof, *, foreman):
+    skin = 'pc_pigman_forest_foreman_skin' if foreman else 'pc_pigman_skin'
+    actor, tree = proof.get('chop_actor'), proof.get('chop_target')
+    hits = proof.get('chop_hits', [])
+    if (not actor or not tree or not hits or len(hits) != len(proof['strikes'])
+            or proof.get('desync') or proof['contacts']['chop'] != len(hits)):
+        raise ValueError('Missing real tree or unsynchronised work contacts')
+    for hit, frame in zip(hits, proof['strikes'], strict=True):
+        expected = dict(id=actor, target=tree, clip='atk', frame=13, facings=4, level='L1',
+                        source='native', bank='pigman', build='pig_build', skin=skin,
+                        painted=False, empty=True, head='pc_ear_knot')
+        if frame != 13 or any(hit.get(k) != v for k,v in expected.items()):
+            raise ValueError(f'Wrong native work contact: {hit}')
 
 
 def validate_capture(name, audit):
@@ -132,17 +195,17 @@ def validate_capture(name, audit):
         _validate_skin(audit, evidence['garden_base_guid'], 'butterfly', 1, 'stage1', 'base')
         _validate_skin(audit, evidence['garden_evolved_guid'], 'butterfly', 12, 'evolved', 'flower_rambler')
     if name.startswith('18_'):
-        assert evidence['initial_work'] > 1 and evidence['strikes'] and set(evidence['strikes']) == {15}
-        assert not evidence.get("desync") and evidence['contacts']['chop'] == len(evidence['strikes'])
-        validate_axe(evidence, foreman=True, complete=False)
-        poses = {'prepare': ('idle_loop', 4), 'core': ('pc_pigman_foreman_chop', 2), 'recover': ('idle_loop', 4)}
-        assert any(p['guid'] == evidence['axe_actor'] and p.get('job') == p.get('logical') == 'chop'
+        assert evidence['initial_work'] > 1
+        validate_chop(evidence, foreman=True)
+        assert any(p['guid'] == evidence['chop_actor'] and p.get('job') == p.get('logical') == 'chop'
                    and p['state'] == 'work' and p['form'] == 'forest_foreman'
-                   and p['render_build'] == p['skin'] == 'pc_pigman_forest_foreman_skin'
-                   and p.get('phase') in poses and (p['animation'], p['facings']) == poses[p['phase']]
+                   and p['render_build'] == 'pig_build' and p['skin'] == 'pc_pigman_forest_foreman_skin'
+                   and (p['animation'], p['facings']) == ('atk', 4)
                    for p in pets)
     elif name.startswith('19_'):
-        assert evidence.get('loaded') == 12 and any(p.get('cargo') == 'log' and p['state'] in ('walk','run')
+        assert evidence.get('loaded') == 12 and any(p['species'] == 'beefalo'
+            and p['render_build'] == 'beefalo_build' and p['skin'] == 'pc_gilt'
+            and p.get('cargo') == 'log' and p['state'] in ('walk','run')
             and p['cargo_count'] == 12 and p['cargo_layer'] == 'slot_cargo' for p in pets)
     elif name.startswith('20_'):
         assert evidence.get('plant', 0) > 0 and evidence.get('harvest', 0) > 0 and any(p.get('job') in ('tend','water') for p in pets)
@@ -169,10 +232,19 @@ def main():
     parser.add_argument('--prune', action='store_true',
                         help='rebuild from a clean staging directory (also the default)')
     parser.add_argument('--motion-source', type=Path, help='validated replacement captures, staged before atomic publication')
+    parser.add_argument('--pilot-source', type=Path, help='Beefalo contract and detail WebP boards, optional contract MP4')
+    parser.add_argument('--outfit-source',type=Path,help='Compiled pig, bee and hound comparison boards')
+    parser.add_argument('--pigman-source', type=Path, help='Pigman native-preview output directory with native.json')
     args = parser.parse_args()
 
+    if args.pigman_source:
+        if not args.prune or args.motion_source or args.pilot_source or args.outfit_source:
+            parser.error('--pigman-source requires --prune and no other source options')
+        publish_pigman(args.pigman_source,args.dest)
+        return
+
     from game_review_portal import publish
-    publish(args.dest, args.motion_source)
+    publish(args.dest, args.motion_source, args.pilot_source, args.outfit_source)
 
 
 if __name__ == '__main__':

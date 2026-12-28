@@ -99,8 +99,7 @@ local function startWork(inst, mem, period)
     if mem.garden then inst:ForceFacePoint(mem.point.x, 0, mem.point.z)
     else inst:ForceFacePoint(mem.target:GetPosition()) end
     local ticks = math.floor(period / FRAMES + .5)
-    -- The registered axe contact is halfway through the stroke. Budget
-    -- equal native stance windows so contact stays halfway through the job.
+    -- Only authored inserts can request explicit entry and exit holds.
     if route.stance_ticks and ticks >= 4 then
         mem.stance = math.min(route.stance_ticks, math.floor((ticks-2)/2))
         mem.core_period = (ticks - 2*mem.stance) * FRAMES

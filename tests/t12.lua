@@ -52,7 +52,8 @@ H.test("T12: shared entry registers all v4 recipes, actions, RPCs and assets onc
 end)
 H.test("T12: every registered asset and inventory atlas texture exists", function()
     local env = environment()
-    local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_actions.zip"]=true, ["anim/beefalo_build.zip"]=true,
+    local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_build.zip"]=true, ["anim/beefalo_actions.zip"]=true,
+        ["anim/pig_build.zip"]=true, ["anim/bee_build.zip"]=true,
         ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
     for _, rig in pairs(require("palcraft/native_catalog")) do
         for _, bank in ipairs(rig.assets) do
@@ -61,6 +62,7 @@ H.test("T12: every registered asset and inventory atlas texture exists", functio
     end
     local dst = os.getenv("DST_DIR") or "/home/jialiang/.steam/debian-installation/steamapps/common/Don't Starve Together"
     for _, asset in ipairs(env.Assets) do
+        H.equal(asset.path == "anim/pc_beefalo_skin.zip", false)
         local path = native[asset.path] and dst .. "/data/" .. asset.path or asset.path
         local file = io.open(path, "rb") H.equal(file ~= nil, true) if file then file:close() end
     end
@@ -180,12 +182,12 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                         H.equal(inst.facings, beefalo and 6 or hound and 4 or rig and rig.facings or 2)
                         H.equal(inst.bank, beefalo and "beefalo" or hound and "hound" or rig and rig.bank or painted)
                         H.equal(inst.build, beefalo and "beefalo_build" or hound and appearance.Hound.builds[id]
-                            or rig and rig.skin or painted)
+                            or rig and require("palcraft/companion_outfit").Base(id,rig.skin) or painted)
                         H.equal(inst.animation, beefalo and "idle_loop" or rig and rig.clips.idle.name or "idle")
                         H.equal(inst._pc_painted == true, complete)
-                        H.equal(inst._pc_native_skin, rig and rig.skin or not complete and "pc_"..id.."_skin" or nil)
+                        H.equal(inst._pc_native_skin, beefalo and "pc_leaf" or rig and rig.skin or not complete and "pc_"..id.."_skin" or nil)
                         H.equal(inst._pc_insert_net ~= nil, rig ~= nil and rig.inserts ~= nil)
-                        H.equal(inst._pc_charge_net ~= nil, beefalo)
+                        H.equal(inst._pc_charge_net, nil)
                         if complete then
                             H.equal(inst._pc_rig_bank, painted)
                             H.equal(inst._pc_rig_build, painted)
@@ -195,6 +197,7 @@ H.test("T12: all client and server prefab constructors use shipped art and v4 co
                             H.equal(inst.layers.slot_pack, false) H.equal(inst.layers.slot_gear, false)
                         end
                         if beefalo then
+                            H.equal(next(inst.override_builds or {}), nil)
                             H.equal(inst.layers.SADDLE, false)
                             H.equal(inst.layers.slot_cargo, nil) H.equal(inst.layers.slot_cargo_half, nil)
                         end

@@ -950,9 +950,9 @@ test("T12 inventory all species animations saves balls gear buildings", function
     local router = require("palcraft/animations")
     local native = require("palcraft/native_rig")
     local catalog = require("palcraft/motion_catalog")
-    -- These five species keep a DST base build and install our art on top.
+    -- Both families keep their native builds throughout the attack.
     local bases = {beefalo="beefalo_build", hound="hound", firehound="hound_red", icehound="hound_ice", frostfirehound="hound"}
-    local shinyTints = {beefalo={.78,.85,1,1}, hound={.78,.65,.83,1}, firehound={.84,.70,.48,1},
+    local shinyTints = {beefalo={.70,.84,1,1}, hound={.78,.65,.83,1}, firehound={.84,.70,.48,1},
         icehound={.71,.65,.84,1}, frostfirehound={.78,.65,.83,1}}
     local aliases = {caravan_leader="caravan", iron_horn_guard="iron", pack_leader="alpha",
         hearth_chef="chef", frost_inspector="warden"}
@@ -970,6 +970,9 @@ test("T12 inventory all species animations saves balls gear buildings", function
         local suffix = branch and "_" .. (bases[id] and aliases[variant] or variant) or shiny and not bases[id] and "_shiny" or ""
         local painted = "pc_buddy_" .. id .. (branch and "_" .. variant or shiny and not bases[id] and "_shiny" or "")
         local skin = (bases[id] or rig) and "pc_" .. id .. suffix .. "_skin" or nil
+        if id == "beefalo" then
+            skin = form == "iron_horn_guard" and "pc_iron" or form == "caravan_leader" and "pc_gilt" or "pc_leaf"
+        end
         local build = bases[id] or skin or painted
         if rig then
             local declared = rig.skin
@@ -982,7 +985,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
         end
         eq(style.build, build, id .. " regular build")
         eq(style.painted, painted, id .. " authored fallback")
-        eq(pal.AnimState:GetBuild(), build, id .. " mounted build")
+        eq(pal.AnimState:GetBuild(), require("palcraft/companion_outfit").Base(id, build), id .. " mounted build")
         eq(pal._pc_native_skin, skin, id .. " mounted skin")
         local tint = shiny and shinyTints[id] or {1,1,1,1}
         for i=1,4 do near(style.skin[i], tint[i], id .. " tint " .. variant) end
@@ -990,6 +993,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
     end
     local function checkTracks(pal, id, variant)
         local build, skin, painted = checkSkin(pal, id, variant)
+        local mounted = require("palcraft/companion_outfit").Base(id, build)
         local anim, spec = pal.AnimState, catalog[id]
         local function play(name, frames, fps)
             anim:PlayAnimation(name, false)
@@ -1008,17 +1012,18 @@ test("T12 inventory all species animations saves balls gear buildings", function
                 eq(router.Action(pal, name), action, id .. " route " .. name)
                 local clip = router.Clip(pal, name)
                 local rig = native.Data[id]
-                local inserts = rig and rig.inserts and rig.inserts[build]
+                local inserts = rig and rig.inserts and rig.inserts[build=="pc_pigman_shiny_skin" and rig.skin or build]
                 local insert = inserts and inserts[action]
                 local regular = insert or rig and rig.clips[action]
-                local performance = action:sub(1,4) == "sig_"
+                local performance = id ~= "beefalo" and action:sub(1,4) == "sig_"
                 local custom = performance or not bases[id] and not regular
                 local source = performance and "performance" or insert and "insert" or custom and "painted" or "native"
                 local route = router.Route(pal,name)
                 eq(route.source,source,id .. " playback source " .. name)
                 eq(route.fallback,source=="painted" and "painted" or nil,id .. " playback fallback " .. name)
                 if id == "pigman" and action == "chop" then
-                    local core = ({base="pc_pigman_chop",forest_foreman="pc_pigman_foreman_chop"})[variant]
+                    local core = ({base="pc_pigman_chop",shiny="pc_pigman_chop",
+                        forest_foreman="pc_pigman_foreman_chop"})[variant]
                     eq(route.level,"L2")
                     if core then
                         eq(route.name,core) eq(route.bank,"pigman")
@@ -1041,7 +1046,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
                         pal.Transform:SetRotation(facing*45)
                         local physical = router.Prepare(pal, name, clip.pre)
                         if regular or custom then eq(physical, regular and regular.name or action, id .. " physical clip") end
-                        eq(anim:GetBuild(), custom and painted or build, id .. " playing build " .. name)
+                        eq(anim:GetBuild(), custom and painted or mounted, id .. " playing build " .. name)
                         eq(pal._pc_native_skin, not custom and skin or nil, id .. " playing skin " .. name)
                         if insert then
                             eq(pal._pc_insert,insert) eq(router.Facings(pal),2)
@@ -1059,14 +1064,14 @@ test("T12 inventory all species animations saves balls gear buildings", function
                             router.Restore(pal)
                             eq(pal._pc_insert,nil) eq(pal._pc_insert_net:value(),false)
                             eq(router.Facings(pal),rig.facings)
-                            ok(anim:IsCurrentAnimation(route.recover)) eq(anim:GetBuild(),build)
+                            ok(anim:IsCurrentAnimation(route.recover)) eq(anim:GetBuild(),mounted)
                         end
                     end
                 end
             end
         end
         router.Prepare(pal, "idle")
-        eq(anim:GetBuild(), build, id .. " restore build")
+        eq(anim:GetBuild(), mounted, id .. " restore build")
         eq(pal._pc_native_skin, skin, id .. " restore skin")
     end
     local previous_failures = failed

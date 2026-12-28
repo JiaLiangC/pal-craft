@@ -149,6 +149,30 @@ def restartserver():
     os.close(fifo)
 
 
+def server_reply(lines, marker):
+    """Decode one response from the log slice for a single command."""
+    pieces = []
+    total = None
+    for line in lines:
+        _, found, payload = line.partition(marker)
+        if not found:
+            continue
+        payload = payload.strip()
+        if payload.startswith("{") and not pieces:
+            return json.loads(payload)
+        if not payload.startswith("PART "):
+            continue
+        _, number, data = payload.split()
+        position, length = map(int, number.split("/"))
+        if position != len(pieces)+1 or total not in (None, length) or not 1 <= position <= length:
+            raise ValueError(f"Broken server reply: {marker} {number}")
+        total = length
+        pieces.append(bytes.fromhex(data))
+        if position == total:
+            return json.loads(b"".join(pieces))
+    raise RuntimeError(f"Missing or incomplete server reply: {marker} ({len(pieces)}/{total})")
+
+
 def server(command):
     serial = str(time.time_ns())
     wrapped = ('local ok,why=pcall(function() ' + command + ' end); print("SHOT_SERVER", "'
@@ -297,15 +321,16 @@ def shot(name):
             audits[entry['name']] = entry
     audits[name]['pets'] = pets
     server_pets = []
-    for line in since(QA / 'Master-output.log', server_offset):
+    lines = since(QA / 'Master-output.log', server_offset)
+    for line in lines:
         if 'SHOT_SERVER_PET {' in line:
             entry = json.loads(line.split('SHOT_SERVER_PET ', 1)[1].strip())
             if entry['name'] == name:
                 server_pets.append(entry['pet'])
-        if 'SHOT_SERVER_AUDIT {' in line:
-            entry = json.loads(line.split('SHOT_SERVER_AUDIT ', 1)[1].strip())
-            if entry['name'] == name:
-                audits[name]['server'] = entry
+    entry = server_reply(lines, 'SHOT_SERVER_AUDIT ')
+    if entry['name'] != name:
+        raise ValueError(f"Unexpected capture reply: {entry['name']} instead of {name}")
+    audits[name]['server'] = entry
     audits[name]['server']['pets'] = server_pets
     audits[name]['renderer'] = renderer()
     assert name in audits, 'No current client audit'

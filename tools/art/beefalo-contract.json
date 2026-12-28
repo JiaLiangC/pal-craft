@@ -1,0 +1,34 @@
+{
+  "build": "pc_ox_contract",
+  "sheet": "pets_hd/beefalo_contract.png",
+  "sha256": "278a27dcc480df3705fb3db8d1e4446c721ab49d93923454c337f86b9e50cd16",
+  "requested_model": "gpt-image-2.6-sunburst",
+  "actual_size": [
+    1254,
+    1254
+  ],
+  "columns": [
+    0,
+    420,
+    836,
+    1254
+  ],
+  "rows": [
+    0,
+    305,
+    750,
+    1254
+  ],
+  "pieces": [
+    "leaf",
+    "bronze",
+    "half",
+    "gilt",
+    "iron",
+    "full",
+    "front",
+    "side",
+    "rear"
+  ],
+  "prompt": "A single square 3 by 3 game sprite parts sheet of NINE original, separate cut-out accessories for a shaggy ox companion, for a small-scale 2D ink-and-gouache survival game. The accessories alone, no animal faces, heads, bodies or scenery. All silhouettes isolated in equal invisible cells, 14% margin INSIDE every cell, nothing touching, no border, no grid lines, no lettering. Real RGBA transparent PNG background throughout and between all sprites. No checkerboard, halos, matte, drop shadows or floor. Keep the design legible at 64px. Hand-drawn jagged deep espresso ink outlines, sparse expressive woodcut hatching, warm aged ochre and dark jade color blocking, chunky clear shapes readable when tiny, no shiny CGI. View slightly from above. Each row left to right:\nTop left: a long horizontal gently arched braided teal and brass-gold rope browband, with exactly two bold upright teal leaves bound with a small gold knot a little left of center. Top center: low wide symmetrical riveted bronze forehead guard with a short central point, jade double leaf emblem, no horns. Top right: one tan fabric parcel with dark leather straps and rope, horizontal, for a half load.\nMiddle left: ONE pale ivory horn, base at lower right, sharp tip curving up at upper left, two bright gold bands around its root. Middle center: ONE heavier weathered ivory horn in that same orientation with thick dark iron riveted bands at root and a bronze edge. Middle right: a tied stack of three tan canvas parcels, wide at the base, for a full load. No wood logs.\nBottom row: three different views of THE SAME empty merchant pack saddle, dark turquoise cloth with warm gold edge, a slim rolled parchment blanket across its top, one little brass lantern attached at the side and an embroidered double leaf badge. NO cargo on the saddle, no animals. Left: three-quarter frontal view showing the side flap; center: strict right-facing side view in running lean; right: centered rear view with the crosswise roll, two balanced cloth flaps. Keep the three saddle designs identical."
+}

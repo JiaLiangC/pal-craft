@@ -13,11 +13,11 @@ import game_review_tour as tour
 
 RAW = qa.RAW / "motion"
 LIVE = {
-    "pigman_fx": ("PigmanFX", "猪人和林场领班 · 重劈与昼夜特效样片（非额外招式）", 14, 31),
-    "logger": ("LoggerStage", "基础猪人 · 原生走跑与同库斧击核心第 15 帧接触", 14, 11),
+    "pigman_fx": ("PigmanFX", "猪人和林场领班 · 原生施法姿势与昼夜特效样片", 14, 31),
+    "logger": ("LoggerStage", "基础猪人 · 原生走跑、空手伐木与收货", 14, 11),
     "garden": ("ActionGarden", "蝴蝶环蜂箱混种", 14, 19),
     "guard": ("DefenseTest", "守卫截击与蝴蝶避险", 16, 8),
-    "chop": ("ActionChop", "林场领班 · 原生站姿与同库伐木核心", 14, 8),
+    "chop": ("ActionChop", "林场领班 · 空手伐木与采收原木", 14, 8),
     "haul": ("ActionHaul", "负重运送原木", 18, 8),
     "farm": ("ActionFarm", "农田照料", 16, 7),
     "gather": ("ActionGather", "矿区采集", 17, 5),
@@ -50,18 +50,23 @@ def verify_live(key, proof):
     if key == "cast1":
         routing=proof.get('beefalo',{})
         expected=dict(zip(CLIPS, ('idle_loop','walk_loop','run_loop','walk_loop','idle_loop','graze_loop',
-            'atk','sig_charge','alert_idle','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
+            'atk','bellow','alert_idle','hit','frozen','sleep_pre','sleep_loop','sleep_pst','death')))
         if proof.get('roles', {}).get('beefalo') and proof['roles']['beefalo'] != ['haul']:
             raise ValueError(f'Unexpected native beefalo roles: {proof["roles"]["beefalo"]}')
         if set(routing)!=set(expected) or proof.get('beefalo_facings')!=[0,90,180,270]:
             raise ValueError(f'Beefalo: incomplete native playback/facing evidence: {proof}')
         for action,clip in expected.items():
             row=routing[action]
-            signature=action=='cast'
-            if (row['clip']!=clip or row['bank']!=('pc_buddy_beefalo' if signature else 'beefalo')
-                    or row['signature']!=signature or row['length']<=0
-                    or not signature and row.get('skin')!='pc_beefalo_skin'):
-                raise ValueError(f'Beefalo: incorrect signature/restore routing: {action}: {row}')
+            if (row['clip'] != clip or row['bank'] != 'beefalo' or row['length'] <= 0
+                    or row.get('facings') != 6 or row.get('build') != 'beefalo_build'
+                    or row.get('skin') != 'pc_leaf'):
+                raise ValueError(f'Beefalo: incorrect native routing: {action}: {row}')
+        recovery = proof.get('beefalo_recovery', {})
+        if (not recovery.get('idle') or recovery.get('skin') != 'pc_leaf'
+                or recovery.get('build') != 'beefalo_build'
+                or recovery.get('bank') != 'beefalo' or recovery.get('facings') != 6
+                or abs(recovery.get('elapsed', -1) - routing['cast']['length']) > 1/30 + .001):
+            raise ValueError(f'Beefalo did not recover on the bellow clock: {recovery}')
     if key in ('cast1','cast2'):
         species = ['hound'] if key=='cast1' else ['firehound','icehound','frostfirehound']
         expected=dict(zip(CLIPS, ('idle','run_loop','run_loop','eat_loop','idle','eat_loop',
@@ -84,12 +89,12 @@ def verify_live(key, proof):
     if key in JOBS and (not contacts or proof.get("desync")):
         raise ValueError(f"{key}: missing or mistimed contact: {proof}")
     if key in ("chop","logger"):
-        from publish_game_review import validate_axe
+        from publish_game_review import validate_chop
         strikes = proof.get("strikes", [])
-        if (len(strikes) < 2 or any(i != 15 for i in strikes)
+        if (len(strikes) < 2 or any(i != 13 for i in strikes)
                 or contacts.get("chop") != len(strikes) or not proof.get("timber") or not proof.get("chop")):
             raise ValueError(f"Chop: expected real damage and collected timber: {proof}")
-        validate_axe(proof, foreman=key == "chop", complete=True)
+        validate_chop(proof, foreman=key == "chop")
     if key == "logger":
         path = proof["route"]
         if (not path.get("done") or path.get("rehearsal") or proof.get("desync")
@@ -98,19 +103,18 @@ def verify_live(key, proof):
                 or path.get("responses")!=len(path["strikes"])-1 or path.get("restores")!=path["responses"]):
             raise ValueError(f"Logger: missing actual travel or harvesting: {proof}")
     if key == "haul" and not (proof.get("loaded") == 12 and proof.get("layer") == "slot_cargo"
-                               and proof.get("native_cargo") == "native_cargo_full"
-                               and proof.get("skin") == "pc_beefalo_caravan_skin"
+                               and proof.get("native_cargo") == "pc_full"
+                               and proof.get("empty_saddle") == "pc_empty"
+                               and proof.get("skin") == "pc_gilt"
                                and proof.get("unloaded") and proof.get("empty")):
         raise ValueError(f"Haul: incomplete cargo round trip: {proof}")
     if key == "combat" and not (proof.get("hits") and (contacts.get("cast") or contacts.get("jump")) and
                                 {"pack_pounce","flame_combo","cold_breath"} <= proof.get("skills",{}).keys()):
         raise ValueError(f"Combat: no actual skill impact: {proof}")
     if key == "pigman_fx" and not (proof.get("phases", {}).get("day") and proof.get("phases", {}).get("night")
-            and proof.get("playback", {}).get("pc_buddy_pigman") == "sig_cleave"
-            and proof.get("playback", {}).get("pc_buddy_pigman_forest_foreman") == "sig_cleave"
-            and proof.get("handdrawn")
-            and all(abs(proof.get("phase_builds", {}).get(phase+":"+bank, 0)-.8) < .001
-                    for phase in ("day", "night") for bank in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman"))
+            and all(proof.get("playback", {}).get(skin) == "cast"
+                    and abs(proof.get("phase_builds", {}).get(phase+":"+skin, 0)-1.6) < .001
+                    for phase in ("day", "night") for skin in ("pc_pigman_skin", "pc_pigman_forest_foreman_skin"))
             and {"attack", "fire", "lightning", "shadow", "lunar"} <= proof.get("elements", {}).keys()):
         raise ValueError(f"Pigman FX: missing native signature or day/night cues: {proof}")
     if key == "gather" and not (contacts.get("mine") and contacts.get("pick") and proof.get("gather")):
@@ -212,10 +216,10 @@ def record(key, title, distance, duration, scene, species, origin):
         qa.client('local seen={};local task;task=ThePlayer:DoPeriodicTask(.1,function() '
                   'local phase=TheWorld.state.phase;'
                   'for _,p in pairs(Ents) do if p.pal_species and p.pal_species.id=="pigman" '
-                  'and p.AnimState:IsCurrentAnimation("sig_cleave") then '
-                  'local build=p.AnimState:GetBuild();local key=phase..":"..build;'
+                  'and p.AnimState:IsCurrentAnimation("idle_angry") then '
+                  'local build=p.AnimState:GetBuild();local key=phase..":"..p.GUID;'
                   'if not seen[key] then seen[key]=true;'
-                  'print("SHOT_MYTH_CLIENT "..json.encode({phase=phase,build=build,clip="sig_cleave",'
+                  'print("SHOT_MYTH_CLIENT "..json.encode({phase=phase,build=build,actor=p.GUID,clip="idle_angry",'
                   'frame=p.AnimState:GetCurrentAnimationFrame(),length=p.AnimState:GetCurrentAnimationLength()}));'
                   f'end end end end);ThePlayer:DoTaskInTime({duration+1},function() task:Cancel() end)')
     if key == "logger":
@@ -254,12 +258,11 @@ def record(key, title, distance, duration, scene, species, origin):
         client_log = (qa.QA / "client-output.log").read_text(errors="replace").splitlines()
         proof["client_signature"] = [json.loads(line.split("SHOT_MYTH_CLIENT ", 1)[1])
                                      for line in client_log if "SHOT_MYTH_CLIENT " in line]
-        expected = {(phase, bank) for phase in ("day", "night")
-                    for bank in ("pc_buddy_pigman", "pc_buddy_pigman_forest_foreman")}
-        actual = {(row["phase"], row.get("build")) for row in proof["client_signature"]
-                  if abs(row.get("length", 0)-.8) < .001}
-        if not expected <= actual:
-            raise RuntimeError("Both hand-drawn signatures must reach the day/night client renderer")
+        participants = [{row["actor"] for row in proof["client_signature"] if row["phase"] == phase
+                         and row.get("build") == "pig_build" and abs(row.get("length", 0)-1.6) < .001}
+                        for phase in ("day", "night")]
+        if len(participants[0]) != 2 or participants[0] != participants[1]:
+            raise RuntimeError("Both native poses must reach the day/night client renderer")
     checks = {"logger":"chop", "chop":"chop", "haul":"loaded", "fish":"fish_stored", "combat":"hits", "spa":"recovered",
               "sleep":"fed", "gather":"mine", "farm":"plant", "evolve":"evolved"}
     if key == "garden":

@@ -43,10 +43,7 @@ def read_reply(command, marker):
     with (qa.QA / 'Master-output.log').open('rb') as log:
         log.seek(0, os.SEEK_END)
         qa.server(command)
-        for line in log.read().decode(errors='replace').splitlines():
-            if marker in line:
-                return json.loads(line.split(marker, 1)[1])
-    raise RuntimeError(f'Missing server reply: {marker}')
+        return qa.server_reply(log.read().decode(errors='replace').splitlines(), marker)
 
 
 def capture_part(encoder, output, duration, trigger):
@@ -87,32 +84,19 @@ def native_rigs():
     rigs = {}
     for key, body in re.findall(r'^    (\w+) = \{\n(.*?)^    \},', text, re.M | re.S):
         bank = re.search(r'bank = "([^"]+)"', body).group(1)
-        clips = dict(re.findall(r'^            (\w+) = \{name="([^"]+)"', body, re.M))
+        base = body.split('moon_clips =', 1)[0]
+        clips = dict(re.findall(r'^            (\w+) = \{name="([^"]+)"', base, re.M))
         facings = int(re.search(r'facings = (\d+)', body).group(1))
-        inserts = {}
-        for build, name in re.findall(r'(\w+)=\{chop=\{name="([^"]+)"', body):
-            inserts[build] = name
-        rigs[key] = bank, clips, facings, inserts
+        rigs[key] = bank, clips, facings
     return rigs
 
 
 def appearance_build(sid, form):
+    if sid == 'beefalo':
+        return {'base':'pc_leaf','caravan_leader':'pc_gilt','iron_horn_guard':'pc_iron'}[form]
     if sid not in native_rigs() and sid != 'beefalo' and sid not in HOUNDS:
         return f'pc_buddy_{sid}_{form}'
     return f'pc_{sid}_{SKIN_ALIAS.get(form, form)}_skin'
-
-
-def verify_insert(stages, build, name):
-    idle = native_rigs()['pigman'][1]['idle']
-    if len(stages) != 3:
-        raise ValueError(f'{build}: missing axe transition {stages}')
-    for stage, (phase, clip, directions) in zip(stages, (
-            ('prepare', idle, 4), ('core', name, 2), ('recover', idle, 4))):
-        if ((stage.get('phase'), stage.get('clip'), stage.get('facings')) != (phase, clip, directions)
-                or stage.get('painted') is not False or stage.get('level') != 'L2' or stage.get('source') != 'insert'
-                or (stage.get('bank'), stage.get('build'), stage.get('skin')) != ('pigman', build, build)
-                or phase == 'core' and stage.get('frame') != 15):
-            raise ValueError(f'{build}: incorrect axe phase {stage}')
 
 
 def logical_clip(proof, sid, action):
@@ -122,8 +106,6 @@ def logical_clip(proof, sid, action):
         return jobs[index] if len(jobs) > index else 'idle'
     if sid == 'butterfly' and action in ('attack', 'cast', 'guard'):
         return 'tend' if action == 'cast' else 'work'
-    if sid == 'beefalo' and action == 'cast':
-        return 'sig_charge'
     return action
 
 
@@ -131,32 +113,31 @@ def verify_rigs(proof, species, actions):
     for sid in species:
         if sid == 'beefalo' or sid in HOUNDS:
             continue  # Specialised signature and override checks live in verify_live.
-        rig_bank, native, directions, inserts = native_rigs().get(sid, (None, {}, 2, {}))
+        rig_bank, native, directions = native_rigs().get(sid, (None, {}, 2))
         sample = proof.get('rigs', {}).get(sid, {})
         rows = sample.get('clips', {})
         if set(rows) != set(actions):
             raise ValueError(f'{sid}: missing basic actions: {set(actions) - set(rows)}')
         for action, row in rows.items():
             logical = logical_clip(proof, sid, action)
-            core = inserts.get('pc_pigman_skin') if sid == 'pigman' and logical == 'chop' else None
-            painted = not core and (logical not in native or logical in ('cast', 'guard'))
+            painted = logical not in native
             bank = 'pc_buddy_' + sid if painted else rig_bank
-            build = bank if painted else 'pc_' + sid + '_skin'
-            clip = logical if painted else core or native[logical]
-            level = 'L2' if sid == 'pigman' and logical == 'chop' else 'L1' if logical in ('cast','guard') else 'L0'
+            skin = 'pc_' + sid + '_skin'
+            build = bank if painted else {'pigman':'pig_build','bee':'bee_build'}.get(sid,skin)
+            clip = logical if painted else native[logical]
+            combination = logical in ('cast','guard','support') or sid == 'pigman' and logical in ('chop','work')
+            level = 'L1' if combination else 'L0'
             if (row.get('expected') != logical or row.get('custom') is not painted
                     or (row.get('bank'), row.get('build'), row.get('clip')) != (bank, build, clip)
-                    or row.get('skin') != (None if painted else build)
-                    or row.get('facings') != (2 if core or painted else directions)
+                    or row.get('skin') != (None if painted else skin)
+                    or row.get('facings') != (2 if painted else directions)
                     or row.get('level') != level
-                    or row.get('source') != ('insert' if core else 'painted' if painted else 'native')
+                    or row.get('source') != ('painted' if painted else 'native')
                     or row.get('fallback') != ('painted' if painted else None)
                     or not row.get('length', 0) > 0):
                 raise ValueError(f'{sid}.{action} expected {logical}/{bank}/{build}/{clip}, saw {row}')
-            if core:
-                if core != 'pc_pigman_chop' or abs(row['length'] - 1) > .001:
-                    raise ValueError(f'Unexpected base axe insert: {row}')
-                verify_insert(sample.get('insert', []), build, core)
+            if sid == 'pigman' and logical == 'chop' and (sample.get('insert') or abs(row['length']-32/30) > .001):
+                raise ValueError(f'Unexpected pigman work track: {row}')
 
 
 def verify_tour(plan, evidence, species):
@@ -206,6 +187,9 @@ def verify_tour(plan, evidence, species):
                                    and hit.get('target') == receipt['target'] and hit.get('actual') == receipt['actual']
                                    for hit in evidence.get('recipients', []))):
                     raise ValueError(f'{sid}: missing actual ally healing {actual}')
+            if sid == 'beefalo' and (actual.get('bank'), actual.get('build'), actual.get('skin')) != (
+                    'beefalo', 'beefalo_build', appearance_build(sid, actual['form'])):
+                raise ValueError(f'Wrong ox outfit: {actual}')
             if sid not in native_rigs() and sid not in HOUNDS and sid != 'beefalo':
                 bank = appearance_build(sid,actual['form']) if actual['form'] != 'base' else 'pc_buddy_' + sid
                 performance = actual['clip'].startswith('sig_')
@@ -214,16 +198,15 @@ def verify_tour(plan, evidence, species):
                         or actual.get('fallback') != (None if performance else 'painted')):
                     raise ValueError(f'{sid}: unexpected painted identity {actual}')
             if sid == 'pigman' and target.get('role') == 'chop':
-                build, name = 'pc_pigman_forest_foreman_skin', 'pc_pigman_foreman_chop'
-                if (native_rigs()[sid][3].get(build) != name or actual['physical'] != name
-                        or actual.get('frame') != 15 or actual.get('level') != 'L2' or actual.get('source') != 'insert'
-                        or (actual.get('bank'), actual.get('build'), actual.get('skin')) != ('pigman', build, build)):
-                    raise ValueError(f'Incorrect foreman insert: {actual}')
-                verify_insert(actual.get('transitions', []), build, name)
+                if (actual['physical'] != 'atk' or actual.get('transitions')
+                        or actual.get('frame') != 13 or actual.get('level') != 'L1' or actual.get('source') != 'native'
+                        or (actual.get('bank'), actual.get('build'), actual.get('skin')) !=
+                           ('pigman', 'pig_build', 'pc_pigman_forest_foreman_skin')):
+                    raise ValueError(f'Incorrect foreman work pose: {actual}')
             if sid == 'bee':
                 build = appearance_build(sid, actual['form'])
                 motion = 'idle' if healing else 'work'
-                if ((actual.get('bank'), actual.get('build'), actual.get('skin')) != ('bee', build, build)
+                if ((actual.get('bank'), actual.get('build'), actual.get('skin')) != ('bee', 'bee_build', build)
                         or actual['physical'] != native_rigs()[sid][1][motion]
                         or actual.get('source') != 'native'
                         or actual.get('level') != ('L1' if healing else 'L0')):

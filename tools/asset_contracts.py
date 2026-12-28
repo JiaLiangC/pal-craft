@@ -1,6 +1,8 @@
 """Explicit source and painted-bank contracts added after the original MVP."""
 from importlib import import_module
+from io import BytesIO
 import json
+from math import isfinite
 from pathlib import Path
 from struct import pack, unpack
 from zipfile import ZipFile
@@ -16,6 +18,13 @@ def manifest(name):
 def extra_sources():
     result = {item["id"]: item["out"] for item in manifest("pigman-handdrawn")["items"]}
     result["pigman_base_chop_fix"] = manifest("pigman-chop-repair")["approved"]["out"]
+    result["beefalo_coat"] = manifest("beefalo-base-coat")["approved"]["out"]
+    result["beefalo_contract"] = manifest("beefalo-contract")["sheet"]
+    result["beefalo_guard"] = manifest("beefalo-guard")["sheet"]
+    for family, spec in manifest("companion-contracts").items():
+        result[family+"_contract"] = spec["sheet"]
+        if family == "pigman":
+            result["pigman_lunar_crest"] = spec["moon"]["sheet"]
     for filename in ("flagship-handdrawn", *(f"batch{i}-handdrawn" for i in range(2, 7)),
                      "evolved-flagship-handdrawn"):
         data = manifest(filename)
@@ -48,13 +57,16 @@ def extra_sources():
 
 
 def native_skins():
+    """Native BILD references for offline audits, not assets to preload."""
     from build_beefalo_skin import SKINS as beefalo
     from build_hound_skins import SKINS as hounds
-    return {name: "beefalo_build" for name in beefalo} | {name: row[0] for name, row in hounds.items()}
+    return ({name: "beefalo_build" for name in beefalo}
+            | {"pc_ox_contract": "beefalo_build"}
+            | {name: row[0] for name, row in hounds.items()})
 
 
 def companion_skins():
-    """Registered custom BILD plates, separate from geometry-preserving overrides."""
+    """Registered custom BILD plates outside the dedicated ox and hound pipelines."""
     from native_catalog import ACTIVE_SKINS, costumes
     return {name: kind for kind in ACTIVE_SKINS for name, _ in costumes(kind)}
 
@@ -116,16 +128,91 @@ def validate_companion_assets(root):
             if len(pose) != 1 or pose[0][:3] != (CHOP_SYMBOL, index, CHOP_SYMBOL):
                 raise ValueError(f"{name}/{clip}: altered order, layer or cel")
     result[name] = sorted(inserts)
+    for name, counts in (("pc_swine_contract", (2,6)), ("pc_honey_contract", (6,9)),
+                         ("pc_canine_contract", (51,313))):
+        with ZipFile(directory/(name+".zip")) as archive:
+            if sorted(archive.namelist()) != ["atlas-0.tex", "build.bin"]:
+                raise ValueError(f"{name}: expected one build-only atlas")
+            validate_ktex(archive.read("atlas-0.tex"),name)
+            build = Build(archive.read("build.bin"))
+        if (build.name != name or build.atlases != ["atlas-0.tex"]
+                or (len(build.frames),sum(map(len,build.frames.values()))) != counts):
+            raise ValueError(f"{name}: unexpected contract or frame count")
+        if name == "pc_swine_contract":
+            spec = manifest("companion-contracts")["pigman"]
+            side = json.loads((ROOT/spec["recipe"]).read_text())["side_preview"]
+            mounts = {"pc_ear_knot": [spec["front"], [*side["center"], side["width"]], spec["back"]],
+                      "pc_lunar_crest": spec["moon"]["mounts"]}
+            for key, poses in mounts.items():
+                expected = [(i, 1, *pose) for i, pose in enumerate(poses)]
+                if sorted(row[:5] for row in build.frames.get(key, ())) != expected:
+                    raise ValueError(f"{name}/{key}: incorrect directions, holds or mounts")
+        for symbol,rows in build.frames.items():
+            if not rows or len(set(r[0] for r in rows)) != len(rows):
+                raise ValueError(f"{name}/{symbol}: invalid frame indices")
+            for row in rows:
+                vertices = build.vertices[row[6]:row[6]+row[7]]
+                if not vertices or any(not (0 <= u <= 1 and 0 <= v <= 1 and z == 0)
+                                       for _, _, _, u, v, z in vertices):
+                    raise ValueError(f"{name}/{symbol}: invalid UV")
+        result[name] = ["build_only"]
     return result
 
 
+def validate_beefalo_plate(encoded, name, reference):
+    """The native bank addresses symbols and frame spans, not our atlas layout."""
+    from build_beefalo_skin import BASE, PATCHES
+    from dxt5 import validate_ktex
+    from vanilla_skin import Build
+
+    if name == "pc_ox_contract":
+        # OverrideSymbol selects a named source. Each load variant has all
+        # three facing indices, not one index per amount of cargo.
+        expected = {key: reference.frames["beefalo_headbase"] for key in ("pc_leaf", "pc_trail", "pc_visor")}
+        expected["pc_beard"] = reference.frames["beefalo_beard"]
+        expected.update({key: reference.frames["beefalo_antler"] for key in ("pc_gilt", "pc_iron")})
+        for key in ("pc_empty", "pc_half", "pc_full", "pc_parcel_half", "pc_parcel_full",
+                    "pc_plate", "pc_plate_half", "pc_plate_full"):
+            expected[key] = [(0, 1), (1, 1), (2, 1)]
+    else:
+        keys = reference.frames.keys() if name == BASE else set(PATCHES[name])
+        if name != BASE and (not keys or not keys < reference.frames.keys()):
+            raise ValueError(f"{name}: expected a non-empty subset of native symbols")
+        expected = {key: reference.frames[key] for key in keys}
+    with ZipFile(BytesIO(encoded)) as archive:
+        if sorted(archive.namelist()) != ["atlas-0.tex", "build.bin"]:
+            raise ValueError(f"{name}: expected a build-only plate, zero ANIM")
+        build = Build(archive.read("build.bin"))
+        if build.name != name or build.atlases != ["atlas-0.tex"]:
+            raise ValueError(f"{name}: invalid Beefalo build or atlas name")
+        validate_ktex(archive.read("atlas-0.tex"), name)
+    count = sum(map(len, expected.values()))
+    if (build.frames.keys() != expected.keys() or build.names != {ident(k): k for k in expected}
+            or unpack("<II", build.data[8:16]) != (len(expected), count)):
+        raise ValueError(f"{name}: unexpected symbol set or frame count")
+    for symbol, rows in build.frames.items():
+        if [row[:2] for row in rows] != [row[:2] for row in expected[symbol]]:
+            raise ValueError(f"{name}/{symbol}: changed frame index or hold")
+        for row in rows:
+            vertices = build.vertices[row[6]:row[6]+row[7]]
+            if not vertices or not all(map(isfinite, row[2:6])) or min(row[4:6]) <= 0:
+                raise ValueError(f"{name}/{symbol}: invalid frame bounds or empty mesh")
+            if any(not all(map(isfinite, (x, y, z))) or not (0 <= u <= 1 and 0 <= v <= 1 and page == 0)
+                   for x, y, z, u, v, page in vertices):
+                raise ValueError(f"{name}/{symbol}: invalid vertex, UV or atlas page")
+    return count
+
+
 def validate_native_skin(root, name):
-    """Validate every geometry byte against the shipped native source BILD."""
+    """Only the hound overrides retain every byte of native geometry and UVs."""
     from vanilla_skin import Build, DEFAULT_DST, validate
     source = native_skins()[name]
     with ZipFile(DEFAULT_DST / "data/anim" / (source+".zip")) as original:
         build = Build(original.read("build.bin"))
-    return validate((root / "anim" / (name+".zip")).read_bytes(), name, build)[0]
+    encoded = (root / "anim" / (name+".zip")).read_bytes()
+    if source == "beefalo_build":
+        return validate_beefalo_plate(encoded, name, build)
+    return validate(encoded, name, build)[0]
 
 
 def validate_beefalo_skin(root):

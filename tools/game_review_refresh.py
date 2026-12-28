@@ -7,6 +7,7 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
@@ -23,6 +24,7 @@ MEDIA = OUT / 'motion'
 REPORT = OUT / 'evidence.json'
 CASTS = tuple(f'cast{i}' for i in range(1, len(motion.LINEUPS) + 1))
 DAILY = ('garden', 'guard', 'farm', 'gather', 'fish', 'haul', 'sleep', 'spa', 'evolve')
+PILOT_DAILY = ('evolve', 'sleep', 'spa', 'guard', 'haul', 'garden')
 
 
 def shot(name):
@@ -55,21 +57,29 @@ def bootstrap():
     wait_log('Master', 'Begin Session:', 140)
     wait_log('client', 'ModIndex: Load sequence finished', 65)
     time.sleep(10)
-    qa.client('c_connect("127.0.0.1",11018)')
-    for _ in range(8):
+    client_log = qa.QA / 'client-output.log'
+    for attempt in range(3):
+        offset = client_log.stat().st_size
+        qa.client('c_connect("127.0.0.1",11018)')
+        # Do not type console input across the transition into offline mode.
+        # Each reconnect can produce a fresh local mod confirmation dialog.
+        for _ in range(7):
+            time.sleep(3)
+            if 'Client authenticated:' in (qa.QA/'Master-output.log').read_text(errors='replace'):
+                break
+            with client_log.open('rb') as log:
+                log.seek(offset)
+                recent = log.read()
+            if b'Got join server cancel from lua' in recent:
+                break
+            if b'Joining server from ping response' in recent and b'Got join server response from lua' not in recent:
+                console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.dialog and s.dialog.actions then '
+                        'for _,b in ipairs(s.dialog.actions.items) do if b.text and b.text:GetString()=="Continue" '
+                        'then b.onclick() return end end end end')
         if 'Client authenticated:' in (qa.QA/'Master-output.log').read_text(errors='replace'):
             break
-        console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.dialog and s.dialog.actions then '
-                'for _,b in ipairs(s.dialog.actions.items) do if b.text and b.text:GetString()=="Continue" '
-                'then b.onclick() return end end end end')
-        time.sleep(2)
-    try:
-        wait_log('Master', '[Join Announcement]', 65)
-    except RuntimeError:
-        # A cold offline/mod-warning transition can cancel the first connect.
-        # Retry after the accepted prompts, without typing through its loading UI.
-        qa.client('c_connect("127.0.0.1",11018)')
-        wait_log('Master', '[Join Announcement]', 65)
+        print(f"Local join not yet confirmed (attempt {attempt+1})",flush=True)
+    wait_log('Master', '[Join Announcement]', 65)
     time.sleep(10)
     for attempt in range(5):
         console('for _,s in ipairs(TheFrontEnd.screenstack) do if s.name=="LobbyScreen" then '
@@ -170,8 +180,33 @@ def stage_record(entry):
         shutil.copyfile(motion.RAW / entry[field], MEDIA / entry[field])
 
 
-def capture():
+def capture_cast(key, origin):
+    names, title = motion.LINEUPS[CASTS.index(key)]
+    qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
+    species = names.split()
+    listing = ','.join(json.dumps(sid) for sid in species)
+    scene = 'PCShots.Lineup({' + listing + '},' + str(motion.LENS.get(key, 1)) + ')'
+    entry = motion.record(key, title, 14, motion.LINEUP_SECONDS, scene, species, origin)
+    stage_record(entry)
+    return entry
+
+
+def capture(groups=CASTS, resume=None):
     origin = stage_origin()
+    daily = PILOT_DAILY if groups != CASTS else DAILY
+    if resume:
+        # Reuse only finished non-tour reels. Interrupted tour parts are
+        # never concatenated with new sessions or marked as full reels.
+        raw, = (resume/'captures').iterdir()
+        profile = json.loads((raw/'growth_ui.json').read_text())
+        shutil.copyfile(raw/profile['video'], MEDIA/profile['video'])
+        if not (MEDIA/profile['poster']).is_file():
+            raise FileNotFoundError(profile['poster'])
+        for key in ('logger','chop','combat','pigman_fx'):
+            row = json.loads((raw/(key+'.json')).read_text())
+            motion.verify_live(key, row['evidence'])
+        capture_daily(origin, daily)
+        return capture_groups(origin,groups,profile,raw,daily)
     profile = growth_reel()
     qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
     qa.server('PCShots.ShowcaseCamp()')
@@ -192,6 +227,7 @@ def capture():
             record.terminate()
             record.wait(timeout=10)
     shutil.copyfile(movie, motion.RAW / movie.name)
+    qa.server('assert(PCShots.furnace.components.pal_furnace:HasOutput(),"Missing smelted stone")')
     print('Camp day/night captured',flush=True)
     for key in ('combat','logger','chop'):
         qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
@@ -230,29 +266,53 @@ def capture():
     qa.client('ThePlayer:Hide();ThePlayer.HUD:Hide()')
     name,title,distance,duration=motion.LIVE['pigman_fx']
     motion.record('pigman_fx',title,distance,duration,'PCShots.'+name+'()',[],origin)
-    for key in DAILY:
+    capture_daily(origin, daily)
+    return capture_groups(origin,groups,profile,motion.RAW,daily)
+
+
+def capture_daily(origin, daily):
+    for key in daily:
         qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
         name,title,distance,duration=motion.LIVE[key]
         motion.record(key,title,distance,8 if key=='spa' else 6.5 if key=='evolve' else duration,'PCShots.'+name+'()',[],origin)
+
+
+def capture_groups(origin,groups,profile,source,daily):
     tour = dict(started_at=time.time(), reels={})
-    for key, (names, title) in zip(CASTS, motion.LINEUPS):
-        qa.client('PCShotsClient.Close();ThePlayer:Hide();ThePlayer.HUD:Hide()')
-        species = names.split()
-        listing = ','.join(json.dumps(sid) for sid in species)
-        scene = 'PCShots.Lineup({' + listing + '},' + str(motion.LENS.get(key, 1)) + ')'
-        entry = motion.record(key, title, 14, motion.LINEUP_SECONDS, scene, species, origin)
-        stage_record(entry)
+    for key in groups:
+        entry = capture_cast(key, origin)
         tour['reels'][key] = entry['video']
         save_json(motion.RAW / 'tour-progress.json', tour)
     tour['finished_at'] = time.time()
     save_json(motion.RAW / 'tour-progress.json', tour)
+    capture_profiles()
+    keys=('logger','chop','combat','pigman_fx', *daily, *groups)
+    records=json.loads((MEDIA/'index.json').read_text())
+    replacements={key:json.loads(((motion.RAW if key in groups or key in daily else source)/(key+'.json')).read_text()) for key in keys}
+    for key, entry in replacements.items():
+        if key not in CASTS:
+            folder = motion.RAW if key in daily else source
+            for field in ('video','poster'):
+                shutil.copyfile(folder/entry[field],MEDIA/entry[field])
+    records=[record for record in records if record['id'] not in replacements and record['id'] != profile['id']]
+    records.extend(replacements.values())
+    records.append(profile)
+    save_json(MEDIA/'index.json', records)
+    return tour
+
+
+def capture_profiles(only=None):
     for species,level,name,skin in (
-            ('beefalo',1,'wave19-ui-beefalo-base','pc_beefalo_skin'),
-            ('beefalo',12,'wave19-ui-beefalo-caravan','pc_beefalo_caravan_skin'),
+            ('beefalo',1,'wave19-ui-beefalo-base','pc_leaf'),
+            ('beefalo',12,'wave19-ui-beefalo-caravan','pc_gilt'),
+            ('beefalo',12,'wave19-ui-beefalo-guard','pc_iron'),
             ('hound',1,'wave19-ui-hound','pc_hound_skin'),
             ('rabbit',1,'wave18d-ui-rabbit',None)):
+        if only and species != only:
+            continue
+        branch = '{branch=2}' if skin == 'pc_iron' else 'nil'
         qa.server('PCShots.Clear();PCShots.base=PCShots.Spawn("pc_dark_terminal",0,0,true);'
-                  f'PCShots.Pet("{species}",{level},false,0,0,nil,true);'
+                  f'PCShots.Pet("{species}",{level},false,0,0,nil,true,{branch});'
                   'PCShots.base.components.pal_base_terminal:Scan();PCShots.Open()')
         deadline=time.monotonic()+10
         while True:
@@ -265,7 +325,8 @@ def capture():
                 if skin:
                     bank='hound' if species=='hound' else 'beefalo'
                     qa.client('local p=TheFrontEnd:GetActiveScreen().controls.profile.live_preview;'
-                              f'assert(p.skin_override=="{skin}",tostring(p.skin_override));assert(p.bank=="{bank}")')
+                              f'assert(p.skin_override=="{skin}",tostring(p.skin_override));assert(p.bank=="{bank}");'
+                              'if p.bank=="beefalo" then assert(p.anim:GetBuild()=="beefalo_build") end')
                 break
             except AssertionError:
                 if time.monotonic()>=deadline: raise
@@ -288,38 +349,61 @@ def capture():
     time.sleep(.55)
     shot('work-planning')
     qa.client('PCShotsClient.Close();ThePlayer:Show();ThePlayer.HUD:Show()')
-    keys=('logger','chop','combat','pigman_fx', *DAILY, *CASTS)
-    records=json.loads((MEDIA/'index.json').read_text())
-    replacements={key:json.loads((motion.RAW/(key+'.json')).read_text()) for key in keys}
-    for key, entry in replacements.items():
-        if key not in CASTS:
-            stage_record(entry)
-    records=[record for record in records if record['id'] not in replacements and record['id'] != profile['id']]
-    records.extend(replacements.values())
-    records.append(profile)
-    save_json(MEDIA/'index.json', records)
-    return tour
 
 
 def main():
     global OUT, MEDIA, REPORT
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,default=OUT)
-    parser.add_argument('--retake-featured',type=Path,metavar="MOTION_DIR",
-                        help='In a separate copy, replace profile, world evolution and the three-skill reel')
+    parser.add_argument('--pilots-only',action='store_true',
+                        help='Refresh the camp, actions and first three groups, retaining independent tour evidence')
+    parser.add_argument('--resume-pilots',type=Path,help='Completed non-tour pilot recording directory')
+    retake = parser.add_mutually_exclusive_group()
+    retake.add_argument('--retake-featured',type=Path,metavar="MOTION_DIR",
+                       help='In a separate copy, replace profile, world evolution and the three-skill reel')
+    retake.add_argument('--retake-cast', nargs=2, metavar=('GROUP', 'MOTION_DIR'),
+                       help='Replace one complete tour group, e.g. cast1, keeping separate capture evidence')
+    retake.add_argument('--retake-beefalo', type=Path, metavar='MOTION_DIR',
+                        help='Replace the first group, live hauling and affected profile/camp captures')
     args=parser.parse_args()
+    group, previous = args.retake_cast or (None, args.retake_featured)
+    if args.retake_beefalo:
+        group, previous = 'cast1', args.retake_beefalo
+    if group is not None and group not in CASTS:
+        parser.error(f'Expected a tour group from {CASTS}')
     OUT=args.output.resolve()
     MEDIA,REPORT=OUT/'motion',OUT/'evidence.json'
     subprocess.run([motion.encoder(),'-version'],check=True,capture_output=True)
     if qa.QA.exists() or qa.QA.is_symlink() or Path('/tmp/.X93-lock').exists():
         raise SystemExit('Another QA session/display exists; refusing to take ownership')
+    source = Path(previous or '/srv/pal-craft-preview/game-review/motion').resolve()
+    groups = CASTS[:3] if args.pilots_only else CASTS
+    if args.resume_pilots:
+        if not args.pilots_only:
+            parser.error('--resume-pilots requires --pilots-only')
+        from game_review_portal import clean_capture
+        prior = json.loads((args.resume_pilots/'evidence.json').read_text())
+        if not clean_capture(prior) or prior.get('ox_contract') != hashlib.sha256((qa.REPO/'anim/pc_ox_contract.zip').read_bytes()).hexdigest():
+            parser.error('Missing clean previous session or mismatched ox outfit')
+        for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract'):
+            if prior.get('outfits',{}).get(name) != hashlib.sha256((qa.REPO/'anim'/(name+'.zip')).read_bytes()).hexdigest():
+                parser.error('Outfit changed since previous recording: '+name)
+    if args.pilots_only:
+        if previous:
+            parser.error('Use --pilots-only without other retake options')
+        original = json.loads((source/'capture-evidence.json').read_text())
+        if set(original['tour_capture']['reels']) != set(CASTS):
+            parser.error('Need the original nine-group capture before refreshing pilots')
+    if source == OUT or source in OUT.parents or OUT in source.parents:
+        raise SystemExit('Capture to a new directory, not over the source')
     OUT.mkdir(parents=True,exist_ok=True)
     MEDIA.mkdir(exist_ok=True)
-    source = (args.retake_featured or Path('/srv/pal-craft-preview/game-review/motion')).resolve()
-    if source == MEDIA or MEDIA in source.parents:
-        raise SystemExit('Capture to a new directory, not over the source')
-    if args.retake_featured and not (source/'capture-evidence.json').is_file():
-        raise SystemExit('A profile retake needs the original capture evidence')
+    if previous:
+        proof = json.loads((source/'capture-evidence.json').read_text())
+        if proof.get('capture_pending') or not proof.get('cooldown_verified'):
+            raise SystemExit('Retake needs the original completed capture, not an unfinished run')
+        if group and group not in proof.get('tour_capture', {}).get('reels', {}):
+            raise SystemExit(f'No original session evidence for {group}')
     # Every attempt keeps its own source media, plan, audit and final logs,
     # including successful groups from a run that fails before publication.
     motion.RAW = OUT / 'captures' / str(time.time_ns())
@@ -334,7 +418,18 @@ def main():
     for path in source.iterdir():
         if path.is_file() and path.name != 'capture-evidence.json':
             shutil.copyfile(path,MEDIA/path.name)
+    if args.resume_pilots:
+        for path in (args.resume_pilots/'motion').iterdir():
+            if path.is_file() and (path.name in ('wave12-camp-live.mp4','wave12-combat-live.mp4')
+                                  or path.suffix == '.webp'):
+                shutil.copyfile(path, MEDIA/path.name)
     evidence=dict(pause_override_used=False,audio=[],logs={})
+    if args.retake_beefalo or not previous:
+        # Only a session capturing both the actors and the profile can claim the new look.
+        evidence['ox_contract'] = hashlib.sha256((qa.REPO/'anim/pc_ox_contract.zip').read_bytes()).hexdigest()
+    if not previous:
+        evidence['outfits'] = {name: hashlib.sha256((qa.REPO/'anim'/(name+'.zip')).read_bytes()).hexdigest()
+                               for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract')}
     done=threading.Event()
     failures=[]
 
@@ -350,15 +445,31 @@ def main():
                 if qa.QA.exists(): qa.stop()
                 return
 
+    def cancelled(signum, frame):
+        # The client, Master and display run in separate process groups.
+        # Unwind through the owned-session cleanup on terminal termination.
+        raise SystemExit(128 + signum)
+
     monitor=threading.Thread(target=watch_audio,daemon=True)
     monitor.start()
+    original_term = signal.signal(signal.SIGTERM, cancelled)
     try:
         qa.start()
         bootstrap()
         assert 'QA_NULL_AUDIO: FMOD device-free mixer active' in (qa.QA/'client-output.log').read_text(errors='replace')
         evidence['audio_backend']='FMOD_OUTPUTTYPE_NOSOUND'
         qa.audio()
-        if args.retake_featured:
+        if group:
+            origin = stage_origin()
+            replacements = {group: capture_cast(group, origin)}
+            if args.retake_beefalo:
+                scene, title, distance, duration = motion.LIVE['haul']
+                replacements['haul'] = motion.record('haul', title, distance, duration, 'PCShots.'+scene+'()', [], origin)
+                stage_record(replacements['haul'])
+                capture_profiles('beefalo')
+                evidence['screens'] = {path.stem: hashlib.sha256((MEDIA/(path.stem+'.webp')).read_bytes()).hexdigest()
+                                       for path in motion.RAW.glob('*.png')}
+        elif args.retake_featured:
             replacement = growth_reel()
             origin = stage_origin()
             qa.client('ThePlayer:Hide();ThePlayer.HUD:Hide()')
@@ -369,16 +480,20 @@ def main():
                 row = json.loads((motion.RAW/(key+'.json')).read_text())
                 replacements[key] = row
                 stage_record(row)
+        if previous:
             index = MEDIA/'index.json'
             records = [row for row in json.loads(index.read_text()) if row['id'] not in replacements]
             records.extend(replacements.values())
             save_json(index, records)
             evidence['reels'] = {key: row['video'] for key,row in replacements.items()}
+            if args.retake_beefalo:
+                evidence['haul'] = evidence['reels'].pop('haul')
         else:
-            tour = capture()
+            tour = capture(groups, args.resume_pilots)
         qa.audio()
         assert not failures,failures
     finally:
+        signal.signal(signal.SIGTERM, original_term)
         done.set()
         monitor.join(timeout=10)
         try:
@@ -402,15 +517,18 @@ def main():
     assert evidence['audio'] and not evidence['audio_failures'],evidence
     assert not evidence['residual_processes'],evidence['residual_processes']
     assert all(not any(counts.values()) for counts in evidence['logs'].values()),evidence['logs']
-    if args.retake_featured:
+    if previous:
         # Do not claim a HUD capture or reuse its measurements for this session.
-        proof = json.loads((source/'capture-evidence.json').read_text())
-        proof['featured_capture'] = evidence
+        if group:
+            proof.setdefault('tour_retakes', {})[group] = evidence
+        else:
+            proof['featured_capture'] = evidence
         save_json(MEDIA/'capture-evidence.json', proof)
-        print('Featured reels captured:',evidence['reels'],len(evidence['audio']),'audio samples',flush=True)
+        print('Retake captured:',evidence['reels'],len(evidence['audio']),'audio samples',flush=True)
         return
-    server={row['label']:row for row in evidence['Master_cooldowns']}
-    client={row['label']:row for row in evidence['client_cooldowns']}
+    hud = prior if args.resume_pilots else evidence
+    server={row['label']:row for row in hud['Master_cooldowns']}
+    client={row['label']:row for row in hud['client_cooldowns']}
     for row in server.values():
         assert row['frontend_paused'] and not row['server_paused'] and not row['replication_paused'],row
     for species in ('hound','firehound','icehound'):
@@ -421,16 +539,25 @@ def main():
         assert 0<damage['ratio']<later['ratio']<=1 and not later['ready']
         assert later['id']==authoritative['id'] and abs(later['ratio']-authoritative['ratio'])<=.101
     assert any(p['trail']>p['hp']+1 and p['status'] for p in client['damage_frame']['pets'])
-    evidence['cooldown_verified']=True
-    evidence['damage_trail_verified']=True
+    hud['cooldown_verified']=True
+    hud['damage_trail_verified']=True
     # Silence samples are scoped to this tour, while process cleanup and the
     # zero-error logs are session-wide evidence, not invented per-reel audits.
     samples = [s for s in evidence['audio'] if tour['started_at'] <= s['timestamp'] <= tour['finished_at']]
-    if not samples or set(tour['reels']) != set(CASTS):
+    if not samples or set(tour['reels']) != set(groups):
         raise RuntimeError('The completed tour lacks its own capture evidence')
     tour.update(audio=samples, **{key: evidence[key] for key in (
         'pause_override_used', 'audio_backend', 'audio_failures', 'residual_processes', 'logs')})
-    evidence['tour_capture'] = tour
+    if args.pilots_only:
+        if args.resume_pilots:
+            prior['profile_and_pilot_session'] = evidence
+            evidence = prior
+        evidence['tour_capture'] = original['tour_capture']
+        retakes = evidence['tour_retakes'] = original.get('tour_retakes', {})
+        for key,video in tour['reels'].items():
+            retakes[key] = dict(tour, reels={key:video}, ox_contract=evidence['ox_contract'])
+    else:
+        evidence['tour_capture'] = tour
     save_json(motion.RAW / 'evidence.json', evidence)
     save_json(REPORT, evidence)
     save_json(MEDIA/'capture-evidence.json', evidence)

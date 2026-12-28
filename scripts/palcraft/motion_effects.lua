@@ -266,6 +266,10 @@ end
 
 local function cueSound(inst, target, cue)
     local sound, kind = M.Sound(cue)
+    if cue.clip == "chop" and inst.pal_species and inst.pal_species.id == "pigman" then
+        -- Unarmed work leaves the impact sound to the tree.
+        sound = nil
+    end
     if cue.id == "impact" and not basic(cue) and audio_ok and audio.PlayLayered then
         local signature = signatures[cue.clip]
         local profile = cue.interrupted and "interrupt" or cue.intensity == "heavy" and "combo_heavy"

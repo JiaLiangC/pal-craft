@@ -1,192 +1,25 @@
 """Original ink plates for each of the native six-facing bovine sockets."""
-from math import sin
-from coat_art import Canvas, master, mix, INK, EDGE, IVORY, JADE, GOLD
-from vanilla_skin import braid, moon, leaf
+from PIL import Image, ImageChops, ImageDraw
+from coat_art import Canvas, master, INK, EDGE, IVORY, JADE, GOLD
+from vanilla_skin import braid, moon
 
-# Percentages are relative to each transparent-trimmed master. The front plate
-# deliberately stops before the cheek; eyelids, muzzle and chin move separately.
-FRONTS = {
-    "base": dict(fleece=(27,22,88,81), face=(36,43,80,68), fringe=(16,16,85,78),
-                 flank=(8,23,32,92), topline=(29,7,65,27), horn=(3,0,22,31),
-                 beard=(50,59,76,90), leg=(17,81,30,99), tone="#946546", cream="#e8c797"),
-    "caravan": dict(fleece=(34,19,87,76), face=(47,38,76,58), fringe=(33,15,86,74),
-                    flank=(7,22,40,92), topline=(42,1,69,22), horn=(19,0,39,34),
-                    beard=(55,51,72,76), leg=(29,83,42,99), tone="#b09872", cream="#eed8a4"),
-    "iron": dict(fleece=(29,16,85,79), face=(41,39,76,57), fringe=(31,13,87,75),
-                 flank=(7,29,29,91), topline=(37,7,65,22), horn=(9,1,31,33),
-                 beard=(53,51,73,75), leg=(17,82,31,99), tone="#916146", cream="#ebc4a3"),
-}
-SHAG = [(6,37),(9,25),(19,12),(38,9),(34,6),(58,10),(74,6),(70,12),
-        (83,15),(87,23),(93,31),(96,48),(93,58),(95,68),(90,64),(84,77),(80,76),
-        (71,86),(65,84),(59,88),(42,91),(26,87),(22,81),(17,84),(15,76),(9,72),(6,61),(3,64)]
-FUR = [(7,32),(8,19),(16,10),(14,8),(27,6),(38,4),(53,4),(52,3),(69,6),
-       (79,12),(80,10),(86,19),(92,35),(94,51),(97,69),(93,65),(95,82),
-       (88,77),(88,90),(81,84),(77,91),(74,87),(66,94),(64,88),(56,96),
-       (53,88),(48,93),(46,86),(38,95),(33,91),(31,95),(28,88),(20,92),(22,85),
-       (12,92),(14,85),(6,90),(8,81),(3,83),(6,69),(6,51)]
+# Match appearance.Beefalo: keep the painted charge at its authored size,
+# then align the base skin using the visible body, not the attachment slots.
+CHARGE_RATIO = 611 / 455
+BASE_RATIO = CHARGE_RATIO * 399 / 573
 
-
-def leaf_knot(c, tone):
-    # The visible knot belongs on the head, not on either independently moving horn.
-    c.poly([(27,26),(20,22),(16,15),(16,6),(24,10),(29,17),(29,23)],
-           JADE, INK, 1.3)
-    c.line([(17,8),(23,15),(27,24)], INK, .95)
-    c.line([(20,17),(25,20),(25,13)], "#7f9970", .9)
-    c.poly([(27,26),(19,28),(12,25),(7,18),(15,17),(22,20)], GOLD, INK, 1.4)
-    c.line([(9,19),(17,22),(25,26)], EDGE, .9)
-    for x in (15,19):
-        c.line([(x-2,24),(x+1,22),(x,20)], EDGE, .77)
-    c.oval((23,22,32,32), INK, None)
-    c.oval((24,23,31,30), JADE, None)
-    c.arc((25,23,31,31), 175, 299, mix(tone,IVORY,.55), .89)
-
-
-def forelock(c,p,im,side,style):
-    c.printed(im,p["fringe"],SHAG,p["tone"])
-    # Only the face socket supplies the eyes and expression.
-    c.oval((16,23,84,82),"#694c38",None)
-    locks = [(3,55),(6,38),(11,28),(22,18),(32,18),(26,28),(22,42),
-             (21,57),(26,70),(34,84),(26,81),(30,90),(17,80),(17,86),
-             (8,75),(5,67),(5,72),(2,59)]
-    for mirror in (False,True):
-        def sweep(points):
-            return [(100-x if mirror else x,y) for x,y in points]
-        c.vignette(sweep(locks),p["cream"],mix(p["tone"],IVORY,.27),INK,1.45)
-        c.poly(sweep([(5,51),(11,34),(20,26),(15,40),(12,57),(17,73),
-                      (12,69),(14,75),(8,65)]), mix(p["cream"], IVORY,.7), None)
-        for j in range(7):
-            x = 5+j*2.1
-            y = 75 + (j*7+int(mirror)*3)%10
-            line = [(x+10,23),(x+2,38),(x,51),(x+1,62),(x+4,70),(x+10,y)]
-            c.poly(sweep(line[2:] + [(x+6,73),(x+2,70)]),
-                   mix(p["tone"],IVORY,.52 if j%2 else .12),None)
-            c.line(sweep(line),mix(p["tone"],IVORY,.8 if j%2 else .18),1.1)
-            c.line(sweep([(x+2,60),(x+4,69),(x+10,y)]),EDGE,.86)
-        c.line(sweep([(8,46),(11,34),(20,26)]),IVORY,1.5)
-    w,h=c.image.size
-    braid(c.draw,(w*.14,h*.215,w*.86,h*.305),ornate=style=="caravan",iron=style=="iron")
-    leaf_knot(c,p["tone"])
-    if side:
-        c.line([(18,27),(11,40),(7,48)],EDGE,1.6)
-    if style=="iron":
-        for x in (16,84):
-            c.line([(x,25),(x-1,32),(x+1,38)],GOLD,1.1)
-            c.poly([(x-3,38),(x,34),(x+3,38),(x+2,46),(x-2,44)],JADE,EDGE,.8)
-
-
-def mantle(c,p,im):
-    # The wide front and back share a print. The flank carries the moon;
-    # propagate only the colours of the undercoat across this central panel.
-    c.vignette(FUR,p["tone"],"#533626")
-    for j in range(14):
-        x = 10+j*6
-        bend = 5*sin(.89*j) - 4
-        top, tip = 22 + 8*sin(j*1.9), 81 + 6*sin(j*1.72)
-        c.poly([(x,top),(x+6,top+14),(x+8+bend,51),(x+6+bend,66),
-                (x+bend,tip),(x+bend,tip-9),(x+bend-3,tip-4),(x-2,61),(x,43)],
-               mix(EDGE,p["tone"],.52+.26*sin(2.5*j)),None)
-        c.line([(x+2,top+9),(x+4,46),(x+5+bend,58),(x+2+bend,tip-9)],
-               mix(p["tone"],p["cream"],.58-.21*sin(j)),1.35)
-        c.line([(x+6+bend,61),(x+4+bend,72),(x+bend,tip)],INK,1)
-    c.poly([(17,66),(22,79),(32,88),(33,76),(42,92),(49,79),(54,90),
-            (61,76),(64,88),(74,75),(76,84),(87,65),(83,80),(72,89),
-            (62,87),(57,93),(44,88),(39,92),(29,86),(20,88)],
-           mix(INK,p["tone"],.32),None)
-    c.inlay(im,p["topline"],(8,0,92,38),[(10,28),(12,12),(39,3),(58,4),(84,11),(91,29),(73,26),
-                                          (78,31),(68,27),(62,32),(55,25),(44,28),(28,24),(22,29)])
-    c.line(FUR+[FUR[0]],INK,1.5)
-
-
-def body(c,p,im,i,style):
-    if i in (0,7,3,4):
-        mantle(c,p,im)
-        if i in (0,7):
-            w,h=c.image.size
-            braid(c.draw,(w*.16,h*.34,w*.84,h*.40),ornate=style=="caravan",iron=style=="iron")
-        if style=="caravan":
-            c.inlay(im,(44,66,72,95),(17,63,78,96),[(20,67),(74,67),(65,88),(50,95),(27,86)])
-        return
-    edge=[(9,53),(18,31),(36,14),(47,9),(70,5),(86,9),(95,19),(92,37),(81,57),
-          (65,78),(56,89),(48,85),(41,94),(37,89),(28,94),(30,88),(19,91),
-          (18,81),(9,85),(12,75),(7,68)]
-    if i in (2,6):
-        edge=[(6,48),(10,31),(18,27),(32,18),(54,11),(77,7),(90,9),(93,23),(91,69),
-              (94,93),(86,88),(82,95),(72,91),(69,94),(59,79),(37,68),(26,59),(13,54)]
-    c.printed(im,(7,63,29,89) if style=="base" else p["flank"],edge,p["tone"])
-    w,h=c.image.size
-    x,y=w*.192,h*.51
-    if style == "caravan":
-        c.inlay(im,(13,23,33,79),(16,26,58,79),[(29,28),(55,28),(53,71),(40,78),(18,65),(17,42)])
-    moon(c.draw,(x,y),min(w,h)*.102,JADE if style!="caravan" else "#f1c470",style!="base")
-    if style=="iron":
-        for flip in (-1,1):
-            leaf(c.draw,x+flip*w*.086,y+h*.074,w*.078,flip)
-
-
-def antler(c,p,im,index,style):
-    # Mirrored UV footprints do not have identical clearance at the tip
-    # or the inside bend. Keep both outlines within their shared extent.
-    path=[(22,16),(24,32),(32,48),(32,40),(35,52),(46,62),(58,69),
-          (54,63),(70,71),(86,80),(94,84),(94,91),(82,95),(64,92),(43,84),
-          (28,73),(19,60),(13,43),(17,31)]
-    if index==2:
-        path=[(37,5),(39,21),(49,38),(54,58),(67,76),(87,83),(84,94),(49,88),
-              (27,71),(17,52),(20,24)]
-    c.vignette(path,"#fff9e5","#c8af8c",INK,2.5)
-    if index!=2:
-        c.poly([(21,24),(24,41),(31,58),(45,71),(72,83),(59,82),
-                (36,72),(23,57),(18,40)], "#fff5dd",None)
-        c.line([(17,44),(23,59),(36,71),(55,81)],"#8b745b",1.3)
-        for j in range(4):
-            c.line([(39+j*4,75+j*1.6),(44+j*3,70+j*2)],"#79614e",.7)
-        if style=="caravan":
-            c.line([(34,75),(41,69),(47,64)],GOLD,3.7)
-    if style=="iron" and index!=2:
-        c.poly([(16,51),(33,41),(41,53),(49,63),(35,73),(24,63)],"#594239",INK,2)
-        c.line([(18,53),(32,47),(39,44)],GOLD,1.8)
-        c.oval((24,54,31,61),GOLD,INK,1)
-        c.oval((34,50,41,57),GOLD,INK,1)
-
-
-def face(c,index):
-    edge=[(3,41),(14,16),(31,8),(47,17),(58,11),(74,7),(87,14),(95,28),
-          (95,58),(86,81),(83,73),(69,80),(52,76),(44,84),(27,91),
-          (13,84),(6,70)]
-    if index==1: edge=[(10,25),(26,11),(44,6),(66,9),(86,16),(94,41),(93,74),(78,81),
-                       (67,89),(38,91),(22,83),(11,71),(6,53)]
-    c.vignette(edge,"#745742","#52382e",INK,2)
-    c.line([(19,22),(29,15),(40,19)],"#af8862",1.2)
-    c.line([(7,55),(10,65),(17,71)],"#472e24",1.2)
-    if index==0: c.line([(36,12),(49,26),(61,14)],EDGE,.8)
-
-
-def mouth(c,index,p,im):
-    if index<12:
-        shape=[(23,30),(39,25),(67,29),(84,39),(91,48),(81,63),(68,73),(74,91),
-               (58,85),(53,78),(49,91),(35,79),(18,61),(13,47)]
-        if index==0: shape=[(25,29),(45,26),(68,30),(85,41),(75,53),(70,68),(72,77),
-                            (65,72),(59,90),(50,76),(47,78),(40,66),(28,58),(18,46)]
-        if index==11: shape=[(38,27),(60,31),(78,42),(74,55),(66,70),(75,88),
-                             (53,83),(35,63),(23,53),(24,37)]
-        c.vignette(shape,"#735644","#402a22",INK,2.3)
-        c.line([(16,45),(23,40),(45,39),(66,43),(80,49)],INK,2.2)
-        for i in range(4 if not index else 5):
-            x=30+i*8
-            c.line([(x,47),(x+2,51),(x+7,55+i*2)],"#89654c",.9)
-        if index in (8,9,10):
-            c.oval((19,34,76,61),"#281b18",INK,1.5)
-            c.oval((26,50,73,61),"#a35549",EDGE,1.5)
-            if index==9: c.poly([(25,38),(63,38),(76,44),(61,48),(46,45),(33,48)],IVORY,INK,1.6)
-        nose(c,(24 if index in (8,9) else 13,6,88,34))
-    else:
-        # The lowered running head has a wider, shorter muzzle socket.
-        c.vignette([(19,35),(34,26),(69,26),(81,46),(71,61),(74,72),(63,68),
-                    (56,92),(49,81),(43,85),(36,72),(30,72),(23,57)],
-                   "#805b42","#372522",INK,2.4)
-        c.line([(27,41),(46,46),(68,43),(77,49)], INK, 2.6)
-        for x in (31,38,43,49,55):
-            c.line([(x,51),(x+3,59),(x+7,65)],"#b38d6c",1.1)
-        nose(c,(29,15,72,42))
+# Two open-mouth variants still use their own animated jaw and nose.
+def mouth(c, index):
+    shape = [(23,30),(39,25),(67,29),(84,39),(91,48),(81,63),(68,73),(74,91),
+             (58,85),(53,78),(49,91),(35,79),(18,61),(13,47)]
+    c.vignette(shape,"#735644","#402a22",INK,2.3)
+    c.line([(16,45),(23,40),(45,39),(66,43),(80,49)],INK,2.2)
+    for i in range(5):
+        x=30+i*8
+        c.line([(x,47),(x+2,51),(x+7,55+i*2)],"#89654c",.9)
+    c.oval((19,34,76,61),"#281b18",INK,1.5)
+    c.oval((26,50,73,61),"#a35549",EDGE,1.5)
+    nose(c,(24 if index == 8 else 13,6,88,34))
 
 
 def nose(c,b):
@@ -208,21 +41,239 @@ def eye(c,index):
     if index>2: c.line([(7,8),(61,32),(87,31)],INK,7)
 
 
-def paint_plate(style,name,key,index,size):
-    c=Canvas(size)
-    im=master(name)
-    p=FRONTS[style]
-    if key in ("beefalo_body","beefalo_body_heat"):
-        body(c,p,im,index,style)
-    elif key=="beefalo_headbase":
-        forelock(c,p,im,index==1,style)
-    elif key=="beefalo_antler":
-        antler(c,p,im,index,style)
-        return c.finish(index==1)
-    elif key=="beefalo_facebase": face(c,index)
-    elif key=="beefalo_eye": eye(c,index)
-    elif key=="beefalo_mouthmouth": mouth(c,index,p,im)
-    elif key=="beefalo_nose": nose(c,(1,1,99,99))
+class BaseCoat:
+    """Register the shared coat to the existing six-way animation sockets."""
+
+    def __init__(self, sheet):
+        self.parts = []
+        with Image.open(sheet) as atlas:
+            if atlas.mode != "RGBA" or atlas.size != (1536,1536):
+                raise ValueError("Expected nine registered base coat plates")
+            for i in range(9):
+                x, y = i%3*512, i//3*512
+                piece = atlas.crop((x,y,x+512,y+512))
+                box = piece.getchannel("A").getbbox()
+                if not box:
+                    raise ValueError(f"Missing coat piece {i}")
+                self.parts.append(piece.crop(box))
+
+    def __call__(self, key, index, size):
+        c = Canvas(size)
+        def plate(number, bounds, region=(0,0,100,100)):
+            c.inlay(self.parts[number], region, bounds)
+
+        def trim(contour):
+            mask = Image.new("L", c.image.size)
+            ImageDraw.Draw(mask).polygon(c.path(contour),fill=255)
+            c.image.putalpha(ImageChops.multiply(c.image.getchannel("A"),mask))
+
+        def crest(points):
+            # The cropped top is a junction with the shoulder, not a flat edge.
+            c.line(points, INK, .82)
+
+        # The normal three-quarter head is shared by front and side idle.
+        # Keep a single blank face under the two animated eye symbols.
+        if key == "beefalo_headbase":
+            if index == 3:
+                plate(3, (5,2,97,98), (8,25,100,96))
+                top = [(20,10),(27,8),(25,12),(40,6),(38,8),(52,7),(58,8),
+                       (57,7),(65,9),(63,6),(71,10)]
+                trim(top+[(84,16),(82,12),(93,24),
+                      (98,54),(90,78),(84,88),(64,96),(33,97),(21,86),
+                      (12,79),(8,67),(12,69),(6,52),(11,21)])
+                crest(top)
+            elif index == 1:
+                plate(0, (7,3,96,96), (25,14,98,96))
+                trim([(37,5),(56,6),(64,11),(73,13),(78,18),(85,25),(92,36),
+                      (94,73),(81,85),(74,92),(36,92),(21,82),(13,69),
+                      (7,42),(15,25),(13,21),(26,14),(25,11)])
+            else:
+                plate(0, (6,2,97,98), (19,19,100,96))
+                # The same hood peeks out on reverse walks. An untrimmed edge
+                # would expose the straight crop where the shoulder used to be.
+                top = [(24,11),(32,7),(30,11),(40,8),(39,11),(47,8),
+                       (54,11),(51,7),(65,9),(63,7),(72,11)]
+                trim(top+[(81,13),
+                      (79,17),(91,17),(88,21),(95,30),(98,59),(88,77),(89,72),
+                      (84,86),(66,96),(33,97),(20,91),(13,84),(16,84),
+                      (8,74),(10,64),(7,53),(10,39),(7,34),(13,30),
+                      (9,23),(14,16),(18,17),(16,14)])
+                crest(top)
+                if index == 0:
+                    # The empty undercoat is visible from behind during attack.
+                    for x in (40,48,57,66):
+                        c.line([(x,44),(x+4,50),(x+6,59),(x+12,51)],"#47302a",.8)
+        elif key == "beefalo_facebase":
+            if index == 2:
+                plate(4, (12,13,94,81))
+            else:
+                plate(1, (12,12,91,87))
+        elif key == "beefalo_eye" and index in (0,1):
+            cx = 70 if index == 0 else 30
+            c.oval((cx-26,23,cx+26,74), "#ba8961", "#38221d", 3)
+            c.oval((cx-18,28,cx+18,67), "#fff8df", None)
+        elif key == "beefalo_mouthmouth" and index in (0,9,11,12):
+            if index == 0:
+                plate(2, (12,4,83,79))
+            elif index == 11:
+                c.printed(self.parts[1],(25,23,79,74),
+                          [(1,28),(15,26),(23,23),(31,21),(58,30),(52,54),
+                           (31,62),(10,61),(0,49)], "#533529",INK,1.2)
+                plate(2,(10,14,90,76))
+            elif index == 9:
+                plate(2,(16,6,81,94))
+                c.oval((27,43,71,66),"#291813",INK,2)
+                c.oval((35,56,64,64),"#a45a4e",EDGE,1)
+                c.poly([(30,47),(42,45),(61,45),(59,51),(38,53)],IVORY,INK,.8)
+            else:
+                plate(5, (27,11,81,93))
+        elif key == "beefalo_nose":
+            plate(2, (7,10,93,93), (8,0,93,32))
+        elif key == "beefalo_jowls" and index == 0:
+            plate(1, (7,3,93,96))
+            plate(2, (19,51,81,100), (11,37,91,80))
+        elif key == "beefalo_beard" and index == 0:
+            # Grazing lowers the separate beard socket below the ground.
+            # Only its short taper should project below the lower jaw.
+            plate(2, (23,0,80,34), (29,68,82,100))
+        elif key == "beefalo_hoof":
+            root=[(1,4),(24,1),(48,3),(49,28),(61,31),(68,50),(86,64),
+                  (62,78),(32,79),(12,68),(3,34)]
+            c.printed(self.parts[6],(42,55,66,82),root,"#624130",INK,2.6)
+            shoe=[(7,61),(24,52),(33,64),(42,55),(70,55),(85,64),(97,84),
+                  (86,91),(69,88),(63,98),(31,95),(13,89)]
+            c.printed(master("beefalo_base"), (17,81,30,99), shoe, "#362525",INK,3)
+            c.line([(62,93),(57,76)],INK,3)
+        elif key == "beefalo_antler":
+            if index == 2:
+                plate(8, (28,8,88,94))
+            else:
+                # Extend just the root under the mane, not the hooked tip.
+                root=[(42,79),(55,78),(72,77),(89,76),(96,79),(96,92),
+                      (83,95),(63,96),(49,93)]
+                c.printed(self.parts[8], (49,75,89,91), root, "#c2a783", INK, 1.7)
+                plate(8, (3,17,68,96) if index == 1 else (6,14,71,96))
+                if index == 1:
+                    trim([(0,0),(99,0),(99,99),(46,99),(39,98),(36,86),(0,77)])
+            return c.finish(index == 1)
+        elif key in ("beefalo_body","beefalo_body_heat"):
+            if index in (0,7,3,4):
+                if index in (0,7):
+                    # The trailing hoof reaches this outer tuft on atk F09-12.
+                    # Print fur inside each tuft's own bounds, not across the
+                    # whole torso: otherwise only an empty corner lands here.
+                    rear = [(5.3,82),(12.6,82),(9,90),(5,92.4),(5.3,88.4),
+                            (2.5,90.2),(3.3,85.2)]
+                    chest = [(75,63),(92,58),(96,66),(95,61),(98,78),
+                             (96,76),(96,92),(92,88),(89,93),(85,88),
+                             (82,92),(78,89),(75,79)]
+                    for points, crop, rect, line in (
+                        (rear, (18,52,41,81), (2,81,13,93), .95),
+                        (chest, (42,30,81,85), (75,57,99,94), 1.3),
+                    ):
+                        c.poly(points, "#54352b", None)
+                        c.inlay(self.parts[6], crop, rect, cut=points)
+                        c.line(points+[points[0]], INK, line)
+                    c.line([(10,83),(8,87),(6,90)], "#cb9563", .7)
+                    c.line([(89,67),(91,78),(94,88)], "#bc8552", 1)
+                    c.line([(85,79),(88,87),(89,91)], "#40271e", .65)
+                plate(6,(6,1,97,96))
+                if index in (0,7):
+                    # The cord is visible from behind but covered by the front mane.
+                    braid(c.draw,(c.w*.16,c.h*.34,c.w*.84,c.h*.40))
+            else:
+                plate(7,(6,3,95,98))
+                moon(c.draw,(c.w*.178,c.h*.52),min(c.w,c.h)*.082,"#315951",False)
+        else:
+            # Keep the existing blink, lip and tail variants as independent sockets.
+            detail(c, key, index)
+        return c.finish()
+
+
+def cut_badge(c, art, contour, dest):
+    # Percentages refer to the trimmed portrait, not the destination socket.
+    mask = Image.new("L", art.size)
+    outline = [(round(x*art.width/100), round(y*art.height/100)) for x,y in contour]
+    ImageDraw.Draw(mask).polygon(outline, fill=255)
+    box = mask.getbbox()
+    tile = art.crop(box)
+    tile.putalpha(ImageChops.multiply(tile.getchannel("A"), mask.crop(box)))
+    left, top, right, bottom = c.box(dest)
+    c.image.alpha_composite(tile.resize((right-left, bottom-top), Image.Resampling.LANCZOS), (left, top))
+
+
+def dress(piece, key, index, style, source):
+    """Decorate the shared coat from the branch portrait, never replace the face."""
+    # The rolled map and lantern may extend beyond the old hide. Keep their
+    # margins in local coordinates so changing the silhouette never moves the ox.
+    pack = style == "caravan" and key == "beefalo_body" and index in (0,7)
+    pad_x, pad_y = (60,45) if pack else (0,0)
+    c = Canvas((piece.width+pad_x, piece.height+pad_y))
+    n = c.w // c.size[0]
+    c.image.alpha_composite(piece.resize((piece.width*n, piece.height*n), Image.Resampling.LANCZOS),
+                            (pad_x*n, pad_y*n))
+    art = master(source)
+    iron = style == "iron"
+    if key == "beefalo_headbase":
+        side = index == 3
+        x = 58 if side else 51
+        if iron:
+            cut_badge(c, art, [(30,32),(32,28),(35,27),(29,20),(33,12),(43,16),(47,21),
+                      (48,28),(52,27),(62,23),(66,25),(68,18),(75,11),(79,19),(78,27),
+                      (81,29),(85,36),(81,39),(73,36),(65,36),(63,40),(60,37),(54,36),
+                      (48,37),(37,38),(30,39)], (x-33,2,x+27,36))
+        else:
+            cut_badge(c, art, [(40,26),(48,29),(45,16),(54,20),(58,30),(61,26),
+                      (66,30),(68,22),(76,16),(74,25),(71,28),(77,27),(80,34),(77,37),
+                      (68,34),(64,34),(62,37),(59,34),(55,34),(48,37),(43,37)], (x-28,4,x+27,35))
+    elif key == "beefalo_antler":
+        # Dress the same bend on the two opposite-facing horn paintings.
+        if index == 1:
+            c.image = c.image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+            c.draw = ImageDraw.Draw(c.image)
+        if iron:
+            c.printed(art,(16,19,35,38),[(32,75),(40,64),(54,57),(69,70),(87,76),
+                      (95,86),(81,95),(57,95),(42,87)], "#564e4a", INK, 1.7)
+            for x,y in ((36,80),(53,91)):
+                arc=[(x,y),(x+4,y-9),(x+10,y-15),(x+19,y-18)]
+                c.line(arc,INK,5.2)
+                c.line(arc,GOLD,2.5)
+            c.oval((53,72,59,78),IVORY,INK,1.4)
+        else:
+            c.line([(39,81),(45,73),(56,67)], INK, 7)
+            c.line([(39,81),(45,73),(56,67)], GOLD, 4.3)
+        return c.finish(index == 1), 0, 0
+    elif key == "beefalo_body":
+        if index in (0, 7):
+            if iron:
+                braid(c.draw, c.box((16,34,84,40)), iron=True)
+            else:
+                cut_badge(c,art,[(6,28),(9,22),(15,20),(16,18),(22,18),(25,26),
+                          (26,30),(29,33),(27,34),(9,34),(7,32)], (20,1,71,27))
+                c.line([(28,24),(19,31),(14,46)], INK, 2.6)
+                c.line([(28,24),(19,31),(14,46)], GOLD, 1.1)
+                cut_badge(c,art,[(6,36),(11,36),(9,42),(13,46),(13,55),(9,59),
+                          (8,57),(4,56),(5,47),(4,47),(7,42)], (6,43,25,70))
+                if index == 7:
+                    cut_badge(c,art,[(55,72),(59,71),(61,74),(60,79),(63,85),(65,90),
+                              (61,92),(58,93),(52,91),(52,88),(55,85),(55,80),(57,79)], (51,39,68,61))
+        elif index not in (3,4):
+            if iron:
+                c.printed(art, (10,44,30,68), [(8,40),(18,32),(37,28),(44,41),(36,63),
+                          (22,67),(10,59)], "#594435", INK, 1.2)
+            else:
+                c.printed(art, (11,38,26,74), [(10,38),(22,28),(38,22),(42,60),(23,70),
+                          (11,64)], JADE, INK, 1.2)
+                c.line([(11,60),(23,66),(42,56)], GOLD, 1.3)
+            moon(c.draw, c.xy(18,51), min(c.w,c.h)*.075, JADE if iron else GOLD, not iron)
+    else:
+        raise ValueError(f"No {style} patch for {key}")
+    return c.finish(), pad_x, pad_y
+
+
+def detail(c, key, index):
+    if key=="beefalo_eye": eye(c,index)
+    elif key=="beefalo_mouthmouth" and index in (8,10): mouth(c,index)
     elif key=="beefalo_lip_crease": c.line([(30,13),(47,45),(45,87)],INK,22)
     elif key=="beffalo_lips":
         if index==2: c.poly([(5,28),(21,12),(63,13),(92,33),(90,74),(43,81),(10,60)],"#956a4b",INK,4)
@@ -234,12 +285,9 @@ def paint_plate(style,name,key,index,size):
         c.vignette([(4,3),(50,1),(92,9),(82,37),(88,76),(67,66),(56,91),
                     (48,77),(44,86),(24,63),(8,32)],"#674631","#382720",INK,2)
         c.line([(12,12),(18,31),(33,48)],"#9a7654",1.4)
-    elif key=="beefalo_hoof":
-        c.printed(im,p["leg"],[(22,8),(44,7),(54,29),(63,43),(76,51),(91,85),(75,87),
-                  (61,78),(63,89),(26,87),(20,53)],"#3b2822",INK,3)
-        c.line([(44,53),(48,73),(49,85)],"#bd946a",2)
     elif key=="beefalo_tail":
-        c.printed(im,(0,55,14,93),[(85,6),(92,24),(81,52),(73,69),(54,83),(25,87),
-                  (43,77),(12,68),(7,50),(23,57),(40,59),(63,46)],p["tone"],INK,2.1)
+        c.printed(master("beefalo_base"),(0,55,14,93),[(85,6),(92,24),(81,52),(73,69),(54,83),(25,87),
+                  (43,77),(12,68),(7,50),(23,57),(40,59),(63,46)],"#946546",INK,2.1)
         c.line([(16,61),(40,63),(61,56),(83,34)],"#deb672",1.7)
-    return c.finish()
+    else:
+        raise ValueError(f"Unregistered Beefalo detail: {key}[{index}]")

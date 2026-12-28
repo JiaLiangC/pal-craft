@@ -64,6 +64,7 @@ end
 -- An unavailable tool must never borrow its sibling's whole-body symbol.
 function M.Insert(id, build, action)
     local rig = rigs[id]
+    if id == "pigman" and (action == "chop" or action == "work") then return end
     local set = rig and rig.inserts and rig.inserts[build]
     local clip = set and set[action]
     if clip and clip.name and clip.name:sub(1,3) == "pc_" and clip.facings == 2
@@ -76,6 +77,9 @@ end
 function M.RigClip(id, action, build)
     local rig = rigs[id]
     if not rig or not action then return end
+    if id == "pigman" and build == "pc_pigman_moon_pig_skin" then
+        return rig.moon_clips[action] or rig.clips[action]
+    end
     return M.Insert(id, build, action) or rig.clips[action]
 end
 

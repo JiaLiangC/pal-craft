@@ -27,6 +27,19 @@ NAV = (
     ('camp.html', '营地建筑'), ('ui.html', '界面与 HUD'), ('art.html', '原画详情'),
 )
 TOUR_IDS = tuple(f'cast{i}' for i in range(1, 10))
+OX_ART = 'pets_hd/beefalo_contract.png'
+OX_GUARD = 'pets_hd/beefalo_guard.png'
+OX_SHEETS = {OX_ART, OX_GUARD}
+SWINE_SHEETS = {'pets_hd/pigman_contract.png', 'pets_hd/pigman_lunar_crest.png'}
+OUTFIT_SHEETS = SWINE_SHEETS | {f'pets_hd/{kind}_contract.png' for kind in ('bee','hound')}
+OUTFIT_BOARDS = (
+    ('pigman', '猪人', '收服伙伴与林场领班共用 F 版青金双叶耳结，月光狂猪保留月晶额饰。', 1),
+    ('bee', '蜜蜂', '双叶小冠、蜂蜡冠、五瓣花冠。正背使用飞行转向姿势。', 1),
+    ('hound', '猎犬家族', '四种猎犬与九个进化分支。睁眼时保留圆眼白与黑瞳，睡眠切换闭眼姿势。', 3),
+)
+OX_PACKAGE = ROOT / 'anim/pc_ox_contract.zip'
+PILOT_FILES = ('beefalo-contract.webp', 'beefalo-detail.webp')
+PILOT_MOVIE = 'beefalo-contract.mp4'
 TOUR_STAGES = dict(basic='基础动作', growth='成长', branch='进化分支', variant='特殊变异', skill='代表技能')
 VIDEO_NOTES = {
     'logger': '劳作结算 · 行进、砍倒树木并收取原木',
@@ -53,8 +66,9 @@ LIVE = (
          title='三犬围攻 · 额外元素演出样片', tag='实战叠加演出 · 额外特效不参与伤害'),
 )
 UI = (
-    ('wave19-ui-beefalo-base.webp', '皮弗娄牛伙伴档案', '栗棕毛色、编织双叶额带与月纹，原版六面动作'),
-    ('wave19-ui-beefalo-caravan.webp', '商队头牛伙伴档案', '青金额带、铃铛与双月饰带，世界和底座一致'),
+    ('wave19-ui-beefalo-base.webp', '皮弗娄牛伙伴档案', '青金叶饰头带，保留原生体态与双角'),
+    ('wave19-ui-beefalo-caravan.webp', '商队头牛伙伴档案', '金角环与商队鞍具，空载也能识别职业'),
+    ('wave19-ui-beefalo-guard.webp', '铁角护卫伙伴档案', '锻铁冲角与低背甲，卸空保留战帘'),
     ('wave19-ui-hound.webp', '猎犬伙伴档案', '原版四向骨架、圆形眼白与粗壮自然步态'),
     ('wave18d-ui-rabbit.webp', '兔子伙伴档案', '新手绘伙伴、原始母版待机与底座留白'),
     ('wave12-hud-cooldowns.webp', '三宠常驻战斗 HUD', '真实三槽冷却、状态徽标、血条脉冲'),
@@ -72,11 +86,10 @@ GROWTH_UI = (
     ('combat-wheel.webp', '按住 V · 选择守点', '按键时锁定地面位置，移动选择方向，不更换守点'),
 )
 PRIMARY = {
-    'pigman': ('forest_foreman', 'pigman_foreman', '森林领班'),
+    'pigman': ('forest_foreman', 'pigman_foreman', '林场领班'),
     'hound': ('pack_leader', 'hound_alpha', '群猎头犬'),
     'firehound': ('hearth_chef', 'firehound_chef', '灶火大厨'),
     'icehound': ('frost_inspector', 'icehound_warden', '冰霜巡查员'),
-    'beefalo': ('caravan_leader', 'beefalo_caravan', '商队头牛'),
     'bee': ('holy_honey_healer', 'bee_medic', '圣蜜医蜂'),
 }
 BASE_ART = {
@@ -201,9 +214,18 @@ class Portal:
         self.art = {}
         self.motion = motion
         self.by_id = {r['id']: r for r in motion}
-        self.ui = GROWTH_UI + UI if 'growth_ui' in self.by_id else UI
+        self.pilot = (stage / 'pilot' / PILOT_FILES[0]).is_file()
+        self.pigman = (stage/'pigman/native.json').is_file()
+        self.outfits = (stage/'outfits/outfits.json').is_file()
         evidence = stage / 'motion/capture-evidence.json'
         self.evidence = json.loads(evidence.read_text()) if evidence.exists() else None
+        proof = self.evidence or {}
+        ox_session = proof.get('tour_retakes', {}).get('cast1', proof)
+        digest = ox_session.get('ox_contract')
+        self.ox_live = bool(digest and OX_PACKAGE.is_file() and digest == hashlib.sha256(OX_PACKAGE.read_bytes()).hexdigest())
+        self.ui = tuple(row for row in UI if self.ox_live or not row[0].startswith('wave19-ui-beefalo-'))
+        if 'growth_ui' in self.by_id:
+            self.ui = GROWTH_UI + self.ui
         self.pets = []
         self.owners = {}
         self.buildings = json.loads((ROOT / 'tools/art/camp-anims.json').read_text())['buildings']
@@ -211,13 +233,21 @@ class Portal:
         if len(packs) != 16 or len(set(packs)) != 16:
             raise ValueError('Expected 16 distinct building animation packs')
 
-    def export_art(self):
+    def export_art(self, only=None):
         for folder in ('pets', 'pets_hd', 'buildings', 'buildings_hd', 'fx', 'camp_fx', *(name for name, _ in MISC)):
             files = sorted((ART / folder).glob('*_painted.png' if folder == 'buildings_hd' else '*.png'))
             if not files:
                 raise ValueError(f'No original artwork in {folder}')
             for source in files:
                 key = source.relative_to(ART).as_posix()
+                if only is not None and key not in only:
+                    continue
+                if key.startswith('pets_hd/pigman_') and key not in SWINE_SHEETS:
+                    continue
+                # Keep legacy ox masters and full-body timelines in the source
+                # archive. Only the approved accessory sheets belong in this gallery.
+                if folder in ('pets', 'pets_hd') and 'beefalo' in source.stem and key not in OX_SHEETS:
+                    continue
                 raw = 'art/raw/' + key
                 target = self.stage / raw
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +259,7 @@ class Portal:
                     width, height = image.size
                     thumb = raw
                     # Full-size sheets are only loaded lazily on individual detail pages.
-                    if folder not in ('pets_hd', 'buildings_hd'):
+                    if folder not in ('pets_hd', 'buildings_hd') or key in OX_SHEETS or key in OUTFIT_SHEETS:
                         thumb = 'art/thumb/' + str(Path(key).with_suffix('.webp'))
                         preview = self.stage / thumb
                         preview.parent.mkdir(parents=True, exist_ok=True)
@@ -239,7 +269,7 @@ class Portal:
 
     def pet_catalog(self):
         for species, info in self.species.items():
-            master = BASE_ART.get(species, species + '_base')
+            master = Path(OX_ART).stem if species == 'beefalo' else BASE_ART.get(species, species + '_base')
             prefix = 'pigman_base' if species == 'pigman' else species
             self.pets.append(dict(id=species, species=species, name=info['name'], master=master, prefix=prefix, group='base'))
             if species in PRIMARY:
@@ -264,20 +294,21 @@ class Portal:
             if not species:
                 raise ValueError(f'Unassigned companion original: {key}')
             self.owners[stem] = species
-        sheets = {key for pet in self.pets for key in self.pet_sheets(pet)}
+        sheets = {key for pet in self.pets for key in self.pet_sheets(pet)} | OX_SHEETS | OUTFIT_SHEETS
         expected = {key for key in self.art if key.startswith('pets_hd/')}
-        if len(self.pets) != 33 or sheets != expected:
-            raise ValueError(f'Companion sheet coverage mismatch: {expected - sheets}')
+        if len(self.pets) != len(self.species) + len(PRIMARY) or sheets != expected:
+            raise ValueError(f'Companion sheet coverage mismatch: {expected ^ sheets}')
 
     def pet_sheets(self, pet):
         prefix = 'pets_hd/' + pet['prefix'] + '_'
 
         def order(key):
             action = Path(key).stem[len(pet['prefix']) + 1:]
-            priority = {'walk': 0, 'skill': 1, 'states': 3, 'chop': 4}.get(action, 2)
+            priority = {'walk': 0, 'coat': 0, 'skill': 1, 'states': 3, 'chop': 4}.get(action, 2)
             return priority, key
 
-        return sorted((key for key in self.art if key.startswith(prefix)), key=order)
+        return sorted((key for key in self.art if key.startswith(prefix) and key not in OX_SHEETS
+                       and key not in OUTFIT_SHEETS), key=order)
 
     def pet_title(self, stem):
         pet = next((p for p in self.pets if p['master'] == stem), None)
@@ -293,15 +324,19 @@ class Portal:
     def image(self, page, art, title, *, large=False):
         raw = esc(relative(page, art.raw))
         src = raw if large else esc(relative(page, art.thumb))
+        if art.source in OX_SHEETS or art.source in OUTFIT_SHEETS:
+            raw += '?v=' + art.sha256[:12]
+            src += '?v=' + art.sha256[:12]
         return (f'<a class="original checker" href="{raw}" data-lightbox data-title="{esc(title)}" '
                 f'data-width="{art.width}" data-height="{art.height}"><img src="{src}" '
                 f'width="{art.width}" height="{art.height}" loading="lazy" decoding="async" alt="{esc(title)}"></a>')
 
     def art_card(self, page, key, title, note='', *, large=False):
         art = self.art[key]
+        download = relative(page, art.raw) + ('?v=' + art.sha256[:12] if key in OX_SHEETS | OUTFIT_SHEETS else '')
         return (f'<article class="card artwork{" large-art" if large else ""}">{self.image(page, art, title, large=large)}'
                 f'<div class="info"><h3>{esc(title)}</h3><p>{esc(note)}</p><div class="meta">PNG 原图 · '
-                f'{art.width} × {art.height}</div><a class="download" href="{esc(relative(page, art.raw))}" '
+                f'{art.width} × {art.height}</div><a class="download" href="{esc(download)}" '
                 'download>下载 PNG 原图 ↗</a></div></article>')
 
     def capture(self, page, filename, title, note=''):
@@ -324,6 +359,8 @@ class Portal:
         tag = species or record.get('tag', '实机动作 · ' + record['id'])
         src, poster = (esc(self.media_url(page, record[field])) for field in ('video', 'poster'))
         note = VIDEO_NOTES.get(record['id'], '静音实机录像 · 可循环播放')
+        if record['id'] == 'haul':
+            note = '商队头牛 · ' + note
         return (f'<article class="card video-card" id="play-{esc(record["id"])}"><video src="{src}" poster="{poster}" controls muted loop playsinline '
                 f'preload="none" aria-label="{esc(title)}"></video><div class="info"><div class="eyebrow">{esc(tag)}</div>'
                 f'<h3>{esc(title)}</h3><p>{esc(note)}</p><a class="download" href="{src}" download>'
@@ -343,7 +380,10 @@ class Portal:
             pets, links, choices = [], [], []
             for sid in ids:
                 name = self.species[sid]['name']
-                thumb = self.art['pets/' + BASE_ART.get(sid, sid + '_base') + '.png'].thumb
+                if sid == 'beefalo':
+                    thumb = self.art[OX_ART].thumb + '?v=' + self.art[OX_ART].sha256[:12]
+                else:
+                    thumb = self.art['pets/' + BASE_ART.get(sid, sid + '_base') + '.png'].thumb
                 pets.append(dict(id=sid, name=name, thumb=thumb))
                 positions.append(f'<span class="tour-anchor" id="tour-{esc(sid)}"></span>')
                 links.append(f'<a href="#tour-{esc(sid)}" data-tour-pet="{esc(sid)}">{esc(name)}</a>')
@@ -351,7 +391,8 @@ class Portal:
             title = ' / '.join(p['name'] for p in pets)
             url, poster = (self.media_url('index.html', record[field]) for field in ('video', 'poster'))
             chapters = record.get('chapters') or []
-            reels.append(dict(id=key, title=title, url=url, poster=poster, pets=pets, chapters=chapters))
+            historical = 'beefalo' in ids and not self.ox_live
+            reels.append(dict(id=key, title=title, url=url, poster=poster, pets=pets, chapters=chapters, historical=historical))
             roster.append(f'<li><span>{number:02}</span>{"".join(links)}</li>')
             options.append(f'<optgroup label="第 {number} 组">{"".join(choices)}</optgroup>')
             direct.append(f'<li><a href="{esc(url)}">{number:02} · {esc(title)}</a></li>')
@@ -390,7 +431,7 @@ class Portal:
       <a class="tour-share" href="?chapter=1#tour-{esc(first['pets'][0]['id'])}">本章链接</a>
     </div>
   </div>
-  <p id="tour-context">实机动作演示，画面与下方名字从左到右对应。</p>
+  <p id="tour-context">{"第一组含旧版牛，仅作历史记录。" if first['historical'] else "实机动作演示，画面与下方名字从左到右对应。"}</p>
 </div>
 <aside class="tour-roster" aria-label="按伙伴名字选片">
   <div class="tour-search"><label for="tour-search">伙伴索引</label>
@@ -406,8 +447,11 @@ class Portal:
 </section>'''
 
     def page(self, path, title, intro, body, *, active='art.html', crumbs=(), parent=None, back='返回上一级', tools='', tour=False):
+        links = NAV[:1] + (('pilot.html', '皮弗娄牛'),) + NAV[1:] if self.pilot else NAV
+        if self.pigman:
+            links = links[:1] + (('pigman/index.html', '猪人'),) + links[1:]
         nav = ''.join(f'<a href="{esc(relative(path, url))}"' + (' aria-current="page"' if url == active else '') +
-                      f'>{label}</a>' for url, label in NAV)
+                      f'>{label}</a>' for url, label in links)
         trail = [('index.html', '总览'), *crumbs]
         breadcrumb = ''.join(f'<li><a href="{esc(relative(path, url))}">{esc(label)}</a></li>' for url, label in trail)
         breadcrumb += f'<li aria-current="page">{esc(title)}</li>'
@@ -418,7 +462,6 @@ class Portal:
                          f'<a class="quiet" href="{esc(relative(path, "index.html"))}">返回总览</a>{tools}</div>')
         css, js = (esc(relative(path, 'assets/' + name) + '?v=' + hashlib.sha256((ASSETS / name).read_bytes()).hexdigest()[:12])
                    for name in ('gallery.css', 'gallery.js'))
-        heading = '27 种伙伴全动作实机巡礼' if tour else title
         proof_link = (f'<a href="{esc(relative(path, "motion/capture-evidence.json"))}">查看静音采集与冷却验证记录</a>'
                       if self.evidence else '')
         document = f'''<!doctype html>
@@ -429,9 +472,9 @@ class Portal:
 <a class="brand" href="{esc(relative(path, 'index.html'))}"><span class="brand-mark" aria-hidden="true">伴</span>
 <span>宠伴同行 Pal-Craft <small>· 实机与原画馆</small></span></a><nav class="primary" aria-label="主导航">{nav}</nav></div></header>
 <main id="content" class="{'tour-page' if tour else 'archive-page'}">{hierarchy}<div class="page-heading"><p class="eyebrow">PAL-CRAFT / THE WOODCUT ARCHIVE</p>
-<h1>{esc(heading)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
+<h1>{esc(title)}</h1><p class="intro">{esc(intro)}</p></div>{body}</main>
 <footer><span>宠伴同行 · 手绘木刻档案</span><p>逐张收录原始画稿，保留绘制尺寸与透明通道。点击图像可全屏查看、1:1 放大与下载。</p>
-<small>录像来自独立存档的静音客户端。动作巡礼用于查看姿势，特效样片不代表新增可学招式。旧手绘步态表只作制作资料。</small>
+<small>实录来自独立存档的静音客户端。离线合成只展示部件、朝向与运动，不证明命中或物资结算。</small>
 <a href="{esc(relative(path, 'assets/catalog.json'))}">查看馆藏目录与原图尺寸</a>{proof_link}</footer>
 <dialog id="lightbox" aria-labelledby="lightbox-title"><div class="lightbox-bar"><div><strong id="lightbox-title"></strong>
 <span id="lightbox-meta" aria-live="polite"></span></div><button type="button" id="lightbox-close" autofocus>关闭 ×</button></div>
@@ -450,9 +493,10 @@ class Portal:
                 f'<div class="{layout}">{"".join(cards)}</div></section>')
 
     def counts(self):
-        return dict(videos=len(self.motion) + len(LIVE), ui_captures=len(self.ui),
+        return dict(videos=sum(r['id'] != 'haul' or self.ox_live for r in self.motion) + len(LIVE),
+                    ui_captures=len(self.ui),
                     camp_captures=2, companions=len(self.pets), buildings=16,
-                    signature_groups=len(SIGNATURES.keys() - NATIVE_HOUNDS),
+                    signature_groups=len(SIGNATURES.keys() - NATIVE_HOUNDS - {'beefalo'}),
                     pets=sum(key.startswith(('pets/', 'pets_hd/')) for key in self.art),
                     buildings_art=sum(key.startswith(('buildings/', 'buildings_hd/')) for key in self.art),
                     fx=sum(key.startswith(('fx/', 'camp_fx/')) for key in self.art),
@@ -466,6 +510,138 @@ class Portal:
                 f'alt="{esc(title)}" loading="lazy"></div><div class="info"><span class="eyebrow">馆藏 {number} / {count}</span>'
                 f'<h2>{title} <span aria-hidden="true">↗</span></h2><p>{text}</p><span class="enter-label">进入展馆 →</span></div></a>')
 
+    def pilot_url(self, name):
+        return f'pilot/{name}?v=' + hashlib.sha256((self.stage / 'pilot' / name).read_bytes()).hexdigest()[:12]
+
+    def ox_spotlight(self):
+        if not self.pilot:
+            return ''
+        links = [('beefalo', '三态与负载'), ('detail', '进化剪影')]
+        if (self.stage / 'pilot' / PILOT_MOVIE).is_file():
+            links.insert(0, ('motion', '播放动作'))
+        shortcuts = ''.join(f'<a class="button" href="pilot.html#{key}">{text}</a>' for key, text in links)
+        return (f'<aside class="ox-feature" aria-label="皮弗娄牛离线预览">'
+                f'<a class="ox-cover" href="pilot.html#detail"><img src="{self.pilot_url(PILOT_FILES[1])}" '
+                'alt="查看皮弗娄牛的三态特写与去鞍剪影" decoding="async"></a>'
+                '<div><span class="eyebrow">离线合成 · 皮弗娄牛</span>'
+                '<h2>商队头牛与铁角护卫</h2>'
+                '<p>一边是金环弯角与旅行卷包，一边是锻铁冲角与贴背重甲。卸下货物，看看两条分支各自保留了什么。</p>'
+                f'<div class="ox-links">{shortcuts}</div></div></aside>')
+
+    def pigman_page(self):
+        path = 'pigman/index.html'
+        folder = self.stage / 'pigman'
+
+        def plate(key):
+            png, thumb = f'{key}.png', f'{key}.webp'
+            digest = hashlib.sha256((folder/png).read_bytes()).hexdigest()
+            with Image.open(folder/png) as im:
+                if im.format != 'PNG':
+                    raise ValueError(f'Invalid native preview: {png}')
+                width, height = im.size
+            with Image.open(folder/thumb) as im:
+                if im.format != 'WEBP' or (folder/thumb).stat().st_size >= 120000:
+                    raise ValueError(f'Invalid native thumbnail: {thumb}')
+            version = '?v='+digest[:12]
+            return Artwork(key, 'pigman/'+png+version, 'pigman/'+thumb+version, width, height, digest)
+
+        whole = plate('native')
+        board = (f'<article class="card large-art">{self.image(path, whole, "猪人三态 · 原生姿势对照")}</article>'
+                 f'<div class="ox-links"><a class="button" href="{relative(path, whole.raw)}" download>下载对照图 · PNG</a>'
+                 '<a class="button" href="#forms">查看单体细节 ↓</a></div>')
+        forms = (
+            ('base', '收服伙伴', '原版猪人体态，暖金和青绿双叶系在一侧耳根。'),
+            ('forest_foreman', '林场领班', '本轮先看原生体型与空手作业，尚未加入壮年鬃毛、眉毛和獠牙差分。'),
+            ('moon_pig', '月光狂猪', '沿用疯猪的弯肘与獠牙，保留银蓝毛色和月晶额饰。颜色按档案页近似显示。'),
+        )
+        cards = []
+        for key, title, note in forms:
+            art = plate(key)
+            detail = f'pigman/{key}.html'
+            cards.append(f'<article class="card">{self.image(path, art, title)}'
+                         f'<div class="info"><h3><a href="{key}.html">{title}</a></h3><p>{note}</p>'
+                         f'<a class="download" href="{key}.html">查看六种姿势 →</a></div></article>')
+            self.page(detail, title + ' · 原生姿势', note + ' 离线合成，非实机录像。',
+                      f'<article class="card single">{self.image(detail, art, title, large=True)}</article>',
+                      active=path, parent=path, crumbs=((path, '猪人三态'),), back='三态对照',
+                      tools=f'<a class="button" href="{relative(detail, art.raw)}" download>下载单体对照图</a>')
+        body = self.section('native', '三态原生基底', '收服伙伴和林场领班暂时同形，三态均为空手作业。',
+                            [board], 'single')
+        body += self.section('forms', '单体细节', '点击图片可按原始尺寸放大，左右切换形态。', cards, 'grid art-grid')
+        title, intro = '猪人 · F 版青金双叶耳结', '按当前饰件包离线合成，非实机录像。'
+        close = plate('ear-knot')
+        body = self.section('headbands', '三向佩戴与出力', '同一侧耳根的金绿双叶，转身后仍系在同一只耳边。',
+            [f'<article class="card single">{self.image(path,close,title)}</article>'
+             f'<div class="ox-links"><a class="button" href="{relative(path,close.raw)}" download>下载特写 PNG</a>'
+             '<a class="button" href="#native">查看三态预览 ↓</a></div>'], 'single') + body
+        self.page(path, title, intro, body, active=path, parent='index.html', back='画廊总览')
+
+    def outfit_page(self):
+        path = 'outfits.html'
+        links = ''.join(f'<a href="#{kind}">{title}</a>' for kind,title,_,_ in OUTFIT_BOARDS)
+        body = f'<nav class="tabs">{links}<a href="animations.html">实机巡礼</a></nav>'
+        for kind,title,note,n in OUTFIT_BOARDS:
+            cards = []
+            for i in range(n):
+                filename = f'outfits/{kind}{i}.webp'
+                source = self.stage/filename
+                url = filename+'?v='+hashlib.sha256(source.read_bytes()).hexdigest()[:12]
+                with Image.open(source) as img:
+                    art = Artwork(filename,url,url,img.width,img.height,'')
+                cards.append(f'<article class="card">{self.image(path,art,title)}</article>')
+            body += self.section(kind,title,note,cards,'single')
+            link = ('<a class="button" href="pigman/index.html">三向特写</a>' if kind == 'pigman' and self.pigman
+                    else f'<a class="button" href="animations.html#tour-{kind}">实机巡礼</a>')
+            body += (f'<div class="ox-links">{link}'
+                     f'<a class="button" href="art/pet/{kind}.html#contract">部件原画</a></div>')
+        self.page(path,'契约与进化 · 19 种外观','原生动作与原创部件离线合成。单格按可见范围取景，不能据此比较实际体型。',
+                  body,parent='index.html',back='返回总览')
+
+    def pilot_page(self):
+        path = 'pilot.html'
+        views = (
+            ('beefalo', PILOT_FILES[0], '三形态与载货变化',
+             '商队头牛用旅行鞍，铁角护卫在背甲上加小捆。两者卸空后都只去掉货物。'),
+            ('detail', PILOT_FILES[1], '三态特写与进化剪影',
+             '同一行走姿势，下排为便于比较角形和头鬃，临时隐藏旅行鞍和背甲。'),
+        )
+        tabs = []
+        content = []
+        if (self.stage / 'pilot' / PILOT_MOVIE).is_file():
+            video = self.pilot_url(PILOT_MOVIE)
+            tabs.append('<a href="#motion">动作预览</a>')
+            content.append(self.section('motion', '动作预览', '本地读取原生动作与项目部件合成，不是客户端录屏。', [
+                f'<article class="card ox-video"><video src="{video}" controls muted playsinline loop '
+                f'preload="metadata" aria-label="牛的动作预览"></video>'
+                f'<a class="download" href="{video}" download>下载离线视频 ↗</a></article>'], 'single'))
+        for key, name, title, note in views:
+            tabs.append(f'<a href="#{key}">{title}</a>')
+            url = self.pilot_url(name)
+            with Image.open(self.stage / 'pilot' / name) as img:
+                width, height = img.size
+            tile = Artwork(name, url, url, width, height, '')
+            content.append(self.section(key, title, note, [
+                f'<article class="card">{self.image(path, tile, title)}</article>'], 'single'))
+        tabs.append('<a href="art/pet/beefalo.html#sheets">分支原画</a>')
+        if self.ox_live:
+            tabs.extend(('<a href="ui.html#shot-wave19-ui-beefalo-guard">护卫档案</a>',
+                         '<a href="animations.html#tour-beefalo">实机巡礼</a>',
+                         '<a href="animations.html#play-haul">实机搬运</a>'))
+        nav = '<nav class="tabs" aria-label="牛的预览项目">' + ''.join(tabs) + '</nav>'
+        self.page(path, '皮弗娄牛 · 离线预览', '原生六向动作与局部换件。此处只看外观，不代表真实位移、碰撞或入仓结算。',
+                  nav + ''.join(content), active=path, parent='index.html', back='返回总览')
+
+    def pigman_notice(self):
+        if not self.pigman:
+            return ''
+        manifest = json.loads((self.stage/'pigman/native.json').read_text())
+        if (self.evidence or {}).get('outfits', {}).get('pc_swine_contract') == manifest['contract']:
+            return ('<p id="swine-version" class="intro">猪人 · 青金双叶耳结与原生空手动作 '
+                    '<a class="button" href="animations.html#play-logger">看走跑与伐木</a>'
+                    '<a class="button" href="pigman/index.html">看三向细节</a></p>')
+        return ('<p id="swine-version" class="intro">录像中的猪人为旧版，当前版本使用原生空手动作。'
+                '<a class="button" href="pigman/index.html">查看 F 版青金双叶与三态 →</a></p>')
+
     def main_pages(self):
         count = self.counts()
         path = 'index.html'
@@ -473,14 +649,11 @@ class Portal:
         intro = ('九组同场实录 · 从基础动作、成长和分支，到特殊变异与代表招式。'
                  if all(self.by_id[key].get('chapters') for key in TOUR_IDS)
                  else '九组同场实录 · 按伙伴名字选片，查看走跑、劳作和休息等动作。')
-        metrics = '<div class="metrics" aria-label="馆藏概览">' + ''.join(
-            f'<div><strong>{number}</strong><span>{label}</span></div>' for number, label in (
-                ('33 位', '独立伙伴原画展位'), (f'{count["signature_groups"]} 组', '40 FPS 招牌与技能 FX'),
-                ('16 栋', '定基座动画建筑'), (str(count["ui_captures"]) + ' 张', '界面与 HUD 实拍'))
-        ) + '</div>'
+        if not self.ox_live:
+            intro += ' 第一组含旧版牛，仅作历史记录。'
         growth = [self.by_id[k] for k in ('evolve','growth_ui') if k in self.by_id]
         picks = [*growth, *LIVE] if 'growth_ui' in self.by_id else LIVE
-        featured = self.section('featured', '最新实机精选', '从分支选择与招式领悟，到营地晨昏和实战。',
+        featured = self.section('featured', '实机精选', '从分支选择与招式领悟，到营地晨昏和实战。',
                                 [self.video(path, item) for item in picks], 'grid two')
         entrances = [
             ('animations.html', 'pets/pigman_foreman.png', '实机动画与战斗',
@@ -492,25 +665,28 @@ class Portal:
             ('art.html', 'pets/rook_base.png', '原画画廊（逐张原图）',
              '按伙伴、建筑、特效和界面分类，逐张查看独立高清原图。', f'{count["originals"]} 张 PNG 原图'),
         ]
-        categories = self.section('collections', '四馆，一段同行之旅', '选择一个展馆，循着面包屑慢慢看。',
+        categories = self.section('collections', '分类浏览', '实机、界面与原画分开查看。',
                                   [self.entrance_card(path, target, key, f'{i:02}', title, text, amount)
                                    for i, (target, key, title, text, amount) in enumerate(entrances, 1)], 'grid two')
+        outfits = ('<div class="ox-links"><a class="button" href="outfits.html">猪人、蜜蜂与猎犬 · 19 种外观对照 →</a></div>'
+                   if self.outfits else '')
         self.page(path, '27 种伙伴全动作实机巡礼', intro,
-                  tour + metrics + featured + categories, active=path, tour=True)
+                  self.pigman_notice() + outfits + self.ox_spotlight() + tour + featured + categories, active=path, tour=True)
         path = 'animations.html'
         groups = [
             ('growth', '进化与学招', '世界换形与详情页分开看，演示不会替换招式', growth),
             ('flagship', '伐木与协同战斗', '真实劳作、实战与独立的昼夜特效样片',
              [*(self.by_id[k] for k in ('logger','chop','combat','pigman_fx')), LIVE[1]]),
-            ('daily', '营地日常与劳作', '农田、池塘、花圃、运输、采矿与夜宿',
-             [r for r in self.motion if r['id'] not in ('pigman_fx', 'logger', 'chop', 'combat', 'evolve','growth_ui', *TOUR_IDS)]),
+            ('daily', '营地日常与劳作', '农田、池塘、花圃、采矿与夜宿',
+             [r for r in self.motion if r['id'] not in ('pigman_fx', 'logger', 'chop', 'combat', 'evolve','growth_ui', *TOUR_IDS)
+              and (r['id'] != 'haul' or self.ox_live)]),
         ]
         tabs = '<nav class="tabs" aria-label="录像分类"><a href="#lineups">全动作巡礼</a>' + ''.join(
             f'<a href="#{anchor}">{title}</a>' for anchor, title, _, _ in groups) + '</nav>'
         body = tabs + tour + ''.join(self.section(anchor, title, f'{description} · {len(records)} 段录像',
                                             [self.video(path, r) for r in records], 'grid two')
                                for anchor, title, description, records in groups)
-        self.page(path, '实机动画与战斗', intro, body, active=path, parent='index.html', back='返回总览', tour=True)
+        self.page(path, '实机动画与战斗', intro, self.pigman_notice()+body, active=path, parent='index.html', back='返回总览', tour=True)
         path = 'camp.html'
         body = self.section('camp-live', '营地昼夜实机视频', '建筑交互与夜间灯光', [self.video(path, LIVE[0])], 'single')
         body += self.section('day-night', '昼夜客户端灯光实拍对比', '点击任意实拍，全屏对照原图。', [
@@ -535,7 +711,7 @@ class Portal:
         path = 'art.html'
         albums = [
             ('pets', 'pets/pigman_base.png', '伙伴原画与逐帧原图',
-             '27 种基础伙伴与 6 位进化旗舰，进入单伙伴详情查看立绘、步行、技能、招牌与状态原图。', count['pets']),
+             '查看皮弗娄牛的两张分支合表，以及其他伙伴的立绘、技能与动作原图。', count['pets']),
             ('buildings', 'buildings/camp_archive.png', '营地建筑原画',
              '12 张独立建筑立绘与 13 张局部动画手绘帧表；补给箱立绘另见装备馆。', count['buildings_art']),
             ('fx', 'fx/fire.png', '技能特效与元素原画',
@@ -565,43 +741,95 @@ class Portal:
                 f'<p>12 帧局部循环 · {item["fps"]} FPS</p><span class="badge">固定地基 · 手绘局部动画</span>'
                 '<p class="enter-label">查看建筑原画 →</p></div></a>')
 
+    def swine_art_page(self, page, pet, neighbors):
+        body = self.section('contract', '契约与进化部件', '只替换头饰，身体、双臂和步态均沿用原生动作。', [
+            self.art_card(page, 'pets_hd/pigman_contract.png', 'F 版青金双叶耳结',
+                          '上格正面，下格背面。侧面直接取自收服伙伴原稿。', large=True),
+            self.art_card(page, 'pets_hd/pigman_lunar_crest.png', '月光狂猪 · 月晶额饰',
+                          '正面、侧面、背面。', large=True)], 'single')
+        if self.pigman:
+            body += '<a class="button" href="../../pigman/index.html">查看三向佩戴与三态预览</a>'
+        body += self.section('master', '耳结来源', '只采用耳侧的金绿双叶，不用立绘替换身体。',
+                             [self.art_card(page, 'pets/pigman_base.png', '契约伙伴原稿', large=True)], 'single master')
+        self.page(page, pet['name'], '原生动作 · 空手作业', body,
+                  crumbs=(('art.html','原画详情'), ('art/pets.html','伙伴原画')),
+                  parent='art/pets.html', back='返回伙伴原画', tools=neighbors)
+
     def pet_pages(self):
         page = 'art/pets.html'
         cards = []
-        for key in sorted(k for k in self.art if k.startswith('pets/')):
+        portraits = sorted(k for k in self.art if k.startswith('pets/'))
+        for key in [OX_ART, *portraits]:
             stem, art = Path(key).stem, self.art[key]
             title = self.pet_title(stem)
             pet = next((p for p in self.pets if p['master'] == stem), None)
             species = self.owners[stem]
             info = self.species[species]
             group = pet['group'] if pet else 'other'
-            signature = bool(pet and species not in NATIVE_HOUNDS and species in SIGNATURES and (
+            signature = bool(pet and species != 'beefalo' and species not in NATIVE_HOUNDS and species in SIGNATURES and (
                 pet['group'] == 'base' or pet['id'] == species + '_' + SIGNATURE_FORMS.get(species, '')))
             tags = group + (' signature' if signature else '')
             target = f'pet/{pet["id"]}.html' if pet else relative(page, art.raw)
             attrs = '' if pet else f' data-lightbox data-title="{esc(title)}" data-width="{art.width}" data-height="{art.height}"'
+            thumb = relative(page, art.thumb) + ('?v=' + art.sha256[:12] if key == OX_ART else '')
+            badge = '契约、商队与盾卫 · 两张合表' if key == OX_ART else '原始手绘立绘'
             cards.append(f'<article class="card portrait" data-pet-tags="{tags}"><a class="portrait-link" href="{target}"{attrs}>'
-                         f'<div class="checker"><img src="{esc(relative(page, art.thumb))}" width="{art.width}" height="{art.height}" '
+                         f'<div class="checker"><img src="{esc(thumb)}" width="{art.width}" height="{art.height}" '
                          f'loading="lazy" alt="{esc(title)}"></div><div class="info"><h3>{esc(title)}</h3>'
-                         f'<p>{esc(info["element"])} / {esc(info["role"])}</p><span class="badge">原始手绘立绘</span>'
+                         f'<p>{esc(info["element"])} / {esc(info["role"])}</p><span class="badge">{badge}</span>'
                          + ('<span class="badge">原版四向动作 · 专属皮肤</span>' if species in NATIVE_HOUNDS else '')
                          + ('<span class="badge">40 FPS 招牌</span>' if signature else '') + '</div></a>'
                          + (f'<a class="related" href="pet/{species}.html">查看所属伙伴与逐帧原图 →</a>' if not pet else '')
                          + '</article>')
         filters = '<div class="filters" role="group" aria-label="伙伴原画筛选">' + ''.join(
             f'<button type="button" data-pet-filter="{key}" aria-pressed="{"true" if key == "all" else "false"}">{label}</button>'
-            for key, label in (('all', '全部'), ('base', '27 基础伙伴'), ('flagship', '6 进化旗舰'),
+            for key, label in (('all', '全部'), ('base', '基础伙伴'), ('flagship', '进化伙伴'),
                                ('signature', '有 40 FPS 招牌'), ('other', '其他进化与特殊变异原画'))
-        ) + '</div><p class="filter-status" aria-live="polite">98 张伙伴立绘 · 33 位伙伴独立详情</p>'
-        self.page(page, '伙伴原画', '每位伙伴都有自己的展位。先看立绘，再进入 33 位伙伴的原画与当前动作详情。',
+        ) + f'</div><p class="filter-status" aria-live="polite">{len(cards)} 张图 · {len(self.pets)} 个独立详情页</p>'
+        self.page(page, '伙伴原画', '牛的部件和其余伙伴的立绘按物种归档，点开查看完整原图。',
                   filters + '<div class="grid portraits">' + ''.join(cards) + '</div>',
                   crumbs=(('art.html', '原画详情'),), parent='art.html', back='返回原画分类')
+        self.pet_details()
+
+    def pet_details(self, only=None):
         for index, pet in enumerate(self.pets):
+            if only and pet['species'] != only:
+                continue
             page = f'art/pet/{pet["id"]}.html'
             neighbors = ''.join(f'<a class="button" href="{self.pets[(index + offset) % len(self.pets)]["id"]}.html">{label}</a>'
                                 for offset, label in ((-1, '← 上一位'), (1, '下一位 →')))
-            body = self.section('master', '01 / 原始立绘原图', '原始 PNG · 完整尺寸 · 透明通道',
+            if pet['species'] == 'pigman':
+                self.swine_art_page(page, pet, neighbors)
+                continue
+            if pet['species'] == 'beefalo':
+                links = []
+                if self.pilot:
+                    links.append('<a class="button" href="../../pilot.html#beefalo">三形态与负载 · 离线预览</a>')
+                if self.ox_live:
+                    links.append('<a class="button" href="../../animations.html#tour-beefalo">实机巡礼</a>')
+                body = '<div class="ox-links">' + ''.join(links) + '</div>'
+                body += self.section('sheets', '契约与进化部件', '按部件与朝向分格，不是连续动画帧。', [
+                    self.art_card(page, OX_GUARD, '铁角护卫 · 锻铁盾卫六件合表',
+                                  '上排是冲角、贴眉护额和下须，下排是同一套低背甲的三个视角。', large=True),
+                    self.art_card(page, OX_ART, '一阶与商队 · 九件饰件原稿',
+                                  '沿用叶结、金环角、鞍具和货包。原稿里的铜额片和旧护角不再装配。', large=True)
+                ], 'single')
+                self.page(page, pet['name'], '原生六向动作 · 契约与进化差分', body,
+                          crumbs=(('art.html', '原画详情'), ('art/pets.html', '伙伴原画')),
+                          parent='art/pets.html', back='返回伙伴原画', tools=neighbors)
+                continue
+            description = '原始 PNG · 完整尺寸 · 透明通道'
+            if pet['species'] in NATIVE_HOUNDS:
+                description = '旧立绘仅作身份与材质参考，游戏中的圆眼和原生四向动作以装配图为准。'
+            body = self.section('master', '01 / 原始立绘原图', description,
                                 [self.art_card(page, 'pets/' + pet['master'] + '.png', pet['name'], large=True)], 'single master')
+            family = 'hound' if pet['species'] in NATIVE_HOUNDS else pet['species']
+            contract = f'pets_hd/{family}_contract.png'
+            if contract in OUTFIT_SHEETS:
+                body += self.section('contract', '契约与进化部件', '按物种共用的可组合部件，不是动画帧。',
+                    [self.art_card(page,contract,'职业与契约合表','原生身体和动作由游戏提供。',large=True)], 'single')
+                if self.outfits:
+                    body += f'<a class="button" href="../../outfits.html#{family}">查看装配效果</a>'
             sheets = []
             for key in self.pet_sheets(pet):
                 action = Path(key).stem[len(pet['prefix']) + 1:]
@@ -609,19 +837,16 @@ class Portal:
                     label = '步行 Walk · 16 帧原图'
                 elif action == 'states':
                     label = '状态 States · 8 帧原图'
-                elif action == 'chop':
-                    label = '伐木 Chop · 16 帧原图'
                 elif action.startswith('sig') or action in ('cleave', 'pounce', 'charge'):
                     label = '40 FPS 招牌大招 · 16 帧原图'
                 else:
                     label = '攻击 / 技能 Skill · 16 帧原图'
                 sheets.append(self.art_card(page, key, label, pet['name'] + ' · 整张手绘帧表原图', large=True))
-            native = pet['species'] in NATIVE_HOUNDS or pet['species']=='beefalo'
             body += f'<p><a class="button" href="../../animations.html#tour-{pet["species"]}">查看当前游戏动作 →</a></p>'
             if sheets:
-                title = '02 / 冲锋招牌手绘原图' if native else '02 / 逐帧手绘原图'
+                title = '02 / 动作设计原图'
                 body += self.section('sheets', title,
-                    f'{len(sheets)} 张独立帧表，点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
+                    f'{len(sheets)} 张独立画稿，点击可进入 1:1 原图模式。', sheets, 'sheet-stack')
             variants = [key for key in sorted(self.art) if key.startswith('pets/')
                         and self.owners[Path(key).stem] == pet['species'] and Path(key).stem != pet['master']]
             if variants:
@@ -691,6 +916,12 @@ class Portal:
         self.export_art()
         self.pet_catalog()
         self.main_pages()
+        if self.pigman:
+            self.pigman_page()
+        if self.pilot:
+            self.pilot_page()
+        if self.outfits:
+            self.outfit_page()
         self.pet_pages()
         self.building_pages()
         self.fx_pages()
@@ -786,6 +1017,25 @@ def clean_capture(proof):
                     ('streams', 'routes', 'physical_alsa_fds')) for sample in samples))
 
 
+def check_swine_reels(active, proof):
+    from publish_game_review import validate_chop
+    contract = hashlib.sha256((ROOT/'anim/pc_swine_contract.zip').read_bytes()).hexdigest()
+    if proof.get('outfits', {}).get('pc_swine_contract') != contract:
+        raise ValueError('Pigman outfit changed: recapture the pilot reels before publishing')
+    for key in ('logger', 'chop'):
+        work = active[key]['evidence']
+        validate_chop(work, foreman=key == 'chop')
+        if not work.get('timber') or not work.get('chop'):
+            raise ValueError(f'{key}: no timber receipt')
+    basic = active['cast1']['evidence']['rigs']['pigman']['clips']['primary']
+    if (basic['expected'],basic['clip'],basic['build'],basic['source']) != ('chop','atk','pig_build','native'):
+        raise ValueError('Unexpected Pigman work animation in the tour')
+    for key in ('cast1', 'chop', 'logger', 'pigman_fx', 'growth_ui', 'sleep', 'evolve'):
+        name = active[key]['video']
+        if not re.fullmatch(key + '-[a-f0-9]{12}\\.mp4', name):
+            raise ValueError(f'Unexpected reel name: {name}')
+
+
 def copy_motion(source, stage):
     records = json.loads((source / 'index.json').read_text(encoding='utf-8'))
     # The index selects the active hash; directory timestamps never resurrect old clips.
@@ -818,21 +1068,93 @@ def copy_motion(source, stage):
         if not clean_capture(proof) or proof.get('cooldown_verified') is not True or proof.get('damage_trail_verified') is not True:
             raise ValueError('Live capture failed silence, cleanup or log audit')
         keep.add('capture-evidence.json')
+        if (ROOT/'anim/pc_swine_contract.zip').is_file() and chaptered:
+            check_swine_reels(active, proof)
     for name, keys in (('featured', ('growth_ui', 'evolve', 'combat')), ('tour', TOUR_IDS)):
         extra = proof.get(name + '_capture')
-        if extra is None and not (name == 'tour' and chaptered):
+        if extra is None and not (name == 'tour' and (chaptered or proof.get('tour_retakes'))):
             continue
-        if (not clean_capture(extra) or not all(k in active for k in keys)
-                or extra.get('reels') != {k: active[k]['video'] for k in keys}):
+        if not clean_capture(extra) or not all(k in active for k in keys) or set(extra.get('reels', {})) != set(keys):
             raise ValueError(f'{name.title()} retake has incomplete or invalid capture evidence')
+        reels = dict(extra['reels'])
+        if name == 'tour':
+            for key, retake in proof.get('tour_retakes', {}).items():
+                if (key not in reels or not clean_capture(retake)
+                        or retake.get('reels') != {key: active[key]['video']}):
+                    raise ValueError(f'Invalid independent recording for {key}')
+                if 'haul' in retake:
+                    if retake['haul'] != active['haul']['video']:
+                        raise ValueError('Stale hauling reel in the Beefalo capture')
+                    for stem, digest in retake['screens'].items():
+                        if stem+'.webp' not in keep or hashlib.sha256((source/(stem+'.webp')).read_bytes()).hexdigest() != digest:
+                            raise ValueError(f'Stale Beefalo capture: {stem}')
+                reels[key] = retake['reels'][key]
+        if reels != {k: active[k]['video'] for k in keys}:
+            raise ValueError(f'{name.title()} files do not match the recorded sessions')
     dest = stage / 'motion'
     dest.mkdir()
+    # Supply types for ordinary GET/HEAD without changing the host's config.
+    # BusyBox may still emit its own type for partial (206) responses.
+    (dest / 'httpd.conf').write_text('.mp4:video/mp4\n.json:application/json\n', encoding='ascii')
     for name in sorted(keep):
         if Path(name).name != name or not (source / name).is_file():
             raise ValueError(f'Missing or unsafe active media: {name}')
+        match = re.search(r'-([a-f0-9]{12})\.mp4$', name)
+        if match and hashlib.sha256((source/name).read_bytes()).hexdigest()[:12] != match[1]:
+            raise ValueError(f'Video content does not match the published filename: {name}')
         shutil.copyfile(source / name, dest / name)
     (dest / 'index.json').write_text(json.dumps(records, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     return records
+
+
+def copy_pilot(source, dest):
+    """Only publish current ox previews. Never inherit old workbenches or whole-body comparisons."""
+    stamp = 'pc_ox_contract.sha256'
+    for name in (*PILOT_FILES, stamp):
+        path = source / name
+        if not path.is_file() or path.is_symlink():
+            raise ValueError(f'Missing or unsafe ox review input: {path}')
+    digest = (source / stamp).read_text(encoding='ascii').strip().split()
+    if not digest or digest[0] != hashlib.sha256(OX_PACKAGE.read_bytes()).hexdigest():
+        raise ValueError('Ox contract preview does not match the installed pc_ox_contract.zip')
+    dest.mkdir()
+    for name in PILOT_FILES:
+        with Image.open(source / name) as image:
+            if image.format != 'WEBP':
+                raise ValueError(f'Invalid preview: {name}')
+            image.verify()
+        shutil.copyfile(source / name, dest / name)
+    (dest / stamp).write_text(digest[0] + '\n', encoding='ascii')
+    movie = source / PILOT_MOVIE
+    if movie.is_file():
+        if movie.is_symlink():
+            raise ValueError(f'Unsafe ox preview: {movie}')
+        with movie.open('rb') as stream:
+            if stream.read(8)[4:] != b'ftyp':
+                raise ValueError(f'Invalid MP4: {movie}')
+        shutil.copyfile(movie, dest / PILOT_MOVIE)
+        (dest / 'httpd.conf').write_text('.mp4:video/mp4\n', encoding='ascii')
+
+
+def copy_pigman(source, dest):
+    manifest = json.loads((source/'native.json').read_text())
+    inputs = {'contract': ROOT/'anim/pc_swine_contract.zip',
+              'catalog': ROOT/'scripts/palcraft/companion_parts.lua'}
+    for key, path in inputs.items():
+        if manifest[key] != hashlib.sha256(path.read_bytes()).hexdigest():
+            raise ValueError(f'Stale Pigman native preview: {key}')
+    dest.mkdir()
+    if manifest.get('headpiece') != 'pc_ear_knot':
+        raise ValueError('Expected current ear knot preview')
+    keys = ['native', 'base', 'forest_foreman', 'moon_pig', 'ear-knot']
+    for key in keys:
+        for suffix in ('.png', '.webp'):
+            name = key + suffix
+            shutil.copyfile(source/name, dest/name)
+            if hashlib.sha256((dest/name).read_bytes()).hexdigest() != manifest['files'][name]:
+                raise ValueError(f'Changed Pigman plate: {name}')
+    shutil.copyfile(source/'native.json', dest/'native.json')
+    return manifest['files']['native.png']
 
 
 def exchange_trees(stage, dest):
@@ -846,7 +1168,23 @@ def exchange_trees(stage, dest):
         raise OSError(error, os.strerror(error), str(dest))
 
 
-def publish(dest, motion_source=None):
+def copy_outfits(source, dest):
+    stamp = 'outfits.json'
+    expected = {name:hashlib.sha256((ROOT/'anim'/(name+'.zip')).read_bytes()).hexdigest()
+                for name in ('pc_swine_contract','pc_honey_contract','pc_canine_contract')}
+    if json.loads((source/stamp).read_text()) != expected:
+        raise ValueError('Stale outfit previews: compile the current companion contracts first')
+    dest.mkdir()
+    shutil.copyfile(source/stamp,dest/stamp)
+    for kind,_,_,n in OUTFIT_BOARDS:
+        for i in range(n):
+            item = source/f'{kind}{i}.webp'
+            with Image.open(item) as img:
+                img.verify()
+            shutil.copyfile(item,dest/item.name)
+
+
+def publish(dest, motion_source=None, pilot_source=None, outfit_source=None):
     """Build and validate completely, then replace the tree with rollback on failure."""
     if dest.is_symlink():
         raise ValueError('The portal destination must be a real directory')
@@ -860,6 +1198,14 @@ def publish(dest, motion_source=None):
         stage = work / 'site'
         stage.mkdir()
         records = copy_motion(Path(motion_source) if motion_source else dest / 'motion', stage)
+        pilot = Path(pilot_source) if pilot_source else dest / 'pilot'
+        if pilot_source or (pilot / PILOT_FILES[0]).is_file():
+            copy_pilot(pilot, stage / 'pilot')
+        outfits = Path(outfit_source) if outfit_source else dest/'outfits'
+        if outfit_source or (outfits/'outfits.json').is_file():
+            copy_outfits(outfits,stage/'outfits')
+        if (dest/'pigman/native.json').is_file():
+            copy_pigman(dest/'pigman', stage/'pigman')
         counts = Portal(stage, records).build()
         checks = verify_site(stage)
         new_paths = {p.relative_to(stage).as_posix() for p in stage.rglob('*') if p.is_file()}

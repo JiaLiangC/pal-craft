@@ -20,15 +20,21 @@ function q.ShowcaseCamp()
     pet.components.health:SetPercent(.6)
     assert(q.spa.components.pal_rest:Claim(pet))
     pet.sg:GoToState("pal_resting")
-    q.Fill(q.furnace,"rocks",40) q.Fill(q.furnace,"charcoal",40)
-    assert(q.furnace.components.pal_furnace:Work(1))
+    q.Fill(q.furnace,"rocks",3) q.Fill(q.furnace,"charcoal",1)
+    local furnace = q.furnace.components.pal_furnace
+    assert(furnace:Work(1))
     q.Incubate()
     for i, name in ipairs({"moonflower","ghost_pipe","starflower","moonflower"}) do
         q.Spawn("pc_flower_"..name,-5+i*2,-5)
     end
-    q.tasks[#q.tasks+1]=q.player:DoPeriodicTask(1,function()
-        assert(q.furnace.components.pal_furnace:Work(1))
+    -- Show one real batch. A completed furnace has no recipe left to work on.
+    local smelting
+    smelting=q.player:DoPeriodicTask(1,function()
+        if not furnace:HasOutput() and furnace:Work(1) then return end
+        smelting:Cancel()
+        print("SHOT_FURNACE", furnace:HasOutput(), furnace.progress)
     end)
+    q.tasks[#q.tasks+1] = smelting
     q.Park()
 end
 

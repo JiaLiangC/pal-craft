@@ -61,9 +61,6 @@ function M.Make(data)
         inst._pal_satisfaction = net_byte(inst.GUID, data.prefab .. ".satisfaction", "pal_dirty")
         inst._pal_labor = net_tinybyte(inst.GUID, data.prefab .. ".labor", "pal_dirty")
         inst._pal_gear = net_string(inst.GUID, data.prefab .. ".gear", "pc_gear_dirty")
-        if data.id == "beefalo" then
-            inst._pc_charge_net = net_bool(inst.GUID, data.prefab .. ".charge", "pc_gear_dirty")
-        end
         if rigs.Data[data.id] then
             inst._pc_painted_net = net_bool(inst.GUID, data.prefab .. ".painted", "pc_gear_dirty")
             if rigs.Data[data.id].inserts then
@@ -98,7 +95,9 @@ function M.Make(data)
         end
         inst.entity:SetPristine()
         inst.ApplyPalAppearance = slots.ApplyAppearance
-        if data.id == "beefalo" then appearance.BindBeefalo(inst) end
+        if data.id == "pigman" and inst.WatchWorldState then
+            inst:WatchWorldState("phase", function() rigs.Refresh(inst) end)
+        end
         if TheNet ~= nil and not TheNet:IsDedicated() then
             require("widgets/pccompanionmark").Attach(inst)
             inst.RefreshPalGear = slots.RefreshGear

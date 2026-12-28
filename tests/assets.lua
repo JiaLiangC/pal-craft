@@ -46,7 +46,7 @@ for key, out in extra_sources().items():
     ids.add(key)
     paths.add(path)
     print("source", key, out)
-assert len(ids) == len(paths) == 361
+assert len(ids) == len(paths) == 368
 workshop = {root / "workshop" / name for name in (
     "pet_together_cover_raw.png", "pet_together_cover.png", "workshop_banner_4grid.png")}
 assert paths.isdisjoint(workshop)
@@ -210,8 +210,10 @@ H.test("Assets: mod metadata points to the packaged icon and atlas", function()
     H.equal(info.icon, "modicon.tex")
 end)
 
-H.test("Assets: 361 sources, inventory registration, five terminal levels and 48 Boss cards", function()
-    H.equal(count(sources), 361)
+H.test("Assets: 368 sources, inventory registration, five terminal levels and 48 Boss cards", function()
+    H.equal(count(sources), 368)
+    H.equal(sources.beefalo_contract, "pets_hd/beefalo_contract.png")
+    H.equal(sources.beefalo_guard, "pets_hd/beefalo_guard.png")
     for _, name in ipairs({ "chimney_smoke", "chimney_smoke_2", "hearth_glow", "water_ripple",
         "spa_steam", "spa_steam_2", "spa_steam_3", "cool_mist",
         "rune_breath", "dust_settle", "mineral_glint", "transfer_glint", "work_debris", "water_splash", "sleep_zzz", "droplet" }) do
@@ -237,6 +239,90 @@ local aliases = { forest_foreman = "pigman_foreman", caravan_leader = "beefalo_c
     pack_leader = "hound_alpha", hearth_chef = "firehound_chef", frost_inspector = "icehound_warden",
     holy_honey_healer = "bee_medic" }
 local white = { 1, 1, 1, 1 }
+local function beefaloLayers(actor, skin)
+    H.equal(actor.bank, "beefalo")
+    H.equal(actor.build, "beefalo_build")
+    H.equal(next(actor.override_builds or {}), nil)
+    H.equal(actor.overrides.beefalo_body, nil)
+    H.equal(actor.overrides.beefalo_headbase.build, "pc_ox_contract")
+    local mane = { pc_iron = "pc_visor", pc_gilt = "pc_trail", pc_leaf = "pc_leaf" }
+    H.equal(actor.overrides.beefalo_headbase.source, mane[skin])
+    local beard = actor.overrides.beefalo_beard
+    H.equal(beard and beard.source, skin == "pc_iron" and "pc_beard" or nil)
+    local horns = actor.overrides.beefalo_antler
+    if skin == "pc_leaf" then H.equal(horns, nil)
+    else H.equal(horns.source, skin) H.equal(horns.build, "pc_ox_contract") end
+end
+
+H.test("Assets: Beefalo world and preview share a base and only the visible branch patch", function()
+    require("ui_support")()
+    local Preview, Widget = require("widgets/pc_live_pet"), require("widgets/widget")
+    local pet, live = S.entity("beefalo"), Widget("BeefaloPreview")
+    pet.pal_species = Species.Get("beefalo")
+    local preview = { actor=pet, species="beefalo", anim=live.inst.AnimState, live=live,
+        width=185, preview_height=100, baseline=0 }
+    local function check(state, skin)
+        appearance.Apply(pet, state)
+        H.equal(pet._pc_native_skin, skin)
+        beefaloLayers(pet, skin)
+        preview.data = state
+        Preview.SetPreviewBank(preview, "idle_loop", "idle")
+        H.equal(preview.skin_override, skin)
+        beefaloLayers(live.inst, skin)
+    end
+    check({stage="stage1"}, "pc_leaf")
+    check({stage="evolved",form="caravan_leader"}, "pc_gilt")
+    H.equal(live.inst.overrides.swap_saddle.source, "pc_empty")
+    check({stage="evolved",form="iron_horn_guard"}, "pc_iron")
+    H.equal(live.inst.overrides.swap_saddle.source, "pc_plate")
+    check({stage="evolved",form="iron_horn_guard",cargo_count=11}, "pc_iron")
+    H.equal(live.inst.overrides.swap_saddle.source, "pc_plate_half")
+    check({stage="evolved",form="iron_horn_guard",cargo_count=12}, "pc_iron")
+    H.equal(live.inst.overrides.swap_saddle.source, "pc_plate_full")
+    check({stage="ascended",form="iron_horn_guard",everstone=true}, "pc_leaf")
+    H.equal(live.inst.overrides.swap_saddle, nil)
+end)
+
+H.test("Assets: hound thumbnails freeze the current eye build and clear it on species changes", function()
+    require("ui_support")()
+    local Widget = require("widgets/widget")
+    local function newAnim()
+        local w = Widget("portrait")
+        function w:GetAnimState() return self.inst.AnimState end
+        function w:SetFacing(facing) self.facing = facing end
+        function w.inst.AnimState:SetFrame(frame) self.frame = frame end
+        function w.inst.AnimState:GetVisualBB() return -100, -40, 140, 120 end
+        return w
+    end
+    local env = setmetatable({ FACING_RIGHT = 0, require = function(name)
+        if name == "widgets/uianim" then return newAnim end
+        return require(name)
+    end }, { __index = _G })
+    local Portrait = setfenv(assert(loadfile("scripts/widgets/pcportrait.lua")), env)()
+    local portrait = Portrait({species="hound"}, 80)
+    local actor = assert(portrait.hound)
+    local function check(id, form, eye, locked)
+        local data = { species_id=id, form=form, stage=form and "evolved" or "stage1", everstone=locked }
+        portrait:SetSpecies(data)
+        H.equal(portrait.hound, actor)
+        H.equal(actor.inst.build, appearance.Hound.builds[id])
+        H.equal(actor.inst.overrides.hound_eye.source, eye)
+        H.equal(actor.inst.anim_rate, 0)
+        H.equal(portrait.image.shown, false)
+        local changes = actor.inst.layer_changes
+        portrait:SetSpecies(data)
+        H.equal(actor.inst.layer_changes, changes)
+    end
+    check("hound", nil, "base_eye")
+    check("firehound", "hearth_chef", "chef_eye")
+    check("icehound", "frost_inspector", "ice_eye", true)
+    check("frostfirehound", nil, "split_eye")
+    portrait:SetSpecies({species="rabbit"})
+    H.equal(portrait.hound, nil)
+    H.equal(actor.inst:IsValid(), false)
+    H.equal(portrait.image.shown, true)
+end)
+
 H.test("Assets: native skins and custom banks match all 98 portrait appearances", function()
     require("ui_support")()
     local Portrait = require("widgets/pcportrait")
@@ -269,7 +355,9 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
                 tint, skin = appearance.HoundStyle(id, state)
             elseif id == "beefalo" then
                 bank, build = "beefalo", "beefalo_build"
-                tint, skin = appearance.BeefaloStyle(state)
+                skin = appearance.BeefaloStyle(state)
+                local _, _, portraitTint = appearance.Resolve(def, state)
+                tint = portraitTint
             else
                 if suffix == "" and state.shiny then
                     key, suffix, tint = "pet_"..id.."_shiny", "_shiny", white
@@ -285,13 +373,23 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
                     assert(not anim["pc_"..id..suffix.."_skin"], "unexpected unregistered native skin: "..id..suffix)
                 end
             end
-            assert(anim[build], "Unregistered " .. build)
-            if skin then assert(anim[skin], "Unregistered " .. skin) end
+            local mounted = require("palcraft/companion_outfit").Base(id,build)
+            local kit = require("palcraft/companion_parts")[skin] or rig and require("palcraft/companion_parts")[rig.skin]
+            assert(anim[mounted], "Unregistered " .. mounted)
+            if id == "beefalo" then assert(anim.pc_ox_contract)
+            elseif kit then assert(anim[kit.pack])
+            elseif skin then assert(anim[skin], "Unregistered " .. skin) end
             H.equal(appearance.Apply(pet, state), build)
             H.equal(pet.bank, bank)
-            H.equal(pet.build, build)
+            H.equal(pet.build, mounted)
             H.equal(pet._pc_native_skin, skin)
-            if override then H.equal(pet.override_builds[skin], true) end
+            if id == "beefalo" then beefaloLayers(pet, skin)
+            elseif kit then
+                for slot,source in pairs(kit.parts) do
+                    H.equal(pet.overrides[slot].build,kit.pack)
+                    H.equal(pet.overrides[slot].source,source)
+                end
+            end
             if complete then
                 H.equal(pet._pc_painted,true)
                 H.equal(pet._pc_rig_bank,bank)
@@ -307,9 +405,10 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
             H.equal(widget.image.atlas, portraits)
             H.equal(widget.image.texture, image)
             for i = 1, 4 do
-                H.equal(pet.tint[i], complete and white[i] or tint[i])
+                if id == "beefalo" then H.equal(pet.symbol_tints.beefalo_body[i], tint[i])
+                else H.equal(pet.tint[i], (complete or kit) and white[i] or tint[i]) end
                 H.equal(widget.image.tint[i], tint[i])
-                if rig then H.equal(pet.symbol_tints.body[i], white[i]) end
+                if rig and not kit then H.equal(pet.symbol_tints.body[i], white[i]) end
                 if complete then H.equal(pet.symbol_tints.body[i], tint[i]) end
             end
             if rig then
@@ -327,7 +426,7 @@ H.test("Assets: native skins and custom banks match all 98 portrait appearances"
                 end
                 native.Restore(pet)
                 H.equal(pet.bank, bank)
-                H.equal(pet.build, build)
+                H.equal(pet.build, mounted)
                 H.equal(#expressions.Eyelids(pet), 0)
             end
         end
@@ -404,8 +503,14 @@ local function checkArchives(anim)
     for _, id in ipairs(Species.Ordered) do
         local bank = "pc_buddy_" .. id
         if id == "beefalo" then
-            own(bank, "sig_charge")
-            own(bank .. "_caravan_leader", "sig_charge")
+            own("pc_ox_contract", "build_only")
+            -- Archived looks must stay intact, but never be preloaded.
+            for _, old in ipairs({ bank, bank .. "_caravan_leader", "pc_prop_cargo_logs",
+                "pc_beefalo_skin", "pc_beefalo_caravan_skin", "pc_beefalo_iron_skin" }) do
+                bundle(old)
+                assert(not anim[old], "Retired ox dependency: " .. old)
+                owned[old] = true
+            end
         elseif not appearance.IsHound(id) then
             own(bank, poses)
             own(bank .. "_shiny", poses)
@@ -438,21 +543,29 @@ local function checkArchives(anim)
     end
     own("pc_fx_proj", "flight") own("pc_fx_ritual", "burst")
     local appearance = require("palcraft/appearance")
-    for _, group in ipairs({ appearance.Beefalo.skins, appearance.Hound.skins }) do
-        for _, skin in ipairs(group) do own(skin, "build_only") end
+    for _, kit in ipairs({"pc_swine_contract","pc_honey_contract","pc_canine_contract"}) do own(kit,"build_only") end
+    local function sourceSkin(name)
+        if name=="pc_pigman_skin" or name=="pc_pigman_forest_foreman_skin" then
+            own(name,"build_only")
+        else
+            bundle(name)
+            assert(bundles[name].build_only and not anim[name], name)
+            owned[name]=true
+        end
     end
+    for _, skin in ipairs(appearance.Hound.skins) do sourceSkin(skin) end
     for _, rig in pairs(require("palcraft/native_rig").Data) do
-        own(rig.skin, "build_only")
-        own(rig.shiny, "build_only")
-        for _, skin in pairs(rig.forms) do own(skin, "build_only") end
+        sourceSkin(rig.skin)
+        sourceSkin(rig.shiny)
+        for _, skin in pairs(rig.forms) do sourceSkin(skin) end
     end
     own("pc_pigman_chop_anim", "pc_pigman_chop pc_pigman_foreman_chop")
     own("pc_camp_ambient", "chimney_smoke chimney_smoke_2 hearth_glow water_ripple spa_steam spa_steam_2 spa_steam_3 cool_mist rune_breath mineral_glint transfer_glint dust_settle water_splash work_debris sleep_zzz")
-    for _, id in ipairs({ "cargo_logs", "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
+    for _, id in ipairs({ "pigking_crate", "work_axe", "work_pickaxe", "work_trowel" }) do
         own("pc_prop_" .. id)
     end
     for name in pairs(bundles) do assert(owned[name], "Orphaned animation " .. name) end
-    H.equal(count(owned), 211)
+    H.equal(count(owned), 215)
 end
 
 H.test("Assets: every prefab, placer, generated skill book and recipe binds custom art", function()
@@ -493,12 +606,13 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                 H.equal(inst.bank, nil) H.equal(inst.persists, false)
                 H.equal(inst:HasTag("FX"), true) H.equal(inst:HasTag("NOCLICK"), true)
             elseif companions[name] == "beefalo" then
-                H.equal(inst.bank, "beefalo") H.equal(inst.build, "beefalo_build") H.equal(inst.facings, 6)
+                beefaloLayers(inst, "pc_leaf")
+                H.equal(inst._pc_native_skin, "pc_leaf") H.equal(inst.facings, 6)
             elseif companions[name] and require("palcraft/appearance").IsHound(companions[name]) then
                 H.equal(inst.bank, "hound") H.equal(inst.build, require("palcraft/appearance").Hound.builds[companions[name]])
                 H.equal(inst.facings, 4)
             elseif rig then
-                H.equal(inst.bank, rig.bank) H.equal(inst.build, rig.skin)
+                H.equal(inst.bank, rig.bank) H.equal(inst.build, require("palcraft/companion_outfit").Base(id,rig.skin))
                 H.equal(inst._pc_native_skin, rig.skin) H.equal(inst.facings, rig.facings)
             elseif id then
                 H.equal(inst.bank,"pc_buddy_"..id) H.equal(inst.build,inst.bank)
@@ -524,12 +638,12 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                         assert(own[pack], id.." unexpected local motion pack: "..pack)
                     end
                     if id == "beefalo" then
-                        assert(own.beefalo_basic and own.beefalo_actions and own.pc_prop_cargo_logs)
-                        assert(own.pc_buddy_beefalo and own.pc_buddy_beefalo_caravan_leader)
+                        assert(own.beefalo_basic and own.beefalo_actions and own.beefalo_build)
+                        assert(own.pc_ox_contract and not own.pc_beefalo_skin and not own.pc_buddy_beefalo)
                     elseif appearance.IsHound(id) then
                         assert(own.hound_basic and own[inst.build] and not own["pc_buddy_"..id])
                         for pack in pairs(own) do
-                            assert(pack=="hound_basic" or pack==inst.build or pack:match("^pc_"..id.."_"),pack)
+                            assert(pack=="hound_basic" or pack==inst.build or pack=="pc_canine_contract",pack)
                         end
                     else
                         local base = "pc_buddy_"..id
@@ -537,8 +651,12 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                         for _, form in ipairs(inst.pal_species.forms) do assert(own[base.."_"..form.id]) end
                         if rig then
                             for _, pack in ipairs(rig.assets) do assert(own[pack]) end
-                            assert(own[rig.skin] and own[rig.shiny])
-                            for _, pack in pairs(rig.forms) do assert(own[pack]) end
+                            assert(own[inst.build] and own[require("palcraft/companion_parts")[rig.skin].pack])
+                            if id=="pigman" then
+                                assert(own.pig_build and own.werepig_build and own.pc_swine_contract)
+                                assert(not own.pc_pig_lumber_anim and not own.pc_pig_lumber_build and not own.pc_pig_lumber_shiny_build)
+                                assert(not own.pc_pigman_chop_anim and not own[rig.forms.forest_foreman])
+                            end
                         end
                     end
                 elseif carriers[name] then H.equal(next(localAnim) ~= nil, true)

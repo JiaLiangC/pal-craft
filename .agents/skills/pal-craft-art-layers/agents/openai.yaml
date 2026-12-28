@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pal-Craft 原画分层"
+  short_description: "依据原生部件规格选择相容定稿，辅助分层、补遮挡和原位重组审阅"
+  default_prompt: "用 $pal-craft-art-layers 先核对原生挂点、方向和独立运动，再提取已批原画可复用的部分并说明装配限制。"

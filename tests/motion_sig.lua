@@ -45,7 +45,9 @@ local function actor(kind, state)
         table.insert(self.listeners[name], fn)
     end
     function inst:PushEvent(name, data)
-        if name == "pal_motion_cue" then self.cues[#self.cues+1] = { id=data.id, time=S.time, frame=data.frame } end
+        if name == "pal_motion_cue" then
+            self.cues[#self.cues+1] = { id=data.id, time=S.time, frame=data.frame, logical_frame=data.logical_frame }
+        end
         for _, fn in ipairs(self.listeners[name] or {}) do fn(self, data) end
     end
     function inst:DoTaskInTime(delay, fn)
@@ -77,6 +79,8 @@ local function actor(kind, state)
     function anim:SetBankAndPlayAnimation(bank, clip) self.bank=bank self:PlayAnimation(clip) end
     function anim:ClearOverrideBuild() end
     function anim:AddOverrideBuild() end
+    function anim:OverrideSymbol() end
+    function anim:ClearOverrideSymbol() end
     function anim:SetMultColour() end
     function anim:SetSymbolMultColour() end
     function anim:GetDeltaTimeMultiplier() return self.rate end
@@ -108,7 +112,7 @@ local function tick(inst)
     return timeline.Advance(inst)
 end
 
-H.test("Signatures: native 40 FPS clips finish at 21/24 ticks, impact once, without drift", function()
+H.test("Signatures: logical 40 FPS clocks finish at 21/24 ticks, impact once, without drift", function()
     for _, kind in ipairs({"pigman","beefalo"}) do
         local inst, hits = actor(kind), 0
         local spec = catalog[kind].signature
@@ -116,13 +120,15 @@ H.test("Signatures: native 40 FPS clips finish at 21/24 ticks, impact once, with
         local start = S.time
         H.equal(timeline.Play(inst,spec.clip,function() hits=hits+1 return true end), true)
         H.equal(inst.sg.statemem.ticks, clip.frames == 28 and 21 or 24)
-        H.near(inst.AnimState.rate, 1)
+        H.near(inst.AnimState.rate, kind == "beefalo" and 15/12 or 1)
         while tick(inst) ~= true do end
         H.near(S.time-start,clip.frames/40)
         H.equal(hits,1)
         H.equal(#inst.cues,3)
         H.equal(inst.cues[2].id,"impact")
-        H.equal(inst.cues[2].frame,clip.impact)
+        H.equal(inst.cues[2].logical_frame, clip.impact)
+        -- The event reports the whole sequence, not the local frame in atk.
+        H.equal(inst.cues[2].frame, kind == "beefalo" and 15 or clip.impact)
         H.near(inst.cues[2].time-start,math.floor(clip.impact*30/40+.5)*FRAME)
         timeline.Exit(inst)
         H.near(inst.AnimState.rate,1)
@@ -193,17 +199,17 @@ end)
 
 H.test("Signatures: declared visible builds select performances without probing HasAnimation", function()
     local cases = {
-        {"pigman","combo_slam","sig_cleave","performance"},
-        {"pigman","combo_slam","sig_cleave","performance",{stage="cub"}},
-        {"pigman","combo_slam","sig_cleave","performance",{stage="evolved",form="forest_foreman"}},
-        {"pigman","combo_slam","cast","painted",{stage="evolved",form="moon_pig"}},
-        {"pigman","combo_slam","cast","painted",{stage="stage1",shiny=true}},
-        {"pigman","combo_slam","sig_cleave","performance",{stage="evolved",form="moon_pig",everstone=true}},
-        {"pigman","cold_breath","cast","painted"},
-        {"pigman","rock_shell","guard","painted",nil,"guard"},
-        {"beefalo","horn_intercept","sig_charge","performance"},
-        {"beefalo","horn_intercept","sig_charge","performance",{stage="stage1",shiny=true}},
-        {"beefalo","horn_intercept","sig_charge","performance",{stage="evolved",form="caravan_leader"}},
+        {"pigman","combo_slam","idle_angry","native"},
+        {"pigman","combo_slam","idle_angry","native",{stage="cub"}},
+        {"pigman","combo_slam","idle_angry","native",{stage="evolved",form="forest_foreman"}},
+        {"pigman","combo_slam","howl","native",{stage="evolved",form="moon_pig"}},
+        {"pigman","combo_slam","idle_angry","native",{stage="stage1",shiny=true}},
+        {"pigman","combo_slam","idle_angry","native",{stage="evolved",form="moon_pig",everstone=true}},
+        {"pigman","cold_breath","idle_angry","native"},
+        {"pigman","rock_shell","idle_angry","native",nil,"guard"},
+        {"beefalo","horn_intercept","atk_pre","native"},
+        {"beefalo","horn_intercept","atk_pre","native",{stage="stage1",shiny=true}},
+        {"beefalo","horn_intercept","atk_pre","native",{stage="evolved",form="caravan_leader"}},
         {"beefalo","horn_intercept","bellow","native",{stage="evolved",form="iron_horn_guard"}},
         {"hound","pack_pounce","jump","native"},
         {"firehound","flame_combo","atk_pre","native"},
@@ -223,12 +229,13 @@ H.test("Signatures: declared visible builds select performances without probing 
         H.equal(inst.AnimState.clip,row[3])
         H.equal(route.source,row[4])
         H.equal(route.level,row[4]=="performance" and "L3" or "L1")
-        H.equal(inst.AnimState:GetBuild(),row[4]=="native" and inst._pc_appearance.build or inst._pc_appearance.painted)
+        local mounted = require("palcraft/companion_outfit").Base(row[1],inst._pc_appearance.build)
+        H.equal(inst.AnimState:GetBuild(),row[4]=="native" and mounted or inst._pc_appearance.painted)
         H.equal(inst.sg.statemem.skill,data.skill)
         H.equal(inst._pc_expression.mood,"focus")
         graph.pal_cast.onexit(inst)
         H.equal(inst._pc_expression,nil)
-        H.equal(inst.AnimState:GetBuild(),inst._pc_appearance.build)
+        H.equal(inst.AnimState:GetBuild(),mounted)
     end
 end)
 

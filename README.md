@@ -59,7 +59,7 @@
 
 六大相性街区为黄金林场、香气厨房、蜜蜂花园、康复庭院、物流中心、炉火工坊，需要空间布局和一次真实协作共同点亮。猪人与运输牛完成林场交接还会记录「黄金伐木队」。
 
-远处木牌可划定工作区域，原版木箱、龙鳞箱可作中转。自动取料遵守保留底线，中转需采集宠与运输牛同时在岗。离营超过 60 个世界单位且营地满足休眠和安全条件后，每半天按近三天实际产量的 85% 估算收成；回营时核对真实资源、仓容和口粮后入库，缺料或满仓即停止。
+远处木牌可划定工作区域，原版木箱、龙鳞箱可作中转。自动取料遵守保留底线，中转需采集宠与运输牛同时在岗。当同一世界层的玩家都走远后，符合条件的伙伴可以沿已走通的路线继续运货。半日估产是单独的批量结算方式，不是每只宠物离开视野就固定发货。两种方式不重复计产，仍受真实原料、口粮和仓容限制。[离屏工作说明](docs/design/work-and-logistics.md#offscreen-runtime)
 
 有香气的营地会吸引已见闻的流浪伙伴，流浪个体特殊变异概率为 1/50。满足热饭或同类参观心愿后，用空球 100% 和平收留，不消耗理智。富余木头、料理、蜂蜜矿石可打包猪王贡箱，玩家或运输牛送给真猪王；每周最多三箱、同类一箱，只换特殊球或第一阶基础技能书。
 
@@ -83,9 +83,11 @@ Companions grow to level 20, equip three skills and one item, and follow real Bo
 
 [实机与原画馆](https://pal-craft-2f692e95.sslip.io/game-review/)按总览、分类、单伙伴／单建筑详情组织，提供面包屑与逐级返回。[实机动画与战斗](https://pal-craft-2f692e95.sslip.io/game-review/animations.html)收录旗舰招牌、劳作日常与 27 物种动作；[营地建筑](https://pal-craft-2f692e95.sslip.io/game-review/camp.html)展示昼夜实拍并连接单栋原画详情。[伙伴原画](https://pal-craft-2f692e95.sslip.io/game-review/art/pets.html)逐张收录立绘、进化与特殊变异，可按物种和形态进入详情查看原画及已有的动作源表。所有原图支持全屏、键盘切换、1:1 放大与下载原始 PNG。玩家端无需安装 Node 或 Python。制作与验证见[实体动作管线](docs/ARCHITECTURE.md#实体动作管线)。
 
-伙伴设计采用[六层架构和 L0–L3 动作分级](docs/BLUEPRINT.md#s24)。原生动作配原创外观；只有缺少相应姿势时才补动作。技能表现独立于伤害和冷却，临时演出不得改变岗位和成长。普通仪式在 1.2 秒换形；带裂隙亲和的进化或升华在 0.9 秒换形。分物种接入与实录进度见[开发计划](docs/PLAN.md#motion-rollout)，各阶段原画不等于每个动作都已实装。
+伙伴外观的[新设计](docs/design/visual-and-ui.md#growth-visuals)保留原生体态与动作，收服时只加头部契约特征，Lv.5 保留一阶结构，正式进化后才改变职业轮廓。特殊变异保留分支特征。普通仪式在 1.2 秒换形；带裂隙亲和的进化或升华在 0.9 秒换形。新外观按物种逐批验收，[皮弗娄牛](docs/PLAN.md#ox-contract)已在开发版接入原生外观与契约饰件，并补录巡礼和搬运。见[分物种进度](docs/PLAN.md#motion-rollout)与[制作方法](tools/art/README.md#motion-brief)。
 
 [进化与学招实机](https://pal-craft-2f692e95.sslip.io/game-review/animations.html#growth) · [伐木、三犬实战与特效样片](https://pal-craft-2f692e95.sslip.io/game-review/animations.html#flagship) · [新增界面与 HUD 实拍](https://pal-craft-2f692e95.sslip.io/game-review/ui.html#captures)。巡礼展示动作；标明“额外演出”的样片不代表伙伴可使用展示的全部招式。
+
+[牛的实机巡礼](https://pal-craft-2f692e95.sslip.io/game-review/animations.html#tour-beefalo) · [商队搬运实录](https://pal-craft-2f692e95.sslip.io/game-review/animations.html#play-haul) · [三形态与载货预览](https://pal-craft-2f692e95.sslip.io/game-review/pilot.html#beefalo) · [九格饰件原图](https://pal-craft-2f692e95.sslip.io/game-review/art/pet/beefalo.html#sheets)
 
 [原画分类目录](https://pal-craft-2f692e95.sslip.io/game-review/art.html) · [正式实机画廊](https://pal-craft-2f692e95.sslip.io/game-review/) · [本机运行与排障](docs/ARCHITECTURE.md#ui-studio)
 

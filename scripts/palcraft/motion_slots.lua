@@ -20,7 +20,7 @@ function M.RefreshGear(inst, rebind)
     -- equipment in its net field and rebind only in a bank that has sockets.
     local species = inst.pal_species.id
     if rigs.Data[species] and not inst._pc_painted or appearance.IsHound(species)
-        or species == "beefalo" and not inst._pc_beefalo_signature then
+        or species == "beefalo" then
         if old then
             anim:ClearOverrideSymbol(old.slot)
             inst._pc_effect_gear = nil
@@ -48,14 +48,23 @@ end
 
 -- Layer visibility is replicated by AnimState. Never derive it from an
 -- empty client inventory or from a transport job's requested quantity.
-function M.CargoSymbol(count, signature)
-    if signature or type(count) ~= "number" or count <= 0 then return end
-    return count >= 12 and "native_cargo_full" or "native_cargo_half"
+local ox_loads = {
+    pc_leaf = { half = "pc_parcel_half", full = "pc_parcel_full" },
+    pc_gilt = { empty = "pc_empty", half = "pc_half", full = "pc_full" },
+    pc_iron = { empty = "pc_plate", half = "pc_plate_half", full = "pc_plate_full" },
+}
+
+function M.CargoSymbol(count, look)
+    -- The native saddle is a single slot. Each load includes the branch's
+    -- permanent gear; the snapshot supplies a quantity, not the item type.
+    local row = ox_loads[look] or ox_loads.pc_leaf
+    if type(count) ~= "number" or count <= 0 then return row.empty end
+    return count >= 12 and row.full or row.half
 end
 
 function M.BindSaddle(anim, symbol)
     if symbol then
-        anim:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", symbol)
+        anim:OverrideSymbol("swap_saddle", appearance.Beefalo.outfit, symbol)
         anim:Show("SADDLE")
     else
         anim:Hide("SADDLE")
@@ -69,9 +78,8 @@ function M.RefreshCargo(pet, rebind)
     if not worker then return end
     local count = worker:CargoCount()
     local layer = count >= 12 and FULL or count > 0 and HALF or nil
-    -- FULL/HALF are load markers only. During a painted charge the load
-    -- remains real, but there is no native saddle on which to draw it.
-    local native = M.CargoSymbol(count, pet._pc_beefalo_signature)
+    -- The layer marker denotes real cargo, not an empty occupational saddle.
+    local native = M.CargoSymbol(count, pet._pc_native_skin)
     if not rebind and layer == pet._pc_cargo_layer and native == pet._pc_native_cargo then return end
     pet._pc_cargo_layer = layer
     M.BindSaddle(pet.AnimState, native)

@@ -78,17 +78,25 @@ function Q.DefenseTest(hold)
     Q.Track(spider)
     Q.evidence.defense_engaged = state.engaged
     Q.defense = { spider = spider, woodcutter = woodcutter, box = box, enemies = { first, other } }
-    local function check(_, cue)
-        if cue.skill ~= "web_ambush" or cue.id ~= "impact" then return end
-        spider:RemoveEventCallback("pal_motion_cue",check)
-        assert(first.components.health.currenthealth < hp and (other._pal_slow_until or 0) > GetTime(), "no valid web effect")
+    local function settled()
+        if not Q.defense or Q.defense.spider ~= spider then return end
+        assert(first:IsValid() and other:IsValid() and first.components.health.currenthealth < hp
+            and (other._pal_slow_until or 0) > GetTime(), "no valid web effect")
         assert(not skills.CanUseSkill(spider,"web_ambush"), "cooldown replay")
         assert(items.Count(box.components.container, "silk") == 3 and supplies.Snapshot(base, box).guard.left == 0)
         Q.evidence.defense_silk = 1
         print("SHOT_DEFENSE_ACTIVE", state.alert, "engaged", state.engaged, "silk", 3)
         if not hold then Q.DefenseFinish() end
     end
-    spider:ListenForEvent("pal_motion_cue",check)
+    local function check(_, hit)
+        if hit.skill ~= "web_ambush" or hit.target ~= first or hit.hit ~= 1
+            or not hit.projectile or (hit.actual or 0) <= 0 then return end
+        spider:RemoveEventCallback("pal_skill_hit", check)
+        -- The hit is emitted before battle_supply.Enhance finishes. Capture
+        -- both damage and the resulting secondary slow on the next tick.
+        Q.tasks[#Q.tasks+1] = spider:DoTaskInTime(FRAMES, settled)
+    end
+    spider:ListenForEvent("pal_skill_hit",check)
     assert(skills.RequestSkill(spider,"web_ambush",first))
 end
 

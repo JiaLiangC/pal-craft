@@ -292,7 +292,7 @@ def braid(draw, box, ornate=False, iron=False):
         moon(draw,(cx-h*.4,y0+h*.55),h*.5,GOLD,twin=True)
 
 
-def animations(path):
+def animations(path, *, bank_name=None):
     with ZipFile(path) as archive:
         data = archive.read("anim.bin")
     if data[:8] != b"ANIM\x04\0\0\0":
@@ -316,7 +316,8 @@ def animations(path):
             rows = [unpack_from("<III7f",data,p+i*40) for i in range(count)]
             p += count*40
             poses.append((bounds, rows))
-        result.append((name,mask,fps,poses))
+        if bank_name is None or bank == ident(bank_name):
+            result.append((name,mask,fps,poses))
     return result
 
 

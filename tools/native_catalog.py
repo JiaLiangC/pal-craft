@@ -30,7 +30,7 @@ ALIAS = {"forest_foreman": "pigman_foreman", "holy_honey_healer": "bee_medic",
          "hearth_chef": "firehound_chef", "frost_inspector": "icehound_warden"}
 FACINGS = {"butterfly":2, "moonmoth":2, "crow":2, "cave_bat":6, "lavae":6, "otter":6, "shadow_monkey":6}
 HIDDEN = {
-    "pigman":["hat","ARM_carry_up","ARM_carry"],
+    "pigman":["HAT","ARM_carry_up","ARM_carry","ARM_ carry_up"],
     "bunnyman":["hat","ARM_carry","HAIR_HAT"],
     "tallbird":["beakfull"], "lightninggoat":["fx"], "rabbit":["antler"],
 }

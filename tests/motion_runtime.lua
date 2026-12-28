@@ -112,8 +112,8 @@ H.test("Motion: every species resolves its movement, attack and supported impact
         for _, kind in ipairs({ "chop", "mine" }) do
             worker.job = { kind = kind }
             if def.work_roles[kind] then
-                H.equal(motion.Resolve(pet, "work"), def.id=="pigman" and "pc_pigman_chop" or kind)
-                H.equal(motion.Clip(pet, kind).impact, 15)
+                H.equal(motion.Resolve(pet, "work"), def.id=="pigman" and "atk" or kind)
+                H.equal(motion.Clip(pet, kind).impact, def.id=="pigman" and 13 or 15)
             else
                 H.equal(motion.Resolve(pet, "work"), motion.Name(pet, "work"))
             end
@@ -122,23 +122,29 @@ H.test("Motion: every species resolves its movement, attack and supported impact
     H.equal(count, 27)
 end)
 
-H.test("Motion: Beefalo standard clips use six facings; signature exits and every interrupt restore vanilla", function()
+H.test("Motion: Beefalo keeps its six-facing base and headpiece throughout a charge", function()
     local appearance = require("palcraft/appearance")
     for _, stop in ipairs({ "idle", "hit", "frozen", "death", "entitysleep", "freeze", "gotosleep", "onremove" }) do
         local pet = S.pet("beefalo", S.player())
         local sg = attach(pet)
-        appearance.BindBeefalo(pet)
+        appearance.BeefaloBank(pet)
         for action, native in pairs({ idle="idle_loop",walk="walk_loop",run="run_loop",attack="atk",
             work="graze_loop",sleep_pre="sleep_pre",sleep_loop="sleep_loop",sleep_pst="sleep_pst",hit="hit",death="death" }) do
             H.equal(motion.Prepare(pet, action), native)
             H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
+            H.equal(next(pet.override_builds or {}), nil)
         end
         sg:GoToState("pal_cast", { skill="horn_intercept", release=function() return true end })
-        H.equal(pet.bank, "pc_buddy_beefalo") H.equal(pet.animation, "sig_charge") H.equal(pet.facings, 2)
+        local route = sg.statemem.route
+        H.equal(route.action, "sig_charge") H.equal(route.source, "native") H.equal(route.level, "L1")
+        H.equal(pet.animation, "atk_pre") H.equal(route.name, "atk")
+        H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
+        H.equal(pet.overrides.beefalo_headbase.source, "pc_leaf")
         if graph[stop] then sg:GoToState(stop) else pet:PushEvent(stop) end
         H.equal(pet.bank, "beefalo") H.equal(pet.build, "beefalo_build") H.equal(pet.facings, 6)
-        H.equal(pet._pc_beefalo_signature, nil)
-        H.equal(pet.override_builds.pc_beefalo_skin, true)
+        H.equal(pet._pc_native_skin, "pc_leaf")
+        H.equal(pet.overrides.beefalo_headbase.source, "pc_leaf")
+        H.equal(next(pet.override_builds or {}), nil)
     end
 end)
 
@@ -150,21 +156,22 @@ H.test("Motion: all hound skins retain four native facings through skills and in
             local pet = S.pet(id, S.player())
             local sg = attach(pet)
             appearance.Apply(pet, state)
-            local tint, skin = appearance.HoundStyle(id, state)
+            local _, skin = appearance.HoundStyle(id, state)
+            local ear = require("palcraft/companion_parts")[skin].parts.hound_ear
             for action, clip in pairs({ idle="idle",walk="run_loop",run="run_loop",attack="atk",work="eat_loop",
                 pick="eat_loop",haul="eat_loop",tend="eat_loop",cast="howl",guard="taunt" }) do
                 H.equal(motion.Prepare(pet,action),clip)
                 H.equal(pet.bank,"hound") H.equal(pet.facings,4)
-                H.equal(pet.override_builds[skin],true)
+                H.equal(pet.overrides.hound_ear.source,ear)
             end
             for _, skill in ipairs({ "pack_pounce", "flame_combo", "ice_shatter", "cold_breath" }) do
                 sg:GoToState("pal_cast", {skill=skill,release=function() return true end})
                 H.equal(pet.bank,"hound") H.equal(pet.facings,4)
-                H.equal(pet.override_builds[skin],true)
+                H.equal(pet.overrides.hound_ear.source,ear)
                 H.equal(pet.animation=="jump" or pet.animation=="atk_pre" or pet.animation=="howl",true)
                 for _, stop in ipairs({ "hit", "frozen", "death", "sleep" }) do
                     sg:GoToState(stop)
-                    H.equal(pet.bank,"hound") H.equal(pet.override_builds[skin],true)
+                    H.equal(pet.bank,"hound") H.equal(pet.overrides.hound_ear.source,ear)
                 end
             end
         end
@@ -282,9 +289,7 @@ H.test("Motion: interrupted clips restore only their own local rate; thaw keeps 
     function anim:GetDeltaTimeMultiplier() return self.rate end
     anim.rate = .85
     worker:Step(.5)
-    H.equal(pet.animation,"idle_loop")
-    sg:Advance()
-    H.equal(pet.animation,"pc_pigman_chop")
+    H.equal(pet.animation,"atk")
     H.equal(anim.rate ~= .85, true)
     worker:CancelJob()
     H.near(anim.rate, .85)
@@ -305,16 +310,18 @@ H.test("Motion: interrupted clips restore only their own local rate; thaw keeps 
     H.equal(graph.thaw.onexit, noop)
 end)
 
-H.test("Motion: five same-bank axe cycles keep work duration and contact on core frame 15", function()
+H.test("Motion: five empty-handed work cycles keep native contact and one final reward", function()
     local worker, sg, target, tool = workerAt("pigman", "chop", 15)
     local pet, hits, rewards = worker.inst, 0, 0
     local tasks, original = #pet.tasks, tool.WorkedBy
     function tool:WorkedBy(actor, amount)
-        H.equal(actor.AnimState:GetCurrentAnimationFrame(), 15)
-        H.equal(actor.animation, "pc_pigman_chop")
-        H.equal(actor.build,"pc_pigman_skin")
+        H.equal(actor.AnimState:GetCurrentAnimationFrame(), 13)
+        H.equal(actor.animation, "atk")
+        H.equal(actor.build,"pig_build")
+        H.equal(actor.overrides.swap_object, nil)
+        H.equal(actor.overrides.swap_hat.source,"pc_ear_knot")
         H.equal(actor.bank,"pigman")
-        H.equal(actor.facings,2)
+        H.equal(actor.facings,4)
         hits = hits + 1
         original(self, actor, amount)
     end
@@ -329,11 +336,10 @@ H.test("Motion: five same-bank axe cycles keep work duration and contact on core
     local period = math.floor(60 / growth.WorkSpeed(growth.GetStats(pet, "chop")) + .5) * frame
     for i = 1, 5 do
         H.equal(pet.facing.x, target.x)
-        H.equal(pet.animation,"idle_loop")
+        H.equal(pet.animation,"atk")
         H.equal(pet.facings,4)
-        H.equal(sg.statemem.route.source,"insert")
-        H.equal(sg.statemem.route.level,"L2")
-        sg:Advance()
+        H.equal(sg.statemem.route.source,"native")
+        H.equal(sg.statemem.route.level,"L1")
         H.equal(pet.AnimState.loop, false)
         local mem = sg.statemem
         worker:Step(100)
@@ -343,61 +349,77 @@ H.test("Motion: five same-bank axe cycles keep work duration and contact on core
         H.equal(hits, i)
         H.equal(worker:SwingImpact(mem), false)
         H.equal(rewards, i == 5 and 1 or 0)
-        H.equal(pet.animation, "pc_pigman_chop")
+        H.equal(pet.animation, "atk")
         sg:Advance()
-        H.equal(pet.animation,"idle_loop")
+        H.equal(pet.animation, i == 5 and "idle_loop" or "atk")
         H.equal(pet.facings,4)
         H.equal(pet._pc_insert,nil)
-        sg:Advance()
         H.near(S.time, i * period)
     end
-    H.equal(sg.wakeups, 20)
+    H.equal(sg.wakeups, 10)
     H.equal(sg.currentstate.name, "idle")
     H.equal(tool:GetWorkLeft(), 0)
     H.equal(worker.job, nil)
     H.equal(#pet.tasks, tasks)
 end)
 
-H.test("Motion: only registered visible builds can enter the same-bank axe core", function()
+H.test("Motion: Pigman roles use the native body and never attach production props", function()
     local pet = S.pet("pigman", S.player())
     local appearance = require("palcraft/appearance")
     local cases = {
-        {{stage="stage1"},"pc_pigman_skin","pc_pigman_chop"},
-        {{stage="evolved",form="forest_foreman"},"pc_pigman_forest_foreman_skin","pc_pigman_foreman_chop"},
-        {{stage="evolved",form="moon_pig",everstone=true},"pc_pigman_skin","pc_pigman_chop"},
-        {{stage="evolved",form="moon_pig"},"pc_buddy_pigman_moon_pig"},
-        {{stage="stage1",shiny=true},"pc_buddy_pigman_shiny"},
+        {{stage="stage1"},"pc_pigman_skin"},
+        {{stage="evolved",form="forest_foreman"},"pc_pigman_forest_foreman_skin"},
+        {{stage="ascended",ascended_from="forest_foreman",shiny=true},"pc_pigman_forest_foreman_skin"},
+        {{stage="evolved",form="moon_pig"},"pc_pigman_moon_pig_skin",true},
+        {{stage="evolved",form="moon_pig",everstone=true},"pc_pigman_skin"},
+        {{stage="stage1",shiny=true},"pc_pigman_shiny_skin"},
     }
     for _, case in ipairs(cases) do
         appearance.Apply(pet,case[1])
-        local before = pet.build
-        local route = motion.Route(pet,"chop")
-        H.equal(route.build,case[2])
-        H.equal(route.name,case[3] or "chop")
-        H.equal(route.level,"L2")
-        H.equal(route.source,case[3] and "insert" or "painted")
-        H.equal(route.fallback,not case[3] and "painted" or nil)
-        H.equal(motion.Route(pet,"work").insert,nil)
-        H.equal(pet.build,before)
-        H.equal(pet.facings,4)
+        local moon = case[3]
+        for _, action in ipairs({"idle", "walk", "run", "attack", "chop", "work_chant", "timber_combo", "replant"}) do
+            local route = motion.Route(pet,action)
+            H.equal(route.build,case[2])
+            H.equal(route.bank,"pigman")
+            H.equal(route.source,"native")
+            H.equal(route.insert,nil)
+            H.equal(route.fallback,nil)
+            if route.action == "chop" then
+                H.equal(route.level,"L1")
+                H.equal(route.name,moon and "were_atk" or "atk")
+                H.equal(route.contact,moon and 17 or 13)
+                H.equal(route.target,"work")
+            elseif action == "replant" then
+                H.equal(route.name,moon and "were_atk" or "pig_pickup")
+            else
+                H.equal(route.level,"L0")
+            end
+            motion.Prepare(pet,action,nil,route)
+            H.equal(pet.build,moon and "werepig_build" or "pig_build")
+            H.equal(pet.overrides.swap_hat.source,moon and "pc_lunar_crest" or "pc_ear_knot")
+            H.equal(pet.overrides.swap_object,nil)
+            H.equal(pet.overrides.pig_belt,nil)
+            H.equal(pet.layers.ARM_normal,true)
+            H.equal(pet.layers.ARM_carry_up,false)
+            H.equal(pet.facings,4)
+        end
     end
 end)
 
-H.test("Motion: changing appearance before axe contact withdraws the old swing", function()
+H.test("Motion: changing appearance before work contact withdraws the old swing", function()
     for _, state in ipairs({ {stage="evolved",form="forest_foreman"}, {stage="stage1",gear="pc_large_pack"} }) do
         local worker, sg, _, tool = workerAt("pigman","chop",12)
         local pet = worker.inst
-        pet._pc_insert_net = S.net(false)
         worker:Step(.5)
-        sg:Advance()
         local mem = sg.statemem
-        H.equal(pet._pc_insert_net:value(),true)
+        H.equal(pet.animation,"atk")
         require("palcraft/appearance").Apply(pet,state)
         H.equal(sg.currentstate.name,"idle")
-        H.equal(pet._pc_insert_net:value(),false)
+        H.equal(pet.overrides.swap_object,nil)
         H.equal(pet.facings,4)
         H.equal(pet.animation,"idle_loop")
-        H.equal(pet.build,state.form and "pc_pigman_forest_foreman_skin" or "pc_pigman_skin")
+        H.equal(pet.build,"pig_build")
+        H.equal(pet.overrides.swap_hat.source,"pc_ear_knot")
         H.equal(mem.apply,nil)
         H.equal(worker:SwingImpact(mem),false)
         H.equal(tool:GetWorkLeft(),12)
@@ -559,8 +581,7 @@ H.test("Motion: interrupted, superseded, sleeping or invalid swings cannot spend
     }) do
         local worker, sg, _, tool = workerAt("pigman", "chop", 12)
         worker:Step(.5)
-        sg:Advance()
-        H.equal(worker.inst.animation,"pc_pigman_chop")
+        H.equal(worker.inst.animation,"atk")
         local mem = sg.statemem
         interrupt(worker)
         if sg.wait and sg.statemem==mem then sg:Advance() end
@@ -593,13 +614,11 @@ H.test("Motion: base work checks the reservation, role changes during recovery, 
         if interrupt == "windup" then base:ReleaseTarget(target, pet) end
         sg:Advance()
         if interrupt ~= "windup" then
-            H.equal(pet.animation,"pc_pigman_chop")
-            sg:Advance()
+            H.equal(pet.animation,"atk")
             if interrupt == "recovery" then base:ReleaseTarget(target, pet)
             else worker.plan.role = "haul" end
             sg:Advance()
             H.equal(pet.animation,"idle_loop")
-            sg:Advance()
         end
         H.equal(tool:GetWorkLeft(), interrupt == "windup" and 12 or 9)
         H.equal(sg.currentstate.name, "idle")
@@ -833,7 +852,7 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     assert(worker:Pickup(log))
     H.equal(pet._pc_cargo_layer, "slot_cargo_half")
     H.equal(pet.layers.SADDLE, true)
-    H.equal(pet.overrides.swap_saddle.source, "native_cargo_half")
+    H.equal(pet.overrides.swap_saddle.source, "pc_parcel_half")
     H.equal(pet.layers.slot_cargo, nil)
     H.equal(pet.layers.slot_cargo_half, nil)
     H.equal(pet._pal_gear:value(), "")
@@ -844,30 +863,50 @@ H.test("Motion: freight follows real stacks without posing as equipment or polli
     log.components.stackable:SetStackSize(12)
     H.equal(pet._pc_cargo_layer, "slot_cargo")
     H.equal(pet.layers.SADDLE, true)
-    H.equal(pet.overrides.swap_saddle.source, "native_cargo_full")
+    H.equal(pet.overrides.swap_saddle.source, "pc_parcel_full")
     pet._pal_gear:set("pc_lunar_saddle")
     pet:RefreshPalGear()
     H.equal(pet.overrides.slot_pack, nil)
-    H.equal(pet.overrides.swap_saddle.source, "native_cargo_full")
+    H.equal(pet.overrides.swap_saddle.source, "pc_parcel_full")
     local split = log.components.stackable:Get(1)
     H.equal(pet._pc_cargo_layer, "slot_cargo_half")
     log.components.stackable:Put(split)
     H.equal(pet._pc_cargo_layer, "slot_cargo")
     slots.ApplyAppearance(pet, { stage = "evolved", form = "caravan_leader", shiny = true })
+    H.equal(pet.build, "beefalo_build")
+    H.equal(pet._pc_native_skin, "pc_gilt")
+    H.equal(pet.overrides.beefalo_headbase.source, "pc_trail")
+    H.equal(pet.overrides.beefalo_antler.source, "pc_gilt")
     H.equal(pet.overrides.slot_pack,nil)
     H.equal(pet.layers.SADDLE, true)
-    local look = require("palcraft/appearance")
-    look.BeefaloBank(pet, look.BeefaloSignature(pet))
+    H.equal(motion.Prepare(pet, "sig_charge"), "atk")
+    H.equal(pet.build, "beefalo_build")
+    H.equal(next(pet.override_builds or {}), nil)
     H.equal(pet._pc_cargo_layer, "slot_cargo")
-    H.equal(pet.layers.SADDLE, false)
-    H.equal(pet.overrides.swap_saddle, nil)
-    look.BeefaloBank(pet)
     H.equal(pet.layers.SADDLE, true)
-    H.equal(pet.overrides.swap_saddle.source, "native_cargo_full")
+    H.equal(pet.overrides.swap_saddle.source, "pc_full")
+    motion.Restore(pet)
+    H.equal(pet.overrides.swap_saddle.source, "pc_full")
     H.equal(pet.overrides.swap_saddle.bank, "beefalo")
+    slots.ApplyAppearance(pet, { stage = "evolved", form = "iron_horn_guard" })
+    H.equal(pet.overrides.swap_saddle.source, "pc_plate_full")
+    H.equal(pet._pc_cargo_layer, "slot_cargo")
+    log.components.stackable:SetStackSize(11)
+    H.equal(pet.overrides.swap_saddle.source, "pc_plate_half")
     require("palcraft/items").Drop(log, pet)
     H.equal(worker:Cargo(), nil)
     H.equal(pet._pc_cargo_layer, nil)
+    H.equal(pet._pc_native_cargo, "pc_plate")
+    H.equal(pet.overrides.beefalo_headbase.source, "pc_visor")
+    H.equal(pet.overrides.beefalo_beard.source, "pc_beard")
+    H.equal(pet.overrides.swap_saddle.source, "pc_plate")
+    H.equal(pet.layers.SADDLE, true)
+    slots.ApplyAppearance(pet, { stage = "evolved", form = "caravan_leader" })
+    H.equal(pet.overrides.beefalo_beard, nil)
+    H.equal(pet._pc_native_cargo, "pc_empty")
+    H.equal(pet.layers.SADDLE, true)
+    H.equal(pet.overrides.swap_saddle.source, "pc_empty")
+    slots.ApplyAppearance(pet, { stage = "stage1" })
     H.equal(pet._pc_native_cargo, nil)
     H.equal(pet.layers.SADDLE, false)
     H.equal(pet.overrides.swap_saddle, nil)
@@ -932,7 +971,7 @@ H.test("Motion: a late client retains the real saddle and never binds painted ge
     local pet = prefab.fn()
     pet._pal_gear:set("pc_large_pack")
     pet._pal_stage:set("evolved")
-    pet.AnimState:OverrideSymbol("swap_saddle", "pc_prop_cargo_logs", "native_cargo_full")
+    pet.AnimState:OverrideSymbol("swap_saddle", "pc_ox_contract", "pc_full")
     pet.AnimState:Show("SADDLE")
     S.runTasks(pet)
     H.equal(pet._pc_effect_gear,nil)
@@ -946,7 +985,7 @@ H.test("Motion: a late client retains the real saddle and never binds painted ge
     H.equal(pet.layers.slot_gear, false)
     H.equal(pet.layers.slot_pack, false)
     H.equal(pet.layers.SADDLE, true)
-    H.equal(pet.overrides.swap_saddle.source, "native_cargo_full")
+    H.equal(pet.overrides.swap_saddle.source, "pc_full")
     TheWorld.ismastersim = true
     TheNet.IsDedicated = function() return true end
     local server = prefab.fn()
@@ -955,7 +994,7 @@ H.test("Motion: a late client retains the real saddle and never binds painted ge
     H.equal(server.listeners.pc_gear_dirty, nil)
     assert(server.components.inventory:GiveItem(S.item("log", 1)))
     H.equal(server.layers.SADDLE, true)
-    H.equal(server.overrides.swap_saddle.source, "native_cargo_half")
+    H.equal(server.overrides.swap_saddle.source, "pc_parcel_half")
     H.equal(server._pc_effect_gear, nil)
     H.equal(server._pal_gear:value(), "")
 end)

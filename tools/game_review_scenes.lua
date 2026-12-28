@@ -423,26 +423,6 @@ local function startBrain(pet)
 end
 function Q.Track(pet)
     local animations = require("palcraft/animations")
-    if pet.pal_species.id == "pigman" then
-        local previous, phase
-        Q.tasks[#Q.tasks+1] = pet:DoPeriodicTask(FRAMES,function()
-            local mem, anim = pet.sg.statemem, pet.AnimState
-            local route = mem.route
-            if not route or not route.insert then return end
-            local step = mem.preparing and "prepare" or mem.settling and "recover" or "core"
-            if previous == mem and phase == step then return end
-            local clip = step == "core" and route.name or route[step]
-            if not anim:IsCurrentAnimation(clip) then return end
-            previous, phase = mem, step
-            local proof = Q.evidence
-            proof.strokes = proof.strokes or {}
-            proof.strokes[#proof.strokes+1] = {
-                id=pet.GUID, phase=step, clip=clip, level=route.level, source=route.source,
-                bank=pet._pc_rig_bank, build=anim:GetBuild(), skin=pet._pc_native_skin,
-                facings=animations.Facings(pet), painted=pet._pc_painted == true,
-            }
-        end)
-    end
     pet:ListenForEvent("pal_motion_cue", function(_, cue)
         if cue.id ~= "impact" then return end
         local e, anim = Q.evidence, pet.AnimState
@@ -455,8 +435,10 @@ function Q.Track(pet)
         end
         if cue.clip == "chop" and pet.pal_species.id == "pigman" then
             local route = pet.sg.statemem.route
-            e.axe = e.axe or {}
-            e.axe[#e.axe+1] = {id=pet.GUID, target=cue.target and cue.target.GUID,
+            local parts = pet._pc_outfit and pet._pc_outfit.parts or {}
+            e.chop_hits = e.chop_hits or {}
+            e.chop_hits[#e.chop_hits+1] = {id=pet.GUID, target=cue.target and cue.target.GUID,
+                head=parts.swap_hat, empty=not parts.swap_object and not pet._pc_insert,
                 bank=pet._pc_rig_bank, build=anim:GetBuild(), skin=pet._pc_native_skin,
                 clip=route and anim:IsCurrentAnimation(route.name) and route.name or nil,
                 level=route and route.level, source=route and route.source, frame=anim:GetCurrentAnimationFrame(),
@@ -491,6 +473,7 @@ function Q.Track(pet)
         elseif kind == "deliver" and Q.dest and Q.dest:IsValid() then
             Q.evidence.unloaded = Q.dest.components.container:Has("log",12)
             Q.evidence.empty = w:CargoCount() == 0 and pet._pc_cargo_layer == nil
+            Q.evidence.empty_saddle = pet._pc_native_cargo
         end
     end)
 end
@@ -521,7 +504,7 @@ function Q.ActionChop()
     tree.components.growable:SetStage(3)
     local tool = tree.components.workable
     Q.evidence.initial_work = tool:GetWorkLeft()
-    Q.evidence.axe_target, Q.evidence.axe_actor = tree.GUID, pig.GUID
+    Q.evidence.chop_target, Q.evidence.chop_actor = tree.GUID, pig.GUID
     Q.evidence.strikes = {}
     local worked = tool.WorkedBy_Internal
     tool.WorkedBy_Internal = function(self, worker, ...)
@@ -764,6 +747,21 @@ function Q.Compare()
         pet:FacePoint(Q.x + (i-3)*3, 0, Q.z + 5)
     end
 end
+-- The console truncates long lines. Hex keeps partial UTF-8 characters and
+-- trailing whitespace intact even when a boundary falls inside a JSON string.
+function Q.Reply(marker, value)
+    local data = json.encode(value)
+    local limit = 1500
+    if #data <= limit then print(marker.." "..data) return end
+    local count = math.ceil(#data / limit)
+    for i = 1, count do
+        local part = data:sub((i-1)*limit+1,i*limit):gsub(".", function(c)
+            return string.format("%02x", string.byte(c))
+        end)
+        print(marker.." PART "..i.."/"..count.." "..part)
+    end
+end
+
 function Q.Audit(name)
     local animations = require("palcraft/animations")
     if name:match("^22_") then
@@ -808,7 +806,7 @@ function Q.Audit(name)
     local logs=0
     for _,e in ipairs(TheSim:FindEntities(Q.x,0,Q.z,12)) do if e.prefab=="log" and not e:IsInLimbo() then logs=logs+1 end end
     for _,pet in ipairs(pets) do print("SHOT_SERVER_PET "..json.encode({name=name,pet=pet})) end
-    print("SHOT_SERVER_AUDIT "..json.encode({name=name,evidence=Q.evidence,ground_logs=logs,
-        climate=Q.climate,vein=Q.vein and Q.vein:IsValid() and Q.vein.durability}))
+    Q.Reply("SHOT_SERVER_AUDIT", {name=name,evidence=Q.evidence,ground_logs=logs,
+        climate=Q.climate,vein=Q.vein and Q.vein:IsValid() and Q.vein.durability})
 end
 print("SHOT_SCENES_READY", Q.player.userid, Q.x, Q.z)

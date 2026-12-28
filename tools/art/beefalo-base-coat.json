@@ -1,0 +1,72 @@
+{
+  "id": "beefalo_base_coat",
+  "subject": "beefalo",
+  "form": "base",
+  "level": "L0",
+  "approved": {
+    "out": "pets_hd/beefalo_coat.png",
+    "sha256": "6f14d047accb163496126aa97c9f0e6b620733d849a73208318aaf3872518d8c",
+    "build": "pc_beefalo_skin",
+    "usage": "Nine separate skin plates for native poses only; not a timeline or a replacement charge."
+  },
+  "registration": {
+    "candidate_sha256": "c20e0eb03822b14ba693ce6b8f12f433f40128093d9efdb4e3977bbe59808f33",
+    "size": [1254, 1254],
+    "bounds": [
+      [28, 7, 418, 412], [483, 119, 834, 356], [965, 112, 1164, 399],
+      [12, 438, 427, 768], [520, 519, 805, 720], [962, 547, 1175, 739],
+      [25, 823, 418, 1226], [466, 838, 822, 1214], [907, 834, 1166, 1188]
+    ],
+    "exclude": {
+      "mane_run": [[0, 0], [23, 0], [24, 40], [35, 48], [40, 60], [44, 76], [49, 98], [49, 100], [0, 100]]
+    }
+  },
+  "actions": [
+    "idle_loop",
+    "walk_loop",
+    "run_loop",
+    "graze_loop",
+    "atk",
+    "sleep_loop",
+    "hit",
+    "death"
+  ],
+  "grid": [
+    3,
+    3
+  ],
+  "model": "gpt-image-2.6-sunburst",
+  "quality": "high",
+  "complexity": "high",
+  "background": "transparent",
+  "size": "1024x1024",
+  "trim": false,
+  "square": false,
+  "refs": [
+    {
+      "file": "pets/beefalo_base.png",
+      "sha256": "95379660ac782e046af3b7d75c8ce90e126c0d46e9b228220261f9462aec1fc5"
+    },
+    {
+      "file": "pets_hd/beefalo_charge.png",
+      "sha256": "199e636f73a7c352f12d99699840db90a35db1c1413d1d4a55fb07d38b57334f",
+      "grid": [
+        4,
+        4
+      ],
+      "cell": 1
+    }
+  ],
+  "cells": [
+    "mane",
+    "face",
+    "muzzle",
+    "mane_run",
+    "face_run",
+    "muzzle_run",
+    "mantle",
+    "flank",
+    "horn"
+  ],
+  "prompt": "Make a production component sheet for the SAME original Pal-Craft companion shown in the two references. It is a small shaggy ox seen in a distant elevated survival game. The engine already animates it. Your job is to paint isolated interchangeable pieces of this one existing costume, NOT a character lineup, no whole animals, no portraits, no walking cycle. Reference 1 is the approved identity. Reference 2 is the approved lowered head of this same ox, showing the actual fur silhouette, curling chestnut tufts and dry-brush density at the start of its charge. In daily life the animal should look like that exact ox even when the face turns or the head bows.\n\nOne square transparent PNG. Exactly NINE isolated, clearly separated parts, a 3-column by 3-row grid of equal cells, one part centered in each cell. Read left to right, top to bottom. Each part should nearly fill its own cell with safe transparent margins. No visible grid, lettering, shadows on a surface, checkerboard or paper behind the pieces. No overlapping cells.\nROW 1 - normal slightly three-quarter front pose looking to the viewer's RIGHT:\n1. The wide fluffy MANE WIG ONLY surrounding the face, with a tousled brown crest, asymmetric curved cream cheek tufts tapering to uneven points, ochre and teal twisted head cord across the forehead and exactly two attached leaf tips at viewer left (one mustard gold, one teal). In the middle of the mane leave a featureless dark coffee undercoat, not a face. NO eyes, NO snout, NO beard and NO horns.\n2. Just the separate short, broad, dark cocoa FACE MASK PATCH of fur in a rounded heart shape, subtle soft brow folds and ink hatching on the edges. Blank surface WITHOUT eyes or openings, nose, mouth, hair crest, headband, horns or cream mane. The actual two eyes are separately animated by the game.\n3. Just the separate compact MUZZLE with a warm dusty-rose square nose, two dark nostrils, closed lips and one attached small downward-pointing dark tapered goatee, as seen in the first reference. Nothing above the nose; no eyes, mane, head or neck.\nROW 2 - the same three parts for a head lowered into a rightward run, more right-facing and swept BACK, same colors and scale relationships:\n4. Mane wig ONLY, sweeping left with distinct cream and brown curled tufts, teal-gold cord and two leaves on the same side; NO eyes, muzzle, horns or beard. Dark blank undercoat.\n5. The same separate blank heart-shaped dark fur face patch in foreshortened three-quarter view, no facial features.\n6. Matching isolated compact nose and closed muzzle with the dark little goatee trailing slightly left, wider and less tall than item 3.\nROW 3 - three separate accessories:\n7. Central shaggy CHESTNUT COAT MASS seen from the back, a tall rounded shoulder hump, energetic upturned crest, curled clumps tapering in a scalloped dark chocolate hem, a few cream streaks. No head, body parts, neck seam, face, feet, tail, cord or symbols. This is only the fur mantle.\n8. The separate furry side flank mass of that coat, rounded haunch on viewer left, rising toward the shoulder on the right. Layered chestnut tufts with warm ochre dry strokes, a darker broken hem. Plain, NO marks or moon here: the one existing crescent will be attached by the game. No legs, head, equipment or tail.\n9. ONE detached short chunky curved ivory horn from the viewer's left, broad warm shadowed base at lower RIGHT and solid sharply hooked tip rising on the LEFT, dark uneven ink border and light hatch marks near the root. Just a horn, not a pair.\n\nStay faithful to the reference's hand-inked woodcut linework, warm dry watercolor, deep charcoal contour and chunky graphic shapes. Readable in small scale. No glossy 3D materials, no photorealism, no metallic armor, no saddle or pack, no bells, no new accessories, no magic glow. Never paint the animal's eyes in any cell. The parts must remain usable independently on transparent pixels."
+}

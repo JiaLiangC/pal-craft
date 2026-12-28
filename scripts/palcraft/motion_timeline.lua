@@ -158,14 +158,18 @@ function M.Advance(inst)
     if not canAct(inst) or elapsed > mem.nexttick + 2 then return false end
     if not mem.schedule[mem.cursor] and elapsed >= due(mem) then return true end
     if not anim:IsCurrentAnimation(mem.animation or mem.clip)
-        and not (mem.pre and anim:IsCurrentAnimation(mem.pre)) then return false end
+        and not (mem.pre and anim:IsCurrentAnimation(mem.pre))
+        and not (mem.post and anim:IsCurrentAnimation(mem.post)) then return false end
     mem.dispatching = true
     local row = mem.schedule[mem.cursor]
     while row and due(mem, row) <= elapsed do
         mem.cursor = mem.cursor + 1
         local shown = displayFrame(mem, row.frame)
         local frame = shown
-        if mem.pre and frame >= mem.preframes then
+        if mem.post and frame >= mem.preframes+mem.coreframes then
+            frame = frame-mem.preframes-mem.coreframes
+            if not anim:IsCurrentAnimation(mem.post) then anim:PlayAnimation(mem.post,false) end
+        elseif mem.pre and frame >= mem.preframes then
             frame = frame - mem.preframes
             if anim:IsCurrentAnimation(mem.pre) then anim:PlayAnimation(mem.animation, false) end
         end
@@ -259,6 +263,8 @@ function M.Play(inst, name, apply, duration, rate, rhythm, route)
     mem.started, mem.nexttick = GetTime(), 0
     mem.animation = animations.Play(inst, route, route.loop)
     mem.pre, mem.preframes = route.pre, visual.preframes or 0
+    mem.post = inst.pal_species and inst.pal_species.id == "pigman" and route.post or nil
+    mem.coreframes = visual.frames-mem.preframes-(visual.postframes or 0)
     -- ANIM already advances at its encoded FPS. Only apply the quantised
     -- duration correction here; multiplying by 40/30 would speed it up twice.
     mem.visual, mem.contact, mem.recovery_rate = nil, nil, nil

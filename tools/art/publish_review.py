@@ -32,7 +32,7 @@ CATEGORY_LABELS = {
     "flowers": "18 种花谱花卉",
     "pets": "27 基础伙伴 · 青金双叶契约",
     "evolved": "44 全分支二阶正式进化",
-    "shiny": "27 全图鉴手绘闪光异色",
+    "shiny": "27 种伙伴特殊变异原画",
     "buildings": "12 营地木刻建筑（含 Lv.5 终极监工台）",
     "spheres": "6 契约精灵球",
     "gear": "15 携带装备与贡箱",
@@ -183,7 +183,12 @@ def main() -> None:
                 </div>
               </div>
             </article>""")
-        sections_html.append(f'<section id="sec-{cat_key}"><h2>{html_lib.escape(cat_title)}（已出 {len(entries)} 张）</h2><div class="grid">{"".join(cards)}</div></section>')
+        notice = ''
+        if cat_key == 'pets':
+            notice = ('<p class="archive-note">本组用于核对青金编绳和双叶结。猎犬立绘早于圆眼修订，'
+                      '不能用来判断游戏中的眼形和步态。'
+                      '<a href="/game-review/outfits.html#hound">查看四种猎犬与九个分支的圆眼装配图 →</a></p>')
+        sections_html.append(f'<section id="sec-{cat_key}"><h2>{html_lib.escape(cat_title)}（已出 {len(entries)} 张）</h2>{notice}<div class="grid">{"".join(cards)}</div></section>')
 
     index = DEST / "index.html"
     portal = navigation("/art-review/")
@@ -200,6 +205,8 @@ def main() -> None:
   header {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 2px solid var(--border); padding-bottom: 14px; margin-bottom: 16px; }}
   h1 {{ margin: 0; font-size: 21px; color: var(--gold); }}
   .lead {{ margin: 4px 0 0; color: var(--muted); font-size: 13px; }}
+  .archive-note {{ background: #253431; padding: 12px 16px; line-height: 1.8; }}
+  .archive-note a {{ color: #ffda8c; display: inline-block; margin-right: 6px; }}
   .controls {{ display: flex; flex-wrap: wrap; gap: 8px; }}
   .controls button {{ background: #262e31; color: var(--ink); border: 1px solid var(--border); border-radius: 6px; padding: 6px 11px; cursor: pointer; font: inherit; }}
   .controls button.active {{ background: var(--gold); color: #1b1916; font-weight: 700; border-color: #ebd08f; }}
@@ -250,7 +257,7 @@ def main() -> None:
 <header>
   <div>
     <h1>Pal-Craft · 美术原画库（已同步 {total_ready} / {total_planned} 张）</h1>
-    <p class="lead">基础伙伴 27 / 进化分支 44 / 闪光异色 27 / 蝴蝶专属花卉 18。全部源于 art_raw 定稿。</p>
+    <p class="lead">基础伙伴 27 / 进化分支 44 / 特殊变异 27 / 蝴蝶专属花卉 18。这里保存设计原稿，不是游戏当前装配。</p>
   </div>
   <div class="controls">
     <button class="active" data-bg="bg-night">饥荒黑夜</button>

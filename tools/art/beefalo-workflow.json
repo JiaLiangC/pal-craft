@@ -1,0 +1,100 @@
+{
+  "species": "beefalo",
+  "form": "base",
+  "views_by_mask": {
+    "5": "侧向",
+    "48": "背向",
+    "192": "正向",
+    "207": "正侧共用",
+    "255": "各向共用"
+  },
+  "review": [
+    "先审正常睁眼 [0/1]、眨眼 [2] 和奔跑 [3]。画面相反侧可能复用同一索引，不能让纹样跟着翻错边。",
+    "正面跑用口鼻组合 [9]，侧跑用 [12]，吼叫用 [10]。吃草和熟睡另用独立鼻、唇、下颌、须，不能把两套嘴一起画上。",
+    "躯干 [0/7] 与角 [0/3] 在原版分别共享图面；转背检查遮挡，侧跑检查角根。一个蹄索引能被四个不同运动实例使用。",
+    "外部鞍位 swap_saddle 由真实库存选择，空载常驻卷筒不等于已装货。"
+  ],
+  "core": [
+    "idle_loop",
+    "walk_loop",
+    "run_loop"
+  ],
+  "common": [
+    "walk_pre",
+    "walk_pst",
+    "run_pre",
+    "run_pst",
+    "graze_loop",
+    "atk_pre",
+    "atk",
+    "bellow",
+    "alert_idle",
+    "hit",
+    "sleep_pre",
+    "sleep_loop",
+    "sleep_pst",
+    "death",
+    "frozen",
+    "frozen_loop_pst"
+  ],
+  "exclude_symbols": [
+    "beefalo_body_heat"
+  ],
+  "attachments": [
+    "swap_saddle"
+  ],
+  "identity": "栗棕毛披、奶白鬃毛、深鼻长须、双角、额绳叶结、卷尾、侧月纹。基础形态没有卷筒、提灯、铁环或鞍包。",
+  "actions": [
+    {
+      "intent": "待机、走跑、吃草、普攻与睡眠",
+      "target": "L0",
+      "use": "原生动作语义和支撑足适用，保留起停与攻击前段。只校准原创皮肤。"
+    },
+    {
+      "intent": "商队搬运",
+      "target": "L0",
+      "use": "共用 walk_loop。常驻卷筒、侧灯属于商队差分，真实载重走 swap_saddle。"
+    },
+    {
+      "intent": "铁角护卫以吼叫施放防护",
+      "target": "L1",
+      "use": "借 bellow 表达警戒，目标反馈另交 FX。不能因此声称发生了实体冲撞。"
+    },
+    {
+      "intent": "铁角专属压肩截击",
+      "target": "L2",
+      "use": "缺压肩、顶入与制动段。现用吼叫，不借商队皮肤。先审低角发力方向和接触姿势。",
+      "planned_only": true
+    },
+    {
+      "intent": "基础牛已有 sig_charge",
+      "target": "L3",
+      "use": "整段两向手绘冲撞，原生待机进出。只审阅，不重生成。"
+    }
+  ],
+  "model_sheet": {
+    "views": [
+      "正面",
+      "朝右三分之四面",
+      "朝右侧面",
+      "背向略转"
+    ],
+    "prompt": "1. 场景：为俯视远景二维游戏制作同一只栗棕长毛牛的转面设定，不是四个角色或连续动作。\n2. 参考：图一锁定身份、比例和配色；图二取自已认可的冲撞 F03，只参考侧身毛流、角弧、卷尾和墨线，不照搬低头冲刺。\n3. 固定：双角根、叶束额绳、奶白鬃毛、深色鼻须、月纹侧别、四蹄和尾卷。保持同一体量、光源、干笔排线。\n4. 分格：左上正面站稳，右上朝右三分之四面站稳，左下朝右严格侧面站稳，右下背向略转、露出背峰和尾根。视角改变，动作和年龄不变。\n5. 交付：一张透明 RGBA PNG，2×2 等格，四格同倍率、脚底基线一致，完整留出角尖和尾尖，格间留透明空隙。\n6. 禁止：不要装备、货物、技能光、地影、文字、格线、镜像复制或擅自重设五官。"
+  },
+  "parts": {
+    "beefalo_body": "躯干",
+    "beefalo_headbase": "头鬃",
+    "beefalo_antler": "角",
+    "beefalo_facebase": "面部",
+    "beefalo_eye": "眼与表情",
+    "beefalo_mouthmouth": "口鼻组合",
+    "beefalo_jowls": "下颌",
+    "beefalo_beard": "胡须",
+    "beffalo_lips": "唇",
+    "beefalo_lip_crease": "唇褶",
+    "beefalo_nose": "鼻",
+    "beefalo_hoof": "蹄",
+    "beefalo_tail": "卷尾",
+    "beefalo_body_heat": "发情身体（不启用）"
+  }
+}

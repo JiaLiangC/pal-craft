@@ -24,7 +24,7 @@ end
 function M.Facings(inst, action)
     local rig = native.Data[inst.pal_species.id]
     if action then return M.Route(inst,action).facings end
-    if inst._pc_painted or inst._pc_beefalo_signature or inst._pc_insert then return 2 end
+    if inst._pc_painted or inst._pc_insert then return 2 end
     if M.IsBeefalo(inst) then return 6 end
     if M.IsHound(inst) then return 4 end
     return rig and rig.facings or 2
@@ -52,7 +52,7 @@ function M.Prepare(inst, name, opening, route)
     route = route or M.Route(inst, name)
     name = route.action
     if M.IsBeefalo(inst) then
-        appearance.BeefaloBank(inst, name == "sig_charge" and appearance.BeefaloSignature(inst) or nil)
+        appearance.BeefaloBank(inst)
     elseif M.IsHound(inst) then
         appearance.HoundBank(inst)
     elseif inst.pal_species and native.Data[inst.pal_species.id] then

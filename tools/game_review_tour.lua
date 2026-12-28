@@ -23,7 +23,7 @@ local function work(role, clip, prop, title, branch, skill)
 end
 
 local features = {
-    pigman = { work("chop","chop","evergreen","连斧破木",1,"timber_combo"), cast("horn_intercept",2) },
+    pigman = { work("chop","chop","evergreen","空手伐木",1,"timber_combo"), cast("horn_intercept",2) },
     beefalo = { work("haul","walk","treasurechest","大宗驮运",1,"bulk_haul"), cast("horn_intercept",2) },
     hound = { cast("pack_pounce"), cast("cold_breath",4) },
     firehound = { work("kindle","work","cookpot","灶火掌勺",1,"hearth_cook"), cast("flame_combo",2) },
@@ -476,7 +476,7 @@ function q.TourSetup(ids, zoom)
     current, q.evidence.tour = t, t.proof
     for i,id in ipairs(ids) do actor(t,id,i) end
     buildPlan(t)
-    print("SHOT_TOUR_PLAN "..json.encode(t.plan))
+    q.Reply("SHOT_TOUR_PLAN", t.plan)
 end
 
 local function begin(t, index)

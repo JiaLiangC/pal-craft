@@ -37,6 +37,7 @@ kbd, code, output { font: 13px/1.6 var(--mono); font-variant-numeric: tabular-nu
 .brand { display: flex; gap: 14px; align-items: center }
 .brand svg { width: 49px; height: 49px; color: var(--brass) }
 .brand small { display: block; color: var(--brass); letter-spacing: .16em; font-size: 11px }
+.brand a { color: var(--brass); text-underline-offset: 4px; font-size: 13px }
 #pets { display: flex; flex-wrap: wrap; gap: 6px }
 #pets button { display: flex; align-items: center; gap: 7px; border-color: transparent;
   color: #e7e3d4; background: #0a201d47; padding: 5px 13px }
@@ -94,6 +95,10 @@ kbd, code, output { font: 13px/1.6 var(--mono); font-variant-numeric: tabular-nu
 #film canvas { display: block; width: 50px; height: 44px }
 #film small { font: 12px var(--mono) }
 .track-info { display: grid; gap: 6px; padding: 10px 15px; border-top: 1px solid var(--line) }
+#seam-jumps[hidden] { display: none }
+#seam-jumps { gap: 6px; font-size: 13px }
+#seam-jumps button { padding: 4px 8px; font-size: 13px; font-variant-numeric: tabular-nums }
+#seam-jumps button[aria-current="true"] { background: var(--deep); color: var(--paper) }
 #track-note { font-size: 13px; color: var(--muted) }
 #source { overflow-wrap: anywhere }
 .desk { padding: 0 17px }
@@ -176,7 +181,8 @@ footer { color: #5f6557; font-size: 13px; padding-bottom: 16px }
       <path d="M22 41C6 32 8 17 9 15c8 1 18 5 18 17M24 41C19 21 32 13 42 10c1 18-7 28-18 31Z"/>
       <path d="M24 41L37 18m-20 8 6 12m6-8 7-3m-4-3v-5" stroke-width="1.5"/>
     </svg>
-    <div><small>PAL-CRAFT / 宠伴同行</small><h1>动作叠印台</h1></div>
+    <div><small>PAL-CRAFT / 宠伴同行</small><h1>动作叠印台</h1>
+      <a id="gallery-back" hidden href="../pilot.html">返回四宠对照</a></div>
   </div>
   <nav id="pets" aria-label="选择伙伴"></nav>
 </div></header>
@@ -212,6 +218,7 @@ footer { color: #5f6557; font-size: 13px; padding-bottom: 16px }
     </div>
     <div id="film" aria-label="原始曝光顺序"></div>
     <div class="track-info">
+      <div class="row" id="seam-jumps" role="group" aria-label="牛冲撞接缝关键帧" hidden></div>
       <code id="source"></code>
       <p id="track-note"></p>
     </div>
@@ -272,7 +279,7 @@ const dataset = /*__REELS__*/null;
   const green = "#067974", red = "#d76932";
   const F = n => "F" + String(n).padStart(2, "0");
   const signed = value => (value > 0 ? "+" : "") + value.toFixed(1);
-  const src = key => "data:image/webp;base64," + dataset.images[key];
+  const src = key => dataset.web ? dataset.images[key] : "data:image/webp;base64," + dataset.images[key];
   const previous = () => (index + reel.frames.length - 1) % reel.frames.length;
   const next = () => (index + 1) % reel.frames.length;
   let reel, index = 0, fixed = 0, dx = 0, dy = 0;
@@ -499,6 +506,10 @@ const dataset = /*__REELS__*/null;
     $("clock").textContent = here.fps + " FPS · " + (times[index]/1000).toFixed(3) + " s";
     $("counter").textContent = (index+1) + " / " + reel.frames.length + "　" + (duration/1000).toFixed(2) + " s";
     $("source").textContent = "Bank: " + here.bank + "　Clip: " + here.clip + "　Build: " + here.source;
+    if (here.cel != null) $("source").textContent += "　原画格 " + here.cel + "（从 1 计）";
+    for (const button of $("seam-jumps").children) {
+      button.setAttribute("aria-current", String(Number(button.value) === index));
+    }
     const modeName = $("reference").value === "before" ? "修前" : "参考";
     $("ref-label").textContent = modeName + "：" + ref.clip + " / " + F(ref.f);
     if (view === "solo") $("ref-label").textContent += "（仅读数）";
@@ -582,10 +593,29 @@ const dataset = /*__REELS__*/null;
     $("splice").onclick = () => nextCue(cuts);
     $("scrub").max = sequence.length-1;
     $("track-note").textContent = reel.note || "片段按源帧率连续播放。";
-    if (reel.before) $("track-note").textContent += "　已包含修订前同帧对照。";
+    const jumps = $("seam-jumps");
+    jumps.replaceChildren();
+    const charge = sequence.findIndex(frame => frame.clip === "sig_charge");
+    jumps.hidden = charge < 1;
+    if (!jumps.hidden) {
+      sequence.forEach((frame, i) => {
+        const before = i === charge - 1;
+        const after = i > charge && sequence[i-1].clip === "sig_charge" && frame.clip !== "sig_charge";
+        if (!before && !after && !(frame.clip === "sig_charge" && [0,3,16,31].includes(frame.f))) return;
+        const button = document.createElement("button");
+        button.value = String(i);
+        button.textContent = (before ? "待机 " : after ? "恢复 " : "冲撞 ") + F(frame.f);
+        button.title = frame.clip + " / " + F(frame.f) + (frame.cel ? " · 原画格 " + frame.cel : "");
+        button.onclick = () => go(i);
+        jumps.append(button);
+      });
+    }
+    if (reel.before) $("track-note").textContent += jumps.hidden
+      ? "　已包含修订前同帧对照。"
+      : "　修前仅对照原生牛皮肤，冲撞 F00–31 共用同一组手绘画格。";
   }
 
-  async function choose(current) {
+  async function choose(current, chargeFrame = null) {
     stop();
     const token = ++version;
     ready = false;
@@ -608,27 +638,34 @@ const dataset = /*__REELS__*/null;
       duration += 1000 / frame.fps;
     }
     const contact = reel.frames.findIndex(frame => frame.contact);
-    index = reel.before && contact > 0 ? contact-1 : Math.max(0, contact);
-    fixed = index ? index-1 : reel.frames.length-1;
+    const ox = reel.kind === "beefalo";
+    const charge = reel.frames.findIndex(frame => frame.clip === "sig_charge");
+    index = ox ? Math.max(0, charge-1) : reel.before && contact > 0 ? contact-1 : Math.max(0, contact);
+    fixed = charge > 0 ? charge-1 : index ? index-1 : reel.frames.length-1;
+    const compare = charge > 0 ? reel.frames.findIndex(frame =>
+      frame.clip === "sig_charge" && frame.f === chargeFrame) : -1;
+    if (compare >= 0) index = compare;
     $("old-option").disabled = !reel.before;
-    $("reference").value = reel.before ? "before" : "fixed";
+    $("reference").value = reel.before && !ox ? "before" : "fixed";
     $("onion-prev").checked = $("onion-next").checked = false;
     makeStrip();
     $("status").hidden = true;
     $("workbench").hidden = false;
     ready = true;
-    mode("trace");
+    mode(compare >= 0 ? "split" : ox ? "solo" : "trace");
   }
-  function species(key) {
+  function species(key, chargeFrame = null) {
     const items = dataset.reels.filter(row => row.kind === key);
     $("reel").replaceChildren(...items.map((row, i) => new Option(row.title, String(i))));
-    const selected = Math.max(0, items.findIndex(row => row.before || row.frames.some(frame => frame.contact)));
+    const selected = Math.max(0, items.findIndex(row => key === "beefalo"
+      ? row.frames.some(frame => frame.clip === "sig_charge")
+      : row.before || row.frames.some(frame => frame.contact)));
     $("reel").selectedIndex = selected;
     $("reel").onchange = () => choose(items[$("reel").selectedIndex]).catch(fail);
     for (const button of $("pets").children) {
       button.setAttribute("aria-pressed", String(button.dataset.kind === key));
     }
-    choose(items[selected]).catch(fail);
+    choose(items[selected], chargeFrame).catch(fail);
   }
 
   function clearOffset() {
@@ -745,10 +782,17 @@ const dataset = /*__REELS__*/null;
     icon.alt = "";
     button.dataset.kind = row.kind;
     button.append(icon, document.createTextNode(row.name));
-    button.onclick = () => species(row.kind);
+    button.onclick = () => {
+      if (dataset.web) history.replaceState(null, "", "?pet=" + encodeURIComponent(row.kind));
+      species(row.kind);
+    };
     $("pets").append(button);
   }
-  species(pets.keys().next().value);
+  $("gallery-back").hidden = !dataset.web;
+  const params = new URLSearchParams(location.search);
+  const start = params.get("pet"), charge = params.get("charge");
+  species(pets.has(start) ? start : pets.keys().next().value,
+          start === "beefalo" && /^\d{1,2}$/.test(charge) ? Number(charge) : null);
 })();
 </script>
 </body>

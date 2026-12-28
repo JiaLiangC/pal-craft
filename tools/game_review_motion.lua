@@ -45,7 +45,6 @@ end
 
 local function preview(pet, clip)
     local id = pet.pal_species.id
-    if id == "beefalo" and clip == "cast" then return "sig_charge" end
     if clip == "primary" or clip == "secondary" then
         local roles = q.evidence.roles[id]
         if not roles then
@@ -85,7 +84,7 @@ function q.ShowInsert(pet, route, schedule, contact)
     anim:PlayAnimation(idle,true)
     sample("prepare",idle)
     schedule((route.stance_ticks-.25)*FRAMES,function()
-        assert(anim:IsCurrentAnimation(idle) and anim:GetBuild()==route.build)
+        assert(anim:IsCurrentAnimation(idle) and anim:GetBuild()=="pig_build" and pet._pc_native_skin==route.build)
         local core = animations.Prepare(pet,route.action,nil,route)
         anim:PlayAnimation(core,false)
         local spec = route.insert
@@ -101,6 +100,21 @@ function q.ShowInsert(pet, route, schedule, contact)
         end)
     end)
     return stages
+end
+
+-- Lineup stops the SG. End the one-shot on its own clock, not when the
+-- next shared cue happens to replace the pose of all three companions.
+local function recoverBellow(pet)
+    local anim, start = pet.AnimState, GetTime()
+    local duration = anim:GetCurrentAnimationLength()
+    q.tasks[#q.tasks+1] = pet:DoTaskInTime(duration, function()
+        if not pet:IsValid() or not anim:IsCurrentAnimation("bellow") then return end
+        anim:PlayAnimation("idle_loop", true)
+        q.evidence.beefalo_recovery = {
+            elapsed=GetTime()-start, bank=pet._pc_beefalo_bank, skin=pet._pc_native_skin, build=anim:GetBuild(),
+            idle=anim:IsCurrentAnimation("idle_loop"), facings=animations.Facings(pet),
+        }
+    end)
 end
 
 function q.Demonstrate()
@@ -149,6 +163,7 @@ function q.Demonstrate()
                     else
                         pet.AnimState:PlayAnimation(action, loop)
                     end
+                    if animations.IsBeefalo(pet) and action == "bellow" then recoverBellow(pet) end
                 end
             end
             q.tasks[#q.tasks+1] = q.player:DoTaskInTime(sample, function()
@@ -160,8 +175,8 @@ function q.Demonstrate()
                     end
                     if animations.IsBeefalo(pet) then
                         q.evidence.beefalo = q.evidence.beefalo or {}
-                        q.evidence.beefalo[clip] = {bank=pet._pc_beefalo_bank,clip=animations.Name(pet,preview(pet,clip)),
-                            length=anim:GetCurrentAnimationLength(),signature=pet._pc_beefalo_signature ~= nil,
+                        q.evidence.beefalo[clip] = {bank=pet._pc_beefalo_bank,build=anim:GetBuild(),clip=animations.Name(pet,preview(pet,clip)),
+                            length=anim:GetCurrentAnimationLength(),facings=animations.Facings(pet),
                             skin=pet._pc_native_skin}
                     elseif animations.IsHound(pet) then
                         q.evidence.hounds = q.evidence.hounds or {}
@@ -195,7 +210,7 @@ function q.PigmanFX()
     q.Clear()
     clearBirds()
     q.evidence.phases, q.evidence.elements, q.evidence.playback = {}, {}, {}
-    q.evidence.handdrawn, q.evidence.phase_builds = true, {}
+    q.evidence.phase_builds = {}
     q.evidence.scripted_fx = true
     local fire = q.Spawn("campfire", 0, -2.8, true)
     fire.components.fueled:SetPercent(1)
@@ -212,8 +227,10 @@ function q.PigmanFX()
             local e = q.evidence
             e.phases[TheWorld.state.phase] = (e.phases[TheWorld.state.phase] or 0) + 1
             local build = pet.AnimState:GetBuild()
-            e.playback[build] = cue.clip
-            e.phase_builds[TheWorld.state.phase .. ":" .. build] = pet.AnimState:GetCurrentAnimationLength()
+            assert(build=="pig_build" and pet.AnimState:IsCurrentAnimation("idle_angry"))
+            assert(pet._pc_outfit.parts.swap_hat=="pc_ear_knot" and not pet._pc_insert)
+            e.playback[pet._pc_native_skin] = cue.clip
+            e.phase_builds[TheWorld.state.phase .. ":" .. pet._pc_native_skin] = pet.AnimState:GetCurrentAnimationLength()
             local element = pet._gallery_element
             e.elements[element] = (e.elements[element] or 0) + 1
             require("palcraft/motion_effects").OnCue(pet,

@@ -2,6 +2,7 @@
 -- uses the game's ANIM and our build-only skin; special moves use the original
 -- two-facing whole-body bank and never carry a native override into it.
 local bank = require("palcraft/motion_bank")
+local outfit = require("palcraft/companion_outfit")
 local catalog = bank.Rigs
 local M = { Data = catalog }
 local white = { 1, 1, 1, 1 }
@@ -76,11 +77,17 @@ function M.Switch(inst, painted, clip, spawn)
     local id, anim = inst.pal_species.id, inst.AnimState
     local rig, style = catalog[id], inst._pc_appearance or {}
     local build = painted and (style.painted or "pc_buddy_"..id) or style.build or rig.skin
-    local bank = painted and build or rig.bank
+    local bankName = painted and build or rig.bank
     local tint = style.skin or white
-    local changed = inst._pc_rig_bank ~= bank
-    local rebuilt = changed or inst._pc_rig_build ~= build
+    local physical = painted and build or outfit.Base(id,build)
+    local bankChanged = inst._pc_rig_bank ~= bankName
+    local logicalChanged = inst._pc_rig_build ~= build
+    local physicalChanged = inst._pc_rig_physical ~= physical
+    local changed = bankChanged
+    local rebuilt = bankChanged or logicalChanged or physicalChanged
     local master = not TheWorld or TheWorld.ismastersim
+    local pigman = id == "pigman"
+    local scale = rig.scale
     if rebuilt then
         if master and inst._pc_expression and inst._pc_painted then
             -- Release eyelid overrides on their own build before changing it.
@@ -88,28 +95,66 @@ function M.Switch(inst, painted, clip, spawn)
         end
         -- Bank, build and playback replicate from the server. Never restart
         -- a remote actor in the middle of a signature on a gear-dirty event.
-        if spawn or master then
-            if changed and painted then M.Layers(anim,rig,true) end
-            anim:SetBuild(build)
-            if changed then
-                local idle = painted and "idle" or rig.clips.idle.name
-                anim:SetBankAndPlayAnimation(bank, clip or idle, not clip or clip == idle)
-            end
-            if not painted then M.Layers(anim,rig,false) end
+        if changed and painted then
+            M.Layers(anim,rig,true)
+            outfit.Clear(anim,inst._pc_outfit)
+            inst._pc_outfit = nil
         end
-        inst._pc_rig_bank, inst._pc_rig_build = bank, build
+        if spawn or master then
+            if physicalChanged then anim:SetBuild(physical) end
+            if changed then
+                local idle = painted and "idle" or bank.RigClip(id,"idle",build).name
+                anim:SetBankAndPlayAnimation(bankName, clip or idle, not clip or clip == idle)
+            elseif logicalChanged and pigman and not painted and not clip
+                and (inst._pc_rig_build == "pc_pigman_moon_pig_skin" or build == "pc_pigman_moon_pig_skin") then
+                local action = inst._pc_rig_action or "idle"
+                local nextClip = bank.RigClip(id,action,build)
+                if nextClip then
+                    anim:SetBankAndPlayAnimation(rig.bank,nextClip.name,
+                        action == "idle" or action == "walk" or action == "run" or action == "sleep_loop")
+                end
+            end
+        end
+        if not painted then M.Layers(anim,rig,false) end
+        inst._pc_rig_bank, inst._pc_rig_build = bankName, build
+        inst._pc_rig_physical = physical
         inst._pc_painted = painted
         inst._pc_native_skin = not painted and build or nil
         M.Facing(inst.Transform, (painted or inst._pc_insert) and 2 or rig.facings)
-        local scale = painted and rig.height * rig.scale / M.PaintHeight[id] or rig.scale
-        anim:SetScale(scale, scale)
+        local visibleScale = painted and rig.height * rig.scale / M.PaintHeight[id] or scale
+        anim:SetScale(visibleScale, visibleScale)
         if changed and master and inst._pc_painted_net then inst._pc_painted_net:set(painted) end
         if inst.RefreshPalGear then inst:RefreshPalGear(true) end
     end
-    if rebuilt or tint ~= inst._pc_rig_tint then
+    if not painted and outfit.Base(id) then
+        local phase = pigman and TheWorld and TheWorld.state and TheWorld.state.phase
+        if rebuilt or inst._pc_outfit_shiny ~= style.shiny or pigman and inst._pc_pig_phase ~= phase then
+            inst._pc_outfit = outfit.Apply(anim,id,build,style.shiny,inst._pc_outfit,rebuilt,tint)
+            inst._pc_outfit_shiny = style.shiny
+            if pigman then inst._pc_pig_phase = phase end
+        end
+    elseif rebuilt or tint ~= inst._pc_rig_tint then
         inst._pc_rig_tint = tint
         anim:SetMultColour(unpack(painted and white or tint))
         if anim.SetSymbolMultColour then anim:SetSymbolMultColour("body", unpack(painted and tint or white)) end
+    end
+    if pigman and not painted then
+        -- These channels are local on remote clients; leave playback untouched.
+        local overlap = outfit.PigOverlap(anim,clip)
+        if rebuilt or inst._pc_pig_overlap ~= overlap then
+            inst._pc_pig_overlap = overlap
+            outfit.PigDepth(anim,overlap)
+        end
+        if not inst._pc_pig_depth_task and inst.DoPeriodicTask and TheNet and not TheNet:IsDedicated() then
+            inst._pc_pig_depth_task = inst:DoPeriodicTask(0,function()
+                if inst._pc_painted then return end
+                local current = outfit.PigOverlap(anim)
+                if current ~= inst._pc_pig_overlap then
+                    inst._pc_pig_overlap = current
+                    outfit.PigDepth(anim,current)
+                end
+            end)
+        end
     end
 end
 
@@ -135,9 +180,9 @@ function M.Restore(inst, action)
     if not rig then return end
     if inst._pc_insert then
         M.InsertFacing(inst, nil)
-        local clip = action and rig.clips[action] or rig.clips.idle
+        local clip = bank.RigClip(inst.pal_species.id,action or "idle",inst._pc_rig_build)
         inst._pc_rig_action = action or "idle"
-        inst.AnimState:PlayAnimation(clip.name, clip == rig.clips.idle)
+        inst.AnimState:PlayAnimation(clip.name,not action or action == "idle")
     end
     if not inst._pc_painted then return end
     local state = currentState(inst)
@@ -147,7 +192,7 @@ function M.Restore(inst, action)
     local clips = catalog[inst.pal_species.id].clips
     if not action and (state=="sleep" or state=="sleeping" or state=="pal_resting")
         and not clips.sleep_loop then return end
-    local clip = action and clips[action]
+    local clip = action and bank.RigClip(inst.pal_species.id,action,inst._pc_appearance and inst._pc_appearance.build)
     inst._pc_rig_action = clip and action or "idle"
     M.Switch(inst, false, clip and clip.name)
 end

@@ -11,11 +11,13 @@
 | [派工、仓储与换季物流明细](work-and-logistics.md) | [蓝图 §08、§14](../BLUEPRINT.md#s8) · [§16](../BLUEPRINT.md#s16) | 第 1 天跟着拾荒 10 格圈、极简派工 4 步走、原版仓库与野外中转、6 大专业作业线与预设、换季可撑天数算法、战备用量、[资源收支与生产瓶颈](work-and-logistics.md#economy-balance)、离屏实物托管、防重复和模拟验收边界 |
 | [亲密、繁育与联机明细](bond-breeding-and-multiplayer.md) | [蓝图 §11–12, §17–18, §23](../BLUEPRINT.md#s11) | 亲密度与日常节奏、5 个暖心互动、免打扰矩阵、12 组经典搭档、Lv.20 师傅与共享师傅带徒、繁育遗传、特殊变异、双人联姻、普通蝴蝶的个人花谱与花圃、倒下复活与联机原子一致性 |
 | [营地建设、Boss 讨伐与裂隙生态明细](camp-and-events.md) | [蓝图 §13, §15–16, §19–21](../BLUEPRINT.md#s13) | 监工台双路线升级与无新增防御建筑的伙伴驻防、6 大开罗相性街区、四阶饥荒 Boss 讨伐线（四季入门 → 荒野强敌 → 暗影/月亮双终局）与参战勋章、循香流浪宠、猪王贡箱防越级规则、现场警报、每营 3 只响应与裂隙防护、省心吃睡与远古矿脉 |
-| [视觉与 UI 规范](visual-and-ui.md) | [蓝图 §22、§24](../BLUEPRINT.md#s24) | L0–L3 动作选择、完整原创皮肤、进化与技能时序、挂点和打断恢复、营地表现与十屏 UI |
+| [视觉与 UI 规范](visual-and-ui.md) | [蓝图 §22、§24](../BLUEPRINT.md#s24) | [六阶段外观](visual-and-ui.md#growth-visuals)、[27 种契约标志](visual-and-ui.md#contract-marks)、[四宠部件方案](visual-and-ui.md#pilot-parts)、L0–L3、挂点、进化与技能时序、营地表现和十屏 UI |
 | [美术、动画与 UI 资源清单](asset-inventory.md) | [蓝图 §24](../BLUEPRINT.md#s24) | 九组 27 物种和 44 分支、特殊变异、22 类动作场景、6 球、14 件装备、独立 FX、建筑与图集制作入口 |
 | [分阶段实施细则](roadmap-phases.md) | [开发计划](../PLAN.md) | 六阶段交付、牛与猪人标杆、九组推广、T01～T15 玩法验收和双客户端、洞穴分片边界 |
 
-动作专题：[六层职责](../BLUEPRINT.md#motion-layers) · [四级选型](../BLUEPRINT.md#motion-levels)（[L0 原生](../BLUEPRINT.md#motion-l0)、[L1 效果](../BLUEPRINT.md#motion-l1)、[L2 增量](../BLUEPRINT.md#motion-l2)、[L3 原创](../BLUEPRINT.md#motion-l3)） · [动作路由与同库增量](../ARCHITECTURE.md#实体动作管线) · [观感验收](visual-and-ui.md#v3) · [资源登记](asset-inventory.md#motion-inventory) · [进度与待办](../PLAN.md#motion-rollout)
+动作专题：[六层职责](../BLUEPRINT.md#motion-layers) · [混合制作](../BLUEPRINT.md#motion-production) · [四级选型](../BLUEPRINT.md#motion-levels)（[L0 原生](../BLUEPRINT.md#motion-l0)、[L1 组合](../BLUEPRINT.md#motion-l1)、[L2 增量](../BLUEPRINT.md#motion-l2)、[L3 独立编排](../BLUEPRINT.md#motion-l3)） · [动作路由与同库增量](../ARCHITECTURE.md#实体动作管线) · [观感验收](visual-and-ui.md#v3) · [资源登记](asset-inventory.md#motion-inventory) · [进度与待办](../PLAN.md#motion-rollout)
+
+**经济设计阅读顺序**：[经济红线](../BLUEPRINT.md#s16) → [资源流与结算](../ARCHITECTURE.md#economy-flow) → [物料计划](work-and-logistics.md#production-planning) → [供需与瓶颈](work-and-logistics.md#economy-balance) → [九项成长建议](species-and-evolution.md#growth-balance) → [长线验收](../PLAN.md#economy-validation)。
 
 ## 文档协作约定
 

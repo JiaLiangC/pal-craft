@@ -63,7 +63,7 @@ return function()
     end
     for _, name in ipairs({ "SetHAnchor", "SetVAnchor", "SetScaleMode", "SetClickable", "SetColour",
         "EnableWordWrap", "ForceImageSize", "SetFont", "SetTextSize", "SetTextColour", "SetTextFocusColour", "SetImageNormalColour", "SetImageFocusColour",
-        "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack" }) do Widget[name] = function() end end
+        "SetIdleTextColour", "SetEditTextColour", "SetTextLengthLimit", "SetEditing", "SetFn", "MoveToBack", "MoveToFront" }) do Widget[name] = function() end end
     function Widget:SetSize(w, h) self.width, self.height = w, h end
     function Widget:SetClickable(value) self.clickable = value end
     function Widget:SetTint(...) self.tint = { ... } end

@@ -71,7 +71,7 @@
     portraits.forEach(card => {
       card.hidden = key !== "all" && !card.dataset.petTags.split(" ").includes(key);
     });
-    document.querySelector(".filter-status").textContent = `${button.textContent} · ${portraits.filter(card => !card.hidden).length} 张立绘`;
+    document.querySelector(".filter-status").textContent = `${button.textContent} · ${portraits.filter(card => !card.hidden).length} 张图`;
   }));
   document.querySelectorAll("video").forEach(video => {
     video.muted = true;
@@ -128,6 +128,7 @@
     context.textContent = part ? notes[part.kind] : "本组为基础动作实录，没有分章标记，可拖动进度条查看。";
     if (part?.kind === "basic" && reel.pets.some(item => item.id === "butterfly"))
       context.textContent = "普通蝴蝶专职生活，遇险避让，不展示攻击动作。";
+    if (reel.historical) context.textContent = "历史实录 · 画面中的牛仍为旧版。" + context.textContent;
     seats.forEach((link, i) => {
       const companion = reel.pets[i];
       const label = part ? part.labels[i] : "查看原画";

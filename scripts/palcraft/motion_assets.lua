@@ -11,18 +11,12 @@ function M.ForSpecies(def)
     if appearance.IsHound(id) then
         add(appearance.Hound.bank.."_basic")
         add(appearance.Hound.builds[id])
-        local prefix = "pc_"..id.."_"
-        for _, name in ipairs(appearance.Hound.skins) do
-            if name:sub(1,#prefix) == prefix then add(name) end
-        end
+        add("pc_canine_contract")
     elseif id == "beefalo" then
         add("beefalo_basic")
         add("beefalo_actions")
         add(appearance.Beefalo.build)
-        for _, name in ipairs(appearance.Beefalo.skins) do add(name) end
-        add(body)
-        add(body.."_caravan_leader")
-        add("pc_prop_cargo_logs")
+        add(appearance.Beefalo.outfit)
     else
         add(body)
         add(body.."_shiny")
@@ -30,9 +24,18 @@ function M.ForSpecies(def)
         local rig = bank.Rigs[id]
         if rig then
             for _, pack in ipairs(rig.assets) do add(pack) end
-            add(rig.skin)
-            add(rig.shiny)
-            for _, form in ipairs(def.forms or {}) do add(assert(rig.forms[form.id])) end
+            if id == "pigman" then
+                add("pig_build")
+                add("werepig_build")
+                add("pc_swine_contract")
+            elseif id == "bee" then
+                add("bee_build")
+                add("pc_honey_contract")
+            else
+                add(rig.skin)
+                add(rig.shiny)
+                for _, form in ipairs(def.forms or {}) do add(assert(rig.forms[form.id])) end
+            end
         end
     end
     return names

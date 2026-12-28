@@ -172,9 +172,9 @@ function q.LoggerStage()
     q.Track(pig)
     local tool, e = tree.components.workable, q.evidence
     local route = animations.Route(pig, "chop")
-    assert(route.level=="L2" and route.insert and route.name=="pc_pigman_chop")
-    assert(route.build=="pc_pigman_skin" and route.bank=="pigman" and route.contact==15)
-    e.axe_target, e.axe_actor = tree.GUID, pig.GUID
+    assert(route.level=="L1" and not route.insert and route.source=="native" and route.name=="atk")
+    assert(route.build=="pc_pigman_skin" and route.bank=="pigman" and route.contact==13)
+    e.chop_target, e.chop_actor = tree.GUID, pig.GUID
     e.initial_work, e.strikes, e.contacts, e.desync = tool:GetWorkLeft(), {}, {}, 0
     assert(e.initial_work > 0 and tool:GetWorkAction() == ACTIONS.CHOP)
     local reach = math.max(1.2, pig:GetPhysicsRadius(.5) + tree:GetPhysicsRadius(.25) + .1)
@@ -206,7 +206,8 @@ function q.LoggerStage()
             local frame = pig.AnimState:GetCurrentAnimationFrame()
             e.strikes[#e.strikes+1] = frame
             if frame ~= p.expected or not pig.AnimState:IsCurrentAnimation(p.physical)
-                or pig.AnimState:GetBuild() ~= route.build or pig._pc_insert ~= route.insert then
+                or pig.AnimState:GetBuild() ~= "pig_build" or pig._pc_native_skin ~= route.build
+                or pig._pc_insert ~= route.insert then
                 e.desync = e.desync + 1
             end
             if p.contact < 0 then
