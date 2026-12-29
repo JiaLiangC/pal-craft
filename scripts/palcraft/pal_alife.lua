@@ -34,7 +34,10 @@ function M.CanProduce(pet, kind)
 end
 local function currentOrder(base, route)
     local goal = route.production_goal
-    if not goal then return route.production_token == nil end
+    if not goal then
+        local product = route.kind == "fish" and "fish" or route.prefab
+        return route.production_token == nil and not ledger.EnabledGoal(base,product)
+    end
     return (goal == route.prefab or goal == "fish" and logistics.IsLiveFish(route.prefab))
         and ledger.Valid(base,goal,route.production_token)
 end
@@ -126,6 +129,8 @@ local function signature(base, route)
     for _, id in ipairs(route.workers or {}) do
         local worker = workerReady(base, id)
         parts[#parts + 1] = id .. "=" .. tostring(worker and worker.activity_serial or 0)
+        local destination = worker and worker.plan and worker.plan.destination
+        if destination and destination ~= "" then parts[#parts+1] = "to="..destination end
     end
     local box = logistics.Find(base, route.destination)
     local policy = box and box.components.pal_storage_owner
@@ -171,7 +176,7 @@ local function routeValid(base, route)
     if route.kind == "fish" then
         local bin, reason
         if valid(box) and logistics.IsLiveFish(route.prefab) then
-            bin, reason = base:FishStorage(route.prefab, box)
+            bin, reason = base:FishStorage(route.prefab, box, collector.inst)
         end
         if not bin then
             collector:SetStatus("blocked", reason or logistics.FISH_HINT, "warehouse")
@@ -293,7 +298,8 @@ local function mealFor(base, state, draft, id)
     local worker, choices = workerReady(base, id), {}
     for _, source in ipairs(logistics.OffscreenSources(base)) do
         for _, item in pairs(source.component.slots or source.component.itemslots or {}) do
-            local values = require("components/pal_feeder").FoodValues(worker.inst, item)
+            local values = logistics.CanWithdrawItem(source.inst,item)
+                and require("components/pal_feeder").FoodValues(worker.inst, item)
             if values and values.hunger > 0 then choices[#choices + 1] = { prefab = item.prefab, count = math.ceil(12.5 / values.hunger) } end
         end
     end
@@ -414,7 +420,7 @@ end
 function M.TickOffscreen(base_inst, dt)
     local base = terminal(base_inst)
     local state = base and base.offscreen
-    if not state or state.committed or state.stopped then return false end
+    if not state or state.committed or state.committing or state.stopped then return false end
     dt = tonumber(dt) or 0
     if dt < 0 or dt ~= dt or dt == math.huge then return false end
     state.elapsed = state.elapsed + dt
@@ -423,10 +429,81 @@ function M.TickOffscreen(base_inst, dt)
     return not state.stopped
 end
 
+local function validateBatch(base,batch,state)
+    if base.offscreen ~= batch or base.removed or not valid(base.inst) or next(base.alife_agents or {}) then
+        return false,"离屏批次已更换或现场已接管"
+    end
+    for _, route in ipairs(state.routes) do
+        if (state.pending[route.id] or 0) > 0 then
+            local ok, reason = routeValid(base, route)
+            if not ok or signature(base, route) ~= route.sleep_signature then return false, ok and "路线已变更" or reason end
+            if route.source and not findFieldBox(base, route) then return false, "中转箱已失效" end
+        end
+    end
+    for _, node in ipairs(state.node_order) do
+        if not nodeAvailable(node.inst, node.route.kind) or nodeState(node.inst, node.route.kind) ~= node.workleft
+            or not canWorkNode(base, node.route, node.inst) then return false, "资源已变化或超出工作范围" end
+        if node.plant_point then
+            local seed = SpawnPrefab("pinecone")
+            local canplant = seed and seed.components.deployable and seed.components.deployable:CanDeploy(Vector3(node.plant_point.x, node.plant_point.y, node.plant_point.z), nil, workerReady(base, node.route.workers[1]).inst)
+            if seed then seed:Remove() end
+            if not canplant then return false, "补种落点已被占用" end
+        end
+    end
+    for tool,uses in pairs(state.tool_uses) do
+        if not valid(tool) or not tool.components.finiteuses or tool.components.finiteuses:GetUses() < uses then return false, "工具耐久不足" end
+    end
+    local deposits = {}
+    for _, route in ipairs(state.routes) do
+        if (state.pending[route.id] or 0) > 0 then deposits[#deposits + 1] = { destination = route.destination, prefab = route.prefab, amount = state.pending[route.id] } end
+    end
+    return logistics.ValidateDeposits(base,deposits)
+end
+
+-- A later delivery may fail after this one merged into an existing stack.
+-- Track only the observed increase on the exact item; never debit a namesake.
+local function deposit(box,parcel,amount,receipts)
+    local bag, before = box.components.container, {}
+    local prefab = parcel.prefab
+    for _, item in pairs(bag.slots) do
+        if item.prefab == prefab then before[item] = logistics.Quantity(item) end
+    end
+    local given = bag:GiveItem(parcel,nil,nil,false)
+    if not valid(box) or box.components.container ~= bag then return false end
+    local gained, delta = {}, 0
+    for _, item in pairs(bag.slots) do
+        if item.prefab == prefab and (item == parcel or before[item]) then
+            local after = logistics.Quantity(item)
+            local added = after - (before[item] or 0)
+            if added > 0 then
+                delta = delta + added
+                gained[#gained+1] = {box=box,bag=bag,item=item,after=after,added=added,prefab=prefab}
+            end
+        end
+    end
+    if delta > amount then return false end
+    for _, row in ipairs(gained) do receipts[#receipts+1] = row end
+    return given and delta == amount
+end
+
+local function undoDeposits(base,receipts)
+    for i=#receipts,1,-1 do
+        local row = receipts[i]
+        if valid(row.box) and row.box.components.container == row.bag
+            and logistics.Find(base,logistics.ID(row.box)) == row.box
+            and logistics.CanWithdrawItem(row.box,row.item) and row.item.prefab == row.prefab
+            and logistics.Quantity(row.item) == row.after then
+            local item = items.DetachFrom(row.bag,row.item,row.added)
+            if item then items.Drop(item,base.inst) end
+        end
+    end
+end
+
 function M.WakeAndCommit(base_inst, now_time)
     local base = terminal(base_inst)
     local state = base and base.offscreen
-    if not state or state.committed or state.committing then return false, "NO_PENDING_SUMMARY" end
+    if not state or state.committed or state.committing or state.waking then return false, "NO_PENDING_SUMMARY" end
+    local batch = state
     now_time = tonumber(now_time) or now()
     state.waking = true
     M.TickOffscreen(base, math.max(0, now_time - state.started - state.elapsed))
@@ -448,38 +525,29 @@ function M.WakeAndCommit(base_inst, now_time)
         end
     end
     local function abort(reason)
+        if base.offscreen ~= batch then return false, reason end
         base.offscreen = nil
         base.offscreen_summary = { days = state.elapsed / 480, received = {}, reason = reason, committed = false }
         return false, reason
     end
-    for _, route in ipairs(state.routes) do
-        if (state.pending[route.id] or 0) > 0 then
-            local ok, reason = routeValid(base, route)
-            if not ok or signature(base, route) ~= route.sleep_signature then return abort(ok and "路线已变更" or reason) end
-            if route.source and not findFieldBox(base, route) then return abort("中转箱已失效") end
-        end
-    end
-    for _, node in ipairs(state.node_order) do
-        if not nodeAvailable(node.inst, node.route.kind) or nodeState(node.inst, node.route.kind) ~= node.workleft
-            or not canWorkNode(base, node.route, node.inst) then return abort("资源已变化或超出工作范围") end
-        if node.plant_point then
-            local seed = SpawnPrefab("pinecone")
-            local canplant = seed and seed.components.deployable and seed.components.deployable:CanDeploy(Vector3(node.plant_point.x, node.plant_point.y, node.plant_point.z), nil, workerReady(base, node.route.workers[1]).inst)
-            if seed then seed:Remove() end
-            if not canplant then return abort("补种落点已被占用") end
-        end
-    end
-    for tool,uses in pairs(state.tool_uses) do
-        if not valid(tool) or tool.components.finiteuses:GetUses() < uses then return abort("工具耐久不足") end
-    end
-    local deposits = {}
-    for _, route in ipairs(state.routes) do
-        if (state.pending[route.id] or 0) > 0 then deposits[#deposits + 1] = { destination = route.destination, prefab = route.prefab, amount = state.pending[route.id] } end
-    end
-    local canstore, reason = logistics.ValidateDeposits(base, deposits)
+    local canstore, reason = validateBatch(base,batch,state)
     if not canstore then return abort(reason) end
     local escrow = logistics.Extract(logistics.OffscreenSources(base), state.materials)
     if not escrow then return abort("口粮或原料已变化，未扣材料") end
+    -- Detaching food dispatches synchronous callbacks. Revalidate before
+    -- harvesting a real node, while every input can still be returned.
+    if #escrow > 0 then
+        canstore,reason = validateBatch(base,batch,state)
+        if canstore then
+            for _, room in pairs(productRooms(base,state)) do
+                if room < 0 then canstore,reason = false,"补库需求已变化" break end
+            end
+        end
+        if not canstore then
+            logistics.Rollback(escrow)
+            return abort(reason)
+        end
+    end
     local output, totals, routeTotals, deposited = {}, {}, {}, {}
     -- Everything above is reversible. From here a synchronous commit consumes each
     -- real node once and captures its actual vanilla loot, never synthesizing ore.
@@ -518,7 +586,7 @@ function M.WakeAndCommit(base_inst, now_time)
             for _, item in pairs(collector.components.inventory.itemslots) do
                 local gained = item.prefab == route.prefab and logistics.Quantity(item) - (before[item] or 0) or 0
                 if gained > 0 and not caught[item] then
-                    local parcel = require("palcraft/items").TakeAmount(item, gained)
+                    local parcel = items.DetachFrom(collector.components.inventory,item,gained)
                     if parcel then output[#output + 1] = { item = parcel, route = route } end
                 end
             end
@@ -541,14 +609,13 @@ function M.WakeAndCommit(base_inst, now_time)
                 local quota = math.max(0, (state.pending[row.route.id] or 0) - (routeTotals[row.route.id] or 0))
                 local quantity = math.min(logistics.Quantity(item), quota)
                 local accepted, room = logistics.Accepts(base, box, item)
-                local parcel = quantity > 0 and room >= quantity and require("palcraft/items").TakeAmount(item, quantity)
-                if accepted and parcel and box.components.container:GiveItem(parcel) then
+                local parcel = accepted and quantity > 0 and room >= quantity and not item.components.inventoryitem.owner
+                    and items.TakeAmount(item,quantity)
+                if parcel and deposit(box,parcel,quantity,deposited) then
                     totals[row.route.prefab] = (totals[row.route.prefab] or 0) + quantity
                     routeTotals[row.route.id] = (routeTotals[row.route.id] or 0) + quantity
-                    deposited[box] = deposited[box] or {}
-                    deposited[box][row.route.prefab] = (deposited[box][row.route.prefab] or 0) + quantity
                 elseif quantity > 0 then
-                    if parcel and parcel:IsValid() then require("palcraft/items").Drop(parcel, base.inst) end
+                    if parcel and valid(parcel) and not parcel.components.inventoryitem.owner then items.Drop(parcel,base.inst) end
                     error("入库被阻止，已撤销本批仓库入账")
                 end
             end
@@ -556,10 +623,7 @@ function M.WakeAndCommit(base_inst, now_time)
     end)
     if ok then logistics.ConsumeEscrow(escrow, base)
     else
-        for box, cost in pairs(deposited) do
-            local rollback = logistics.Extract({ { inst = box, component = box.components.container } }, cost)
-            for _, row in ipairs(rollback or {}) do require("palcraft/items").Drop(row.item, base.inst) end
-        end
+        undoDeposits(base,deposited)
         logistics.Rollback(escrow)
         totals = {}
     end

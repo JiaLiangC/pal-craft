@@ -770,9 +770,10 @@ H.test("Motion: timed pick, farm and freight orders settle only at their contact
         { "grassgekko", "plant", "dig" }, { "grassgekko", "water", "tend" },
         { "bunnyman", "tend", "tend" }, { "otter", "harvest", "pick" }, { "rabbit", "gather", "pick" },
         { "beefalo", "haul", "haul" }, { "beefalo", "deliver", "haul" }, { "crow", "haul", "work" },
+        { "pigman", "haul", "pick", 13 }, { "pigman", "deliver", "pick", 13 },
     }) do
         S.reset()
-        local id, kind, clip = unpack(case)
+        local id, kind, clip, contact = unpack(case)
         local player = S.player()
         local terminal, base = S.base(player, 3)
         local box, pet = S.box(player, base, "treasurechest", 1), S.pet(id, player)
@@ -781,7 +782,7 @@ H.test("Motion: timed pick, farm and freight orders settle only at their contact
         local completed, acted, target = 0, 0
         local function apply()
             H.equal(pet.animation, motion.Name(pet, clip))
-            H.equal(pet.AnimState.at, 15)
+            H.equal(pet.AnimState.at, contact or 15)
             acted = acted + 1
             return true
         end

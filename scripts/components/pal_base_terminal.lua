@@ -196,10 +196,24 @@ function PalBaseTerminal:Scan()
     self.nextscan = GetTime() + 12
 end
 function PalBaseTerminal:IsStorage(inst) return logistics.IsWarehouse(inst) and logistics.Find(self, logistics.ID(inst)) == inst end
-function PalBaseTerminal:FishStorage(prefab, destination)
+local function fishDestination(base, item, destination, pet)
+    if pet then
+        local _, _, id = base:DeliveryRoute(pet)
+        if id and id ~= "" then
+            local selected = logistics.Find(base,id)
+            if not selected or selected.prefab ~= "fish_box" or destination and destination ~= selected then
+                return nil,"指定鱼仓已失效，请重新选择锡鱼宾"
+            end
+            destination = selected
+        end
+    end
+    return logistics.FishDestination(base,item,destination)
+end
+
+function PalBaseTerminal:FishStorage(prefab, destination, pet)
     local probe = SpawnPrefab(prefab)
     if not probe then return nil, logistics.FISH_HINT end
-    local box, reason = logistics.FishDestination(self, probe, destination)
+    local box, reason = fishDestination(self, probe, destination, pet)
     probe:Remove()
     return box, reason
 end
@@ -213,7 +227,7 @@ function PalBaseTerminal:DeliveryRoute(pet)
     return zone, relay, id
 end
 function PalBaseTerminal:StorageFor(item, pet, board)
-    if logistics.IsLiveFish(item) then return logistics.FishDestination(self, item) end
+    if logistics.IsLiveFish(item) then return fishDestination(self, item, nil, pet) end
     local zone, relay, id = self:DeliveryRoute(pet)
     if relay then return require("palcraft/outpost").DropTarget(self, zone, item) end
     local species = pet and pet.pal_species and pet.pal_species.id
@@ -245,18 +259,25 @@ function PalBaseTerminal:StorageFor(item, pet, board)
     return nil, waiting or "没有可用收货箱，货物仍在伙伴身上"
 end
 function PalBaseTerminal:IsSeedStorage(inst) return logistics.AllowsWithdrawal(self, inst) end
+local function seedFor(base, box)
+    for _, item in pairs(box.components.container.slots) do
+        if logistics.CanWithdrawItem(box, item) and item.components.farmplantable
+            and logistics.Available(base, box, item.prefab) > 0 then return item end
+    end
+end
 function PalBaseTerminal:SeedSource()
     for _, box in ipairs(logistics.Warehouses(self)) do
-        for _, item in pairs(box.components.container.slots) do
-            if item.components.farmplantable and logistics.Available(self, box, item.prefab) > 0 then return box end
-        end
+        if seedFor(self, box) then return box end
     end
 end
 function PalBaseTerminal:TakeSeed(box)
     if not self:IsSeedStorage(box) then return nil end
-    for _, item in pairs(box.components.container.slots) do
-        if item.components.farmplantable and logistics.Available(self, box, item.prefab) > 0 then return require("palcraft/items").TakeOne(item) end
-    end
+    local seed = seedFor(self, box)
+    if not seed then return nil end
+    local source = {inst=box, component=box.components.container, base=self, item=seed}
+    local escrow = logistics.Extract({source}, {[seed.prefab]=1})
+    -- PlantSeed consumes the detached item and records use only on success.
+    return escrow and escrow[1].item
 end
 function PalBaseTerminal:ReleaseTarget(target, pet)
     if self.reservations[target] and self.reservations[target].pet == pet then self.reservations[target] = nil end
@@ -281,8 +302,7 @@ end
 local facilities = { apiary = true, smelt = true, kindle = true, cool = true }
 function PalBaseTerminal:CanUseFacility(pet, target, kind)
     local job = pet.components.pal_worker.job
-    if job and job.target == target and job.kind == kind and job.production_token
-        and not orders.Valid(self, job.production_goal, job.production_token) then return false end
+    if job and job.target == target and job.kind == kind and not orders.CurrentJob(self,job) then return false end
     if kind and not preferences.Allowed(pet.components.pal_worker, kind) then return false end
     if kind and not facilities[kind] then return true end
     if not target:IsValid() or target:IsInLimbo() or target:HasTag("burnt")
@@ -320,7 +340,9 @@ function PalBaseTerminal:StationTarget(pet, kind, board)
     return best, goal
 end
 
-local productionGoals = { chop = "log", mine = "rocks", fish = "fish" }
+local productionGoals = { chop = "log", fish = "fish" }
+local ores = { rock1 = "rocks", rock2 = "rocks", rock_flintless = "rocks", rock_petrified_tree = "rocks", pc_pal_vein = "rocks",
+    rock_ice = "ice", rock_moon = "moonrocknugget", moonglass_rock = "moonglass", moonglass_rock_fused = "moonglass", rock_avocado_fruit = "rocks" }
 local function pickupDuty(worker, target)
     if worker:Level("haul") > 0 then return preferences.Allowed(worker, "haul") end
     return worker:Level("gather") > 0 and preferences.Allowed(worker, "gather")
@@ -374,7 +396,7 @@ function PalBaseTerminal:JobFor(pet, board)
         end
         return needs[prefab] > 0
     end
-    local kitchen = board
+    local kitchen, hasSeed, needsTreeSeed = board, nil, false
     for target in pairs(resources.Candidates(self, zone, worker, role)) do
         if target:IsValid() and not target:IsInLimbo() and not utility.Avoid(worker, target)
             and self:CanReserve(target) and (target._pal_work_cooldown or 0) <= GetTime()
@@ -399,9 +421,14 @@ function PalBaseTerminal:JobFor(pet, board)
                 if action == ACTIONS.CHOP and worker:Level("chop") > 0 and worker:CanChop(target) and needed("log") then kind = "chop"
                 elseif action == ACTIONS.MINE and worker:Level("mine") > 0 and not target:HasTag("wall")
                     and (not target:HasTag("structure") or target.prefab == "pc_pal_vein") and (zone or target.prefab == "pc_pal_vein") then
-                    if target.prefab == "rock_ice" and orders.EnabledGoal(self,"ice") then
-                        if needed("ice") then kind,output = "mine","ice" end
-                    elseif needed("rocks") then kind = "mine" end
+                    local ore = ores[target.prefab]
+                    if ore == "rocks" or ore and orders.EnabledGoal(self,ore) then
+                        if needed(ore) then kind,output = "mine",ore end
+                    elseif needed("rocks") then
+                        -- General mining is allowed, but ice and moon rock
+                        -- cannot promise an incoming stack of ordinary rocks.
+                        kind = "mine"
+                    end
                 end
             elseif c.pal_furnace and worker:Level("smelt") > 0 and c.pal_furnace:CanSmelt() then kind = "smelt"
             elseif c.stewer and worker:Level("kindle") > 0 and preferences.Allowed(worker, "kindle") then
@@ -415,15 +442,23 @@ function PalBaseTerminal:JobFor(pet, board)
                     if needed("honey") then kind,output = "apiary","honey" end
                 else kind = "apiary" end
             elseif c.farmplanttendable and target:HasTag("tendable_farmplant") and worker:Level("tend") > 0 then kind = "tend"
-            elseif target.prefab == "farm_soil" and worker:Level("plant") > 0 and self:SeedSource() then kind = "plant"
+            elseif target.prefab == "farm_soil" and worker:Level("plant") > 0 and preferences.Allowed(worker,"plant") then
+                -- All holes share one eligibility probe. PlantSeed checks the
+                -- actual box and item again when the worker reaches the plot.
+                if hasSeed == nil then hasSeed = self:SeedSource() ~= nil end
+                if hasSeed then kind = "plant" end
             elseif target:HasTag("farm_plant") and worker:Level("water") > 0 then kind = "water" end
             if kind and self:CanUseFacility(pet, target, kind)
                 and ecology.AllowsTarget(pet, kind, target) and farmTarget(target, kind)
                 and (role == "auto" or role == kind or kind == "extinguish"
                     or role == "chop" and kind == "haul" and forestry.IsWood(target)) then
-                local tier, score = utility.WorkScore(worker, kind, target,
-                    talents.Preference(pet, kind, target, self, cache), needs[output or productionGoals[kind]])
-                jobs.Offer(choices, target, kind, tier, score, output or productionGoals[kind], drop)
+                if kind == "chop" and not forestry.ReplantSupply(self,pet,target,cache) then
+                    needsTreeSeed = true
+                else
+                    local tier, score = utility.WorkScore(worker, kind, target,
+                        talents.Preference(pet, kind, target, self, cache), needs[output or productionGoals[kind]])
+                    jobs.Offer(choices, target, kind, tier, score, output or productionGoals[kind], drop)
+                end
             end
         end
     end
@@ -434,7 +469,7 @@ function PalBaseTerminal:JobFor(pet, board)
             if bid.kind == "fish" then
                 local prefab = logistics.CatchPrefab(bid.target)
                 if not fish[prefab] then
-                    local bin, why = self:FishStorage(prefab)
+                    local bin, why = self:FishStorage(prefab,nil,pet)
                     fish[prefab] = { bin = bin, reason = why }
                 end
                 if not fish[prefab].bin then
@@ -460,6 +495,10 @@ function PalBaseTerminal:JobFor(pet, board)
                 return { kind = "guard", target = origin, point = point }
             end
         end
+    end
+    if needsTreeSeed then
+        worker:SetStatus("blocked", "没有可取的补种树种，请检查种子箱与保留量", "warehouse")
+        return
     end
     local disabled = role ~= "auto" and not preferences.Allowed(worker, role) or preferences.AllDisabled(worker)
     worker:SetStatus("resting", disabled and "等待指令" or "库存达标休息或等待成熟资源", "work_plan")
@@ -489,12 +528,11 @@ function PalBaseTerminal:RecordRoute(routeid, count)
 end
 function PalBaseTerminal:BuildOffscreenRoutes()
     local result, needs = {}, {}
+    local boxes
     local function needed(id)
         if needs[id] == nil then needs[id] = self:NeedsProduct(id) end
         return needs[id]
     end
-    local ores = { rock1 = "rocks", rock2 = "rocks", rock_flintless = "rocks", rock_petrified_tree = "rocks", pc_pal_vein = "rocks",
-        rock_ice = "ice", rock_moon = "moonrocknugget", moonglass_rock = "moonglass", moonglass_rock_fused = "moonglass", rock_avocado_fruit = "rocks" }
     for pet in pairs(self.workers) do
         local worker = pet:IsValid() and pet.components.pal_worker
         local plan = worker and worker.plan
@@ -506,10 +544,11 @@ function PalBaseTerminal:BuildOffscreenRoutes()
         local harvesting = kind == "chop" and needed("log") or rocks or ice
         if plan and (harvesting or kind == "gather" or kind == "harvest" or kind == "apiary" or fishing)
             and worker.route_open and offscreen.CanProduce(pet, kind) then
-            local data, zone = pet.components.pal_companion:GetRecord(), logistics.Zone(self, pet)
+            local data = pet.components.pal_companion:GetRecord()
+            local zone, _, destination = self:DeliveryRoute(pet)
             local grouped = {}
             for _, node in ipairs(logistics.Targets(self, zone)) do
-                if node:IsValid() and (not zone or zone:Includes(node)) then
+                if node:IsValid() and not node:IsInLimbo() and (not zone or zone:Includes(node)) then
                     local c, prefab, amount, state = node.components, nil, 0, nil
                     if (kind == "chop" or kind == "mine") and c.workable and c.workable:CanBeWorked() then
                         if kind == "chop" and c.workable:GetWorkAction() == ACTIONS.CHOP and worker:CanChop(node)
@@ -527,14 +566,14 @@ function PalBaseTerminal:BuildOffscreenRoutes()
                     end
                     if kind == "mine" and not rocks and prefab ~= "ice" then prefab = nil end
                     if prefab and orders.EnabledGoal(self,prefab) and not needed(prefab) then prefab = nil end
-                    if prefab and amount > 0 then
+                    if prefab and amount and amount > 0 then
                         grouped[prefab] = grouped[prefab] or {}
                         grouped[prefab][#grouped[prefab] + 1] = { inst = node, workleft = state, yield = amount }
                     end
                 end
             end
             for prefab, resources in pairs(grouped) do
-                local route = { id = data.id .. ":" .. prefab, kind = kind, prefab = prefab, workers = { data.id }, destination = plan.destination,
+                local route = { id = data.id .. ":" .. prefab, kind = kind, prefab = prefab, workers = { data.id }, destination = destination,
                     open = true, bare_rate = kind == "apiary" and 6 or 24, resources = resources,
                     inputs = kind == "chop" and self.replant and { pinecone = 1 } or {}, tool = fishing and worker.work_tool or nil }
                 local goal = fishing and "fish" or prefab
@@ -542,12 +581,11 @@ function PalBaseTerminal:BuildOffscreenRoutes()
                     route.production_goal, route.production_token = goal, orders.Token(self,goal)
                 end
                 if fishing then
-                    local bin, reason = self:FishStorage(prefab)
+                    local bin, reason = self:FishStorage(prefab,nil,pet)
                     route.destination = bin and logistics.ID(bin)
                     if not bin then worker:SetStatus("blocked", reason, "warehouse") end
                 elseif zone and zone.source then
                     route.source, route.sign = zone.source, zone.inst
-                    if zone.destination and zone.destination ~= "" then route.destination = zone.destination end
                     local hauler = require("palcraft/outpost").Hauler(self, zone)
                     local partner = hauler and registry.Pal(hauler)
                     if partner and preferences.Allowed(partner.components.pal_worker, "haul") then route.workers[2] = hauler end
@@ -555,12 +593,15 @@ function PalBaseTerminal:BuildOffscreenRoutes()
                 end
                 if not fishing and (not route.destination or route.destination == "") then
                     local probe = SpawnPrefab(prefab)
-                    for _, candidate in ipairs(logistics.Warehouses(self)) do
+                    boxes = boxes or logistics.Warehouses(self)
+                    for _, candidate in ipairs(boxes) do
                         if probe and logistics.Accepts(self, candidate, probe) then route.destination = logistics.ID(candidate) break end
                     end
                     if probe then probe:Remove() end
                 end
-                if route.destination and (not route.managed or route.workers[2]) then result[#result + 1] = route end
+                if route.destination and route.destination ~= "" and (not route.managed or route.workers[2]) then
+                    result[#result + 1] = route
+                end
             end
         end
     end

@@ -66,6 +66,8 @@
 | 林场领班及特殊变异 | 同基础猪：`pigman` Bank + `pig_build`，`atk`，32 帧，L1 | F13。号子、连斧共用 `chop`，补种借 `pig_pickup`。旧 `pc_chop`、`pc_timber_combo`、`pc_chant`、`pc_plant` 均不再路由；后梳硬鬃与原耳结共用帽槽 |
 | 月光狂猪 | `werepig_build`，`were_atk_pre → were_atk → were_atk_pst`，合计 32 帧 | 序列 F17，包括前奏 15 帧，主段局部 F2；无持物槽，不挂斧 |
 
+**负重移动与交接分开。** 猪人负重跑步用 `run_loop` 或 `were_run_loop`，没有接触帧。地面拾取、暂存箱取货和仓边交付由[动作选择层](../../scripts/palcraft/motion_router.lua)转到当前形态的 `pick`：基础猪和林场领班用 `pig_pickup` F13，月光狂猪用原生三段动作的序列 F17。只在接触时核验并移动实物，不能拿循环跑步当作交接动作，也不另画生产片段。
+
 **历史资料。** 第十六、十七课的 `pc_pigman_chop_anim.zip`、`pc_chop_body`、16 个原画格、30 帧与 F15 属于旧 L2 方案。[旧编译器](../../tools/native_inserts.py)和返修条仅供追溯，不得注册为当前回退。接触 tick 的折算见[架构示例](../ARCHITECTURE.md#motion-contract)，采集与发布缺口见[计划](../PLAN.md#pigman-contract-gap)。
 
 单项交付用下表逐列检查。**目标等级**根据所需新增内容确定，**实际方案**必须由装载的资源和实拍证明，两者可以暂时不同。

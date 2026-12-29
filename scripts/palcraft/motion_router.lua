@@ -84,8 +84,11 @@ local function available(def, action)
 end
 
 function M.Work(def, kind)
-    if def.id == "pigman" and (kind == "plant" or kind == "dig" or kind == "tend") then return "pick" end
     local alias = workAliases[kind]
+    -- The pig's loaded run is locomotion only. Pickup and handoff need
+    -- the visible form's native contact marker, not a synthetic stride hit.
+    if def.id == "pigman" and (kind == "plant" or kind == "dig" or kind == "tend"
+        or kind == "haul" or alias == "haul") then return "pick" end
     if alias and available(def, alias) then return alias end
     return kind and available(def, kind) and kind or "work"
 end

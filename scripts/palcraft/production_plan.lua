@@ -59,7 +59,7 @@ local function transit(base, id, diagnose)
     for palId, agent in pairs(base.alife_agents or {}) do
         local lot = agent.escrow
         if lot and not (exclude and exclude[palId]) and not (lot.meta and lot.meta.tribute)
-            and (lot.item_id == id or id == "fish" and logistics.IsLiveFish(lot.item_id)) then
+            and (id ~= "fish" and lot.item_id == id or id == "fish" and logistics.IsLiveFish(lot.item_id)) then
             count = count + lot.count
         end
     end
@@ -79,6 +79,14 @@ local function demand(base, id, stock, expiring)
     return gap, active
 end
 
+-- Reuse only the ordered candidate list on this dispatch board. Available
+-- stock, permissions and expiry are evaluated for the item being quoted.
+local function warehouses(base, board)
+    if not board then return logistics.Warehouses(base) end
+    board.boxes = board.boxes or logistics.Warehouses(base)
+    return board.boxes
+end
+
 function M.ProductRoom(base, id, current, board)
     if base.production_targets[id] == 0 then base.production_active[id] = false return 0 end
     if ledger.Dependent(base,id) then
@@ -92,17 +100,18 @@ function M.ProductRoom(base, id, current, board)
             if board then board.materials = rows end
         end
         local row = rows[id]
-        local gap = row and math.max(0, row.target - row.stock - row.transit) or 0
-        if ledger.Active(base,id) or not thresholds[id] then return gap end
-        -- An active reserve and an ingredient requirement use the same stock.
-        local held = row and row.stock + row.transit or logistics.UsableStock(base,id) + transit(base,id)
-        local ordinary, active = demand(base,id,held,0)
-        base.production_active[id] = active
-        return active and ordinary + (row and row.target or 0) or gap
+        -- The quote already combines the active reserve and recipe demand.
+        -- Update only the dispatch latch; looking at the same quote never does.
+        if not ledger.Active(base,id) and M.Target(base,id) then
+            local held = row and row.stock + row.transit or logistics.UsableStock(base,id,warehouses(base,board)) + transit(base,id)
+            local _, active = demand(base,id,held,0)
+            base.production_active[id] = active
+        end
+        return row and math.max(0, row.target - row.stock - row.transit) or 0
     end
     local stock, expiring
     if current and id ~= "meatballs" then stock = current
-    else stock, expiring = logistics.UsableStock(base, id) end
+    else stock, expiring = logistics.UsableStock(base, id, warehouses(base,board)) end
     local gap, active = demand(base, id, stock + transit(base, id), expiring)
     if not ledger.Active(base,id) then base.production_active[id] = active end
     return gap
@@ -207,7 +216,7 @@ end
 
 local function snapshot(base, targets, board, standing)
     board = board or require("palcraft/camp_jobs").Open(base)
-    local boxes = board.boxes or logistics.Warehouses(base)
+    local boxes = warehouses(base,board)
     local inventory = setmetatable({}, { __index = function(t, id)
         local stock, expiring = logistics.UsableStock(base, id, boxes)
         local claimed = board.preparing * (recipes.meatballs.cost[id] or 0)
@@ -217,14 +226,12 @@ local function snapshot(base, targets, board, standing)
         t[id] = lot
         return lot
     end })
-    if standing and targets.meatballs then
-        local lot = inventory.meatballs
-        local held = lot.stock + lot.transit
-        local gap = logistics.FreshMealGap(targets.meatballs, held, lot.expiring)
-        if gap > 0 then targets.meatballs = math.max(targets.meatballs, held + gap) end
-    elseif not targets then
-        targets = ledger.Targets(base)
+    if standing or not targets then
+        targets = targets or ledger.Targets(base)
         local function include(id)
+            -- The order page includes competing reserves (e.g. the sowing
+            -- seed target) but must not create unrelated production orders.
+            if standing and not targets[id] and not ledger.Dependent(base,id) then return end
             local lot = inventory[id]
             local held = lot.stock + lot.transit
             local gap = demand(base, id, held, lot.expiring)

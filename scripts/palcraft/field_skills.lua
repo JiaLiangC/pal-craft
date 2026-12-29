@@ -6,8 +6,8 @@ for _, id in ipairs(skills.Ordered) do M.SkillNames[id] = skills.Skills[id].name
 local has = skills.IsEquipped
 M.Has = has
 local function peers(pet) return require("palcraft/registry").Peers(pet) end
-local seeds = { evergreen = "pinecone", evergreen_sparse = "pinecone", deciduoustree = "acorn", twiggytree = "twiggy_nut", palmconetree = "palmcone_seed" }
-function M.SeedFor(tree) return tree and seeds[tree.prefab] end
+local forestry = require("palcraft/forestry")
+M.SeedFor, M.CarriedSeed = forestry.SeedFor, forestry.CarriedSeed
 function M.PlantSeed(base, pet, hole)
     local progress = require("palcraft/camp_progress")
     if TheWorld.ismastersim == false or not require("palcraft/access").CanUse(base, pet.components.pal_companion.owner)
@@ -26,13 +26,8 @@ function M.PlantSeed(base, pet, hole)
     end
     return false
 end
-function M.CarriedSeed(pet, name)
-    for _, slots in ipairs({ pet.components.inventory and pet.components.inventory.itemslots or {}, pet.components.container and pet.components.container.slots or {} }) do
-        for _, item in pairs(slots) do if item:IsValid() and item.prefab == name and item.components.deployable then return item end end
-    end
-end
 function M.Replant(base, pet, prefab, x, z)
-    local name = seeds[prefab]
+    local name = M.SeedFor(prefab)
     if not base.replant or not name then return false end
     local seed = M.CarriedSeed(pet, name)
     if not seed then return false end

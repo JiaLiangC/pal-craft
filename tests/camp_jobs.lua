@@ -55,6 +55,30 @@ local function member(p, base, species)
     return pet, w
 end
 
+H.test("Forestry: a locked cone cannot starve ground pickup or block the next round after unlock", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pig, worker = member(p,base,"pigman")
+    local box, cone = S.box(p,base), S.item("pinecone")
+    cone.components.deployable = {}
+    assert(box.components.container:GiveItem(cone))
+    cone.components.inventoryitem.islockedinslot = true
+    local tree, log = S.entity("evergreen",3), S.item("log")
+    tree:AddTag("tree")
+    tree:AddComponent("workable")
+    tree.components.growable = {stage=3}
+    tree.components.workable:SetWorkAction(ACTIONS.CHOP)
+    tree.components.workable:SetWorkLeft(10)
+    worker.plan, base.replant = {role="chop"}, true
+    base.candidates = {tree,log,box}
+    H.equal(base:JobFor(pig).target,log)
+    log:Remove()
+    H.equal(base:JobFor(pig),nil)
+    cone.components.inventoryitem.islockedinslot = false
+    H.equal(base:JobFor(pig).target,tree)
+    H.equal(cone.components.inventoryitem.owner,box)
+end)
+
 H.test("Restock: only the issuer can edit a standing target, stale callbacks and revoked memberships cannot resume it", function()
     local p, other = S.player(), S.player("KU_other")
     local _, base = S.base(p)
@@ -80,6 +104,29 @@ H.test("Restock: only the issuer can edit a standing target, stale callbacks and
     H.equal(orders.Snapshot(base,other),nil)
     H.equal(orders.Snapshot(base,p).orders[1].state,"待手动")
     H.equal(base:ProductRoom("log"),80)
+end)
+
+H.test("Restock: a pre-order ticket cannot borrow the first mandate, and a no-op does not revoke it", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local _, w = member(p,base,"pigman")
+    local old = {kind="chop",production_base=base.id,production_goal="log",target=S.entity("evergreen")}
+    w.job = old
+    assert(orders.CurrentJob(base,old))
+    local ok, _, id = orders.Set(base,p,"log",12,1)
+    assert(ok and id)
+    H.equal(w.job,nil)
+    H.equal(orders.CurrentJob(base,old),false)
+    local ticket = {kind="chop",production_base=base.id,production_goal="log",
+                    production_token=orders.Token(base,"log"),target=old.target}
+    w.job = ticket
+    assert(orders.Set(base,p,"log",12,2,id))
+    H.equal(base.production_ledger.revision,2)
+    H.equal(w.job,ticket)
+    assert(orders.CurrentJob(base,ticket))
+    assert(orders.Set(base,p,"log",0,2,id))
+    H.equal(w.job,nil)
+    H.equal(orders.CurrentJob(base,ticket),false)
 end)
 
 H.test("Restock: receipt from the same building is re-read after loading or ownership change", function()
@@ -112,6 +159,42 @@ H.test("Restock: receipt from the same building is re-read after loading or owne
     assert(orders.Set(base,p,"honey",0,2,id))
     H.equal(#orders.Snapshot(base,p).orders,0)
     H.equal(orders.Set(base,p,"honey",1,3,id),false)
+end)
+
+H.test("Planting: locked seeds cannot borrow a different stack's withdrawal permission", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local box = S.box(p,base)
+    base.candidates = {box}
+    local locked, free = S.item("seeds"), S.item("seeds")
+    locked.components.farmplantable, free.components.farmplantable = {}, {}
+    locked.components.inventoryitem.islockedinslot = true
+    assert(box.components.container:GiveItem(locked,1))
+    H.equal(base:SeedSource(),nil)
+    assert(box.components.container:GiveItem(S.item("seeds"),2))
+    assert(box.components.container:GiveItem(free,3))
+    H.equal(base:TakeSeed(box),free)
+    H.equal(box.components.container:GetItemInSlot(1),locked)
+    H.equal(base:TakeSeed(box),nil)
+end)
+
+H.test("Restock: the active seed reserve and a ration batch share one net material balance", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local box = S.box(p,base)
+    base.candidates = {box}
+    assert(box.components.container:GiveItem(S.item("berries",3)))
+    base.production_targets.seeds = 3
+    assert(orders.Set(base,p,"pc_pal_ration",4,1))
+    H.equal(line(planning.Snapshot(base),"seeds").need,6)
+    H.equal(line(planning.Orders(base),"seeds").need,6)
+    H.equal(base.production_active.seeds,nil)
+    H.equal(base:ProductRoom("seeds"),6)
+    assert(box.components.container:GiveItem(S.item("seeds",2)))
+    H.equal(base:ProductRoom("seeds"),4)
+    H.equal(line(planning.Orders(base),"pc_pal_ration").ready,0)
+    base.production_targets.seeds=0
+    H.equal(base:ProductRoom("seeds"),0)
 end)
 
 H.test("Restock: expiring meals do not hide the fresh batch from its ingredient orders", function()
@@ -161,6 +244,49 @@ H.test("Restock: active ingredient claims change with partial deliveries and new
     H.equal(fruit.components.stackable:StackSize(),3)
 end)
 
+H.test("Restock: prepared fish cannot fill the live-fish quota in transit or escrow", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p,base,"otter")
+    local fish = S.item("fish")
+    local id = pet.components.pal_genetics.id
+    assert(pet.components.inventory:GiveItem(fish))
+    fish._alife_route = id
+    H.equal(base:ProductRoom("fish"),8)
+    w.virtual = true
+    base.alife_agents[id] = {escrow={item_id="fish",count=1}}
+    H.equal(base:ProductRoom("fish"),8)
+    base.alife_agents[id].escrow.item_id = "pondfish"
+    H.equal(base:ProductRoom("fish"),7)
+end)
+
+H.test("Restock: field and offscreen fishing keep the selected bin even when a closer one is open", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, w = member(p,base,"otter")
+    local near, selected = S.box(p,base,"fish_box",1), S.box(p,base,"fish_box",5)
+    local pond = S.entity("pond",3)
+    pond.components.fishable = {fishleft=2,HookFish=function() return "pondfish" end}
+    base.candidates = {near,selected,pond}
+    local id = require("palcraft/logistics").ID(selected)
+    w.plan, w.route_open = {role="fish",destination=id},true
+    local rod = S.item("fishingrod",false)
+    rod.components.fishingrod = {}
+    rod.components.finiteuses = {GetUses=function() return 2 end}
+    assert(pet.components.inventory:GiveItem(rod))
+    w.work_tool = rod
+    local live = S.item("pondfish")
+    H.equal(base:StorageFor(live,pet),selected)
+    H.equal(base:FishStorage("pondfish",nil,pet),selected)
+    H.equal(base:BuildOffscreenRoutes()[1].destination,id)
+    selected.components.pal_storage_owner.auto = false
+    H.equal(base:StorageFor(live,pet),nil)
+    H.equal(base:FishStorage("pondfish",nil,pet),nil)
+    H.equal(#base:BuildOffscreenRoutes(),0)
+    w.plan.destination = ""
+    H.equal(base:StorageFor(live,pet),near)
+end)
+
 H.test("Restock: valid honey work prevents a second booking, cancellation leaves real stock intact", function()
     local p = S.player()
     local _, base = S.base(p)
@@ -177,6 +303,10 @@ H.test("Restock: valid honey work prevents a second booking, cancellation leaves
     jobs.Dispatch(base,{[a]=wa,[b]=wb})
     H.equal((wa.job and 1 or 0)+(wb.job and 1 or 0),1)
     H.equal(orders.Snapshot(base,p).orders[1].pending,1)
+    local hive = (wa.job or wb.job).target
+    hive.components.harvestable.CanBeHarvested = function() return false end
+    H.equal(orders.Snapshot(base,p).orders[1].pending,0)
+    H.equal(orders.Snapshot(base,p).orders[1].need,1)
     assert(orders.Set(base,p,"honey",0,2,id))
     assert(not wa.job and not wb.job)
     H.equal(require("palcraft/logistics").Stock(base,"honey"),0)
@@ -187,6 +317,19 @@ local function bush(x)
     plant.components.pickable = { CanBePicked = function() return true end }
     return plant
 end
+
+H.test("Dispatch: an empty seed search is shared across plots, not across rounds", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet = member(p,base,"grassgekko")
+    for i=1,8 do base.candidates[i]=S.entity("farm_soil",i) end
+    local queries = 0
+    function base:SeedSource() queries=queries+1 end
+    H.equal(base:JobFor(pet),nil)
+    H.equal(queries,1)
+    H.equal(base:JobFor(pet),nil)
+    H.equal(queries,2)
+end)
 
 H.test("Planning: two kitchens share only real unreserved ingredients and release on cancellation", function()
     local p = S.player()
@@ -404,6 +547,47 @@ H.test("Camp: periodic budget rotates past an earlier pet unable to accept a job
     H.equal(wb.job.target, base.candidates[1])
 end)
 
+H.test("Camp: cancelling inside Assign does not consume the next worker's last demand slot", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local a, first = member(p,base,"rocky")
+    local b, second = member(p,base,"rocky")
+    local rock = S.entity("pc_pal_vein",3)
+    rock:AddComponent("workable")
+    rock.components.workable:SetWorkAction(ACTIONS.MINE)
+    rock.components.workable:SetWorkLeft(3)
+    base.production_targets.rocks = 1
+    base.candidates = {rock}
+    local assign = first.Assign
+    function first:Assign(job)
+        assert(assign(self,job))
+        self:CancelJob()
+        return true
+    end
+    jobs.Dispatch(base,{[a]=first,[b]=second})
+    H.equal(first.job,nil)
+    H.equal(second.job.target,rock)
+    H.equal(base.reservations[rock].pet,b)
+    H.equal(jobs.Open(base).pending.rocks,1)
+end)
+
+H.test("Camp: rejecting an old bid cannot free a new reservation for the same worker and target", function()
+    local p = S.player()
+    local _, base = S.base(p)
+    local pet, worker = member(p,base,"rabbit")
+    local plant, replacement = bush(3)
+    base.candidates = {plant}
+    function worker:Assign(job)
+        base:ReleaseTarget(job.target,pet)
+        assert(base:Reserve(job.target,pet))
+        replacement = base.reservations[job.target]
+        return false
+    end
+    jobs.Dispatch(base,{[pet]=worker})
+    assert(replacement)
+    H.equal(base.reservations[plant],replacement)
+end)
+
 H.test("Camp: one unit of remaining demand only issues one ticket, never credits stock", function()
     local p = S.player()
     local _, base = S.base(p)
@@ -436,7 +620,11 @@ H.test("Camp: tagged pack stock replaces its ticket without counting private ite
     local parcel, personal = S.item("rocks", 3), S.item("rocks", 5)
     assert(pack:GiveItem(parcel) and pack:GiveItem(personal))
     personal._alife_route = "other"
-    w.job = { production_base=base.id, production_goal="rocks", target=S.entity("rock1") }
+    local rock = S.entity("rock1")
+    rock:AddComponent("workable")
+    rock.components.workable:SetWorkAction(ACTIONS.MINE)
+    rock.components.workable:SetWorkLeft(3)
+    w.job = { kind="mine", production_base=base.id, production_goal="rocks", target=rock }
     H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 49)
     parcel._alife_route = pet.components.pal_genetics.id
     H.equal(jobs.Room(jobs.Open(base), base, "rocks"), 47)

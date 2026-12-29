@@ -76,12 +76,21 @@ function M.Valid(base, goal, token)
     return type(token) == "string" and token ~= "" and token == M.Token(base,goal)
 end
 
+-- A normal ticket created before the first explicit order has no token.
+-- It may not inherit the new order merely because its prefab is the same.
+function M.CurrentJob(base, job)
+    local goal = job.production_goal
+    if not goal then return job.production_token == nil end
+    return job.production_base == base.id and base.production_targets[goal] ~= 0
+        and job.production_token == M.Token(base,goal)
+end
+
 local function releaseOld(base)
     for pet in pairs(base.workers) do
         local w = pet:IsValid() and pet.components.pal_worker
         local job = w and w.job
-        if job and job.production_token and w.base == base.inst and not w.virtual and not w._committing
-            and not M.Valid(base,job.production_goal,job.production_token) then
+        if job and job.production_goal and w.base == base.inst and not w.virtual and not w._committing
+            and not M.CurrentJob(base,job) then
             w:CancelJob("resting")
         end
     end
@@ -113,6 +122,7 @@ function M.Set(base, player, prefab, target, revision, id)
     if old and old.owner ~= player.userid then return false, "仅委托人可调整或撤销" end
     if base.offscreen or base._production_edit then return false, "营地正在交接，请稍后再试" end
     if target > 0 and base.production_targets[prefab] == 0 then return false, "此物资已停产，请先调整备货目标" end
+    if old and target == old.target then return true, "补库目标未变化", old.id end
     local nextOrder
     if target > 0 then
         nextOrder = {id=old and old.id or identity.ID("order"), prefab=prefab, target=target,

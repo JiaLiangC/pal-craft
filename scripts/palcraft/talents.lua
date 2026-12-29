@@ -152,21 +152,6 @@ local rift = { moonglass_charged = true, purebrilliance = true, horrorfuel = tru
     dreadstone = true, lunarplant_husk = true }
 function M.Urgent(item) return item and urgent[item.prefab] == true end
 
-local function seedReady(base, pet, tree, cache)
-    local field, logistics = require("palcraft/field_skills"), require("palcraft/logistics")
-    local name = field.SeedFor(tree)
-    if not name then return false end
-    if cache[name] == nil then
-        cache[name] = field.CarriedSeed(pet, name) ~= nil
-        if not cache[name] then
-            for _, box in ipairs(logistics.Warehouses(base)) do
-                if logistics.Available(base, box, name) > 0 then cache[name] = true break end
-            end
-        end
-    end
-    return cache[name]
-end
-
 -- Only score candidates which passed the normal ownership, reservation, zone
 -- and resource checks. Values are distance preferences, not output multipliers.
 function M.Preference(pet, kind, target, base, cache)
@@ -180,7 +165,8 @@ function M.Preference(pet, kind, target, base, cache)
             for _, samples in pairs(base.storage_samples) do if samples[prefab] then return 32 end end
         end
     elseif id == "pigman" and kind == "chop" and base.replant then
-        return seedReady(base, pet, target, cache or {}) and 64 or -64
+        local forestry = require("palcraft/forestry")
+        return forestry.SeedFor(target) and forestry.ReplantSupply(base,pet,target,cache) and 64 or -64
     elseif id == "rabbit" and kind == "gather" and prefab:match("^berrybush") then return 40
     elseif id == "grassgekko" and kind == "plant" then return 40
     elseif id == "otter" then

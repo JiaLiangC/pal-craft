@@ -99,7 +99,7 @@ local function gearChoices(player, base)
                 items.Visit(box.components.container, function(item)
                     local id = item.prefab
                     if gear.Gear[id] and not seen[id] and not checked[id]
-                        and item.components.inventoryitem and item.components.inventoryitem.owner == box then
+                        and logistics.CanWithdrawItem(box,item) then
                         checked[id] = true
                         if logistics.Available(base, box, id) > 0 then
                             add(item, places.Name(box.components.pal_storage_owner), logistics.ID(box))

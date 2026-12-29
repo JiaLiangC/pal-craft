@@ -97,6 +97,7 @@ end
 local function fieldStore(base, sign, inst)
     return sign ~= nil and sign:IsValid() and base.owner ~= nil and M.IsWarehouse(inst)
         and field_chests[inst.prefab] == true and not inst:IsInLimbo()
+        and not inst:HasTag("burnt") and not inst.components.container.readonlycontainer
         and access.CanUse(base, access.Owner(inst)) and sign:GetDistanceSqToInst(inst) <= 12 ^ 2
         and access.BaseFor(inst, base.owner) == nil
 end
@@ -155,23 +156,36 @@ function M.Stock(base, prefab)
     return count
 end
 function M.AllowsWithdrawal(base, inst)
-    if not localStore(base, inst) or access.Owner(inst) == nil then return false end
+    if not localStore(base, inst) or access.Owner(inst) == nil or inst:HasTag("burnt")
+        or inst.components.container.readonlycontainer then return false end
     local storage = inst.components.pal_storage_owner
     if storage == nil or storage.auto == nil then return M.DefaultAuto(inst) end
     return storage.auto == true
+end
+-- A stale slot or a locked item cannot back either a quote or its reserve.
+function M.CanWithdrawItem(inst, item)
+    local inv = item and item:IsValid() and item.components.inventoryitem
+    return inv and inv.owner == inst and not inv.islockedinslot
+end
+function M.WithdrawableCount(inst, prefab)
+    local n = 0
+    items.Visit(inst.components.container, function(item)
+        if item.prefab == prefab and M.CanWithdrawItem(inst,item) then n = n + M.Quantity(item) end
+    end, false)
+    return n
 end
 -- Stock after the owner's floor and in-flight claims, before the guard reserve.
 function M.Unreserved(base, inst, prefab)
     if not M.AllowsWithdrawal(base, inst) then return 0 end
     local storage = inst.components.pal_storage_owner
     local reserved = base.withdrawals and base.withdrawals[M.ID(inst)] or {}
-    return math.max(0, items.Count(inst.components.container, prefab) - (storage and storage.reserve or 0)
+    return math.max(0, M.WithdrawableCount(inst, prefab) - (storage and storage.reserve or 0)
         - ((reserved or {})[prefab] or 0))
 end
 function M.Available(base, inst, prefab)
     local free=M.Unreserved(base,inst,prefab)
     if free<=0 then return 0 end
-    return math.max(0, free-require("palcraft/battle_supply").Reserved(base,inst,prefab))
+    return math.max(0, free-require("palcraft/battle_supply").GuardFloor(base,inst,prefab))
 end
 -- Available clamps negative stock to zero. At commit we must distinguish
 -- exactly meeting a floor from violating one raised by an itemlose callback.
@@ -180,7 +194,7 @@ function M.AboveFloor(base, box, prefab, guard)
     local policy = box.components.pal_storage_owner
     local protected = (policy and policy.reserve or 0) + (pending and pending[prefab] or 0)
     if not guard then protected = protected + require("palcraft/battle_supply").GuardFloor(base, box, prefab) end
-    return items.Count(box.components.container, prefab) >= protected
+    return M.WithdrawableCount(box, prefab) >= protected
 end
 function M.Priority(inst, item)
     local storage = inst.components.pal_storage_owner
@@ -189,6 +203,7 @@ end
 local function acceptsItem(inst, item, pending)
     if inst and M.IsLiveFish(item) ~= (inst.prefab == "fish_box") then return false, 0 end
     if inst == nil or not inst:IsValid() or not inst.components.container
+        or inst:HasTag("burnt") or inst.components.container.readonlycontainer
         or item == nil or not item:IsValid() or item:HasTag("irreplaceable")
         or item:HasTag("pal_sphere") or item.components.container ~= nil then return false, 0 end
     local storage, container = inst.components.pal_storage_owner, inst.components.container
@@ -320,6 +335,33 @@ local function detached(item)
     return item and item:IsValid() and item.components.inventoryitem and not item.components.inventoryitem.owner
 end
 
+local function feederAvailable(base,box)
+    return box:IsValid() and box.components.pal_feeder and box.components.container
+        and not box.components.container.readonlycontainer and not box:HasTag("burnt")
+        and access.BaseFor(box,access.Owner(box)) == base.inst and access.CanUse(base,access.Owner(box))
+end
+
+local function currentSource(source, stamp)
+    if not stamp then return true end
+    local box = source.inst
+    return box:IsValid() and box.components.container == source.component
+        and box.components.pal_storage_owner == stamp.policy and M.ID(box) == stamp.id
+        and access.Owner(box) == stamp.owner
+        and (not stamp.policy or stamp.policy._pc_withdraw_epoch == stamp.epoch)
+        and (source.feeder and feederAvailable(source.feeder,box)
+            or source.base and M.AllowsWithdrawal(source.base,box))
+end
+
+function M.SourceStillValid(row)
+    local source = row.source
+    if not currentSource(source,row.stamp) then return false end
+    if source.feeder then
+        local storage = source.inst.components.pal_storage_owner
+        return M.WithdrawableCount(source.inst,row.prefab) >= (storage and storage.reserve or 0)
+    end
+    return not source.base or M.AboveFloor(source.base,source.inst,row.prefab)
+end
+
 -- A callback on any earlier stack can transfer a later one, or take back
 -- a detached payment. Do not follow stale item references into a new bag.
 function M.Extract(sources, cost, refund)
@@ -331,8 +373,17 @@ function M.Extract(sources, cost, refund)
     end
     for _, source in ipairs(sources) do
         if source.inst and source.inst:IsValid() then
+            local stamp
+            if source.base or source.feeder then
+                local policy = source.inst.components.pal_storage_owner
+                stamp = {owner=access.Owner(source.inst), id=M.ID(source.inst), policy=policy,
+                    epoch=policy and policy._pc_withdraw_epoch}
+            end
             items.Visit(source.component, function(item)
-                if needed[item.prefab] then candidates[#candidates + 1] = { source = source, item = item } end
+                if needed[item.prefab] and (not source.item or item == source.item)
+                    and M.CanWithdrawItem(source.inst,item) then
+                    candidates[#candidates + 1] = {source=source, item=item, stamp=stamp}
+                end
             end, false)
         end
     end
@@ -349,8 +400,9 @@ function M.Extract(sources, cost, refund)
     for _, entry in ipairs(candidates) do
         local source, item = entry.source, entry.item
         local wanted = needed[item.prefab] or 0
-        if wanted > 0 and source.inst:IsValid() and item:IsValid() and item.components.inventoryitem
-            and item.components.inventoryitem.owner == source.inst then
+        if wanted > 0 and source.inst:IsValid() and M.CanWithdrawItem(source.inst,item)
+            and not source.component.readonlycontainer then
+            if not currentSource(source,entry.stamp) then return abort() end
             local free = source.available and source.available(item.prefab)
                 or source.base and M.Available(source.base, source.inst, item.prefab) or wanted
             local amount = math.min(wanted, free, M.Quantity(item))
@@ -360,7 +412,8 @@ function M.Extract(sources, cost, refund)
                 local prefab, origin = item.prefab, source.inst:GetPosition()
                 local ok, part = pcall(items.DetachFrom, holder, item, amount)
                 if not ok or not detached(part) then return abort() end
-                escrow[#escrow + 1] = { item = part, source = source, prefab = prefab, amount = amount, origin = origin }
+                escrow[#escrow + 1] = { item = part, source = source, prefab = prefab, amount = amount,
+                    origin = origin, stamp = entry.stamp }
                 needed[prefab] = wanted - amount
             end
         end
@@ -369,9 +422,7 @@ function M.Extract(sources, cost, refund)
     for _, row in ipairs(escrow) do
         local source = row.source
         if not detached(row.item) or row.item.prefab ~= row.prefab or M.Quantity(row.item) ~= row.amount then return abort() end
-        if source.base and (not M.AllowsWithdrawal(source.base, source.inst)
-            or source.component ~= source.inst.components.container
-            or not M.AboveFloor(source.base, source.inst, row.prefab)) then return abort() end
+        if not M.SourceStillValid(row) then return abort() end
     end
     return escrow
 end
@@ -385,12 +436,13 @@ function M.Rollback(escrow, carrier)
         end
         if detached(item) then
             local holder = source.component.holder or source.component
-            if source.inst:IsValid() and (holder == source.inst.components.inventory or holder == source.inst.components.container) then
+            local sameOwner = not row.stamp or source.inst:IsValid() and access.Owner(source.inst)==row.stamp.owner
+            if sameOwner and source.inst:IsValid() and (holder == source.inst.components.inventory or holder == source.inst.components.container) then
                 holder:GiveItem(item, nil, nil, false)
             end
             if detached(item) then
-                if source.inst:IsValid() then items.Drop(item, source.inst)
-                elseif row.origin then item.Transform:SetPosition(row.origin.x, row.origin.y or 0, row.origin.z) end
+                if row.origin then item.Transform:SetPosition(row.origin.x, row.origin.y or 0, row.origin.z)
+                elseif source.inst:IsValid() then items.Drop(item, source.inst) end
             end
         end
     end
@@ -442,12 +494,11 @@ end
 function M.OffscreenSources(base)
     local sources = M.Sources(base)
     for feeder in registry.Supplies() do
-        if feeder:IsValid() and feeder.components.pal_feeder and access.BaseFor(feeder, access.Owner(feeder)) == base.inst
-            and access.CanUse(base, access.Owner(feeder)) then
+        if feederAvailable(base,feeder) then
             local box, container = feeder, feeder.components.container
-            sources[#sources + 1] = { inst = box, component = container, available = function(prefab)
+            sources[#sources + 1] = { inst = box, component = container, feeder = base, available = function(prefab)
                 local policy = box.components.pal_storage_owner
-                return math.max(0, items.Count(container, prefab) - (policy and policy.reserve or 0))
+                return math.max(0, M.WithdrawableCount(box,prefab) - (policy and policy.reserve or 0))
             end }
         end
     end
@@ -543,7 +594,8 @@ function M.UsableStock(base, prefab, warehouses)
         usable = usable + available
         if available>0 then
             for _, item in pairs(box.components.container.slots) do
-                if item.prefab == prefab and item.components.perishable and item.components.perishable:GetPercent() < .25 then
+                if item.prefab == prefab and M.CanWithdrawItem(box,item) and item.components.perishable
+                    and item.components.perishable:GetPercent() < .25 then
                     stale = stale + M.Quantity(item)
                 end
             end

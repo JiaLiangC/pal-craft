@@ -8,12 +8,17 @@ local ledger = require("palcraft/production_ledger")
 local M = { BATCH = 6 }
 local SHORTLIST = 5
 
+local function matches(goal, item)
+    if goal == "fish" then return logistics.IsLiveFish(item) end
+    return item.prefab == goal
+end
+
 local function tagged(slots, pet, id, goal)
     local n = 0
     for _, item in pairs(slots) do
         if item:IsValid() and item._alife_route == id and item.components.inventoryitem
             and item.components.inventoryitem.owner == pet
-            and (item.prefab == goal or goal == "fish" and logistics.IsLiveFish(item.prefab)) then
+            and matches(goal,item) then
             n = n + logistics.Quantity(item)
         end
     end
@@ -38,27 +43,49 @@ local function promise(board, goal, preparing)
     if preparing then board.preparing = board.preparing + 1 end
 end
 
+-- An exclusive claim can outlive a player harvesting the same resource.
+-- Only a job that can still produce its stated output covers demand.
+local function outstanding(base, pet, job)
+    local kind, target = job.kind, job.target
+    local c, goal = target.components, job.production_goal
+    if not base:CanUseFacility(pet, target, kind) then return end
+    if kind == "kindle" and c.stewer and inPot(c.stewer) then
+        return c.stewer.product == "meatballs" and "meatballs" or nil
+    end
+    if job.production_base ~= base.id or not goal then return end
+    if kind == "kindle" then
+        if goal == "meatballs" and c.stewer and c.container and not next(c.container.slots) then return goal,true end
+    elseif kind == "apiary" then
+        if c.harvestable and c.harvestable:CanBeHarvested()
+            and (c.harvestable.product or "honey") == goal then return goal end
+    elseif kind == "gather" or kind == "harvest" then
+        if c.pickable and c.pickable:CanBePicked() and not target:HasTag("pc_garden_plant")
+            and (c.pickable.product or target.plant_def and target.plant_def.product) == goal then return goal end
+    elseif kind == "fish" then
+        if c.fishable and (c.fishable.fishleft or 0) > 0 then return goal end
+    elseif kind == "chop" or kind == "mine" then
+        local action = kind == "chop" and ACTIONS.CHOP or ACTIONS.MINE
+        if c.workable and c.workable:CanBeWorked() and c.workable:GetWorkAction() == action then return goal end
+    end
+end
+
 function M.Open(base)
     local board = { room = {}, pending = {}, bids = {}, preparing = 0 }
     local claimed = {}
     for pet in pairs(base.workers) do
         local worker = pet:IsValid() and pet.components.pal_worker
         local job = worker and not worker.virtual and worker.job
-        if job and worker.base == base.inst and not worker._committing
+        if job and (job.production_goal or job.kind == "kindle") and not job.field
+            and worker.base == base.inst and not worker._committing
             and not worker.followonly and not worker.pending_release and not worker.standby
+            and not pet.components.health:IsDead() and (not worker.deadline or worker.deadline > GetTime())
             and base:IsMember(pet.components.pal_companion.owner)
             and job.target and job.target:IsValid() and not job.target:IsInLimbo() and not claimed[job.target]
-            and leases.Valid(worker) and (not job.production_token or ledger.Valid(base, job.production_goal, job.production_token)) then
-            local goal = job.production_base == base.id and job.production_goal
-            local pot = job.kind == "kindle" and job.target.components.stewer
-            local busy = pot and inPot(pot)
-            if job.kind == "kindle" then
-                if not pot or not base:CanUseFacility(pet, job.target, job.kind) then goal = nil
-                elseif busy then goal = pot.product == "meatballs" and "meatballs" or nil end
-            end
+            and leases.Valid(worker) and ledger.CurrentJob(base,job) then
+            local goal, preparing = outstanding(base,pet,job)
             if goal and M.InTransit(pet, goal) == 0 then
                 claimed[job.target] = true
-                promise(board, goal, pot and not busy)
+                promise(board, goal, preparing)
             end
         end
     end
@@ -159,14 +186,30 @@ end
 
 local function assign(base, worker, job)
     local target, pet = job.target, worker.inst
-    if job.production_token and not ledger.Valid(base,job.production_goal,job.production_token) then return false end
-    if worker.job or not target:IsValid() or target:IsInLimbo() then return false end
-    if job.kind == "guard" then return worker:Assign(job) end
+    if not ledger.CurrentJob(base,job) then return false end
+    if worker.job or worker.base ~= base.inst or not base.workers[pet] or worker.pending_release
+        or not pet:IsValid() or not target:IsValid() or target:IsInLimbo() then return false end
+    local claim
     -- Delivery shares capacity and approach slots, not an exclusive box lock.
-    if job.kind == "deliver" then return base:CanReserve(target) and worker:Assign(job) end
-    if not base:Reserve(target, pet) then return false end
-    if worker:Assign(job) then return true end
-    base:ReleaseTarget(target, pet)
+    if job.kind == "deliver" then
+        if not base:CanReserve(target) then return false end
+    elseif job.kind ~= "guard" then
+        if not base:Reserve(target, pet) then return false end
+        claim = base.reservations[target]
+    end
+    -- Assign can synchronously cancel, replace or move this worker. A true
+    -- return alone must not book stock or consume another ticket's claim.
+    local ok, accepted = pcall(worker.Assign,worker,job)
+    if ok and accepted and worker.job == job and worker.base == base.inst
+        and base.workers[pet] and pet:IsValid() and target:IsValid() and not target:IsInLimbo()
+        and (not claim or base.reservations[target] == claim)
+        and ledger.CurrentJob(base,job) and leases.Valid(worker) then return true end
+    if worker.job == job and pet:IsValid() then worker:CancelJob("blocked") end
+    if claim and base.reservations[target] == claim
+        and not (worker._work_lease and worker._work_lease.claim == claim) then
+        base:ReleaseTarget(target,pet)
+    end
+    if not ok then error(accepted,0) end
     return false
 end
 
@@ -197,8 +240,8 @@ local function match(base, board)
         end
         if not winner then break end
         board.bids[winner] = nil
-        local w = winner.components.pal_worker
-        if w:CanWork() and assign(base, w, chosen.job) then
+        local w = winner:IsValid() and winner.components.pal_worker
+        if w and w:CanWork() and assign(base, w, chosen.job) then
             if w.last_bids and w.job == chosen.job then w.last_bids.winner = chosen.target.GUID end
             promise(board, chosen.goal, chosen.goal == "meatballs")
         end
@@ -230,8 +273,9 @@ function M.Dispatch(base, awake, budget)
     table.sort(ready, guid)
     local board = M.Open(base)
     local function propose(pet)
-        local job, bids = base:JobFor(pet, board)
         local w = awake[pet]
+        if not pet:IsValid() or not base.workers[pet] or w.base ~= base.inst or w.job or w.pending_release then return end
+        local job, bids = base:JobFor(pet, board)
         -- Keep only this round's finalists, never world references or a second path probe.
         local trace = w.last_bids or { rows={} }
         w.last_bids = trace

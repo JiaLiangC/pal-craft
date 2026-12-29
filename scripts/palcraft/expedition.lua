@@ -32,9 +32,17 @@ stackChanged = function(item)
     if n > mark.amount or n == 0 then forget(item) else mark.amount = n end
 end
 
+local function bindReceipt(item,mark)
+    forget(item)
+    parcels[item] = mark
+    item:ListenForEvent("stacksizechange",stackChanged)
+    item:ListenForEvent("onputininventory",forget)
+    item:ListenForEvent("ondropped",forget)
+end
+
 local function permitted(base, player, box)
-    return TheWorld.ismastersim and logistics.CanManage(base, player) and not base.removed
-        and rules.AlivePlayer(player) and not player:IsInLimbo()
+    return TheWorld.ismastersim and logistics.CanManage(base, player) and not base.removed and not base.offscreen
+        and rules.OnlinePlayer(player)
         and box and box:IsValid() and not box:HasTag("burnt")
         and player:GetDistanceSqToInst(box) <= 12^2 and access.Owner(box) == player.userid
         and logistics.AllowsWithdrawal(base, box) and logistics.Find(base, logistics.ID(box)) == box
@@ -138,7 +146,7 @@ local function plan(base, player, box, kind, trips)
             local row = {prefab=prefab, name=names[prefab], per_trip=per, target=per*trips,
                 reserved=supply.Reserved(base,box,prefab), carried=0, load=0, unload=0}
             local count = items.Count(box.components.container,prefab)
-            local held = count - logistics.Available(base,box,prefab)
+            local held = logistics.WithdrawableCount(box,prefab) - logistics.Available(base,box,prefab)
             local usableCount = 0
             for _, s in ipairs(stock[prefab] or {}) do usableCount = usableCount + s.count end
             row.available = math.max(0, usableCount-held)
@@ -151,6 +159,7 @@ local function plan(base, player, box, kind, trips)
                     and ((storage.limit or 0) == 0 or count+row.unload+s.count <= storage.limit) then
                     local allowed, room = logistics.Accepts(base,box,s.item)
                     if allowed and room >= s.count and reserveSlot(boxSpace,s,s.count,moves.unpack) then
+                        s.receipt = mark
                         row.unload = row.unload+s.count
                     end
                 end
@@ -184,7 +193,8 @@ local function plan(base, player, box, kind, trips)
     if #members == 0 then result.reason = "请让随行伙伴靠近仓库" end
     result.ready, result.possible = ready, possible
     result.summary = string.format("已带 %d 趟，装后 %d 趟", ready, possible)
-    return result, table.concat(signature,"|"), moves, {team=members, storage=storage, epoch=storage._pc_withdraw_epoch}
+    return result, table.concat(signature,"|"), moves, {team=members, storage=storage, id=storage.id,
+        reserve=storage.reserve, limit=storage.limit, filter=storage.filter, epoch=storage._pc_withdraw_epoch}
 end
 
 function M.Snapshot(base, player, box, kind, trips)
@@ -206,7 +216,9 @@ end
 
 local function unchanged(base,player,box,context)
     if not permitted(base,player,box) or context.storage ~= box.components.pal_storage_owner
-        or context.epoch ~= context.storage._pc_withdraw_epoch then return false end
+        or context.epoch ~= context.storage._pc_withdraw_epoch or context.id ~= context.storage.id
+        or context.reserve ~= context.storage.reserve or context.limit ~= context.storage.limit
+        or context.filter ~= context.storage.filter then return false end
     local members = context.team
     local now = team(base,player,box)
     if #members ~= #now then return false end
@@ -220,9 +232,19 @@ local function refund(player, move)
         if src:IsValid() and access.Owner(src) == player.userid and src.components.container then
             local bag = src.components.container
             local slot = not bag:GetItemInSlot(move.from.slot) and move.from.slot or nil
-            bag:GiveItem(part,slot,nil,false)
+            local mark = move.from.receipt
+            local original = mark and part == move.from.item and parcels[part] == mark
+            if bag:GiveItem(part,slot,nil,false) and original and slot and src:IsValid()
+                and access.Owner(src) == mark.owner and src.components.container == bag
+                and bag:GetItemInSlot(slot) == part and usable(part,src) and not parcels[part]
+                and logistics.Quantity(part) == move.amount and mark.amount == move.amount then
+                bindReceipt(part,mark)
+            end
         end
-        if part:IsValid() and not part.components.inventoryitem.owner then items.Drop(part, player) end
+        if part:IsValid() and not part.components.inventoryitem.owner then
+            if player:IsValid() then items.Drop(part,player)
+            else part.Transform:SetPosition(move.origin.x,move.origin.y or 0,move.origin.z) end
+        end
     end
 end
 
@@ -234,7 +256,13 @@ local function transfer(base, player, box, direction, context, move)
     local item, src, dest = from.item, from.inst.components.container, to.inst.components.container
     if not usable(item,from.inst) or src:GetItemInSlot(from.slot) ~= item
         or logistics.Quantity(item) ~= from.count or dest:GetItemInSlot(to.slot) then return false end
+    -- A previous stack's callbacks can move a later parcel out and back into
+    -- the same slot. The GUID and count then match, but its provenance is gone.
+    if direction == "unpack" and (not from.receipt or parcels[item] ~= from.receipt or receiving(base,box)) then
+        return false
+    end
     if direction == "pack" and logistics.Available(base,box,item.prefab) < amount then return false end
+    move.origin = from.inst:GetPosition()
     local part = items.DetachFrom(src,item,amount)
     move.part = part
     if not part or not unchanged(base,player,box,context) or not usable(part,nil)
@@ -244,21 +272,18 @@ local function transfer(base, player, box, direction, context, move)
         if not logistics.AboveFloor(base,box,part.prefab) then return false end
     else
         local allowed, room = logistics.Accepts(base,box,part)
-        if not allowed or room < amount or receiving(base, box) then return false end
+        if parcels[item] ~= from.receipt or not allowed or room < amount or receiving(base, box) then return false end
     end
     if not dest:GiveItem(part,to.slot,nil,false) or dest:GetItemInSlot(to.slot) ~= part
         or not part:IsValid() or part.components.inventoryitem.owner ~= to.inst
         or logistics.Quantity(part) ~= amount then return false end
-    if not unchanged(base,player,box,context) then
+    if not unchanged(base,player,box,context) or direction == "pack" and not logistics.AboveFloor(base,box,part.prefab) then
         if to.inst:IsValid() and access.Owner(to.inst) == player.userid
             and to.inst.components.container == dest then items.DetachFrom(dest,part) end
         return false
     end
     if direction == "pack" then
-        parcels[part] = {owner=player.userid, box=box.GUID, pet=to.inst.GUID, amount=amount}
-        part:ListenForEvent("stacksizechange",stackChanged)
-        part:ListenForEvent("onputininventory",forget)
-        part:ListenForEvent("ondropped",forget)
+        bindReceipt(part,{owner=player.userid, box=box.GUID, pet=to.inst.GUID, amount=amount})
     else
         forget(part)
     end

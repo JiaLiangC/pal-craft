@@ -8,6 +8,14 @@ function M.AlivePlayer(doer)
         and doer.components.health ~= nil and not doer.components.health:IsDead()
 end
 
+function M.OnlinePlayer(player)
+    if not M.AlivePlayer(player) or player:IsInLimbo() then return false end
+    for _, candidate in ipairs(AllPlayers or {}) do
+        if candidate == player then return true end
+    end
+    return false
+end
+
 function M.SafeGround(x, y, z)
     local map = TheWorld.Map
     return map:IsPassableAtPoint(x, y, z)

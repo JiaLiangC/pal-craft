@@ -60,16 +60,9 @@ function M.Install(env)
     end
 end
 
-local function online(player)
-    for _, candidate in ipairs(AllPlayers or {}) do
-        if candidate == player then return true end
-    end
-    return false
-end
-
 local function permitted(base, player, box)
-    return TheWorld.ismastersim and rules.AlivePlayer(player) and not player:IsInLimbo()
-        and online(player) and logistics.CanManage(base,player) and not base.removed and not base.offscreen
+    return TheWorld.ismastersim and rules.OnlinePlayer(player)
+        and logistics.CanManage(base,player) and not base.removed and not base.offscreen
         and box and box:IsValid() and access.Owner(box) == player.userid and not box:HasTag("burnt")
         and player:GetDistanceSqToInst(box) <= 12^2 and logistics.AllowsWithdrawal(base,box)
         and logistics.Find(base,logistics.ID(box)) == box and not box.components.container.readonlycontainer
@@ -166,7 +159,8 @@ function M.Snapshot(base,player,box)
     if not q or q.signature ~= signature or q.expires <= GetTime() then
         serial = serial+1
         q = {signature=signature, expires=GetTime()+60, wall=wall, item=item, storage=storage, base=base,
-            box=box, epoch=storage._pc_withdraw_epoch, revision=care.revision, before=h.currenthealth,
+            box=box, id=storage.id, reserve=storage.reserve, epoch=storage._pc_withdraw_epoch,
+            revision=care.revision, before=h.currenthealth, maximum=h.maxhealth,
             token="wall:"..player.GUID..":"..serial..":"..math.floor(GetTime()*1000)}
         quotes[player] = q
     end
@@ -181,7 +175,9 @@ local function repair(base,player,box,q)
     q.part = part
     if not part or logistics.Quantity(part) ~= 1 or not permitted(base,player,box)
         or q.storage ~= box.components.pal_storage_owner or q.epoch ~= q.storage._pc_withdraw_epoch
+        or q.id ~= q.storage.id or q.reserve ~= q.storage.reserve
         or bag ~= box.components.container or not eligible(base,player,wall)
+        or wall.components.health.maxhealth ~= q.maximum
         or wall.components.pal_wall_care.revision ~= q.revision or wall.components.health.currenthealth ~= q.before
         or not material(wall,part,nil) or not logistics.AboveFloor(base,box,part.prefab) then return false end
     local prefab, health = part.prefab, wall.components.health
@@ -196,8 +192,12 @@ end
 function M.Apply(base,player,box,token)
     local q = quotes[player]
     local stale = "墙体、仓库或材料已变化，请重新核对"
-    if not q or q.token ~= token or base ~= q.base or box ~= q.box or q.expires <= GetTime()
-        or base.battle_busy or M.Snapshot(base,player,box).token ~= token then return false, stale end
+    if not q or q.token ~= token then return false, stale end
+    if base ~= q.base or box ~= q.box or q.expires <= GetTime() or base.battle_busy then
+        quotes[player] = nil
+        return false, stale
+    end
+    if M.Snapshot(base,player,box).token ~= token then return false, stale end
     quotes[player] = nil
     base.battle_busy = true
     local ok, result = pcall(repair,base,player,box,q)

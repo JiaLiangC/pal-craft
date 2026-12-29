@@ -93,11 +93,22 @@ local function reach(inst, job)
     return math.max(1.4, body + obstacle + .35)
 end
 
-function PalWorker:Assign(job)
-    if job and job.production_token and (not self.base or not self.base:IsValid()
-        or not require("palcraft/production_ledger").Valid(self.base.components.pal_base_terminal, job.production_goal, job.production_token)) then
-        return false
+local function currentTicket(worker,job)
+    return not job or not (job.production_goal or job.production_token)
+        or worker.base and worker.base:IsValid()
+            and require("palcraft/production_ledger").CurrentJob(worker.base.components.pal_base_terminal,job)
+end
+
+local function availableRod(base,box,prefab)
+    for _, item in pairs(box.components.container.slots) do
+        if (not prefab or item.prefab == prefab) and logistics.CanWithdrawItem(box,item)
+            and item.components.fishingrod and item.components.finiteuses and item.components.finiteuses:GetUses() >= 1
+            and logistics.Available(base,box,item.prefab) > 0 then return item end
     end
+end
+
+function PalWorker:Assign(job)
+    if not currentTicket(self,job) then return false end
     if job and not require("palcraft/work_preferences").Allowed(self, job.kind) then return false end
     if job and job.kind ~= "guard" and require("palcraft/pal_growth").GetStats(self.inst).mode ~= "work" then return false end
     self:CancelJob()
@@ -111,10 +122,11 @@ function PalWorker:Assign(job)
             if not self.work_tool and self.base then
                 local base = self.base.components.pal_base_terminal
                 for _, box in ipairs(logistics.Warehouses(base)) do
-                    for _, item in pairs(box.components.container.slots) do
-                        if item.components.fishingrod and item.components.finiteuses and item.components.finiteuses:GetUses() >= 1 and logistics.Available(base, box, item.prefab) > 0 then job.seed_source, job.seed_name = box, item.prefab break end
+                    local rod = availableRod(base,box)
+                    if rod then
+                        job.seed_source, job.seed_name = box, rod.prefab
+                        break
                     end
-                    if job.seed_source then break end
                 end
             end
             if not self.work_tool and not job.seed_source then
@@ -124,15 +136,14 @@ function PalWorker:Assign(job)
         end
     end
     if job.kind == "chop" and self.base and self.base:IsValid() then
-        local base, skills = self.base.components.pal_base_terminal, require("palcraft/field_skills")
-        local name = skills.SeedFor(job.target)
-        if base.replant and name and not skills.CarriedSeed(self.inst, name) then
-            for _, box in ipairs(logistics.Warehouses(base)) do if logistics.Available(base, box, name) > 0 then job.seed_source, job.seed_name = box, name break end end
-            if not job.seed_source then
-                base:ReleaseTarget(job.target, self.inst)
-                self:SetStatus("blocked", "补种树种已达保留底线，请补充种子箱", "warehouse") return false
-            end
+        local base = self.base.components.pal_base_terminal
+        local ready, source, name = forestry.ReplantSupply(base,self.inst,job.target)
+        if not ready then
+            base:ReleaseTarget(job.target, self.inst)
+            self:SetStatus("blocked", "没有可取的补种树种，请检查种子箱与保留量", "warehouse")
+            return false
         end
+        job.seed_source, job.seed_name = source, name
     end
     if not leases.Acquire(self, job, reach(self.inst, job)) then
         if self.base and self.base:IsValid() then self.base.components.pal_base_terminal:ReleaseTarget(job.target, self.inst) end
@@ -519,6 +530,8 @@ local function deliveryRoom(worker, base, target, cargo)
     if not base or worker.base ~= base.inst or not base.inst:IsValid() or not target or not target:IsValid()
         or not base:IsMember(pet.components.pal_companion.owner) then return 0 end
     if logistics.IsLiveFish(cargo) then
+        local _, _, id = base:DeliveryRoute(pet)
+        if id and id ~= "" and logistics.ID(target) ~= id then return 0,nil,logistics.FISH_HINT end
         local _, room, reason = logistics.Accepts(base, target, cargo)
         return room, nil, reason
     end
@@ -537,6 +550,7 @@ local function transferParcel(self, base, target, cargo, count, zone)
     local fromPack = pack and pack:GetItemSlot(cargo)
     local origin = fromPack and pack or self.inst.components.inventory
     local slot = fromPack or origin:GetItemSlot(cargo)
+    local route = cargo._alife_route
     local part = items.DetachFrom(origin, cargo, count)
     if not part then return 0 end
     -- Removing an item raises synchronous callbacks. A revoked route must
@@ -546,17 +560,26 @@ local function transferParcel(self, base, target, cargo, count, zone)
         and leases.Valid(self, part == cargo and cargo or nil) then
         local remaining, relay = deliveryRoom(self, base, target, part)
         if relay == zone and remaining >= count then
+            -- Only cargo still carried by the worker belongs to its virtual route.
+            part._alife_route = nil
             if target.components.container:GiveItem(part, nil, nil, false) then return count end
             delivered = count - logistics.Quantity(part)
         end
     end
     if part:IsValid() and not part.components.inventoryitem.owner then
-        if fromPack then part._alife_route = self.inst.components.pal_genetics.id end
         local stack = cargo ~= part and cargo:IsValid() and cargo.components.stackable
         if stack and origin:GetItemSlot(cargo) and (not stack.CanStackWith or stack:CanStackWith(part)) then
             part = stack:Put(part)
         end
-        if part and not origin:GiveItem(part, slot, nil, false) and part:IsValid() then items.Drop(part, self.inst) end
+        if part then
+            origin:GiveItem(part, slot, nil, false)
+            if part:IsValid() and part.components.inventoryitem.owner == self.inst and origin:GetItemSlot(part) then
+                part._alife_route = part._alife_route or route
+            elseif part:IsValid() and not part.components.inventoryitem.owner then
+                part._alife_route = nil
+                items.Drop(part,self.inst)
+            end
+        end
     end
     return delivered
 end
@@ -680,12 +703,8 @@ function PalWorker:BeginSwing(mem)
 end
 
 function PalWorker:OwnsSwing(mem)
-    local ticket = self.job
-    if ticket and ticket.production_token and (not self.base or not self.base:IsValid()
-        or not require("palcraft/production_ledger").Valid(self.base.components.pal_base_terminal, ticket.production_goal, ticket.production_token)) then
-        return false
-    end
     local job = self.job
+    if not currentTicket(self,job) then return false end
     if not job or job ~= mem.job or not leases.Valid(self) or not self.working or self.virtual or job.seed_source or job.alife_path
         or self.base ~= mem.base or self.base and not self.base:IsValid()
         or self.plan ~= mem.plan or self.quick ~= mem.quick or (self.plan and self.plan.role) ~= mem.role
@@ -747,8 +766,7 @@ local function complete(self, recovering)
     end
     -- Another worker may have filled the order in transit. Manual field
     -- actions and deliveries of existing goods are not production orders.
-    if job.production_goal and not job.field and (not base or job.production_base ~= base.id
-        or not base:NeedsProduct(job.production_goal)) then
+    if not currentTicket(self,job) or job.production_goal and not job.field and not base:NeedsProduct(job.production_goal) then
         self:CancelJob("resting")
         return false
     end
@@ -756,7 +774,7 @@ local function complete(self, recovering)
         or not require("palcraft/ecology").AllowsTarget(self.inst, kind, target) then self:CancelJob("blocked") return false end
     if kind == "fish" then
         local bin, reason
-        if base then bin, reason = base:FishStorage(logistics.CatchPrefab(target)) end
+        if base then bin, reason = base:FishStorage(logistics.CatchPrefab(target),nil,self.inst) end
         if not bin then
             self:CancelJob()
             self:SetStatus("blocked", reason or logistics.FISH_HINT, "warehouse")
@@ -954,8 +972,15 @@ function PalWorker:Step(dt)
     if job.seed_source then
         local base = self.base and self.base.components.pal_base_terminal
         if job.leased and not leases.TakeSource(self) then self:CancelJob("blocked") return false end
-        local escrow = base and logistics.Extract({ { inst = job.seed_source, component = job.seed_source.components.container, base = base } }, { [job.seed_name] = 1 })
-        if not escrow or self.job ~= job or not leases.Valid(self) or not job.target:IsValid() then
+        local source = job.seed_source
+        local selected
+        if base and source.components.container and currentTicket(self,job) then
+            if job.kind == "fish" then selected = availableRod(base,source,job.seed_name)
+            else selected = forestry.AvailableSeed(base,source,job.seed_name) end
+        end
+        local escrow = selected and logistics.Extract({{inst=source, component=source.components.container,
+            base=base, item=selected}}, {[job.seed_name]=1})
+        if not escrow or self.job ~= job or not leases.Valid(self) or not job.target:IsValid() or not currentTicket(self,job) then
             if escrow then logistics.Rollback(escrow) end
             if self.job == job then self:CancelJob("blocked") end
             return false
@@ -964,8 +989,8 @@ function PalWorker:Step(dt)
         if not seed or not self.inst.components.inventory:GiveItem(seed)
             or self.job ~= job or not leases.Valid(self) or not job.target:IsValid()
             or not seed:IsValid() or seed.components.inventoryitem.owner ~= self.inst
-            or not logistics.AllowsWithdrawal(base, job.seed_source)
-            or not logistics.AboveFloor(base, job.seed_source, job.seed_name) then
+            or self.base ~= base.inst or not currentTicket(self,job) or not logistics.SourceStillValid(escrow[1])
+            or job.kind == "fish" and (not seed.components.finiteuses or seed.components.finiteuses:GetUses() < 1) then
             logistics.Rollback(escrow, self.inst)
             if self.job == job then self:CancelJob("blocked") end
             return false

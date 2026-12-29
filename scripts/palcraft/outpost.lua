@@ -100,11 +100,12 @@ local function roomFor(base, pet, dest, item)
 end
 
 local function pick(base, pet, source)
+    local logistics = require("palcraft/logistics")
     local reserve = source.components.pal_storage_owner.reserve or 0
     local reason
     for _, item in pairs(source.components.container.slots) do
-        if item:IsValid() and item.components.inventoryitem and item.components.inventoryitem.owner == source then
-            local free = require("palcraft/items").Count(source.components.container, item.prefab) - reserve
+        if logistics.CanWithdrawItem(source,item) then
+            local free = logistics.WithdrawableCount(source,item.prefab) - reserve
             local dest, unavailable = base:StorageFor(item, pet)
             local room = roomFor(base, pet, dest, item)
             if room > 0 and free > 0 then return item, math.min(room, free), dest end
@@ -146,7 +147,7 @@ function M.Job(base, pet, zone)
     return { kind = "haul", target = source, outpost = true }
 end
 
-local function returnParcel(pet, target, storage, slot, item, parcel, amount)
+local function returnParcel(pet, target, storage, slot, item, parcel, amount, owner)
     local items = require("palcraft/items")
     local function free()
         return parcel and parcel:IsValid() and not parcel.components.inventoryitem.owner
@@ -157,7 +158,7 @@ local function returnParcel(pet, target, storage, slot, item, parcel, amount)
         parcel = items.DetachFrom(pet.components.inventory, parcel)
     end
     if not free() then return end
-    if target:IsValid() and target.components.container == storage then
+    if target:IsValid() and target.components.container == storage and require("palcraft/access").Owner(target) == owner then
         local stack = item ~= parcel and item:IsValid() and item.components.stackable
         if stack and storage:GetItemSlot(item) and (not stack.CanStackWith or stack:CanStackWith(parcel)) then
             parcel = stack:Put(parcel)
@@ -191,6 +192,8 @@ function M.Load(base, pet, target)
     if amount < 1 then return false end
 
     local source, destination, storage = zone.source, zone.destination, target.components.container
+    local policy, owner = target.components.pal_storage_owner, require("palcraft/access").Owner(target)
+    local epoch = policy._pc_withdraw_epoch
     local slot, prefab = storage:GetItemSlot(item), item.prefab
     local job, plan, lease, virtual = w.job, w.plan, w._work_lease, w.virtual
     local handoff = base.handoffs and base.handoffs[source]
@@ -198,6 +201,8 @@ function M.Load(base, pet, target)
     -- Both splitting the stack and accepting it can dispatch synchronous events.
     local function authorized(loaded)
         if not base.inst:IsValid() or not target:IsValid() or target.components.container ~= storage
+            or target.components.pal_storage_owner ~= policy or policy._pc_withdraw_epoch ~= epoch
+            or require("palcraft/access").Owner(target) ~= owner
             or not zone.inst:IsValid() or zone.source ~= source or zone.destination ~= destination
             or w.job ~= job or w.plan ~= plan or w._work_lease ~= lease or w.virtual ~= virtual
             or w.pending_release or not M.CanHaul(base, pet, zone) or not leases.Valid(w) or not ownsSource()
@@ -207,7 +212,7 @@ function M.Load(base, pet, target)
         if loaded then
             if owner ~= pet or w:Cargo() ~= parcel or w:LoadCount() > w:Capacity() then return false end
         elseif owner or w:Cargo() or w:LoadCount() + amount > w:Capacity() then return false end
-        return items.Count(storage, prefab) >= (target.components.pal_storage_owner.reserve or 0)
+        return logistics.WithdrawableCount(target,prefab) >= (policy.reserve or 0)
             and base:StorageFor(parcel, pet) == dest and roomFor(base, pet, dest, parcel) >= amount
     end
     w._loading_relay, target._pal_loading = true, true
@@ -217,7 +222,7 @@ function M.Load(base, pet, target)
     end)
     local returned, err = true
     if not ok or not accepted then
-        returned, err = pcall(returnParcel, pet, target, storage, slot, item, parcel, amount)
+        returned, err = pcall(returnParcel, pet, target, storage, slot, item, parcel, amount, owner)
     end
     w._loading_relay, target._pal_loading = nil, nil
     if not ok then error(accepted, 0) end

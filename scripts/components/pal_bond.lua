@@ -152,7 +152,7 @@ local function afterWithdrawal(player, base, box, box_id, container, id)
     -- itemlose listeners have had a chance to reserve stock or revoke access.
     local pending = base.withdrawals and base.withdrawals[box_id]
     local floor = (box.components.pal_storage_owner.reserve or 0) + (pending and pending[id] or 0)
-    return items.Count(container, id, false) >= floor
+    return logistics.WithdrawableCount(box,id) >= floor
 end
 local function roomFor(inv, item)
     if not inv.CanAcceptCount or inv:CanAcceptCount(item, 1) > 0 then return true end
@@ -186,7 +186,7 @@ function PalBond:Equip(player, id, held_item, base, box_id)
     local box, source
     if box_id then
         box = base and logistics.Find(base, box_id)
-        if not PalBond.AllowsGearBox(player, base, box) or item.components.inventoryitem.owner ~= box
+        if not PalBond.AllowsGearBox(player, base, box) or not logistics.CanWithdrawItem(box,item)
             or logistics.Available(base, box, id) < 1 then return false, "WAREHOUSE_CHANGED" end
         source = box.components.container
     else
