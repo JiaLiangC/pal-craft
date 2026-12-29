@@ -9,10 +9,31 @@
 
 ## 生产与审阅
 
-1. 先查原生动作规格。L0 直接复用；L1 借用或组合已有片段；L2 用兼容骨架补局部增量；L3 独立编排完整的运动周期或演出。FX 在任一级独立制作，不能仅因特效升级动作。
+1. 先查[动作准入](../../docs/BLUEPRINT.md#motion-scope)和原生规格，按[换皮决策表](#reskin-workflow)决定改哪一层。L0 直接复用；L1 借用或组合已有片段；L2 用兼容骨架补局部增量；L3 独立编排完整的运动周期或演出。生产限 L0/L1，FX 在任一级独立制作。
 2. 按[六阶段](../../docs/design/visual-and-ui.md#growth-visuals)、[27 种契约标志](../../docs/design/visual-and-ui.md#contract-marks)和[四宠方案](../../docs/design/visual-and-ui.md#pilot-parts)排单：以原生生物为底，收服只动头部，正式进化才加职业差分。旧整身稿、图标、部件和包留档，旧件须逐件重审。
 3. **生成与返修须单独授权。** 先提交复用项、最小补绘范围、参考图职责、完整提示词、请求张数和暂存位置。没有生图许可时停在工单，不把单次批准扩展到其他形态、动作或覆盖原稿。
 4. **只看缩略图**：先拼成单张小于 120 KB 的 WebP，不将原始大 PNG 载入会话。批量独立审阅须另获授权，无证据标“未审”。技术合成、人工认可、正式安装与画廊发布分别记录。
+
+<a id="mac-art-sync"></a>
+
+### Mac 美术镜像（WireGuard）
+
+Mac 首次连接 WireGuard 后，在普通用户终端安装。使用现有 SSH 登录及已核对的主机指纹，定时拉取要求密钥能免交互登录；不要将密码或私钥写入脚本。无需 Mac 开启远程登录或公网服务。
+
+```sh
+scp root@10.10.10.2:/jialiangc/bigdata/prjs/pal-craft/tools/mac-art-sync.sh ~/mac-art-sync.sh
+bash ~/mac-art-sync.sh install
+```
+
+登录后每 60 秒检查一次。仅当到宿主机的路由走 `utun*` 或 `wg*` 接口才拉取；断开时跳过。Mac 的 `~/PalCraft/Art/Originals/` 镜像仓库 `art_raw/` 下的 PNG，`~/PalCraft/Art/Latest/index.html` 离线查看最近一批参考图、视频和附件。**这两个目录是自动清旧的镜像，不是备份**；自留文件请另存。若安装前已有未标记的同名目录，脚本拒绝接管。
+
+宿主机从仓库根运行一次下列命令（替换成实际标题和路径），**同批文件一起列出**。每次替换整个 `/srv/pal-craft-references/Latest`，不影响原稿、画廊与项目。仅选项目可分享成品和资料，压缩包须先核对成员；不要传原生纹理、密钥、日志或临时工作目录。工具只暂存，不代表 Mac 已收到。
+
+```sh
+python3 -B tools/publish_references.py '普通猎犬 · 头带试装' /mnt/data/hound-m2-sheet.webp
+```
+
+Mac 查看 `~/PalCraft/Art/.last-success` 和 `~/Library/Logs/io.palcraft.art-sync.log` 排查同步，手动拉取用 `bash ~/mac-art-sync.sh sync`，停用用 `bash ~/mac-art-sync.sh uninstall`（保留文件）。
 
 <a id="generation-budget"></a>
 
@@ -43,6 +64,59 @@ python3 -B tools/art_workflow.py --species beefalo --out .tmp/ox-brief
 - 旧版牛工单默认读取项目 `anim/` 中的历史整身包；可传 `--anim-dir <隔离目录>/anim` 审阅暂存皮肤，冲撞只复用项目包。02 是真实动作布局的朝向对照而非手绘转面定稿；03 按首批原生共享组各取一个已编译项目件，不能跨格量尺寸；04 按实际曝光和项目事件标记展示，不是每格固定两帧。CSV 的 `batch` 分首批 `core`、常用增量 `common`、其他引用 `other`、未引用 `unused`、排除 `excluded`。
 
 **旧输出不可直接续单。** 当前 [art_workflow.py](../art_workflow.py) 仍读取牛的旧专用计划、九件登记图和冲撞参考。表中的“复用定稿”“已批准”、旧 `refs`、历史哈希与提示词只说明生成当时的输入，不能自动成为新设计的参考。仅将原生布局、索引和动作分析作为拆单依据；新审批另记所用基底、差异、证据和获准图面。当前命令不会自动生成全物种的最小差分包。
+
+**其余 20 种先查迁移缺口。** `python3 -B tools/art_workflow.py --native-gaps` 打印汇总，追加 `--species <候选物种键>` 查看该种片段与头槽引用，不带 `--out`。有 `swap_hat` 引用不等于能稳定佩戴；还要核对显隐、受击、转背与极端姿势。此模式不生成正式工单或皮肤。
+
+<a id="reskin-workflow"></a>
+
+### 换皮决策表：保留动作，按需改件
+
+**先复现，再排单。** 从目标实体的资源引用和实际播放路线找 Bank、片段及可见形态的基础 Build。动作与外观可能分属不同 ZIP，不能由文件名猜配对。用[布局报告](#motion-brief)查出问题姿势的方向、帧、目标符号、索引与持帧，再查运行时覆盖和层显隐。对齐同一动作、同一帧、同一朝向和负载，比较原生基底、当前装配与拟改件。旧整包预览不能代替当前装配。
+
+| 观察结果 | 最小操作 | 交付与停止条件 |
+|---|---|---|
+| 关掉错误覆盖就恢复，或只需换挂点、显隐、允许的毛色 | 只改对应形态的映射、层或染色，核对卸装和切形 | 无需生图、改图集或改 ANIM |
+| 已批项目件只改纹样，现有轮廓和裁切范围足够 | 修项目源图，保持定位；从源重新编译，不直接涂改成品 TEX | 对比新旧 BILD、页码、UV、边缘；图集重排时 BILD 与全部相关页一起交付 |
+| 新轮廓超界，或同一纹样要在多方向保持左右关系 | 优先稳定空槽；不足才替换完整符号，按所需姿势补项目图面。独立排 UV，裁边后补偿枢轴 | 只交差分 `build_only` 和必要映射。不得拉伸原图、整身缩放或用缺帧赌回退 |
+| 身份已正确，但动作不对或无接触 | 先查意图、路由、原生片段和 SG 接触，优先换已有姿势或组合 | 不改皮肤。只有准入允许且现有运动不足，才另开 L2/L3 评审 |
+
+**四宠对照**：下列是当前项目的映射例，不是所有形态的完整清单。对照[牛外观](../../scripts/palcraft/appearance.lua)、[鞍位](../../scripts/palcraft/motion_slots.lua)及[其他三组映射](../../scripts/palcraft/companion_parts.lua)，按[现役入口](#pilot-builds)暂存编译。
+
+| 场景 | 应核对的结果 |
+|---|---|
+| 猪人一阶 → 林场领班 | 同为 `pig_build`，`swap_hat` 从 `pc_ear_knot` 换成 `pc_foreman_mane`，检查 `HAT` 和普通臂、持物臂的互斥。装卸看 `pig_pickup` F13，不用负重跑步作接触 |
+| 牛一阶 → 铁角护卫 | 一阶 `beefalo_headbase ← pc_leaf`；铁角查 `pc_visor`、`pc_iron`、`pc_beard`。按 0 / 1 / 11 / 12 件核对 `swap_saddle` 的 `pc_plate`、两次 `pc_plate_half`、`pc_plate_full`，检查 `SADDLE` 显隐与卸空恢复 |
+| 普通猎犬收服 | 仅 `hound_upperjaw ← pc_hound_braid`，眼和耳继承原生。查正面绳结压眼、背向遮挡与进食。其他犬种及进化态分别读自身映射 |
+| 蜜蜂收服 → 蜂场管家 | 从 `face ← leaf` 到 `face ← wax`、`body ← hive`，用飞行查正背，不用同一待机姿势推断所有方向 |
+
+<a id="ktools-review"></a>
+
+### KTools 与 Spriter：可选的离线复核
+
+国内外教程的两种做法解决的是**能否沿用原裁切范围**，不是两种动作等级。我们只借鉴分析方法，不采用覆盖野生生物、改原版图集或把原生 ANIM 经 SCML 回编的做法。游戏原件只读结构，原生纹理只用于本机装配预览，不拆出原版或第三方图面。下面命令仅用于项目自有资源，不是构建依赖，也没有自动接到工单、CI 或游戏里。
+
+在仓库根目录使用已安装的 [DSTModders/ktools](https://github.com/dstmodders/ktools) 和 `unzip`。先用 `krane --help`、`ktech --help` 核对本机版本支持的选项，选择需要的示例。每次用新目录，保持各包的 `build.bin` 与其全部纹理页同目录、同版本，不混放不同包的同名文件。
+
+```sh
+mkdir -p .tmp
+review=$(mktemp -d .tmp/ktools.XXXXXX)
+
+# 项目差分皮肤：只有 Build 和纹理，查看裁切区及原始项目页
+unzip -q anim/pc_ox_contract.zip -d "$review/ox"
+krane --mark-atlases "$review/ox/build.bin" "$review/marked"
+ktech "$review/ox/atlas-0.tex" "$review/ox/page.png"
+
+# 项目自有完整 FX 包：演示 ANIM 与匹配 Build 的 SCML 转换诊断
+unzip -q anim/pc_camp_ambient.zip -d "$review/camp"
+krane --check-animation-fidelity "$review/camp/anim.bin" "$review/camp/build.bin" "$review/scml"
+```
+
+- **裁切**：对照 PNG 与灰区图，看项目纹样、角尖是否落入被裁区域。灰色不是游戏层遮挡，也不表示周围透明处都能画。改轮廓后检查新 BILD 顶点、页码、UV 和枢轴，再回到实际装配。
+- **精度**：普通 SCML 导出需要匹配的动画与一个选定的 Build。差分包没有 `anim.bin`，纯动作包也没有完整外观，不能单包还原伙伴。Spriter 无法完整表达斜切；精度报告只针对转换，不能验证运行时换件、接触或联机同步。出现警告记录原片段和问题帧，不把 SCML 反编回游戏修正原生动作。
+- **排错**：多手、双眼重影先查游戏隐藏层与覆盖清理；移动时偏移查同帧实例、枢轴和镜像；只在结束时闪回查循环标志、末帧显隐与 SG 退出。先用成品 ANIM/BILD 和运行时状态复现，确认是图面缺失才返修。
+- **交接**：记录输入包与摘要、工具版本、命令、异常方向和帧、复核结论。工具缺失或格式不支持写“未交叉验证”及原因，不伪报通过，也不阻塞正常直写编译。未解释的实际装配差异仍按[七道门禁](../../docs/PLAN.md#art-gates)退回。PNG、标记图、SCML 和日志只留本地，不作模型参考、正式素材或发布输入。
+
+**教程索引**：[l0rdgumby 换皮两法](https://steamcommunity.com/sharedfiles/filedetails/?id=1645792282)（原范围与扩大轮廓）、[atjiu 解压动画](https://github.com/atjiu/dstmod-tutorial/blob/master/unpack.md)（从 Prefab 查资源名）、[DSTmodutils](https://github.com/ZzzzzzzSkyward/DSTmodutils)（显隐、斜切与循环排错）、[Bagatur 道具](https://steamcommunity.com/sharedfiles/filedetails/?id=2355265448)和 [Orange 地毯](https://steamcommunity.com/sharedfiles/filedetails/?id=3154463152)（独立物件工程，不是生物换皮标准）。教程中的批处理、具体帧率与导出目录依版本而异，以本机文件和工具帮助为准。
 
 <a id="part-batching"></a>
 
@@ -89,13 +163,19 @@ python3 -B tools/beefalo_contract.py --video --out .tmp/ox-contract-review
 
 ### 四宠离线编译与历史复现
 
+**群猎线 03 / 09。** [Klei SCML 工程](../../art_raw/parts/pack_coats/pc_hound_leaders.scml)每套只登记上颌 5、耳 4、眼 4、鼻 2、尾 1，共 5 个符号、16 条记录，见 [leader_parts](../companion_contracts.py)。以 `hound_ocean` 为底，`hound_basic` 播放原生动作。03/09 的 `hound_maw` 仅乘色 `(0.42,0.52,0.53,1)`，回基础态或切分支复白。额绳侧向随上颌，正面随鼻梁，不在躯干重复绘制。SCML 仅编译分件，不含实际运动时间轴，历史整表只作溯源。先以原生装配检查站姿、侧跑全周期、张嘴和进食，再改局部外观。原生躯干与下颌共同衔接四肢；只恢复原腿会使前爪悬空。腿片在跑步时还会被前后肢共用，不能根据单个站姿裁腿或拉伸。
+
+Klei `scml` 编译后只保留 `build.bin` 与纹理，移除诊断 ANIM，更新[原画、裁切与包摘要登记](pack-coats.json)。用 `--only hound` 暂存时同时交付 `pc_canine_contract.zip` 和独立 `pc_hound_leaders.zip`，后者只给普通猎犬预载。保持两包分离：旧上颌并作第三页曾在本机离线正常、实机 C01 消失且世界串图，不据此推断引擎的通用页数限制。
+
+**普通猎犬一阶。** [Spriter 源工程](../../art_raw/parts/hound_braid/pc_hound_braid.scml)只登记五张原创上颌与加宽头绳，`pc_sheet_only` 是检查索引的试看序列，并无原生全身轨道。要改图时在独立目录保持 SCML 与同名 PNG 子目录相邻，用 Klei `scml` 编译后只取 `build.bin`、`atlas-0.tex`，去掉试看 ANIM，再核对 [Build 输入](../../art_raw/parts/hound_braid/pc_hound_braid.zip)的名称、索引 0～4 和挂点。源文件有变化时必须同步重新编译该输入，下面的合包命令不调用 Spriter。按 `--only hound` 暂存，把已编译页原样追加到犬包第二页，最终按原生 `hound_basic` 预览。不可直接将上颌差分作为完整身体或把旧版普通犬的眼、耳再挂一遍。
+
 皮弗娄牛使用[头部契约编译器](#ox-contract-preview)。[三组差分编译器](../companion_contracts.py)按[合表登记](companion-contracts.json)取件。猪人编译 F 版耳结、后梳硬鬃与月晶。领班取已审三格合表并按同一倍率挂到原耳结后方，扩大透明画布，不改原绳位置。侧面从[项目原稿裁切](pigman-ear-knot.json)，正背从上下两格按透明边界切出，背向抵消原生轨道的镜像。月晶只用独立的三格月晶表。蜜蜂待机共用同一姿势，正背对照用飞行。四种猎犬分别核对原生索引与项目来源，不假设红犬、冰犬共用一套身体索引。
 
 ~~~sh
 python3 -B tools/companion_contracts.py --out .tmp/contract-review
 ~~~
 
-使用新目录。局部试装追加 `--only pigman`、`--only bee` 或 `--only hound`。猪人单编保留完整映射表中的其他物种与调色，只生成猪人包、`pigman/` 姿势板及同批 `pigman0.webp`。复核映射、SHA、符号、方向和接缝后才安装对应包。全量编译另交付三包摘要 `outfits.json`。原生纹理仅用于本地合成。
+使用新目录。局部试装追加 `--only pigman`、`--only bee` 或 `--only hound`。猪人单编保留完整映射表中的其他物种与调色，只生成猪人包、`pigman/` 姿势板及同批 `pigman0.webp`。复核映射、SHA、符号、方向和接缝后才安装对应包。全量编译另交付四包摘要 `outfits.json`。原生纹理仅用于本地合成。
 
 下表维护现有项目源包和旧整身演出，不能用于直接重建现役差分。源包变更后须重新审阅引用它的局部件。不得直接覆盖旧母版、正式目录或发布物。
 

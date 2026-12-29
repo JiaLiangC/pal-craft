@@ -108,6 +108,8 @@ function M.Handle(player, action, request)
             if not item or item.prefab ~= args.gear_id then return nil, "ITEM" end
             return result(pet.components.pal_bond:Equip(player, args.gear_id, item, terminal, args.box_id))
         elseif action == "gear_unequip" then return result(pet.components.pal_bond:Unequip(player, nil, terminal))
+        elseif action == "pack_training" then
+            return result(require("palcraft/pack_training").Apply(pet,player,args.actor))
         elseif action == "everstone" then return result(require("palcraft/pal_growth").SetEverstone(pet, args.enabled))
         elseif action == "evolve" or action == "ascend" then
             local growth = require("palcraft/pal_growth")

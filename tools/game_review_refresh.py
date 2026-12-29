@@ -462,7 +462,7 @@ def main():
         prior = json.loads((args.resume_pilots/'evidence.json').read_text())
         if not clean_capture(prior) or prior.get('ox_contract') != hashlib.sha256((qa.REPO/'anim/pc_ox_contract.zip').read_bytes()).hexdigest():
             parser.error('Missing clean previous session or mismatched ox outfit')
-        for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract'):
+        for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract', 'pc_hound_leaders'):
             if prior.get('outfits',{}).get(name) != hashlib.sha256((qa.REPO/'anim'/(name+'.zip')).read_bytes()).hexdigest():
                 parser.error('Outfit changed since previous recording: '+name)
     if args.pilots_only:
@@ -510,7 +510,7 @@ def main():
         evidence['ox_contract'] = hashlib.sha256((qa.REPO/'anim/pc_ox_contract.zip').read_bytes()).hexdigest()
     if not previous:
         evidence['outfits'] = {name: hashlib.sha256((qa.REPO/'anim'/(name+'.zip')).read_bytes()).hexdigest()
-                               for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract')}
+                               for name in ('pc_swine_contract', 'pc_honey_contract', 'pc_canine_contract', 'pc_hound_leaders')}
     done=threading.Event()
     failures=[]
 

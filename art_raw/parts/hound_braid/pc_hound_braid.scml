@@ -1,0 +1,48 @@
+<?xml version='1.0' encoding='utf-8'?>
+<spriter_data scml_version="1.0" generator="PalCraft" generator_version="1">
+  <folder id="0" name="pc_hound_braid">
+    <file id="0" name="pc_hound_braid/pc_hound_braid-0.png" width="175" height="141" pivot_x="0.14857143" pivot_y="0.27659574" />
+    <file id="1" name="pc_hound_braid/pc_hound_braid-1.png" width="243" height="178" pivot_x="0.55555556" pivot_y="0.22471910" />
+    <file id="2" name="pc_hound_braid/pc_hound_braid-2.png" width="231" height="181" pivot_x="0.54978355" pivot_y="0.25414365" />
+    <file id="3" name="pc_hound_braid/pc_hound_braid-3.png" width="143" height="72" pivot_x="0.06993007" pivot_y="0.09722222" />
+    <file id="4" name="pc_hound_braid/pc_hound_braid-4.png" width="156" height="152" pivot_x="0.16025641" pivot_y="0.28289474" />
+  </folder>
+  <entity id="0" name="pc_hound_plate_review">
+    <animation id="0" name="pc_sheet_only" length="1000" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+        <key id="4" time="800">
+          <object_ref id="0" timeline="0" key="4" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_hound_braid">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="0" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="0" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="0" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="0" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="4" time="800" spin="1" curve_type="instant">
+          <object folder="0" file="4" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+  </entity>
+</spriter_data>

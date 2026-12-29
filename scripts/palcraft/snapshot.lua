@@ -121,6 +121,7 @@ function M.Pal(data, inst, player, base, gear_cache)
         level = data.level, stage = data.stage, form = data.form, shiny = data.shiny, everstone = data.everstone,
         attribute = stats.element, faction = stats.faction, rift_affinity = data.rift_affinity,
         ascended_from = data.career and data.career.ascended_from,
+        tusk = data.career and data.career.tusk,
         health = data.health * stats.health, maxhealth = stats.health,
         role = stats.role, work_percent = math.floor(stats.work*100+.5),
         attack = math.floor(stats.damage+.5), cargo = stats.cargo, pack = stats.pack,
@@ -156,6 +157,7 @@ function M.Pal(data, inst, player, base, gear_cache)
         row.skill_choices[#row.skill_choices + 1] = { id = id, reason = skills.LockReason(inst, id) }
     end
     if not player then return row end
+    if data.species == "hound" then row.training = require("palcraft/pack_training").Preview(inst,player) end
     if not inst.components.pal_bond:CanManage(player, base) then
         row.edit_blocked = data.owner ~= player.userid and "仅主人可改配" or "靠近伙伴或到驻守营地再改配"
     else

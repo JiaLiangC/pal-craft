@@ -172,7 +172,7 @@ local function declared(assets)
     local anim = {}
     local native = { beefalo_basic=true, beefalo_actions=true, beefalo_build=true,
         pig_build=true, werepig_build=true, bee_build=true,
-        hound_basic=true, hound=true, hound_red=true, hound_ice=true }
+        hound_basic=true, hound=true, hound_ocean=true, hound_red=true, hound_ice=true }
     for _, rig in pairs(require("palcraft/native_rig").Data) do
         for _, name in ipairs(rig.assets) do
             if not name:match("^pc_") then native[name] = true end
@@ -284,7 +284,7 @@ H.test("Assets: Beefalo world and preview share a base and only the visible bran
     H.equal(live.inst.overrides.swap_saddle, nil)
 end)
 
-H.test("Assets: hound thumbnails freeze the current eye build and clear it on species changes", function()
+H.test("Assets: hound thumbnails restore native eyes and ears when returning to the base braid", function()
     require("ui_support")()
     local Widget = require("widgets/widget")
     local function newAnim()
@@ -302,22 +302,43 @@ H.test("Assets: hound thumbnails freeze the current eye build and clear it on sp
     local Portrait = setfenv(assert(loadfile("scripts/widgets/pcportrait.lua")), env)()
     local portrait = Portrait({species="hound"}, 80)
     local actor = assert(portrait.hound)
-    local function check(id, form, eye, locked)
-        local data = { species_id=id, form=form, stage=form and "evolved" or "stage1", everstone=locked }
+    local function check(id, form, eye, locked, tusk)
+        local data = { species_id=id, form=form, stage=form and "evolved" or "stage1", everstone=locked, tusk=tusk }
         portrait:SetSpecies(data)
         H.equal(portrait.hound, actor)
         H.equal(actor.inst.build, appearance.Hound.builds[id])
-        H.equal(actor.inst.overrides.hound_eye.source, eye)
+        local slots = actor.inst.overrides
+        H.equal(slots.hound_eye and slots.hound_eye.source, eye)
+        if not eye then
+            H.equal(slots.hound_ear,nil)
+            H.equal(slots.hound_upperjaw.source,"pc_hound_braid")
+            H.equal(slots.hound_body,nil)
+            H.equal(slots.hound_leg,nil)
+            H.equal(slots.hound_tail,nil)
+        elseif form=="pack_leader" then
+            local stem = tusk and "pc_pack_tusk" or "pc_pack_scar"
+            H.equal(slots.hound_upperjaw.source,stem)
+            for _,key in ipairs({"ear","nose","tail"}) do
+                H.equal(slots["hound_"..key].source,stem.."_"..key)
+            end
+            for _,key in ipairs({"body","leg","maw","lowerjaw","tongue","cheek"}) do
+                H.equal(slots["hound_"..key],nil)
+            end
+        end
         H.equal(actor.inst.anim_rate, 0)
         H.equal(portrait.image.shown, false)
         local changes = actor.inst.layer_changes
         portrait:SetSpecies(data)
         H.equal(actor.inst.layer_changes, changes)
     end
-    check("hound", nil, "base_eye")
+    check("hound", nil, nil)
+    check("hound", "pack_leader", "pc_pack_scar_eye")
+    check("hound", "pack_leader", "pc_pack_tusk_eye", false, true)
+    check("hound", "pack_leader", nil, true, true)
     check("firehound", "hearth_chef", "chef_eye")
     check("icehound", "frost_inspector", "ice_eye", true)
     check("frostfirehound", nil, "split_eye")
+    check("hound", nil, nil)
     portrait:SetSpecies({species="rabbit"})
     H.equal(portrait.hound, nil)
     H.equal(actor.inst:IsValid(), false)
@@ -550,7 +571,7 @@ local function checkArchives(anim)
     end
     own("pc_fx_proj", "flight") own("pc_fx_ritual", "burst")
     local appearance = require("palcraft/appearance")
-    for _, kit in ipairs({"pc_swine_contract","pc_honey_contract","pc_canine_contract"}) do own(kit,"build_only") end
+    for _, kit in ipairs({"pc_swine_contract","pc_honey_contract","pc_canine_contract","pc_hound_leaders"}) do own(kit,"build_only") end
     local function sourceSkin(name)
         bundle(name)
         assert(bundles[name].build_only and not anim[name], name)
@@ -653,7 +674,8 @@ H.test("Assets: every prefab, placer, generated skill book and recipe binds cust
                     elseif appearance.IsHound(id) then
                         assert(own.hound_basic and own[inst.build] and not own["pc_buddy_"..id])
                         for pack in pairs(own) do
-                            assert(pack=="hound_basic" or pack==inst.build or pack=="pc_canine_contract",pack)
+                            assert(pack=="hound_basic" or pack==inst.build or pack=="pc_canine_contract"
+                                or id=="hound" and pack=="pc_hound_leaders",pack)
                         end
                     else
                         local base = "pc_buddy_"..id
@@ -760,7 +782,7 @@ end)
 
 H.test("Assets: appearance handles omitted state and species without forms", function()
     local build, key = appearance.Resolve(Species.Get("hound"))
-    H.equal(build, "hound")
+    H.equal(build, "hound_ocean")
     H.equal(key, "pet_hound_base")
     for _, def in ipairs({ { id = "hound" }, { id = "hound", forms = {} } }) do
         local bank, portrait, tint = appearance.Resolve(def, { stage = "ascended", shiny = true })

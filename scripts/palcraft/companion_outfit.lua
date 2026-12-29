@@ -5,7 +5,7 @@ local bases = { pigman = "pig_build", bee = "bee_build" }
 local white = {1,1,1,1}
 local fur = {"hound_body","hound_upperjaw","hound_lowerjaw","hound_ear","hound_leg","hound_tail","hound_cheek"}
 local skin = {"pig_head","pig_ear","pig_arm","pig_leg","pig_torso","pig_cheeks","pig_skirt","tail"}
-local silver, porcelain = {.76,.88,1,1}, {.72,1,.95,1}
+local porcelain = {.72,1,.95,1}
 local wings = {pc_bee_apiary_steward_skin={1,.89,.61,1}, pc_bee_holy_honey_healer_skin={.96,.98,1,1}}
 local aliases = {pc_pigman_shiny_skin="pc_pigman_skin",pc_bee_shiny_skin="pc_bee_skin"}
 
@@ -85,6 +85,7 @@ function M.Clear(anim, old)
         M.PigDepth(anim, false)
     end
     if anim.SetSymbolMultColour then
+        if old.pack == "pc_hound_leaders" then anim:SetSymbolMultColour("hound_maw",1,1,1,1) end
         if old.pack == "pc_honey_contract" then
             anim:SetSymbolMultColour("body",1,1,1,1)
             anim:SetSymbolMultColour("inner wing",1,1,1,1)
@@ -148,10 +149,13 @@ function M.Apply(anim, id, logical, shiny, old, force, tint, is_ui)
             anim:SetSymbolMultColour("inner wing",unpack(wings[key] or white))
             anim:SetSymbolMultColour("body",unpack(shiny and porcelain or white))
         else
-            for _,symbol in ipairs(id == "pigman" and skin or fur) do
+            local leader = row.pack == "pc_hound_leaders"
+            if leader then anim:SetSymbolMultColour("hound_maw",.42,.52,.53,1) end
+            for _,symbol in ipairs(fur) do
                 -- Avoid tinting gear embedded in a mixed symbol.
                 local mixed = row.parts[symbol] and symbol ~= "hound_lowerjaw"
-                local colour = shiny and not mixed and (id == "pigman" and silver or tint) or white
+                if leader then mixed = symbol == "hound_upperjaw" end
+                local colour = shiny and not mixed and tint or white
                 anim:SetSymbolMultColour(symbol,unpack(colour))
             end
         end

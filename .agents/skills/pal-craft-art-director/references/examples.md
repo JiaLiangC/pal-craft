@@ -4,6 +4,8 @@
 
 ## 完整示例：壮年猪人的最小差分
 
+**当前结论：无需再生图。** 基础猪和领班共用 `pig_build`；领班的 `swap_hat` 已取 `pc_swine_contract:pc_foreman_mane`，其中包含 F 版耳结。若出现双耳结，先查旧覆盖是否清理，以及 `HAT` 是否正确显示。若到仓不交货，先查是否走 `pig_pickup` F13 而非无接触的 `run_loop`。下面只示范另有获批造型缺口时的写法。
+
 按[动作准入](../../../../docs/BLUEPRINT.md#motion-scope)和[领班制作标准](../../../../docs/design/visual-and-ui.md#foreman-production)，先区分工作意图与外观。旧三形态整身、护臂表、伐木八格示例和整身修订条均不作为新母版。
 
 - 伐木、连斧、号子、补种：L0/L1。工作组件负责结算，原生动作负责出力。零新技能、零专属动作、零工具生图。

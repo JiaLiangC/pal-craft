@@ -73,6 +73,9 @@ function M.Make(data)
         inst._pal_faction = net_string(inst.GUID, data.prefab .. ".faction", "pc_gear_dirty")
         inst._pal_rift_affinity = net_string(inst.GUID, data.prefab .. ".rift_affinity", "pc_gear_dirty")
         inst._pal_hot = net_bool(inst.GUID, data.prefab .. ".hot", "pc_gear_dirty")
+        if data.id == "hound" then
+            inst._pc_tusk = net_bool(inst.GUID, data.prefab .. ".tusk", "pc_gear_dirty")
+        end
         inst._pal_shiny = net_bool(inst.GUID, data.prefab .. ".shiny", "pc_gear_dirty")
         inst._pal_everstone = net_bool(inst.GUID, data.prefab .. ".everstone", "pc_gear_dirty")
         inst._pal_visual_scale = net_byte(inst.GUID, data.prefab .. ".visual_scale", "pc_gear_dirty")
@@ -106,6 +109,7 @@ function M.Make(data)
                 local scale = encoded > 0 and encoded / 100 or 1
                 local affinity, faction = item._pal_rift_affinity:value(), item._pal_faction:value()
                 item:ApplyPalAppearance({ scale = scale, shiny = item._pal_shiny:value(), stage = item._pal_stage:value(),
+                    tusk = item._pc_tusk and item._pc_tusk:value(),
                     form = item._pal_form:value(), everstone = item._pal_everstone:value(), heated = item._pal_hot:value(),
                     rift_affinity = affinity ~= "" and affinity or nil, faction = faction ~= "" and faction or nil })
                 item:RefreshPalGear()

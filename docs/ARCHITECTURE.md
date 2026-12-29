@@ -58,7 +58,7 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 
 `pc_live_pet` 在 C01 仅为当前伙伴创建一个角色 `UIAnim`。详情页、换招抽屉与世界共用形态和动作解析；演示只读，可以预览指定技能或兼容候选，不能调用世界结算。原生待机保留原生循环，静态手绘待机才锁单格。角色收招不截断本地尾迹；换宠、换招、关闭时取消。资源缺失显示头像与原因。中文统一“特殊变异”，存档键 `shiny` 不变。
 
-[小头像](../scripts/widgets/pcportrait.lua)与 C01 主角预览职责分离。四种猎犬优先使用原生 `hound` 的固定待机帧，复用 `HoundStyle` 和 `companion_outfit.Apply` 挂载修订后的眼睛、耳饰与头带。相同外观不重复建实例，不注册播放更新；切到非犬类时销毁静帧控件。缺少 UIAnim 或无法取得有效边界时保留图集回退。历史图集仍有旧三角眼，不作现役眼形的制作基准。
+[小头像](../scripts/widgets/pcportrait.lua)与 C01 主角预览职责分离。四种猎犬优先使用原生 `hound` 的固定待机帧，复用 `HoundStyle` 和 `companion_outfit.Apply` 读取当前形态覆盖表。普通犬基础态仅换带绳上颌，继承原生眼耳；群猎头犬和突破兽王在 `hound_ocean` 上只换上颌、耳、眼、鼻、尾，仍用 `hound_basic` 动作；其他形态保留对应眼片、耳饰和头带。相同外观不重复建实例，不注册播放更新；切到非犬类时销毁静帧控件。缺少 UIAnim 或无法取得有效边界时保留图集回退。历史图集仍有旧三角眼，不作现役眼形的制作基准。
 
 ## 营地建筑交互与持续表现
 
@@ -88,7 +88,9 @@ v4 个体记录包含稳定 `id`、`species`、`owner`、昵称、生命比例�
 | `anim_only` | 仅 `anim.bin` | 给目标 Bank 增加独立命名的动作，或提供共享的效果轨道。不是每种皮肤一个动作包 |
 | `build+anim` | `build.bin`、`atlas-*.tex`、`anim.bin` | 独立特效、自带符号体系的专用演出等。与 L3 不一一对应 |
 
-**现役入口。** [资源清单](design/asset-inventory.md#motion-inventory)列工种和制作项。`native_catalog.py` 读原生规格，`build_native_skins.py` 生成专用皮肤和运行目录。猪人、蜜蜂、猎犬的常规姿势使用[三组差分](design/asset-inventory.md#three-pilot-contracts)。皮弗娄牛用 `beefalo` Bank 和原生 `beefalo_build`；[差分编译器](../tools/beefalo_contract.py)只输出项目饰件包 `pc_ox_contract`。旧整身基础包、两套进化包和原木鞍包不再用于该路径。[motion_assets.lua](../scripts/palcraft/motion_assets.lua) 的 `ForSpecies(def)` 和 `All()` 分别负责实体声明与全局预载。登记只能证明资源依赖，不能代替实机验收。
+**现役入口。** [资源清单](design/asset-inventory.md#motion-inventory)列工种和制作项。猪人、蜜蜂、猎犬由 [companion_contracts.py](../tools/companion_contracts.py) 生成[三组差分](design/asset-inventory.md#three-pilot-contracts)。皮弗娄牛用 `beefalo` Bank 和原生 `beefalo_build`；[牛差分编译器](../tools/beefalo_contract.py)只输出项目饰件包 `pc_ox_contract` 及审阅资料。`native_catalog.py` 提供原生规格；`build_native_skins.py` 的旧整套制皮入口不用于发布这四个差分包。[motion_assets.lua](../scripts/palcraft/motion_assets.lua) 的 `ForSpecies(def)` 和 `All()` 分别负责实体声明与全局预载。登记只能证明资源依赖，不能代替实机验收。
+
+**单向诊断，不回写动作。** [KTools / Spriter](../tools/art/README.md#ktools-review)是离线旁路，不是运行时依赖或生产编译器。SCML 可能损失原生斜切，且不包含 Lua 按状态切换的显隐与覆盖。只换皮时以原生 ANIM 的变换、时钟和实际 SG 接触为准；即使独立 UV 改了轮廓，也不随皮肤交付重导出的动作。增量另按[同 Bank 补片段](#同-bank-补片段)处理。
 
 **新制作的装配顺序**：按外观锁解析可见形态 → 选择兼容原生 Build → 解析头部契约与当前分支对每个符号的最终所有权 → 对可分离皮毛施加变异偏色 → 叠加合法阵营线索与装备、货物。收服、进化使用同一符号时取一个最终版本，不把两顶帽子叠加；槽位争用依[显隐规则](design/visual-and-ui.md#skin-assembly)。加载前核对每个替换符号全部索引、持帧和方向。缺图或错误露底是交付失败，不算原生继承。
 

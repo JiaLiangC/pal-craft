@@ -39,7 +39,8 @@ local function showHound(self, id, data)
     if not y2 or x2 <= x1 or y2 <= y1 then return false end
     local scale = .95 * math.min(self.width / (x2-x1), self.height / (y2-y1))
     self.hound:SetScale(scale)
-    self.hound:SetPosition(-(x1+x2)*scale*.5, -(y1+y2)*scale*.5)
+    -- AnimState reports Y down, but widget coordinates grow upwards.
+    self.hound:SetPosition(-(x1+x2)*scale*.5, (y1+y2)*scale*.5)
     self.houndSkin, self.houndShiny = skin, shiny
     return true
 end

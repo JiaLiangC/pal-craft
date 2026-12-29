@@ -21,6 +21,15 @@ NAMES = ("契约伙伴", "林场领班", "月光狂猪", "契约伙伴", "蜂场
          "猎犬", "火猎犬", "冰猎犬", "冰火变种", "群猎头犬", "灶火大厨", "冰霜巡查员",
          "炽焰狼王", "月辉雪狼", "暗影冥犬", "灰烬猎犬", "霜牙猎犬", "双温看守")
 LABELS = dict(zip((*PIGS, *BEES, *SKINS), NAMES, strict=True))
+LABELS["pc_hound_tusk_skin"] = "巨獠兽王"
+LEADERS = {"pc_hound_alpha_skin", "pc_hound_tusk_skin"}
+LEADER_PACK = "pc_hound_leaders"
+LEADER_CELS = {"ear":4, "eye":4, "nose":2, "tail":1, "upperjaw":5}
+
+
+def leader_parts(stem):
+    return {"hound_"+key: stem if key=="upperjaw" else stem+"_"+key
+            for key in LEADER_CELS}
 
 
 def project_package(name, records, images, width=2048):
@@ -38,6 +47,8 @@ def append_project_page(original, addition):
         payload = [(n, archive.read(n)) for n in archive.namelist() if n != "build.bin"]
     with ZipFile(BytesIO(addition)) as archive:
         extra = Build(archive.read("build.bin"))
+        if sorted(archive.namelist()) != sorted(["build.bin", *extra.atlases]):
+            raise ValueError("Expected a build-only addition, not an exported animation")
         textures = [(f"atlas-{len(base.atlases)+i}.tex", archive.read(n))
                     for i, n in enumerate(extra.atlases)]
     if set(base.frames) & set(extra.frames):
@@ -102,12 +113,16 @@ class Outfit:
         self.images.setdefault(key, piece)
         self.parts.setdefault(sym, []).append((i,hold,x,y,w,h,key))
 
-    def save(self, out):
+    def save(self, out, extra=None):
         atlas = arrange(self.images, 1024)
         data = build_bytes(self.name, self.parts, [atlas])
         package = archive_bytes([("build.bin", data), ("atlas-0.tex", encode_ktex(atlas[0]))])
+        if extra is not None:
+            package = append_project_page(package, extra)
         (out/(self.name+".zip")).write_bytes(package)
-        print(self.name,len(self.parts),sum(map(len,self.parts.values())),len(package),flush=True)
+        with ZipFile(out/(self.name+".zip")) as z:
+            build = Build(z.read("build.bin"))
+        print(self.name,len(build.frames),sum(map(len,build.frames.values())),len(package),flush=True)
 
 
 def paint_on(base, part, box):
@@ -148,10 +163,17 @@ def bee(outfit):
 
 def hound(outfit):
     for skin,(_,_,style) in SKINS.items():
+        if skin == "pc_hound_skin":
+            # The Klei-compiled upper jaw includes the braid. Inherit native eyes and ears.
+            outfit.looks[skin] = {"hound_upperjaw": "pc_hound_braid"}
+            continue
+        if skin == "pc_hound_alpha_skin":
+            outfit.looks[skin] = leader_parts("pc_pack_scar")
+            continue
         build,tex = load_build(ROOT/"anim"/(skin+".zip"))
         look = outfit.looks[skin] = {}
         slots = ["hound_upperjaw","hound_eye","hound_ear"]
-        if style not in ("base","fire","ice"):
+        if style not in ("fire","ice"):
             slots.append("hound_body")
         if style in ("ash","fang"):
             slots.append("hound_lowerjaw")
@@ -171,17 +193,33 @@ def hound(outfit):
                         box = (.14,-.32,.86,.26) if hat!="band" else (.14,-.09,.86,.21)
                     base = paint_on(base,outfit.art[hat],box)
                 if slot == "hound_body":
-                    collar = {"alpha":"scarf","chef":"spoon","warden":"crystal","keeper":"ring"}.get(style)
+                    collar = {"chef":"spoon","warden":"crystal","keeper":"ring"}.get(style)
                     if collar:
                         front = i in (1,2,8,12,13)
                         box = (.06,.15,.94,.64) if front else (.38,.06,.97,.73)
                         base = paint_on(base,outfit.art[collar],box)
                 outfit.place(tag,i,*base,hold)
+    outfit.looks["pc_hound_tusk_skin"] = leader_parts("pc_pack_tusk")
+    return (ROOT/"art_raw/parts/hound_braid/pc_hound_braid.zip").read_bytes()
+
+
+class MouthPreview:
+    """Match the leader's runtime symbol tint, without altering the native atlas."""
+    def __init__(self, build, factors):
+        self.build, self.frames, self.factors = build, build.frames, factors
+
+    def sprite(self, row, textures):
+        channels = self.build.sprite(row, textures).split()
+        return Image.merge("RGBA", [ch.point(lambda x: round(x*m))
+                                    for ch,m in zip(channels,self.factors,strict=True)])
 
 
 def review(kind, out, dst, looks):
     board = Board(kind,dst,out)
-    patch = load_build(out/(PACKS[kind]+".zip"))
+    patches = {PACKS[kind]:load_build(out/(PACKS[kind]+".zip"))}
+    if kind=="hound":
+        patches[LEADER_PACK] = load_build(out/(LEADER_PACK+".zip"))
+        leader = json.loads((ROOT/"tools/art/pack-coats.json").read_text())
     idle = "idle"
     travel = "walk_loop" if kind=="bee" else "run_loop"
     turn = travel if kind=="bee" else idle
@@ -194,9 +232,17 @@ def review(kind, out, dst, looks):
         for n,text in enumerate(("侧向","正向","背向","移动","普攻","睡眠")):
             pen.text((n*164+82,23),text,font=font(17),anchor="mm",fill="#fff0c8")
         for j,(skin,look) in enumerate(items):
-            origin = SKINS[skin][0] if kind=="hound" else "bee_build"
+            if kind=="bee":
+                origin = "bee_build"
+            elif skin.startswith("pc_hound_"):
+                origin = leader["base"]
+            else:
+                origin = SKINS[skin][0]
+            patch = patches[LEADER_PACK if skin in LEADERS else PACKS[kind]]
             b,t = load_build(dst/"data/anim"/(origin+".zip"))
             over = {ident(k):(*patch,v) for k,v in look.items()}
+            if skin in LEADERS:
+                over[ident("hound_maw")] = (MouthPreview(b,leader["native_maw_mult"]),t,"hound_maw")
             for col,(name,face,at) in enumerate(poses):
                 fps,frames = board.clip(name,face)
                 bounds,layers = frames[at%len(frames)]
@@ -238,10 +284,17 @@ if __name__=="__main__":
         if args.only and key!=args.only:
             continue
         kit=Outfit(key)
-        make(kit)
-        kit.save(out)
+        extra = make(kit)
+        kit.save(out,extra)
+        if key == "hound":
+            spec = json.loads((ROOT/"tools/art/pack-coats.json").read_text())
+            source = ROOT/spec["root"]/spec["build"]
+            package = source.read_bytes()
+            if source.name != LEADER_PACK+".zip" or sha256(package).hexdigest() != spec["sha256"]:
+                raise ValueError("Unregistered leader Build; check the SCML export and art manifest")
+            (out/source.name).write_bytes(package)
         for skin,parts in kit.looks.items():
-            looks[skin]=(kit.name,parts)
+            looks[skin]=(LEADER_PACK if skin in LEADERS else kit.name,parts)
         if key != "pigman":
             review(key,out,args.dst,kit.looks)
     if args.only in (None, "pigman"):
@@ -251,5 +304,5 @@ if __name__=="__main__":
         native_preview(args.dst, plates, out/"pc_swine_contract.zip", out.parent/"companion_parts.lua")
         (out.parent/"pigman0.webp").write_bytes((plates/"native.webp").read_bytes())
     if not args.only:
-        digests = {name: sha256((out/(name+".zip")).read_bytes()).hexdigest() for name in PACKS.values()}
+        digests = {name: sha256((out/(name+".zip")).read_bytes()).hexdigest() for name in (*PACKS.values(),LEADER_PACK)}
         (out.parent/"outfits.json").write_text(json.dumps(digests,indent=2)+"\n")

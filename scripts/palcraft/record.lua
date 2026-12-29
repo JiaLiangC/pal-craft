@@ -28,9 +28,18 @@ function M.CleanCareer(source)
         created_day = true, rescues = true, meal_day = true, demonstrations = true, shared_mentor = true,
         cautious = true, mode = true, synergy_cooldown = true, skill_cooldowns = true, origin = true,
         favorite = true, visual_stage = true, xp_budget = true, journal = true, preset = true, reserve_skills = true,
-        aptitude_offset = true, ascended_from = true, garden = true, work_preferences = true }
+        aptitude_offset = true, ascended_from = true, garden = true, work_preferences = true,
+        hunts = true, tusk = true }
     for key in pairs(source) do if not allowed[key] then return nil end end
     local result = {}
+    if source.hunts ~= nil then
+        if not integer(source.hunts,0,require("palcraft/pack_training").HUNTS) then return nil end
+        result.hunts = source.hunts
+    end
+    if source.tusk ~= nil then
+        if source.tusk ~= true then return nil end
+        result.tusk = true
+    end
     for _, key in ipairs({ "partner", "buddy", "mentor", "apprentice", "shell_id" }) do
         if source[key] ~= nil then if not M.ValidID(source[key]) then return nil end result[key] = source[key] end
     end
@@ -149,6 +158,12 @@ function M.Validate(data)
     if not abilities or not equipped or not learned or #learned == 0 or not career or not medals then return nil end
     if career.work_preferences and not require("palcraft/work_preferences").Clean(career.work_preferences, species.Get(data.species)) then return nil end
     if career.ascended_from and (data.stage ~= "ascended" or not species.Form(data.species, career.ascended_from)) then return nil end
+    if career.hunts and data.species ~= "hound" then return nil end
+    if career.tusk then
+        local training = require("palcraft/pack_training")
+        if not training.IsLeader(data.species,data,career) or data.level < training.LEVEL
+            or (career.hunts or 0) < training.HUNTS then return nil end
+    end
     if not require("palcraft/flowers").Normalize(data, career) then return nil end
     local slots = skills.SlotCount(data)
     if #equipped > slots or #(career.reserve_skills or {}) > slots then return nil end

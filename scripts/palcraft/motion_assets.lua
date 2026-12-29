@@ -12,6 +12,7 @@ function M.ForSpecies(def)
         add(appearance.Hound.bank.."_basic")
         add(appearance.Hound.builds[id])
         add("pc_canine_contract")
+        if id == "hound" then add("pc_hound_leaders") end
     elseif id == "beefalo" then
         add("beefalo_basic")
         add("beefalo_actions")

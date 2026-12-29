@@ -182,21 +182,28 @@ H.test("Motion: all hound skins retain four native facings through skills and in
             local sg = attach(pet)
             appearance.Apply(pet, state)
             local _, skin = appearance.HoundStyle(id, state)
-            local ear = require("palcraft/companion_parts")[skin].parts.hound_ear
+            local parts = require("palcraft/companion_parts")[skin].parts
+            local function checkHead()
+                for _, slot in ipairs({"hound_upperjaw","hound_eye","hound_ear","hound_leg","hound_lowerjaw",
+                    "hound_nose","hound_body","hound_maw","hound_tail","hound_tongue"}) do
+                    local override = pet.overrides[slot]
+                    H.equal(override and override.source,parts[slot])
+                end
+            end
             for action, clip in pairs({ idle="idle",walk="run_loop",run="run_loop",attack="atk",work="eat_loop",
                 pick="eat_loop",haul="eat_loop",tend="eat_loop",cast="howl",guard="taunt" }) do
                 H.equal(motion.Prepare(pet,action),clip)
                 H.equal(pet.bank,"hound") H.equal(pet.facings,4)
-                H.equal(pet.overrides.hound_ear.source,ear)
+                checkHead()
             end
             for _, skill in ipairs({ "pack_pounce", "flame_combo", "ice_shatter", "cold_breath" }) do
                 sg:GoToState("pal_cast", {skill=skill,release=function() return true end})
                 H.equal(pet.bank,"hound") H.equal(pet.facings,4)
-                H.equal(pet.overrides.hound_ear.source,ear)
+                checkHead()
                 H.equal(pet.animation=="jump" or pet.animation=="atk_pre" or pet.animation=="howl",true)
                 for _, stop in ipairs({ "hit", "frozen", "death", "sleep" }) do
                     sg:GoToState(stop)
-                    H.equal(pet.bank,"hound") H.equal(pet.overrides.hound_ear.source,ear)
+                    H.equal(pet.bank,"hound") checkHead()
                 end
             end
         end

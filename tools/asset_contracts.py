@@ -130,15 +130,31 @@ def validate_companion_assets(root):
                 raise ValueError(f"{name}/{clip}: altered order, layer or cel")
     result[name] = sorted(inserts)
     for name, counts in (("pc_swine_contract", (3,9)), ("pc_honey_contract", (6,9)),
-                         ("pc_canine_contract", (51,313))):
+                         ("pc_canine_contract", (45,275)), ("pc_hound_leaders", (10,32))):
+        pages = ["atlas-0.tex"]
+        if name == "pc_canine_contract":
+            pages.append("atlas-1.tex")
         with ZipFile(directory/(name+".zip")) as archive:
-            if sorted(archive.namelist()) != ["atlas-0.tex", "build.bin"]:
-                raise ValueError(f"{name}: expected one build-only atlas")
-            validate_ktex(archive.read("atlas-0.tex"),name)
+            if sorted(archive.namelist()) != [*pages, "build.bin"]:
+                raise ValueError(f"{name}: unexpected build-only payload")
+            for page in pages:
+                validate_ktex(archive.read(page),name)
             build = Build(archive.read("build.bin"))
-        if (build.name != name or build.atlases != ["atlas-0.tex"]
+        if (build.name != name or build.atlases != pages
                 or (len(build.frames),sum(map(len,build.frames.values()))) != counts):
             raise ValueError(f"{name}: unexpected contract or frame count")
+        if name == "pc_hound_leaders":
+            from companion_contracts import LEADER_CELS, leader_parts
+            for stem in ("pc_pack_scar","pc_pack_tusk"):
+                for target,key in leader_parts(stem).items():
+                    count = LEADER_CELS[target.removeprefix("hound_")]
+                    if [r[:2] for r in build.frames.get(key,())] != [(i,1) for i in range(count)]:
+                        raise ValueError(f"Missing {key} poses for {target}")
+        if name == "pc_canine_contract":
+            if [r[:2] for r in build.frames.get("pc_hound_braid",())] != [(i,1) for i in range(5)]:
+                raise ValueError("Missing base hound upper-jaw poses")
+            if any(s.startswith(("base_","alpha_")) for s in build.frames):
+                raise ValueError("Legacy hound overlays in contract")
         if name == "pc_swine_contract":
             spec = manifest("companion-contracts")["pigman"]
             side = json.loads((ROOT/spec["recipe"]).read_text())["side_preview"]
@@ -153,11 +169,12 @@ def validate_companion_assets(root):
                         for row,pose in zip(actual,expected)):
                     raise ValueError(f"{name}/{key}: incorrect directions, holds or mounts")
         for symbol,rows in build.frames.items():
+            page = 1 if symbol == "pc_hound_braid" else 0
             if not rows or len(set(r[0] for r in rows)) != len(rows):
                 raise ValueError(f"{name}/{symbol}: invalid frame indices")
             for row in rows:
                 vertices = build.vertices[row[6]:row[6]+row[7]]
-                if not vertices or any(not (0 <= u <= 1 and 0 <= v <= 1 and z == 0)
+                if not vertices or any(not (0 <= u <= 1 and 0 <= v <= 1 and z == page)
                                        for _, _, _, u, v, z in vertices):
                     raise ValueError(f"{name}/{symbol}: invalid UV")
         result[name] = ["build_only"]

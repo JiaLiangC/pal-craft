@@ -22,7 +22,7 @@ local white = { 1, 1, 1, 1 }
 M.Beefalo = { bank = "beefalo", build = "beefalo_build", outfit = "pc_ox_contract", scale = .56 }
 local beefalo_shiny = { .70, .84, 1, 1 }
 M.Hound = { bank = "hound", scale = .86,
-    builds = { hound = "hound", firehound = "hound_red", icehound = "hound_ice", frostfirehound = "hound" },
+    builds = { hound = "hound_ocean", firehound = "hound_red", icehound = "hound_ice", frostfirehound = "hound" },
     skins = { "pc_hound_skin", "pc_firehound_skin", "pc_icehound_skin", "pc_frostfirehound_skin",
         "pc_hound_alpha_skin", "pc_firehound_chef_skin", "pc_icehound_warden_skin",
         "pc_hound_flame_wolf_skin", "pc_hound_shadow_hound_skin", "pc_hound_lunar_wolf_skin",
@@ -56,6 +56,7 @@ function M.HoundStyle(id, state)
     state = state or {}
     local form = M.VisualForm(require("palcraft/species").Get(id), state)
     local skin = primary[id] and primary[id][form] or form
+    if id=="hound" and form and (state.tusk or state.career and state.career.tusk) then skin="tusk" end
     return state.shiny and M.Shiny[id] or white,
         "pc_" .. id .. (skin and "_" .. skin or "") .. "_skin"
 end
@@ -169,7 +170,8 @@ local butterfly_widths = {
 
 function M.Apply(inst, state)
     local def, anim = inst.pal_species, inst.AnimState
-    local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1)) or M.Scales[state.stage] or 1
+    local scale = state.scale or (state.everstone and (state.visual_stage == "cub" and .72 or 1))
+        or require("palcraft/pack_training").Scale(def.id,state,state.career) or M.Scales[state.stage] or 1
     local build, _, body, painted = M.Resolve(def, state)
     local previous = inst._pc_appearance
     local gear = state.gear or inst._pal_gear and inst._pal_gear:value() or ""
@@ -193,7 +195,7 @@ function M.Apply(inst, state)
     anim:SetLightOverride(tint and .18 or 0)
     inst._pc_appearance = { build = build, painted = painted, gear = gear, stage = state.stage, form = state.form,
         ascended_from = state.ascended_from or state.career and state.career.ascended_from,
-        scale = scale, everstone = state.everstone,
+        scale = scale, everstone = state.everstone, tusk = state.tusk or state.career and state.career.tusk,
         shiny = state.shiny, skin = body, faction = state.rift_affinity or state.faction }
     if def.id == "beefalo" then
         M.BeefaloBank(inst)

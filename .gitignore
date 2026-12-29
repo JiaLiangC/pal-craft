@@ -4,5 +4,11 @@ luac.out
 art_raw/**
 !art_raw/**/
 !art_raw/**/*.png
+!art_raw/parts/hound_braid/pc_hound_braid.scml
+!art_raw/parts/hound_braid/pc_hound_braid.zip
+!art_raw/parts/hound_leaders/pc_hound_leaders.scml
+!art_raw/parts/hound_leaders/pc_hound_leaders.zip
+!art_raw/parts/pack_coats/pc_hound_leaders.scml
+!art_raw/parts/pack_coats/pc_hound_leaders.zip
 __pycache__/
 *.pyc

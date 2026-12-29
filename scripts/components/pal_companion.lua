@@ -33,6 +33,7 @@ local PalCompanion = Class(function(self, inst)
         cooldown.Combat(self)
     end)
     inst:ListenForEvent("killed", function(_, event)
+        if inst.pal_species.id == "hound" then require("palcraft/pack_training").OnKill(inst,event) end
         require("palcraft/pal_world_loop").ObserveBossDeath(event and event.victim, inst)
     end)
     inst:ListenForEvent("pal_skill_hit", function(_, event)

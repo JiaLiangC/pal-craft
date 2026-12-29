@@ -16,6 +16,52 @@ local function overflow(player)
     return bag.components.container
 end
 local function find(list, id) for _, row in ipairs(list) do if row.id == id then return row end end end
+H.test("Pack training: the owner's confirmed unlock is cosmetic, persistent and paid once", function()
+    local training = require("palcraft/pack_training")
+    local p = S.player()
+    local pet = S.pet("hound",p,20)
+    local g = pet.components.pal_genetics
+    local inv = p.components.inventory
+    pet.components.pal_bond:Set(90)
+    g.career.hunts = training.HUNTS-1
+    assert(inv:GiveItem(S.item("houndstooth",7)))
+    H.equal(training.Apply(pet,p,pet.GUID),false)
+    local victim = S.entity("spider")
+    victim:AddComponent("health")
+    victim:AddComponent("combat")
+    victim:AddTag("monster")
+    victim.components.health:DoDelta(-10000)
+    training.OnKill(pet,{attacker=pet,victim=victim})
+    H.equal(g.career.hunts,training.HUNTS)
+    H.equal(training.Apply(pet,p,pet.GUID+1),false)
+    local before = growth.GetStats(pet)
+    H.near(before.scale,1.18)
+    H.equal(items.Count(inv,"houndstooth"),7)
+    assert(training.Apply(pet,p,pet.GUID))
+    H.equal(training.Apply(pet,p,pet.GUID),false)
+    H.equal(items.Count(inv,"houndstooth"),1)
+    local after = growth.GetStats(pet)
+    H.near(after.damage,before.damage)
+    H.near(after.health,before.health)
+    H.near(after.scale,1.35)
+    local saved = assert(g:OnSave())
+    H.equal(saved.career.tusk,true)
+    H.equal(saved.form,"pack_leader")
+    local appearance = require("palcraft/appearance")
+    local function visible(key)
+        local _,skin = appearance.HoundStyle("hound",saved)
+        H.equal(skin,key)
+    end
+    visible("pc_hound_tusk_skin")
+    saved.everstone = true
+    visible("pc_hound_skin")
+    saved.everstone = false
+    saved.stage,saved.form,saved.rift_affinity,saved.career.ascended_from = "ascended","lunar_wolf","lunar","pack_leader"
+    visible("pc_hound_tusk_skin")
+    saved.career.ascended_from = "flame_wolf"
+    H.equal(require("palcraft/record").Validate(saved),nil)
+end)
+
 local function button(widget, text)
     if widget.text == text and widget.onclick then return widget end
     for child in pairs(widget.children or {}) do local result = button(child, text) if result then return result end end
@@ -328,7 +374,14 @@ H.test("Audit19 P2: native skins follow stage, shiny and everstone", function()
                 H.equal(pet.build,appearance.Hound.builds[id]) H.equal(pet.bank,"hound") H.equal(pet.facings,4)
                 local color,skin=appearance.HoundStyle(id,{stage=stage,form=def.forms[1].id,shiny=true})
                 H.equal(pet._pc_native_skin,skin)
-                H.equal(pet.overrides.hound_ear.build,"pc_canine_contract")
+                H.equal(pet.overrides.hound_upperjaw.build,id=="hound" and evolved and "pc_hound_leaders" or "pc_canine_contract")
+                if id == "hound" then
+                    H.equal(pet.overrides.hound_upperjaw.source,evolved and "pc_pack_scar" or "pc_hound_braid")
+                    H.equal(pet.overrides.hound_eye and pet.overrides.hound_eye.source,evolved and "pc_pack_scar_eye" or nil)
+                    H.equal(pet.overrides.hound_ear and pet.overrides.hound_ear.source,evolved and "pc_pack_scar_ear" or nil)
+                else
+                    H.equal(pet.overrides.hound_ear.build,"pc_canine_contract")
+                end
                 for i=1,4 do H.near(pet.symbol_tints.hound_leg[i],color[i]) end
             elseif outfit.Base(id) then
                 H.equal(pet.build,outfit.Base(id))
@@ -340,7 +393,7 @@ H.test("Audit19 P2: native skins follow stage, shiny and everstone", function()
                 H.equal(pet.bank,rig and rig.bank or pet.build)
                 H.near(pet.symbol_tints.body[1],evolved and palette[1] or 1)
             end
-            H.near(pet.scale, scale)
+            H.near(pet.scale, id=="hound" and stage=="evolved" and 1.18 or scale)
             appearance.Apply(pet, { stage = stage })
             H.equal(pet.build, id == "beefalo" and "beefalo_build" or appearance.Hound.builds[id] or outfit.Base(id) or evolved and branch or base)
         end
@@ -375,10 +428,15 @@ H.test("Audit19 P2: form branches keep native banks and shadow glow", function()
     H.equal(pet.glow[3] > pet.glow[2], true) H.equal(pet.bank, rig.bank)
     appearance.Apply(pet, { stage = "stage1", shiny = false }) H.equal(pet.light_override, 0) H.equal(pet._pc_evolution_mark, nil)
     local hound = S.entity("pc_pal_hound") hound.pal_species = require("palcraft/species").Get("hound")
-    appearance.Apply(hound, { stage = "evolved", form = "pack_leader" }) H.equal(hound.build, "hound")
-    H.equal(hound.overrides.hound_body.source,"alpha_body")
+    appearance.Apply(hound, { stage = "evolved", form = "pack_leader" }) H.equal(hound.build, "hound_ocean")
+    H.equal(hound.overrides.hound_body,nil)
+    H.equal(hound.overrides.hound_leg,nil)
+    H.equal(hound.overrides.hound_tail.source,"pc_pack_scar_tail")
+    H.near(hound.symbol_tints.hound_maw[1],.42)
     appearance.Apply(hound, { stage = "evolved", form = "flame_wolf" })
-    H.equal(hound.build, "hound") H.equal(hound.overrides.hound_body.source,"flame_body")
+    H.equal(hound.build, "hound_ocean") H.equal(hound.overrides.hound_body.source,"flame_body")
+    H.near(hound.symbol_tints.hound_maw[1],1)
+    H.equal(hound.overrides.hound_tail,nil)
     appearance.Apply(hound, { stage = "stage1" })
     H.equal(hound.overrides.hound_body,nil)
     H.equal(table.concat(hound.tint, ","), "1,1,1,1")

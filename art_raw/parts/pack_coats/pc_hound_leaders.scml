@@ -1,0 +1,309 @@
+<?xml version='1.0' encoding='utf-8'?>
+<spriter_data scml_version="1.0" generator="PalCraft" generator_version="1">
+  <folder id="0" name="pc_pack_scar">
+    <file id="0" name="pc_pack_scar/pc_pack_scar-0.png" width="206" height="160" pivot_x="0.334951456" pivot_y="0.331250000" />
+    <file id="1" name="pc_pack_scar/pc_pack_scar-1.png" width="245" height="239" pivot_x="0.502040816" pivot_y="0.355648536" />
+    <file id="2" name="pc_pack_scar/pc_pack_scar-2.png" width="231" height="210" pivot_x="0.489177489" pivot_y="0.290476190" />
+    <file id="3" name="pc_pack_scar/pc_pack_scar-3.png" width="147" height="84" pivot_x="0.081632653" pivot_y="0.130952381" />
+    <file id="4" name="pc_pack_scar/pc_pack_scar-4.png" width="173" height="126" pivot_x="0.196531792" pivot_y="0.206349206" />
+  </folder>
+  <folder id="1" name="pc_pack_scar_tail">
+    <file id="0" name="pc_pack_scar_tail/pc_pack_scar_tail-0.png" width="134" height="162" pivot_x="0.791044776" pivot_y="0.203703704" />
+  </folder>
+  <folder id="2" name="pc_pack_scar_nose">
+    <file id="0" name="pc_pack_scar_nose/pc_pack_scar_nose-0.png" width="38" height="28" pivot_x="-0.210526316" pivot_y="0.642857143" />
+    <file id="1" name="pc_pack_scar_nose/pc_pack_scar_nose-1.png" width="245" height="225" pivot_x="0.502040816" pivot_y="0.195555556" />
+  </folder>
+  <folder id="3" name="pc_pack_scar_eye">
+    <file id="0" name="pc_pack_scar_eye/pc_pack_scar_eye-0.png" width="47" height="29" pivot_x="0.468085106" pivot_y="0.137931034" />
+    <file id="1" name="pc_pack_scar_eye/pc_pack_scar_eye-1.png" width="43" height="13" pivot_x="0.488372093" pivot_y="-0.461538462" />
+    <file id="2" name="pc_pack_scar_eye/pc_pack_scar_eye-2.png" width="52" height="18" pivot_x="0.500000000" pivot_y="0.388888889" />
+    <file id="3" name="pc_pack_scar_eye/pc_pack_scar_eye-3.png" width="60" height="29" pivot_x="0.400000000" pivot_y="0.241379310" />
+  </folder>
+  <folder id="4" name="pc_pack_scar_ear">
+    <file id="0" name="pc_pack_scar_ear/pc_pack_scar_ear-0.png" width="80" height="83" pivot_x="0.662500000" pivot_y="0.373493976" />
+    <file id="1" name="pc_pack_scar_ear/pc_pack_scar_ear-1.png" width="68" height="77" pivot_x="0.235294118" pivot_y="0.233766234" />
+    <file id="2" name="pc_pack_scar_ear/pc_pack_scar_ear-2.png" width="102" height="140" pivot_x="0.696078431" pivot_y="0.357142857" />
+    <file id="3" name="pc_pack_scar_ear/pc_pack_scar_ear-3.png" width="58" height="66" pivot_x="0.465517241" pivot_y="0.363636364" />
+  </folder>
+  <folder id="5" name="pc_pack_tusk">
+    <file id="0" name="pc_pack_tusk/pc_pack_tusk-0.png" width="259" height="225" pivot_x="0.397683398" pivot_y="0.475555556" />
+    <file id="1" name="pc_pack_tusk/pc_pack_tusk-1.png" width="284" height="265" pivot_x="0.500000000" pivot_y="0.381132075" />
+    <file id="2" name="pc_pack_tusk/pc_pack_tusk-2.png" width="268" height="276" pivot_x="0.496268657" pivot_y="0.398550725" />
+    <file id="3" name="pc_pack_tusk/pc_pack_tusk-3.png" width="181" height="106" pivot_x="0.121546961" pivot_y="0.103773585" />
+    <file id="4" name="pc_pack_tusk/pc_pack_tusk-4.png" width="202" height="156" pivot_x="0.311881188" pivot_y="0.269230769" />
+  </folder>
+  <folder id="6" name="pc_pack_tusk_tail">
+    <file id="0" name="pc_pack_tusk_tail/pc_pack_tusk_tail-0.png" width="99" height="121" pivot_x="0.717171717" pivot_y="0.264462810" />
+  </folder>
+  <folder id="7" name="pc_pack_tusk_nose">
+    <file id="0" name="pc_pack_tusk_nose/pc_pack_tusk_nose-0.png" width="47" height="36" pivot_x="-0.170212766" pivot_y="0.722222222" />
+    <file id="1" name="pc_pack_tusk_nose/pc_pack_tusk_nose-1.png" width="284" height="251" pivot_x="0.500000000" pivot_y="0.231075697" />
+  </folder>
+  <folder id="8" name="pc_pack_tusk_eye">
+    <file id="0" name="pc_pack_tusk_eye/pc_pack_tusk_eye-0.png" width="50" height="31" pivot_x="0.460000000" pivot_y="0.193548387" />
+    <file id="1" name="pc_pack_tusk_eye/pc_pack_tusk_eye-1.png" width="43" height="13" pivot_x="0.488372093" pivot_y="-0.461538462" />
+    <file id="2" name="pc_pack_tusk_eye/pc_pack_tusk_eye-2.png" width="52" height="18" pivot_x="0.500000000" pivot_y="0.388888889" />
+    <file id="3" name="pc_pack_tusk_eye/pc_pack_tusk_eye-3.png" width="60" height="29" pivot_x="0.400000000" pivot_y="0.241379310" />
+  </folder>
+  <folder id="9" name="pc_pack_tusk_ear">
+    <file id="0" name="pc_pack_tusk_ear/pc_pack_tusk_ear-0.png" width="90" height="89" pivot_x="0.588888889" pivot_y="0.415730337" />
+    <file id="1" name="pc_pack_tusk_ear/pc_pack_tusk_ear-1.png" width="79" height="84" pivot_x="0.202531646" pivot_y="0.297619048" />
+    <file id="2" name="pc_pack_tusk_ear/pc_pack_tusk_ear-2.png" width="111" height="141" pivot_x="0.639639640" pivot_y="0.290780142" />
+    <file id="3" name="pc_pack_tusk_ear/pc_pack_tusk_ear-3.png" width="64" height="68" pivot_x="0.421875000" pivot_y="0.382352941" />
+  </folder>
+  <entity id="0" name="pc_pack_review">
+    <animation id="0" name="pc_pack_scar_review" length="1000" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+        <key id="4" time="800">
+          <object_ref id="0" timeline="0" key="4" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_scar">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="0" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="0" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="0" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="0" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="4" time="800" spin="1" curve_type="instant">
+          <object folder="0" file="4" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="1" name="pc_pack_scar_tail_review" length="200" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_scar_tail">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="1" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="2" name="pc_pack_scar_nose_review" length="400" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_scar_nose">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="2" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="2" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="3" name="pc_pack_scar_eye_review" length="800" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_scar_eye">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="3" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="3" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="3" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="3" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="4" name="pc_pack_scar_ear_review" length="800" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_scar_ear">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="4" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="4" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="4" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="4" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="5" name="pc_pack_tusk_review" length="1000" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+        <key id="4" time="800">
+          <object_ref id="0" timeline="0" key="4" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_tusk">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="5" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="5" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="5" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="5" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="4" time="800" spin="1" curve_type="instant">
+          <object folder="5" file="4" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="6" name="pc_pack_tusk_tail_review" length="200" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_tusk_tail">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="6" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="7" name="pc_pack_tusk_nose_review" length="400" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_tusk_nose">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="7" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="7" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="8" name="pc_pack_tusk_eye_review" length="800" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_tusk_eye">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="8" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="8" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="8" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="8" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+    <animation id="9" name="pc_pack_tusk_ear_review" length="800" interval="200" looping="false">
+      <mainline>
+        <key id="0" time="0">
+          <object_ref id="0" timeline="0" key="0" z_index="0" />
+        </key>
+        <key id="1" time="200">
+          <object_ref id="0" timeline="0" key="1" z_index="0" />
+        </key>
+        <key id="2" time="400">
+          <object_ref id="0" timeline="0" key="2" z_index="0" />
+        </key>
+        <key id="3" time="600">
+          <object_ref id="0" timeline="0" key="3" z_index="0" />
+        </key>
+      </mainline>
+      <timeline id="0" name="pc_pack_tusk_ear">
+        <key id="0" time="0" spin="1" curve_type="instant">
+          <object folder="9" file="0" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="1" time="200" spin="1" curve_type="instant">
+          <object folder="9" file="1" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="2" time="400" spin="1" curve_type="instant">
+          <object folder="9" file="2" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+        <key id="3" time="600" spin="1" curve_type="instant">
+          <object folder="9" file="3" x="0" y="0" angle="0" scale_x="1" scale_y="1" />
+        </key>
+      </timeline>
+    </animation>
+  </entity>
+</spriter_data>

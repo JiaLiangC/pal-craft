@@ -14,6 +14,7 @@ M.Actions = {
     evolve = { "management", { branch = "id", catalyst_guid = "guid?" } },
     ascend = { "management", { faction = "faction", catalyst_guid = "guid?" } },
     everstone = { "management", { enabled = "bool" } },
+    pack_training = { "management", { actor = "guid" } },
     combat_order = { "combat", { order = "order", x = "coordinate?", z = "coordinate?", target_guid = "guid?" } },
     combat_strategy = { "combat", { strategy = "strategy" } },
     scavenge = { "quick", {} }, pet = { "quick", {} }, follow = { "quick", {} }, release = { "quick", {} },

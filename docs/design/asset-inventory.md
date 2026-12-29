@@ -20,7 +20,8 @@
 |---|---|---|
 | 猪人 `pig_build` / `werepig_build` | `pc_swine_contract`：3 符号、9 条记录 | 基础用 `pc_ear_knot`，领班用 `pc_foreman_mane`，月猪用 `pc_lunar_crest`。各对应 `swap_hat[0/1/2]` 正、侧、背，每条持帧 1。只含原创头饰，不含身体、腰带、斧或动作轨道。详见[三态方案](visual-and-ui.md#pigman-spec)。 |
 | 蜜蜂 `bee_build` | `pc_honey_contract`：6 符号、9 条记录 | 三种冠饰各覆盖两条 `face`，管家和医蜂各有一枚腹节，医蜂另有花蕊尾。翅色由 `inner wing` 控制，不覆盖原生振翅轨道。 |
-| 猎犬 `hound`、`hound_red`、`hound_ice` | `pc_canine_contract`：51 符号、313 条记录 | 四种基础态覆盖耳、眼和上颌，繁育冰火变种额外使用双色身体。分支有肩颈件，灰烬与霜牙另换下颌。四肢与尾继承各自基底。九个分支包含旧项目件的重新装配，不是九组全新立绘。 |
+| 猎犬 `hound_ocean`、`hound_red`、`hound_ice`、`hound` | `pc_canine_contract`：45 符号、275 条记录、2 页 | 一阶普通猎犬仅换[带绳上颌](../../art_raw/parts/hound_braid/pc_hound_braid.scml)。其他三种基础态和八个分支保留各自眼耳；群猎线单独装配。 |
+| 群猎头犬 / 巨獠兽王 | `pc_hound_leaders`：10 符号、32 条记录、1 页 | [SCML 工程](../../art_raw/parts/pack_coats/pc_hound_leaders.scml)中 `pc_pack_scar` 和 `pc_pack_tusk` 两族各 16 条：上颌 5、耳 4、眼 4、鼻 2、尾 1。身体、腿、下颌、口腔、脸颊、舌头由 `hound_ocean` 提供。 |
 
 <a id="beefalo-coat"></a>
 
@@ -94,7 +95,9 @@
 | 基底与差分 | 按 Bank、基础 Build、可见分支、装备和真实货物列出每个符号的最终提供者。标记运行时继承原生件、重新批准的项目件、独立挂件、替换整个符号、新增动作专用符号或有意隐藏。未识别的引用标待查，不能默记继承 |
 | 装配证据 | 按符号记录帧索引、持帧、方向掩码、实例数、动画引用、局部枢轴、层序、共用图面、最小可读尺寸和最大相对运动；核对睁闭眼、寝卧、转背、受击、装卸与动作极值。共享 UV 不等于非对称新纹样也能共用 |
 
-**交接顺序**：玩法与物种需求 → 原生动作和资源盘点 → [动作契约](../ARCHITECTURE.md#motion-contract) → 身份资产包 → 逐动作选路线 → 合并差分缺口 → [排单、裁切和登记](../../tools/art/README.md#part-batching) → 装配、压缩与编译 → [分层验收](../PLAN.md#art-gates) → 经授权归档。
+**交接顺序**：玩法与物种需求 → 原生动作和资源盘点 → [动作契约](../ARCHITECTURE.md#motion-contract) → 身份资产包 → [换皮决策](../../tools/art/README.md#reskin-workflow) → 合并差分缺口 → [排单、裁切和登记](../../tools/art/README.md#part-batching) → 暂存编译 → 真实装配与[分层验收](../PLAN.md#art-gates) → 经授权归档。
+
+**每个问题件留一条决定记录**：`可见形态 / 片段、方向、帧与负载 / 目标符号及索引 ← 最终来源 / 隐藏或覆盖者 / 原裁切是否足够 / 最小改动及理由 / 同条件复核证据`。例如领班的 `swap_hat ← pc_swine_contract:pc_foreman_mane` 已含耳结；若出现两个耳结，先排查重复挂载，不追加第二张耳结图。可附[离线诊断](../../tools/art/README.md#ktools-review)，但明确区分工具观察与实机结果。
 
 - **日常路线（哮天犬模式）**：先沿用适用的原生轨道，按身份与方向证据减去可保留的符号、合格挂件和已批图面。若只需一件独立信物，就不排身体、四肢或额外的 Key Pose Sheet。
 - **特殊动作路线（年兽模式）**：写明 L0/L1 无法表达的运动，用同形态关键姿势反推最小新增轨道和缺失姿态。已有部件能表达就只做时序；新增局部运动优先 L2，整段重新编排才用 L3。L3 也不要求重画全部部件。

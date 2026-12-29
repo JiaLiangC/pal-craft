@@ -239,7 +239,7 @@ end
 function M.GetVisualScale(inst)
     local g, s = M.State(inst), genetics(inst)
     if g.everstone then return s.career and s.career.visual_stage == "cub" and 0.72 or 1 end
-    return scales[g.stage] or 1
+    return require("palcraft/pack_training").Scale(s.species,g,s.career) or scales[g.stage] or 1
 end
 function M.WorkSpeed(stats, modifier)
     return math.min(stats.work_cap, stats.work * (modifier or 1))

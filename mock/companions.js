@@ -454,6 +454,23 @@ function confirmEvolution(p, index, ascend = false) {
         closePopup();
       })));
 }
+function packTraining(p) {
+  if (!p.evolved || p.type !== "猎犬" || p.form !== "群猎头犬") return "";
+  if (p.tusk) return tag("已突破 · 巨獠兽王", "positive");
+  const cost = { 犬牙: 6 };
+  const blocked = () => companionLock(p) || (p.level < 20 && "需满级") ||
+    (p.bond < 90 && "亲密不足") || ((p.hunts || 0) < 12 && "猎胜不足") || shortage(cost);
+  return btn("培养突破", () => {
+    const revision = p.revision;
+    popup("群猎头犬 → 巨獠兽王", note("等级 " + p.level + "/20 · 亲密 " + p.bond +
+      "/90 · 猎胜 " + (p.hunts || 0) + "/12 · 犬牙 " + S.stock.犬牙 + "/6") +
+      note("只改变体态，保留技能和属性。") + row(btn("返回", closePopup),
+        primary("消耗 6 颗犬牙突破", () => {
+          if (S.pets[v.pet] !== p || p.tusk || p.revision !== revision) return toast("请重新查看伙伴");
+          pay(cost, () => { p.tusk = true; p.revision++; closePopup(); }, blocked);
+        }, blocked())));
+  });
+}
 function evolutionPanel(p) {
   const routes = evolutionRoutes(p);
   const selected = routes[v.route] ? v.route : Math.max(0, routes.findIndex(f => f.name === p.form));
@@ -490,6 +507,7 @@ function evolutionPanel(p) {
       ${p.evolved ? btn("查看配招", set("sub", 0)) : primary("立即进化！", () => confirmEvolution(p, selected), evolveBlock(p, r))}
     </div>${p.evolved ? row(...ascendRoutes(p).map((route, i) =>
       btn(route.name + " · " + costText(route.cost), () => confirmEvolution(p, i, true), "", evolveBlock(p, route)))) : ""}
+    ${packTraining(p)}
     ${note("不变之石只锁定基础外观，不影响招式、驮包和能力。")}</section>
     <div class="trait-grid">${p.traits.map((key) => `<article class="trait-card quality-${traits[key].quality}">${art("star")}<div><span>${traits[key].quality}色品质 · 天生特性</span><h3>${key}</h3><p>${traits[key].effect}</p></div></article>`).join("")}</div>`;
 }

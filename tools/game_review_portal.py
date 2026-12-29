@@ -37,7 +37,7 @@ OUTFIT_SHEETS = SWINE_SHEETS | {f'pets_hd/{kind}_contract.png' for kind in ('bee
 OUTFIT_BOARDS = (
     ('pigman', '猪人', '一阶青金双叶，林场领班后梳硬鬃，月光狂猪佩戴月晶额饰。', 1),
     ('bee', '蜜蜂', '双叶小冠、蜂蜡冠、五瓣花冠。正背使用飞行转向姿势。', 1),
-    ('hound', '猎犬家族', '四种猎犬与九个进化分支。睁眼时保留圆眼白与黑瞳，睡眠切换闭眼姿势。', 3),
+    ('hound', '猎犬家族', '四种猎犬与九个进化分支。普通猎犬基础态只换带绳上颌，保留原生眼睛和耳朵。', 3),
 )
 OX_PACKAGE = ROOT / 'anim/pc_ox_contract.zip'
 PILOT_FILES = ('beefalo-contract.webp', 'beefalo-detail.webp')
@@ -71,7 +71,7 @@ UI = (
     ('wave19-ui-beefalo-base.webp', '皮弗娄牛伙伴档案', '青金叶饰头带，保留原生体态与双角'),
     ('wave19-ui-beefalo-caravan.webp', '商队头牛伙伴档案', '金角环与商队鞍具，空载也能识别职业'),
     ('wave19-ui-beefalo-guard.webp', '铁角护卫伙伴档案', '锻铁冲角与低背甲，卸空保留战帘'),
-    ('wave19-ui-hound.webp', '猎犬伙伴档案', '原版四向骨架、圆形眼白与粗壮自然步态'),
+    ('wave19-ui-hound.webp', '猎犬伙伴档案', '原生四向骨架、粗壮短腿与契约头绳'),
     ('wave18d-ui-rabbit.webp', '兔子伙伴档案', '新手绘伙伴、原始母版待机与底座留白'),
     ('wave12-hud-cooldowns.webp', '三宠常驻战斗 HUD', '真实三槽冷却、状态徽标、血条脉冲'),
     ('wave7d-ui-profile.webp', '动态伙伴详情页', '实时 UIAnim 演示动作与细体技能卡'),
@@ -839,7 +839,7 @@ class Portal:
                 continue
             description = '原始 PNG · 完整尺寸 · 透明通道'
             if pet['species'] in NATIVE_HOUNDS:
-                description = '旧立绘仅作身份与材质参考，游戏中的圆眼和原生四向动作以装配图为准。'
+                description = '旧立绘仅作身份与材质参考，实际眼形与原生四向动作以对应形态装配图为准。'
             body = self.section('master', '01 / 原始立绘原图', description,
                                 [self.art_card(page, 'pets/' + pet['master'] + '.png', pet['name'], large=True)], 'single master')
             family = 'hound' if pet['species'] in NATIVE_HOUNDS else pet['species']
@@ -1231,7 +1231,7 @@ def exchange_trees(stage, dest):
 def copy_outfits(source, dest, pigman=None):
     stamp = 'outfits.json'
     expected = {name:hashlib.sha256((ROOT/'anim'/(name+'.zip')).read_bytes()).hexdigest()
-                for name in ('pc_swine_contract','pc_honey_contract','pc_canine_contract')}
+                for name in ('pc_swine_contract','pc_honey_contract','pc_canine_contract','pc_hound_leaders')}
     registered = json.loads((source/stamp).read_text())
     if pigman:
         registered['pc_swine_contract'] = json.loads((pigman/'native.json').read_text())['contract']

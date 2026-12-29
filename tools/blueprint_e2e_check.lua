@@ -951,7 +951,7 @@ test("T12 inventory all species animations saves balls gear buildings", function
     local native = require("palcraft/native_rig")
     local catalog = require("palcraft/motion_catalog")
     -- Both families keep their native builds throughout the attack.
-    local bases = {beefalo="beefalo_build", hound="hound", firehound="hound_red", icehound="hound_ice", frostfirehound="hound"}
+    local bases = {beefalo="beefalo_build", hound="hound_ocean", firehound="hound_red", icehound="hound_ice", frostfirehound="hound"}
     local shinyTints = {beefalo={.70,.84,1,1}, hound={.78,.65,.83,1}, firehound={.84,.70,.48,1},
         icehound={.71,.65,.84,1}, frostfirehound={.67,.75,.83,1}}
     local aliases = {caravan_leader="caravan", iron_horn_guard="iron", pack_leader="alpha",

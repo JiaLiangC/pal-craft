@@ -102,12 +102,14 @@ function PalGenetics:RefreshAppearance(stats)
     -- The replicated field is for rendering; never replace the saved rift ID.
     setnet(inst, "_pal_form", visual)
     setnet(inst, "_pal_everstone", self.growth.everstone)
+    setnet(inst, "_pc_tusk", self.career and self.career.tusk == true)
     setnet(inst, "_pal_visual_scale", math.floor(stats.scale * 100 + .5))
     setnet(inst, "_pal_gear", self.gear or "")
     setnet(inst, "_pal_faction", stats.faction or "")
     setnet(inst, "_pal_rift_affinity", self.growth.rift_affinity or "")
     setnet(inst, "_pal_hot", inst._pal_heated == true)
     if inst.ApplyPalAppearance then inst:ApplyPalAppearance({ species = self.species, stage = self.growth.stage, form = self.growth.form,
+        tusk = self.career and self.career.tusk,
         everstone = self.growth.everstone, shiny = self.shiny, scale = stats.scale, gear = self.gear, ascended_from = origin,
         heated = inst._pal_heated == true, rift_affinity = self.growth.rift_affinity, faction = stats.faction }) end
     if inst.RefreshPalGear then inst:RefreshPalGear() end

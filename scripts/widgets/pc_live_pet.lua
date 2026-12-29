@@ -197,6 +197,11 @@ function LivePet:SetPreviewBank(clip, action, route, core)
     if self.live.SetFacing then self.live:SetFacing(FACING_RIGHT or 0) end
     local scale = math.min((self.width-42)/(bounds[1]*1.10),
         self.preview_height/(math.max(body, bounds[2])*1.10))
+    if self.embedded and self.species=="hound" and clip==self.idle_clip and skin=="pc_hound_tusk_skin" then
+        -- Preserve the leader-to-tusk size step without enlarging the action preview.
+        local training = require("palcraft/pack_training")
+        scale = scale * training.TUSK_SCALE / training.LEADER_SCALE
+    end
     if self.embedded and self.species == "pigman" and not standard and clip == self.idle_clip then
         -- No swinging weapon in the evolution tile. Keep both generations
         -- on the same hoof line rather than centring on the cleave envelope.

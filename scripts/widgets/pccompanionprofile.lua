@@ -7,6 +7,7 @@ local LivePet = require("widgets/pc_live_pet")
 local C = UI.colors
 local roles = require("palcraft/career_data").RoleNames
 local skills = require("palcraft/pal_skills")
+local training = require("palcraft/pack_training")
 local tabs = { "技能与装备", "进化与特性", "对比与带徒" }
 local function idof(value) return type(value) == "table" and value.id or value end
 
@@ -29,7 +30,7 @@ local function sameSkillView(a,b)
         local slots = require("palcraft/motion_slots")
         if slots.CargoSymbol(a.cargo_count) ~= slots.CargoSymbol(b.cargo_count) then return false end
     end
-    for _, key in ipairs({"species_id","stage","form","name","level","shiny","everstone","attribute","faction"}) do
+    for _, key in ipairs({"species_id","stage","form","tusk","name","level","shiny","everstone","attribute","faction"}) do
         if a[key] ~= b[key] then return false end
     end
     for _, key in ipairs({"skills","skill_choices","learned_skills"}) do
@@ -58,7 +59,7 @@ local function growthState(pal)
         local id = idof(entry)
         if id and not ids[id] then ids[id], count = true, count+1 end
     end
-    return { level = tonumber(pal.level) or 1, stage = pal.stage or "stage1", form = pal.form or "", skill_count = count, learned = ids,
+    return { level = tonumber(pal.level) or 1, stage = pal.stage or "stage1", form = pal.form or "", tusk=pal.tusk, skill_count = count, learned = ids,
         skills_known = pal.learned_skills ~= nil or pal.active ~= false and (pal.skill_choices ~= nil or pal.skills ~= nil) }
 end
 local Profile = Class(Widget, function(self, pal, submit)
@@ -101,7 +102,10 @@ function Profile:SetPal(pal, snapshot)
         local evolved = rank > oldrank or rank >= oldrank and state.level >= previous.level
             and rank >= 3 and state.form ~= "" and state.form ~= previous.form
         if not changed and self:IsVisible() and not pal.downed then
-            if evolved and rank >= 3 then
+            if state.tusk and not previous.tusk then
+                self.new_move = nil
+                if not pal.everstone then celebration, before = pal.rift_affinity and "rift" or "evolve", self.pal end
+            elseif evolved and rank >= 3 then
                 celebration = (pal.rift_affinity or rank == 4) and "rift" or "evolve"
                 before = self.pal
             elseif evolved or state.level > previous.level then celebration = "level"
@@ -124,11 +128,13 @@ function Profile:SetPal(pal, snapshot)
     if pal.id and pal.id ~= "" then seen_growth[pal.id] = state end
     if not changed and not celebration and not pal.downed and not self.drawer and self.live_preview
         and self.live_preview.celebrating and self.pal.everstone == pal.everstone
-        and self.pal.stage == pal.stage and self.pal.form == pal.form and self.pal.preset == pal.preset
+        and self.pal.stage == pal.stage and self.pal.form == pal.form and self.pal.tusk == pal.tusk and self.pal.preset == pal.preset
         and self.pal.defending == pal.defending and self.pal.edit_blocked == pal.edit_blocked then
         self.pal, self.snapshot, self.defer_growth_refresh = pal, snapshot or self.snapshot, true
         return
     end
+    if self.drawer == "training" and (not pal.training or not self.pal.training
+        or self.pal.training.actor ~= pal.training.actor) then self.drawer = nil end
     if self.drawer == "skills" then
         if changed or self.pal.preset ~= pal.preset or skillBlocked(pal,self.slot)
             or idof((self.pal.skills or {})[self.slot]) ~= idof((pal.skills or {})[self.slot]) then
@@ -310,25 +316,41 @@ function Profile:Growth()
             live:SetPosition(0, 23)
             self.live_preview = live
         elseif i < current then
+            local prior = pal.ascended_from or pal.form
+            local pack = pal.species_id == "hound" and prior == "pack_leader"
+            local size = pack and (i == 1 and 76 or 89) or 122
             local portrait = tile:AddChild(Portrait({ species_id=pal.species_id, stage=stage,
-                form=i>1 and (pal.ascended_from or pal.form) or nil, shiny=pal.shiny, preview=true }, 122))
-            portrait:SetPosition(0, 22)
+                form=i>1 and prior or nil, shiny=pal.shiny, preview=true }, size))
+            portrait:SetPosition(0,pack and (-23+size*.445) or 22)
         else
             UI.UnknownForm(tile,0,22,91)
         end
         UI.Label(tile, (i == current and "当前 · " or "") .. names[i], 17, 0, -51, 171, 23, C.ink)
         local desc = i==1 and (S.Species[pal.species_id] or pal.name)
             or i>current and (i==2 and "进化后解锁" or "升华后解锁")
-            or i==2 and (#choices .. " 个进化分支") or "暗影 / 月亮"
+            or i==current and pal.tusk and "巨獠兽王"
+            or i==2 and (pal.form=="pack_leader" and "群猎头犬" or #choices .. " 个进化分支") or "暗影 / 月亮"
         UI.Label(tile, desc, 15, 0, -73, 163, 21, C.muted)
         if i < 3 then UI.Image(parent, "journal_arrow", x+104, 52, 34,14) end
     end
-    self:Button(pal.everstone and "外观锁定：开" or "外观锁定：关", -207, -60, 187, 36,
+    local width, step = pal.training and 144 or 187, pal.training and 154 or 207
+    local edge = pal.training and 231 or 207
+    self:Button(pal.everstone and "外观锁定：开" or "外观锁定：关", -edge, -60, width, 36,
         function() self:Send("everstone", { enabled = not pal.everstone }) end, "只锁定幼崽或一阶外观")
-    self:Button(pal.can_evolve and "可进化 · 查看分支" or "查看进化分支", 0, -60, 187, 36, function() self:OpenDrawer("evolution") end, pal.evolve_reason, false, pal.can_evolve and "primary" or "secondary")
-    self:Button("查看升华条件", 207, -60, 187, 36, function() self:OpenDrawer("ascension") end, pal.ascend_reason, false, pal.can_ascend and "primary" or "secondary")
+    self:Button(pal.can_evolve and "可进化 · 查看分支" or "查看进化分支", step-edge, -60, width, 36, function() self:OpenDrawer("evolution") end, pal.evolve_reason, false, pal.can_evolve and "primary" or "secondary")
+    if pal.training then
+        self:Button("培养突破",edge-step,-60,width,36,function() self:OpenDrawer("training") end,
+            pal.training.reason,false,pal.training.reason and "secondary" or "primary")
+    end
+    self:Button("查看升华条件", edge, -60, width, 36, function() self:OpenDrawer("ascension") end, pal.ascend_reason, false, pal.can_ascend and "primary" or "secondary")
     local reason = current==1 and (pal.evolve_reason or "可选择进化分支") or (pal.ascend_reason or "可选择升华阵营")
     local feedback = (pal.name or "伙伴").." Lv."..(pal.level or 1).."  ·  "..(roles[pal.role] or "伙伴").."  ·  "..reason
+    if pal.tusk then
+        feedback = "已突破 · 巨獠兽王  ·  "..(pal.everstone and "解除外观锁后显示" or "原有分支、配招与属性保留")
+    elseif pal.training then
+        feedback = string.format("群猎头犬  ·  猎胜 %d/%d  ·  %s",pal.training.hunts,training.HUNTS,
+            pal.training.reason or "已满足巨獠兽王突破条件")
+    end
     if self.new_move and S.Skills[self.new_move] then
         local status = "已学，当前未装"
         for slot, id in ipairs(pal.skills or {}) do
@@ -587,12 +609,35 @@ function Profile:MedalWall(root, rows)
     UI.Label(root,"共同参战 · 已获 "..#rows.." 枚"..page,17,0,-152,378,28,C.wood)
 end
 
+function Profile:Training(root)
+    local pal, offer = self.pal, self.pal.training
+    local requirements = {
+        {"等级",pal.level,training.LEVEL}, {"亲密",math.floor(pal.bond),training.BOND},
+        {"猎胜",offer.hunts,training.HUNTS}, {"随身犬牙",offer.teeth,training.TEETH},
+    }
+    for i, row in ipairs(requirements) do
+        local x = (i-2.5)*139
+        UI.Card(root,x,42,129,79,"inset")
+        UI.Label(root,row[1],16,x,59,122,24,C.muted)
+        UI.Label(root,row[2].." / "..row[3],22,x,25,120,30,row[2]>=row[3] and C.teal or C.red)
+    end
+    UI.Label(root,"狩猎或守营中亲自击败敌对生物，累计猎胜。",17,0,-24,552,26,C.ink)
+    UI.Label(root,"永久改变体态，不增加属性和技能槽。"..(pal.everstone and "当前已锁定外观。" or ""),16,0,-57,555,24,C.muted)
+    UI.Label(root,offer.reason or "仅消耗主人背包中的犬牙，不动营地库存。",17,0,-97,554,26,offer.reason and C.red or C.teal)
+    self:ChildButton(root,"消耗 "..training.TEETH.." 颗犬牙突破",0,-145,272,39,not offer.reason and function()
+        if self.pal ~= pal or self.drawer ~= "training" then return false end
+        self:Send("pack_training",{actor=offer.actor})
+        self:Render()
+    end or nil,false,offer.reason,"primary")
+end
+
 function Profile:Drawer()
     local pal, kind = self.pal, self.drawer
     local root = self.content:AddChild(Widget("ProfileDrawer"))
     UI.Frame(root, 0, -6, 616, 384)
     local titles = { skills = "替换这一招 · 已学技能与兼容技能书", talent = "物种天赋与工作适性", gear = "换装 · 只列已有实体装备", medals = "一路同行的参战勋章", evolution = "催化进化预览", ascension = "老伙伴裂隙升华", mentor = "共享师傅教招" }
     UI.Image(root,"journal_knot",-250,141,58)
+    titles.training = "群猎头犬 → 巨獠兽王"
     if kind == "skills" then
         local current = S.Skills[idof((pal.skills or {})[self.slot])]
         local group = pal.preset=="adventure" and "冒险" or "营地"
@@ -604,7 +649,10 @@ function Profile:Drawer()
         UI.Label(root,(pal.name or "伙伴").."  Lv."..(pal.level or 1),16,0,105,450,23,C.muted)
     end
     local rows = {}
-    if kind == "talent" then
+    if kind == "training" then
+        self:Training(root)
+        return
+    elseif kind == "talent" then
         local talent = require("palcraft/talents").Get(pal.species_id) or pal.talent
         local def = require("palcraft/species").Get(pal.species_id)
         local jobs = {}

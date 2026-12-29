@@ -54,7 +54,8 @@ H.test("T12: every registered asset and inventory atlas texture exists", functio
     local env = environment()
     local native = { ["anim/beefalo_basic.zip"]=true, ["anim/beefalo_build.zip"]=true, ["anim/beefalo_actions.zip"]=true,
         ["anim/pig_build.zip"]=true, ["anim/werepig_build.zip"]=true, ["anim/bee_build.zip"]=true,
-        ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
+        ["anim/hound_basic.zip"]=true, ["anim/hound.zip"]=true, ["anim/hound_ocean.zip"]=true,
+        ["anim/hound_red.zip"]=true, ["anim/hound_ice.zip"]=true }
     for _, rig in pairs(require("palcraft/native_catalog")) do
         for _, bank in ipairs(rig.assets) do
             if bank:sub(1,3) ~= "pc_" then native["anim/"..bank..".zip"] = true end
